@@ -1,6 +1,20 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { isAdminDocument, rewriteAdminIndexHtml } from './src/homeScreenHtml';
+
+function adminHomeScreen(): Plugin {
+  return {
+    name: 'admin-home-screen',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const url = ctx.originalUrl ?? '';
+        return isAdminDocument(url) ? rewriteAdminIndexHtml(html) : html;
+      },
+    },
+  };
+}
 
 const api = process.env.API_URL ?? 'http://localhost:3000';
 
@@ -35,6 +49,7 @@ export default defineConfig({
       },
       devOptions: { enabled: false },
     }),
+    adminHomeScreen(),
   ],
   server: {
     port: 5173,
