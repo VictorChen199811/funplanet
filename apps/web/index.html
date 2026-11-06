@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="FUNPLANET" />
     <meta name="description" content="FUNPLANET Fun星球戰鬥陀螺：查看賽事、報名、報到與賽季排名。" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -11,6 +15,27 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var admin = location.pathname === '/admin' || location.pathname.indexOf('/admin/') === 0;
+        var href = admin ? '/admin.webmanifest' : '/manifest.webmanifest';
+        var links = document.querySelectorAll('link[rel="manifest"]');
+        if (links.length === 0) {
+          var link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = href;
+          document.head.appendChild(link);
+        } else {
+          links.forEach(function (item) {
+            item.href = href;
+          });
+        }
+        var title = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (title) title.setAttribute('content', admin ? '工作台' : 'FUNPLANET');
+        var touch = document.querySelector('link[rel="apple-touch-icon"]');
+        if (touch) touch.href = admin ? '/icons/admin-apple-touch.png' : '/icons/apple-touch-icon.png';
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
