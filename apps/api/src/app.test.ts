@@ -6,6 +6,7 @@ import { checkInCode, hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { events, notifications, staffAccounts, venues } from './db/schema.js';
+import type { FormatOptions, MatchView } from '@funplanet/shared';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -43,7 +44,9 @@ async function staff(username: string) {
   return agent;
 }
 
-async function openEvent(capacity: number, pointsToWin = 4) {
+type EventValues = typeof events.$inferInsert;
+
+async function openEvent(capacity: number, pointsToWin = 4, values: Partial<EventValues> = {}, options: Partial<FormatOptions> = {}) {
   const [event] = await db
     .insert(events)
     .values({
@@ -52,7 +55,8 @@ async function openEvent(capacity: number, pointsToWin = 4) {
       startsAt: new Date(),
       capacity,
       state: 'registration',
-      formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin },
+      formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin, placings: null, playoffSize: null, ...options },
+      ...values,
     })
     .returning();
   return event!.id;
@@ -188,6 +192,70 @@ describe('比賽當天', () => {
     expect(rankings.body.state).toBe('finished');
     const champion = rankings.body.roster.find((r: { finalRank: number }) => r.finalRank === 1);
     expect(champion.entryId).toBe(m1.player1.entryId);
+  });
+});
+
+describe('名次與決賽圈', () => {
+  async function startWith(names: string[], values: Partial<EventValues>, options: Partial<FormatOptions>) {
+    const eventId = await openEvent(names.length, 3, values, options);
+    const admin = await staff('admin');
+    for (const name of names) {
+      const p = await member(name);
+      await p.post(`/api/members/events/${eventId}/entries`).expect(201);
+      const me = await p.get('/api/members/me').expect(200);
+      await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    return { eventId, admin };
+  }
+
+  /** 把所有可以打的場次打完，種子（entryId）小的一方獲勝 */
+  async function playAll(eventId: number, admin: Awaited<ReturnType<typeof staff>>) {
+    for (let guard = 0; guard < 100; guard++) {
+      const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
+      const ready = (board.body.matches as MatchView[]).find((m) => m.status === 'ready');
+      if (!ready) return board.body.matches as MatchView[];
+      const winner = Math.min(ready.player1!.entryId, ready.player2!.entryId);
+      await admin.post(`/api/staff/matches/${ready.id}/take`).expect(200);
+      await admin.post(`/api/staff/matches/${ready.id}/scores`).send({ entryId: winner, finish: 'xtreme' }).expect(201);
+      await admin.post(`/api/staff/matches/${ready.id}/complete`).expect(200);
+    }
+    throw new Error('場次打不完');
+  }
+
+  async function ranks(eventId: number) {
+    const detail = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    return new Map((detail.body.roster as { entryId: number; finalRank: number | null }[]).map((r) => [r.entryId, r.finalRank] as const));
+  }
+
+  it('3 人單淘汰加季軍賽可以完賽，首輪敗者第三名', async () => {
+    const { eventId, admin } = await startWith(['A', 'B', 'C'], {}, { thirdPlaceMatch: true });
+    const played = await playAll(eventId, admin);
+    expect(played.every((m) => m.status === 'done')).toBe(true);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    expect([...(await ranks(eventId)).values()].sort()).toEqual([1, 2, 3]);
+  });
+
+  it('單淘汰取前 6 名：加打排位賽，每個名次都分出來', async () => {
+    const { eventId, admin } = await startWith(['A', 'B', 'C', 'D', 'E', 'F'], {}, { placings: 6 });
+    const played = await playAll(eventId, admin);
+    expect(played.filter((m) => m.bracket === 'p5-6')).toHaveLength(1);
+    expect(played.filter((m) => m.bracket === 'p3-4')).toHaveLength(1);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const r = await ranks(eventId);
+    expect([...r.entries()].sort((a, b) => a[0] - b[0]).map(([, rank]) => rank)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('瑞士制打完自動產生決賽圈；取前 4 名時第 5 名以後沒有名次', async () => {
+    const { eventId, admin } = await startWith(['A', 'B', 'C', 'D', 'E', 'F'], { format: 'swiss' }, { swissRounds: 2, playoffSize: 4, placings: 4 });
+    const played = await playAll(eventId, admin);
+    const playoff = played.filter((m) => m.stage === 'playoff');
+    expect(playoff.filter((m) => m.bracket === 'main')).toHaveLength(3);
+    expect(playoff.filter((m) => m.bracket === 'p3-4')).toHaveLength(1);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const r = await ranks(eventId);
+    expect([...r.values()].filter((v) => v !== null).sort()).toEqual([1, 2, 3, 4]);
+    expect([...r.values()].filter((v) => v === null)).toHaveLength(2);
   });
 });
 

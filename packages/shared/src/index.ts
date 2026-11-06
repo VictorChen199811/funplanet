@@ -101,6 +101,39 @@ export interface FormatOptions {
   thirdPlaceMatch: boolean;
   swissRounds: number;
   pointsToWin: number;
+  /** 取前幾名記名次與積分；淘汰賽同輪敗者在這個名次內會加打排位賽。null 表示全部排名 */
+  placings: number | null;
+  /** 瑞士制／循環賽結束後取前幾名打單淘汰決賽圈。null 表示不打 */
+  playoffSize: number | null;
+}
+
+/** main 為賽事本身的賽程；playoff 為瑞士制／循環賽之後的決賽圈 */
+export const MATCH_STAGES = ['main', 'playoff'] as const;
+export type MatchStage = (typeof MATCH_STAGES)[number];
+
+/** 主籤表為 main；排位賽以名次區間命名，例如季軍賽 p3-4、5–8 名排位賽 p5-8 */
+export type MatchBracket = 'main' | `p${number}-${number}`;
+
+export function placementBracket(lo: number, hi: number): MatchBracket {
+  return `p${lo}-${hi}`;
+}
+
+export function placementRange(bracket: string): { lo: number; hi: number } | null {
+  const m = /^p(\d+)-(\d+)$/.exec(bracket);
+  return m ? { lo: Number(m[1]), hi: Number(m[2]) } : null;
+}
+
+export function bracketLabel(bracket: string): string | null {
+  const range = placementRange(bracket);
+  if (!range) return null;
+  if (range.lo === 3 && range.hi === 4) return '季軍賽';
+  if (range.hi === range.lo + 1) return `第 ${range.lo} 名決定戰`;
+  return `${range.lo}–${range.hi} 名排位賽`;
+}
+
+export function matchLabel(m: { stage: MatchStage; bracket: string; round: number }): string {
+  const label = bracketLabel(m.bracket) ?? `第 ${m.round} 輪`;
+  return m.stage === 'playoff' ? `決賽圈 ${label}` : label;
 }
 
 export interface EventSummary {
@@ -150,7 +183,8 @@ export interface MatchView {
   id: number;
   round: number;
   slot: number;
-  bracket: 'main' | 'third';
+  stage: MatchStage;
+  bracket: MatchBracket;
   status: MatchStatus;
   player1: MatchPlayer | null;
   player2: MatchPlayer | null;

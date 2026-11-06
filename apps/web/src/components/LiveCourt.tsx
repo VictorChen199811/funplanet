@@ -1,4 +1,4 @@
-import { FORMAT_LABELS, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
+import { FORMAT_LABELS, matchLabel, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { formatTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
@@ -29,13 +29,13 @@ export function LiveCourts({ matches, loading = false }: { matches: MatchView[];
   const extra = live.length - shown.length;
   const first = shown[0];
   if (first) {
-    const sharedRound = shown.every((m) => m.round === first.round);
+    const sharedRound = shown.every((m) => matchLabel(m) === matchLabel(first));
     return (
       <span className={styles.courts}>
-        {sharedRound && <span className={styles.round}>第 {first.round} 輪</span>}
+        {sharedRound && <span className={styles.round}>{matchLabel(first)}</span>}
         {shown.map((m) => (
           <span key={m.id} className={styles.court}>
-            {!sharedRound && <span className={styles.round}>第 {m.round} 輪</span>}
+            {!sharedRound && <span className={styles.round}>{matchLabel(m)}</span>}
             <Bout match={m} />
           </span>
         ))}

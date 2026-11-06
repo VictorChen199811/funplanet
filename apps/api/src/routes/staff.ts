@@ -140,6 +140,8 @@ const formatOptionsSchema = z.object({
   thirdPlaceMatch: z.boolean(),
   swissRounds: z.number().int().min(1).max(12),
   pointsToWin: z.number().int().min(1).max(20),
+  placings: z.number().int().min(1, '取前幾名至少為 1').max(64, '取前幾名最多 64').nullable().default(null),
+  playoffSize: z.number().int().min(2, '決賽圈至少 2 人').max(64, '決賽圈最多 64 人').nullable().default(null),
 });
 
 const optionalDate = z

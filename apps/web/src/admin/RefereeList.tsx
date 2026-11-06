@@ -1,4 +1,4 @@
-import type { MatchView } from '@funplanet/shared';
+import { matchLabel, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { useResource } from '../lib/hooks';
@@ -32,7 +32,7 @@ export function RefereeList() {
                 return (
                   <li key={m.id}>
                     <Link to={`/admin/matches/${m.id}`} className={m.status === 'live' ? styles.queueLive : styles.queueItem}>
-                      <span className={styles.queueRound}>{m.bracket === 'third' ? '季軍賽' : `第 ${m.round} 輪`}</span>
+                      <span className={styles.queueRound}>{matchLabel(m)}</span>
                       <span className={styles.queuePlayers}>
                         <strong>{m.player1?.name}</strong>
                         <span className="muted">對</span>

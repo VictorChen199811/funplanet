@@ -11,7 +11,7 @@ import styles from './Rankings.module.css';
 function Rung({ rank, name, sub, points, detail }: { rank: number; name: string; sub: ReactNode; points: number; detail: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className={rank <= 3 ? styles.top : styles.rung}>
+    <li className={rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung}>
       <button type="button" className={styles.head} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={`${styles.rank} num`}>{rank}</span>
         <span className={styles.who}>

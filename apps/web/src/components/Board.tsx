@@ -1,4 +1,4 @@
-import type { EventBoard, MatchView } from '@funplanet/shared';
+import { bracketLabel, placementRange, type EventBoard, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
 
@@ -16,13 +16,14 @@ function Side({ player, score, won, done }: { player: MatchView['player1']; scor
   );
 }
 
-export function MatchCard({ match, href }: { match: MatchView; href?: string }) {
+export function MatchCard({ match, href, final = false }: { match: MatchView; href?: string; final?: boolean }) {
   const done = match.status === 'done';
+  const crowned = final && done && match.winnerEntryId !== null;
   const body = (
     <>
       {match.isBye ? (
         <span className={styles.winner}>
-          <span className={styles.player}>{match.player1?.name}</span>
+          <span className={styles.player}>{match.player1?.name ?? '待定'}</span>
           <span className={styles.bye}>輪空晉級</span>
         </span>
       ) : (
@@ -31,6 +32,7 @@ export function MatchCard({ match, href }: { match: MatchView; href?: string }) 
           <Side player={match.player2} score={match.score2} won={done && match.winnerEntryId === match.player2?.entryId} done={done} />
         </>
       )}
+      {crowned && <span className={styles.crown}>冠軍</span>}
       {match.status === 'live' && (
         <span className={styles.live}>
           <span className={styles.liveDot} aria-hidden="true" />
@@ -39,7 +41,7 @@ export function MatchCard({ match, href }: { match: MatchView; href?: string }) 
       )}
     </>
   );
-  const cls = match.status === 'live' ? styles.cardLive : styles.card;
+  const cls = match.status === 'live' ? styles.cardLive : crowned ? styles.cardFinal : styles.card;
   return href ? (
     <Link to={href} className={cls}>
       {body}
@@ -49,52 +51,90 @@ export function MatchCard({ match, href }: { match: MatchView; href?: string }) 
   );
 }
 
-export function Bracket({ board, matchHref }: { board: EventBoard; matchHref?: (m: MatchView) => string | undefined }) {
-  const main = board.matches.filter((m) => m.bracket === 'main');
-  const rounds = [...new Set(main.map((m) => m.round))].sort((a, b) => a - b);
-  const third = board.matches.find((m) => m.bracket === 'third');
+type MatchHref = (m: MatchView) => string | undefined;
+
+/** 排位賽依名次區間排列，大區間在前（5–8 名排位賽先於第 5 名決定戰） */
+function placementGroups(matches: MatchView[]): { bracket: string; list: MatchView[] }[] {
+  const groups: { bracket: string; lo: number; hi: number }[] = [];
+  for (const bracket of new Set(matches.map((m) => m.bracket))) {
+    const range = placementRange(bracket);
+    if (range && bracket !== 'p3-4') groups.push({ bracket, ...range });
+  }
+  groups.sort((a, b) => a.lo - b.lo || b.hi - a.hi);
+  return groups.map((g) => ({ bracket: g.bracket, list: matches.filter((m) => m.bracket === g.bracket).sort((a, b) => a.slot - b.slot) }));
+}
+
+function Placements({ matches, matchHref }: { matches: MatchView[]; matchHref?: MatchHref }) {
+  const groups = placementGroups(matches);
+  if (groups.length === 0) return null;
   return (
-    <div className={styles.bracketScroll}>
-      <ol className={styles.bracket} aria-label="賽程表">
-        {rounds.map((round) => {
-          const list = main.filter((m) => m.round === round).sort((a, b) => a.slot - b.slot);
-          return (
-            <li key={round} className={styles.round}>
-              <h3 className={styles.roundTitle}>{roundLabel(list.length, round)}</h3>
-              <ul className={styles.roundList}>
-                {list.map((m) => (
-                  <li key={m.id} className={styles.slot}>
-                    <MatchCard match={m} href={matchHref?.(m)} />
-                  </li>
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-        {third && (
-          <li className={styles.round}>
-            <h3 className={styles.roundTitle}>季軍賽</h3>
-            <ul className={styles.roundList}>
-              <li className={styles.slot}>
-                <MatchCard match={third} href={matchHref?.(third)} />
+    <div className={styles.rounds}>
+      {groups.map((g) => (
+        <section key={g.bracket}>
+          <h3 className={styles.roundTitle}>{bracketLabel(g.bracket)}</h3>
+          <ul className={styles.grid}>
+            {g.list.map((m) => (
+              <li key={m.id}>
+                <MatchCard match={m} href={matchHref?.(m)} />
               </li>
-            </ul>
-          </li>
-        )}
-      </ol>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
 
-export function RoundsList({ board, matchHref }: { board: EventBoard; matchHref?: (m: MatchView) => string | undefined }) {
-  const rounds = [...new Set(board.matches.map((m) => m.round))].sort((a, b) => b - a);
+export function Bracket({ matches, matchHref }: { matches: MatchView[]; matchHref?: MatchHref }) {
+  const main = matches.filter((m) => m.bracket === 'main');
+  const rounds = [...new Set(main.map((m) => m.round))].sort((a, b) => a - b);
+  const third = matches.find((m) => m.bracket === 'p3-4');
+  const finalRound = rounds[rounds.length - 1];
+  return (
+    <div className="stack">
+      <div className={styles.bracketScroll}>
+        <ol className={styles.bracket} aria-label="賽程表">
+          {rounds.map((round) => {
+            const list = main.filter((m) => m.round === round).sort((a, b) => a.slot - b.slot);
+            return (
+              <li key={round} className={styles.round}>
+                <h3 className={styles.roundTitle}>{roundLabel(list.length, round)}</h3>
+                <ul className={styles.roundList}>
+                  {list.map((m) => (
+                    <li key={m.id} className={styles.slot}>
+                      <MatchCard match={m} href={matchHref?.(m)} final={round === finalRound} />
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            );
+          })}
+          {third && (
+            <li className={styles.round}>
+              <h3 className={styles.roundTitle}>季軍賽</h3>
+              <ul className={styles.roundList}>
+                <li className={styles.slot}>
+                  <MatchCard match={third} href={matchHref?.(third)} />
+                </li>
+              </ul>
+            </li>
+          )}
+        </ol>
+      </div>
+      <Placements matches={matches} matchHref={matchHref} />
+    </div>
+  );
+}
+
+export function RoundsList({ matches, matchHref }: { matches: MatchView[]; matchHref?: MatchHref }) {
+  const rounds = [...new Set(matches.map((m) => m.round))].sort((a, b) => b - a);
   return (
     <div className={styles.rounds}>
       {rounds.map((round) => (
         <section key={round}>
           <h3 className={styles.roundTitle}>第 {round} 輪</h3>
           <ul className={styles.grid}>
-            {board.matches
+            {matches
               .filter((m) => m.round === round)
               .sort((a, b) => a.slot - b.slot)
               .map((m) => (
@@ -143,13 +183,21 @@ export function Standings({ board }: { board: EventBoard }) {
   );
 }
 
-export function BoardView({ board, matchHref }: { board: EventBoard; matchHref?: (m: MatchView) => string | undefined }) {
+export function BoardView({ board, matchHref }: { board: EventBoard; matchHref?: MatchHref }) {
   if (board.matches.length === 0) return <p className="muted">尚未產生賽程。</p>;
-  if (board.format === 'single_elimination') return <Bracket board={board} matchHref={matchHref} />;
+  const main = board.matches.filter((m) => m.stage === 'main');
+  if (board.format === 'single_elimination') return <Bracket matches={main} matchHref={matchHref} />;
+  const playoff = board.matches.filter((m) => m.stage === 'playoff');
   return (
     <div className="stack">
+      {playoff.length > 0 && (
+        <section className="stack">
+          <h3 className={styles.roundTitle}>決賽圈</h3>
+          <Bracket matches={playoff} matchHref={matchHref} />
+        </section>
+      )}
       <Standings board={board} />
-      <RoundsList board={board} matchHref={matchHref} />
+      <RoundsList matches={main} matchHref={matchHref} />
     </div>
   );
 }

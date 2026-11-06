@@ -1,4 +1,4 @@
-import { FINISH_LABELS, FINISH_POINTS, FINISH_TYPES, type EventBoard, type FinishType, type MatchDetail, type MatchPlayer } from '@funplanet/shared';
+import { FINISH_LABELS, FINISH_POINTS, FINISH_TYPES, matchLabel, type EventBoard, type FinishType, type MatchDetail, type MatchPlayer } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -93,7 +93,7 @@ export function MatchScore() {
         <Link to="/admin/referee">判分列表</Link>　<Link to={`/admin/events/${m.eventId}`}>{m.eventName}</Link>
       </p>
       <h1 className="page-title">
-        {m.bracket === 'third' ? '季軍賽' : `第 ${m.round} 輪`}
+        {matchLabel(m)}
         {pointsToWin !== undefined && <span className={styles.target}>先得 {pointsToWin} 分</span>}
       </h1>
 

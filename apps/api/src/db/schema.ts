@@ -1,4 +1,15 @@
-import type { EntryStatus, EventFormat, EventState, FinishType, FormatOptions, MatchStatus, SeasonQualifiers, StaffRole } from '@funplanet/shared';
+import type {
+  EntryStatus,
+  EventFormat,
+  EventState,
+  FinishType,
+  FormatOptions,
+  MatchBracket,
+  MatchStage,
+  MatchStatus,
+  SeasonQualifiers,
+  StaffRole,
+} from '@funplanet/shared';
 import type { PointsRule } from '@funplanet/domain';
 import { sql } from 'drizzle-orm';
 import {
@@ -110,7 +121,7 @@ export const events = pgTable(
     formatOptions: jsonb('format_options')
       .$type<FormatOptions>()
       .notNull()
-      .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 }),
+      .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null }),
     capacity: integer('capacity').notNull().default(32),
     entryFee: integer('entry_fee').notNull().default(0),
     prizes: text('prizes').notNull().default(''),
@@ -157,7 +168,8 @@ export const matches = pgTable(
       .references(() => events.id, { onDelete: 'cascade' }),
     round: integer('round').notNull(),
     slot: integer('slot').notNull(),
-    bracket: text('bracket').$type<'main' | 'third'>().notNull().default('main'),
+    stage: text('stage').$type<MatchStage>().notNull().default('main'),
+    bracket: text('bracket').$type<MatchBracket>().notNull().default('main'),
     player1EntryId: integer('player1_entry_id').references(() => entries.id),
     player2EntryId: integer('player2_entry_id').references(() => entries.id),
     score1: integer('score1').notNull().default(0),
@@ -171,7 +183,7 @@ export const matches = pgTable(
     completedAt: ts('completed_at'),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('matches_position_idx').on(t.eventId, t.bracket, t.round, t.slot)],
+  (t) => [uniqueIndex('matches_position_idx').on(t.eventId, t.stage, t.bracket, t.round, t.slot)],
 );
 
 export const scores = pgTable(

@@ -25,6 +25,15 @@
   composes: rung;
 }
 
+/* 榜首墊金底並向兩側略為外擴，讓數字與名字仍對齊下方各列 */
+.first {
+  composes: top;
+  margin: 0 calc(var(--space-3) * -1);
+  padding: 0 var(--space-3);
+  background: var(--gold-wash);
+  border-bottom-color: var(--gold);
+}
+
 .head {
   display: grid;
   grid-template-columns: 2.5ch minmax(0, 1fr) auto;
@@ -53,6 +62,7 @@
 
 .top .rank {
   font-size: var(--fs-lg);
+  color: var(--gold-deep);
 }
 
 .who {
@@ -112,5 +122,10 @@
 
   .detail {
     padding-left: calc(3ch + var(--space-4));
+  }
+
+  .first {
+    margin: 0 calc(var(--space-4) * -1);
+    padding: 0 var(--space-4);
   }
 }

@@ -6,10 +6,13 @@ interface Props {
   title?: string;
 }
 
+const STAR_FILL = { fill: 'var(--gold)' };
+
 export function Logo({ className, title = 'FUNPLANET' }: Props) {
   return (
     <svg className={className} viewBox={LOGO_VIEWBOX} role="img" aria-label={title}>
-      <path fillRule="evenodd" d={`${STAR_PATH} ${MARK_PATH} ${WORDMARK_PATH}`} />
+      <path fillRule="evenodd" d={`${MARK_PATH} ${WORDMARK_PATH}`} />
+      <path fillRule="evenodd" d={STAR_PATH} style={STAR_FILL} />
     </svg>
   );
 }
@@ -17,7 +20,8 @@ export function Logo({ className, title = 'FUNPLANET' }: Props) {
 export function Mark({ className, title = 'FUNPLANET' }: Props) {
   return (
     <svg className={className} viewBox={MARK_VIEWBOX} role="img" aria-label={title}>
-      <path fillRule="evenodd" d={`${STAR_PATH} ${MARK_PATH}`} />
+      <path fillRule="evenodd" d={MARK_PATH} />
+      <path fillRule="evenodd" d={STAR_PATH} style={STAR_FILL} />
     </svg>
   );
 }
@@ -40,7 +44,7 @@ export function OrbitingMark({ className, label = '載入中' }: Props & { label
       <path fillRule="evenodd" d={MARK_PATH} />
       <g transform={`translate(${STAR_HOME.x} ${STAR_HOME.y})`}>
         <g>
-          <path fillRule="evenodd" d={STAR_PATH} transform={`translate(${-STAR_HOME.x} ${-STAR_HOME.y})`} />
+          <path fillRule="evenodd" d={STAR_PATH} style={STAR_FILL} transform={`translate(${-STAR_HOME.x} ${-STAR_HOME.y})`} />
           {!reduced && (
             <animateMotion
               path={STAR_ORBIT}

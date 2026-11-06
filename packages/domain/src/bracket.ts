@@ -1,11 +1,10 @@
+import { placementBracket, type MatchBracket } from '@funplanet/shared';
 import { shuffle, type Rng } from './rng.js';
-
-export type BracketKind = 'main' | 'third';
 
 export interface PlannedMatch {
   round: number;
   slot: number;
-  bracket: BracketKind;
+  bracket: MatchBracket;
   player1: number | null;
   player2: number | null;
   winner: number | null;
@@ -17,13 +16,13 @@ export interface PlannedMatch {
 export interface MatchResult {
   round: number;
   slot: number;
-  bracket: BracketKind;
+  bracket: MatchBracket;
   player1: number | null;
   player2: number | null;
   winner: number | null;
 }
 
-export function matchKey(m: { bracket: BracketKind; round: number; slot: number }): string {
+export function matchKey(m: { bracket: string; round: number; slot: number }): string {
   return `${m.bracket}:${m.round}:${m.slot}`;
 }
 
@@ -31,10 +30,6 @@ export function bracketSize(players: number): number {
   let size = 2;
   while (size < players) size *= 2;
   return size;
-}
-
-export function roundCount(size: number): number {
-  return Math.log2(size);
 }
 
 /** 標準種子排位：1 對最後一種子，前段種子分散到不同半區 */
@@ -47,111 +42,225 @@ export function seedOrder(size: number): number[] {
   return order;
 }
 
+/** 某場的勝方或敗方 */
+export interface Feed {
+  from: string;
+  take: 'winner' | 'loser';
+}
+
+export interface LayoutMatch {
+  bracket: MatchBracket;
+  round: number;
+  slot: number;
+  /** 主籤表首輪依種子排入；第二位為 null 表示輪空 */
+  seeds?: [number, number | null];
+  /** 其餘場次由前面場次的勝敗方遞補；第二位為 null 表示輪空 */
+  feeds?: [Feed, Feed | null];
+}
+
+/** 這些來源的選手都拿到 place；多於一位時並列 */
+export interface PlacementRule {
+  place: number;
+  from: Feed[];
+}
+
+export interface EliminationLayout {
+  /** 依晉級先後排列：每場的來源都在它前面 */
+  matches: LayoutMatch[];
+  placements: PlacementRule[];
+}
+
+/** 名次在這個數字以內的同輪敗者要加打排位賽；有季軍賽時至少到第 3 名 */
+export function classificationDepth(options: { thirdPlaceMatch: boolean; placings: number | null }): number {
+  return Math.max(options.placings ?? 0, options.thirdPlaceMatch ? 3 : 0);
+}
+
+/**
+ * 單淘汰的完整結構。主籤表第 r 輪的敗者從第 size/2^r + 1 名起並列；
+ * 起始名次在 depth 以內的組別再打一輪，勝方與敗方各自成組往下分，直到名次確定。
+ */
+export function eliminationLayout(players: number, depth: number): EliminationLayout {
+  if (players < 2) throw new Error('至少需要 2 位選手才能產生賽程');
+  const size = bracketSize(players);
+  const rounds = Math.log2(size);
+  const order = seedOrder(size);
+  const matches: LayoutMatch[] = [];
+  const placements: PlacementRule[] = [];
+
+  for (let slot = 0; slot < size / 2; slot++) {
+    const b = order[slot * 2 + 1]!;
+    matches.push({ bracket: 'main', round: 1, slot, seeds: [order[slot * 2]!, b <= players ? b : null] });
+  }
+  for (let round = 2; round <= rounds; round++) {
+    for (let slot = 0; slot < size / 2 ** round; slot++) {
+      const prev = (s: number): Feed => ({ from: matchKey({ bracket: 'main', round: round - 1, slot: s }), take: 'winner' });
+      matches.push({ bracket: 'main', round, slot, feeds: [prev(slot * 2), prev(slot * 2 + 1)] });
+    }
+  }
+
+  /** 依種子預期的勝方與敗方，排位賽照預期敗者的種子排入，讓前段種子不會太早碰頭 */
+  const expectedSeeds = new Map<string, { winner: number; loser: number }>();
+  for (const m of matches) {
+    const [a, b] = m.seeds ?? m.feeds!.map((f) => expectedSeeds.get(f!.from)!.winner);
+    expectedSeeds.set(matchKey(m), { winner: Math.min(a!, b ?? Infinity), loser: Math.max(a!, b ?? 0) });
+  }
+
+  placements.push({ place: 1, from: [{ from: matchKey({ bracket: 'main', round: rounds, slot: 0 }), take: 'winner' }] });
+  for (let round = 1; round <= rounds; round++) {
+    const losers = matches
+      .filter((m) => m.bracket === 'main' && m.round === round && !isByeSlot(m))
+      .sort((x, y) => expectedSeeds.get(matchKey(x))!.loser - expectedSeeds.get(matchKey(y))!.loser)
+      .map((m): Feed => ({ from: matchKey(m), take: 'loser' }));
+    addGroup(size / 2 ** round + 1, losers);
+  }
+  return { matches, placements };
+
+  function addGroup(lo: number, entrants: Feed[]) {
+    if (entrants.length === 0) return;
+    if (entrants.length === 1 || lo > depth) {
+      placements.push({ place: lo, from: entrants });
+      return;
+    }
+    const groupSize = bracketSize(entrants.length);
+    const groupOrder = seedOrder(groupSize);
+    const bracket = placementBracket(lo, lo + entrants.length - 1);
+    const slots: { top: number; bottom: number; key: string; bye: boolean }[] = [];
+    for (let slot = 0; slot < groupSize / 2; slot++) {
+      const top = groupOrder[slot * 2]!;
+      const bottom = groupOrder[slot * 2 + 1]!;
+      const a = entrants[top - 1]!;
+      const b = entrants[bottom - 1] ?? null;
+      const m: LayoutMatch = { bracket, round: 1, slot, feeds: [a, b] };
+      matches.push(m);
+      slots.push({ top, bottom, key: matchKey(m), bye: b === null });
+    }
+    addGroup(
+      lo,
+      [...slots].sort((x, y) => x.top - y.top).map((s) => ({ from: s.key, take: 'winner' })),
+    );
+    addGroup(
+      lo + groupSize / 2,
+      slots
+        .filter((s) => !s.bye)
+        .sort((x, y) => x.bottom - y.bottom)
+        .map((s) => ({ from: s.key, take: 'loser' })),
+    );
+  }
+}
+
+function isByeSlot(m: LayoutMatch): boolean {
+  return m.seeds ? m.seeds[1] === null : m.feeds?.[1] === null;
+}
+
 export interface SingleEliminationOptions {
   seeding: 'registration' | 'random';
-  thirdPlaceMatch: boolean;
+  depth: number;
   rng?: Rng;
 }
 
 /**
- * 產生完整單淘汰賽程。entryIds 依報名順序傳入；
+ * 產生完整單淘汰賽程。entryIds 依種子順序傳入（報名順序或分組賽名次）；
  * 輪空給前段種子，第一輪輪空直接晉級。
  */
 export function singleEliminationPlan(entryIds: readonly number[], options: SingleEliminationOptions): PlannedMatch[] {
-  if (entryIds.length < 2) throw new Error('至少需要 2 位選手才能產生賽程');
   const seeds = options.seeding === 'random' ? shuffle(entryIds, options.rng) : [...entryIds];
-  const size = bracketSize(seeds.length);
-  const rounds = roundCount(size);
-  const order = seedOrder(size);
-  const matches: PlannedMatch[] = [];
-
-  for (let slot = 0; slot < size / 2; slot++) {
-    const p1 = seeds[order[slot * 2]! - 1] ?? null;
-    const p2 = seeds[order[slot * 2 + 1]! - 1] ?? null;
-    const isBye = p1 === null || p2 === null;
-    matches.push({
-      round: 1,
-      slot,
-      bracket: 'main',
-      player1: p1 ?? p2,
-      player2: p1 === null ? null : p2,
-      winner: isBye ? (p1 ?? p2) : null,
+  const layout = eliminationLayout(seeds.length, options.depth);
+  const matches: PlannedMatch[] = layout.matches.map((m) => {
+    const player1 = m.seeds ? seeds[m.seeds[0] - 1]! : null;
+    const player2 = m.seeds && m.seeds[1] !== null ? seeds[m.seeds[1] - 1]! : null;
+    const isBye = isByeSlot(m);
+    return {
+      round: m.round,
+      slot: m.slot,
+      bracket: m.bracket,
+      player1,
+      player2,
+      winner: m.seeds && isBye ? player1 : null,
       score1: 0,
       score2: 0,
       isBye,
-    });
-  }
-
-  for (let round = 2; round <= rounds; round++) {
-    const count = size / 2 ** round;
-    for (let slot = 0; slot < count; slot++) {
-      matches.push({ round, slot, bracket: 'main', player1: null, player2: null, winner: null, score1: 0, score2: 0, isBye: false });
-    }
-  }
-
-  if (options.thirdPlaceMatch && rounds >= 2) {
-    matches.push({ round: rounds, slot: 0, bracket: 'third', player1: null, player2: null, winner: null, score1: 0, score2: 0, isBye: false });
-  }
-
-  const expected = expectedSingleEliminationPlayers(matches);
+    };
+  });
+  const expected = expectedEliminationPlayers(layout, matches);
   for (const m of matches) {
-    if (m.round === 1 && m.bracket === 'main') continue;
     const next = expected.get(matchKey(m));
-    if (next) {
-      m.player1 = next.player1;
-      m.player2 = next.player2;
-    }
+    if (!next) continue;
+    m.player1 = next.player1;
+    m.player2 = next.player2;
+    if (next.winner !== undefined) m.winner = next.winner;
   }
   return matches;
 }
 
-function loserOf(m: MatchResult): number | null {
-  if (m.winner === null) return null;
-  if (m.player1 === m.winner) return m.player2;
-  return m.player1;
+export interface ExpectedSlot {
+  player1: number | null;
+  player2: number | null;
+  /** 只有輪空場的勝方由晉級決定 */
+  winner?: number | null;
+}
+
+function pick(feed: Feed | null, state: Map<string, MatchResult>): number | null {
+  if (!feed) return null;
+  const m = state.get(feed.from);
+  if (!m || m.winner === null) return null;
+  if (feed.take === 'winner') return m.winner;
+  return m.player1 === m.winner ? m.player2 : m.player1;
 }
 
 /**
- * 依前一輪的勝方，算出第二輪之後每場應該是誰對誰。
+ * 依已完賽的結果，算出非首輪場次每場應該是誰對誰。
  * 呼叫端比對資料庫現況，有差異就更新。
  */
-export function expectedSingleEliminationPlayers(
-  matches: readonly MatchResult[],
-): Map<string, { player1: number | null; player2: number | null }> {
-  const byKey = new Map(matches.map((m) => [matchKey(m), m] as const));
-  const mainRounds = Math.max(...matches.filter((m) => m.bracket === 'main').map((m) => m.round));
-  const result = new Map<string, { player1: number | null; player2: number | null }>();
-
-  for (let round = 2; round <= mainRounds; round++) {
-    for (const m of matches) {
-      if (m.bracket !== 'main' || m.round !== round) continue;
-      const a = byKey.get(matchKey({ bracket: 'main', round: round - 1, slot: m.slot * 2 }));
-      const b = byKey.get(matchKey({ bracket: 'main', round: round - 1, slot: m.slot * 2 + 1 }));
-      result.set(matchKey(m), { player1: a?.winner ?? null, player2: b?.winner ?? null });
-    }
+export function expectedEliminationPlayers(layout: EliminationLayout, results: readonly MatchResult[]): Map<string, ExpectedSlot> {
+  const state = new Map(results.map((m) => [matchKey(m), { ...m }] as const));
+  const out = new Map<string, ExpectedSlot>();
+  for (const m of layout.matches) {
+    if (!m.feeds) continue;
+    const key = matchKey(m);
+    const slot: ExpectedSlot = { player1: pick(m.feeds[0], state), player2: pick(m.feeds[1], state) };
+    if (m.feeds[1] === null) slot.winner = slot.player1;
+    out.set(key, slot);
+    const current = state.get(key);
+    if (current) Object.assign(current, { player1: slot.player1, player2: slot.player2, winner: slot.winner !== undefined ? slot.winner : current.winner });
   }
-
-  const third = byKey.get(matchKey({ bracket: 'third', round: mainRounds, slot: 0 }));
-  if (third) {
-    const semiA = byKey.get(matchKey({ bracket: 'main', round: mainRounds - 1, slot: 0 }));
-    const semiB = byKey.get(matchKey({ bracket: 'main', round: mainRounds - 1, slot: 1 }));
-    result.set(matchKey(third), {
-      player1: semiA ? loserOf(semiA) : null,
-      player2: semiB ? loserOf(semiB) : null,
-    });
-  }
-  return result;
+  return out;
 }
 
-/** 這場的結果會影響到的後續場次（單淘汰） */
-export function singleEliminationDownstream(
-  match: { bracket: BracketKind; round: number; slot: number },
-  mainRounds: number,
-): { bracket: BracketKind; round: number; slot: number }[] {
-  if (match.bracket === 'third' || match.round >= mainRounds) return [];
-  const out: { bracket: BracketKind; round: number; slot: number }[] = [
-    { bracket: 'main', round: match.round + 1, slot: Math.floor(match.slot / 2) },
-  ];
-  if (match.round === mainRounds - 1) out.push({ bracket: 'third', round: mainRounds, slot: 0 });
+export function eliminationPlacements(layout: EliminationLayout, results: readonly MatchResult[]): Map<number, number> {
+  const state = new Map(results.map((m) => [matchKey(m), m] as const));
+  const ranks = new Map<number, number>();
+  for (const rule of layout.placements) {
+    for (const feed of rule.from) {
+      const id = pick(feed, state);
+      if (id !== null) ranks.set(id, rule.place);
+    }
+  }
+  return ranks;
+}
+
+/** 這場的結果會影響到的所有後續場次（含輪空場之後的場次） */
+export function eliminationDownstream(layout: EliminationLayout, match: { bracket: string; round: number; slot: number }): Set<string> {
+  const out = new Set<string>();
+  const queue = [matchKey(match)];
+  while (queue.length) {
+    const key = queue.pop()!;
+    for (const m of layout.matches) {
+      const next = matchKey(m);
+      if (out.has(next) || !m.feeds?.some((f) => f?.from === key)) continue;
+      out.add(next);
+      queue.push(next);
+    }
+  }
   return out;
+}
+
+/** 主籤表首輪的選手，即這個淘汰賽的參賽者 */
+export function eliminationEntrants(results: readonly MatchResult[]): number[] {
+  const ids = new Set<number>();
+  for (const m of results) {
+    if (m.bracket !== 'main' || m.round !== 1) continue;
+    if (m.player1 !== null) ids.add(m.player1);
+    if (m.player2 !== null) ids.add(m.player2);
+  }
+  return [...ids];
 }
