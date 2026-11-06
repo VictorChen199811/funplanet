@@ -1,8 +1,9 @@
 import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type Notification } from '@funplanet/shared';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Avatar } from '../components/Avatar';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
-import { api, patch, post } from '../lib/api';
+import { api, del, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
@@ -85,6 +86,7 @@ function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member)
       </label>
       <label className="field">
         <span className="field-label">Instagram 帳號</span>
+        <span className="field-hint">會連結在排名上你的名字下方。</span>
         <input
           className="input"
           value={form.instagram}
@@ -95,6 +97,7 @@ function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member)
       </label>
       <label className="field">
         <span className="field-label">自我介紹</span>
+        <span className="field-hint">會顯示在排名上，最多 120 字。</span>
         <textarea className="textarea" rows={3} value={form.bio} maxLength={120} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
       </label>
       <div className="cluster">
@@ -108,6 +111,139 @@ function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member)
   );
 }
 
+function AvatarField({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
+  const upload = useAction((file: File) => {
+    const body = new FormData();
+    body.append('avatar', file);
+    return api<Member>('/members/me/avatar', { method: 'POST', body });
+  });
+  const reset = useAction(() => del<Member>('/members/me/avatar'));
+  const error = upload.error ?? reset.error;
+
+  return (
+    <div className="field">
+      <span className="field-label">頭像</span>
+      <span className="field-hint">預設使用 Google 頭像。可以上傳 PNG、JPG 或 WebP，2MB 以內，建議正方形。</span>
+      <div className="cluster">
+        <Avatar src={member.avatarUrl} name={member.displayName} size={56} />
+        <label className="btn btn-outline btn-small">
+          {upload.pending ? '上傳中' : '上傳頭像'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="visually-hidden"
+            disabled={upload.pending}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              const m = await upload.run(file);
+              if (m) onSaved(m);
+            }}
+          />
+        </label>
+        {member.customAvatar && (
+          <button
+            type="button"
+            className="btn-link"
+            disabled={reset.pending}
+            onClick={async () => {
+              const m = await reset.run();
+              if (m) onSaved(m);
+            }}
+          >
+            改回 Google 頭像
+          </button>
+        )}
+      </div>
+      {error && <ErrorNote message={error} />}
+    </div>
+  );
+}
+
+function TeamField({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
+  const { config } = useApp();
+  const [teamId, setTeamId] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const choose = useAction(() => put<Member>('/members/me/team', { teamId: Number(teamId) }));
+  const picked = config.teams.find((t) => String(t.id) === teamId);
+
+  if (!member.canChooseTeam) {
+    return (
+      <div className={styles.team}>
+        {member.team ? (
+          <p className={styles.teamName}>
+            {member.team.logoUrl && <img className={styles.teamLogo} src={member.team.logoUrl} alt="" />}
+            {member.team.name}
+            {member.isCaptain && <span className="muted">隊長</span>}
+          </p>
+        ) : (
+          <p>目前沒有戰隊。</p>
+        )}
+        <p className="field-hint">戰隊已鎖定，要更換請聯絡管理員。</p>
+      </div>
+    );
+  }
+
+  if (config.teams.length === 0) return <p className="muted">目前沒有可加入的戰隊。</p>;
+
+  return (
+    <div className={styles.teamPick}>
+      <form
+        className={styles.inline}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (picked) setConfirming(true);
+        }}
+      >
+        <label className="field">
+          <span className="field-label">選擇戰隊</span>
+          <span className="field-hint">只能選一次，選定後要換隊需聯絡管理員。</span>
+          <select
+            className="select"
+            value={teamId}
+            required
+            disabled={confirming}
+            onChange={(e) => setTeamId(e.target.value)}
+          >
+            <option value="">請選擇</option>
+            {config.teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!confirming && (
+          <button type="submit" className="btn btn-outline" disabled={!picked}>
+            加入戰隊
+          </button>
+        )}
+      </form>
+      {confirming && picked && (
+        <div className="cluster">
+          <span>確定加入「{picked.name}」？之後不能自己更改。</span>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={choose.pending}
+            onClick={async () => {
+              const m = await choose.run();
+              if (m) onSaved(m);
+            }}
+          >
+            確定加入
+          </button>
+          <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
+            再想想
+          </button>
+        </div>
+      )}
+      {choose.error && <ErrorNote message={choose.error} />}
+    </div>
+  );
+}
+
 function EntryList({ entries, empty }: { entries: MemberEntry[]; empty: ReactNode }) {
   const active = entries.filter((e) => e.status !== 'cancelled');
   if (active.length === 0) return <p className="muted">{empty}</p>;
@@ -116,7 +252,10 @@ function EntryList({ entries, empty }: { entries: MemberEntry[]; empty: ReactNod
       {active.map((e) => (
         <li key={e.id}>
           <Link to={`/events/${e.eventId}`} className={styles.entry}>
-            <span className={styles.entryName}>{e.eventName}</span>
+            <span className={styles.entryName}>
+              {e.eventName}
+              {e.life > 1 && <span className="muted">　第 {e.life} 次報名</span>}
+            </span>
             <span className={styles.entryMeta}>
               {formatDay(e.startsAt)} {formatTime(e.startsAt)}
             </span>
@@ -294,9 +433,12 @@ export function AccountPage() {
       <section className={styles.pass} aria-labelledby="pass-title">
         <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={176} height={176} />
         <div className={styles.passText}>
-          <h2 id="pass-title" className={styles.passName}>
-            {member.displayName}
-          </h2>
+          <div className={styles.passHead}>
+            <Avatar src={member.avatarUrl} name={member.displayName} size={44} />
+            <h2 id="pass-title" className={styles.passName}>
+              {member.displayName}
+            </h2>
+          </div>
           <p className="num">選手編號 {member.memberNo}</p>
           {member.team && (
             <p>
@@ -339,6 +481,11 @@ export function AccountPage() {
         <Notifications />
       </section>
 
+      <section className="section">
+        <h2 className="section-title">戰隊</h2>
+        <TeamField member={member} onSaved={setMember} />
+      </section>
+
       {member.isCaptain && member.team && (
         <section className="section">
           <h2 className="section-title">管理戰隊</h2>
@@ -348,7 +495,10 @@ export function AccountPage() {
 
       <section className="section">
         <h2 className="section-title">選手資料</h2>
-        <ProfileForm member={member} onSaved={setMember} />
+        <div className={styles.stack}>
+          <AvatarField member={member} onSaved={setMember} />
+          <ProfileForm member={member} onSaved={setMember} />
+        </div>
       </section>
 
       <section className="section">

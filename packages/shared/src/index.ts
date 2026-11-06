@@ -105,6 +105,13 @@ export interface FormatOptions {
   placings: number | null;
   /** 瑞士制／循環賽結束後取前幾名打單淘汰決賽圈。null 表示不打 */
   playoffSize: number | null;
+  /** 每人最多報名幾次（買命）。只有單淘汰可以大於 1，每次報名在籤表上各占一個位置 */
+  maxEntries: number;
+}
+
+/** 同一人第 2 次以後的報名，名字後面加上「#2」區分 */
+export function lifeName(name: string, life: number): string {
+  return life > 1 ? `${name} #${life}` : name;
 }
 
 /** main 為賽事本身的賽程；playoff 為瑞士制／循環賽之後的決賽圈 */
@@ -159,7 +166,8 @@ export interface EventDetail extends EventSummary {
   formatOptions: FormatOptions;
   publicRoster: boolean;
   roster: RosterEntry[];
-  myEntry: MyEntry | null;
+  /** 自己在這場的報名，依報名先後；買命時會有多筆 */
+  myEntries: MyEntry[];
 }
 
 export interface RosterEntry {
@@ -173,6 +181,7 @@ export interface RosterEntry {
 
 export interface MyEntry {
   id: number;
+  life: number;
   status: EntryStatus;
   position: number;
   waitlistPosition: number | null;
@@ -237,6 +246,8 @@ export interface PlayerRanking {
   name: string;
   avatarUrl: string | null;
   teamName: string | null;
+  instagram: string;
+  bio: string;
   points: number;
   champions: number;
   runnersUp: number;
@@ -265,10 +276,14 @@ export interface Member {
   memberNo: string;
   displayName: string;
   email: string | null;
+  /** 目前顯示的頭像：自訂頭像優先，其次是 Google 頭像 */
   avatarUrl: string | null;
+  customAvatar: boolean;
   bio: string;
   instagram: string;
   team: TeamSummary | null;
+  /** 還沒有戰隊、也還沒自行選過，才能自己選一次 */
+  canChooseTeam: boolean;
   isCaptain: boolean;
   profileComplete: boolean;
 }
@@ -280,6 +295,7 @@ export interface MemberEntry {
   venueId: string;
   startsAt: string;
   eventState: EventState;
+  life: number;
   status: EntryStatus;
   waitlistPosition: number | null;
   checkedIn: boolean;
@@ -327,6 +343,8 @@ export interface CheckInResult {
   memberNo: string;
   status: EntryStatus;
   alreadyCheckedIn: boolean;
+  /** 這次掃碼完成報到的筆數；買命的選手一次報到全部報名 */
+  checkedInCount: number;
 }
 
 export interface ScoreRecord {

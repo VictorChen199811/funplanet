@@ -1,6 +1,7 @@
 import type { Member, PlayerRanking, TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
+import { Avatar } from '../components/Avatar';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
 import { useApp } from '../lib/app';
@@ -8,12 +9,29 @@ import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './Rankings.module.css';
 
-function Rung({ rank, name, sub, points, detail }: { rank: number; name: ReactNode; sub: ReactNode; points: number; detail: ReactNode }) {
+function Rung({
+  rank,
+  avatar,
+  name,
+  sub,
+  profile,
+  points,
+  detail,
+}: {
+  rank: number;
+  avatar: ReactNode;
+  name: ReactNode;
+  sub: ReactNode;
+  profile?: ReactNode;
+  points: number;
+  detail: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <li className={rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung}>
       <button type="button" className={styles.head} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={`${styles.rank} num`}>{rank}</span>
+        {avatar}
         <span className={styles.who}>
           <span className={styles.name}>{name}</span>
           <span className={styles.sub}>{sub}</span>
@@ -23,8 +41,23 @@ function Rung({ rank, name, sub, points, detail }: { rank: number; name: ReactNo
           <span className={styles.unit}>分</span>
         </span>
       </button>
+      {profile && <div className={styles.profile}>{profile}</div>}
       {open && <div className={styles.detail}>{detail}</div>}
     </li>
+  );
+}
+
+function playerProfile(p: PlayerRanking) {
+  if (!p.instagram && !p.bio) return null;
+  return (
+    <>
+      {p.instagram && (
+        <a className={styles.instagram} href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
+          @{p.instagram}
+        </a>
+      )}
+      {p.bio && <p className={styles.bio}>{p.bio}</p>}
+    </>
   );
 }
 
@@ -95,14 +128,24 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
   return (
     <ol className={className ?? styles.ladder}>
       {rows.map((p) => (
-        <Rung key={p.userId} rank={p.rank} name={<PlayerName player={p} yours={p.userId === mineId} />} points={p.points} sub={playerSub(p)} detail={playerRecords(p)} />
+        <Rung
+          key={p.userId}
+          rank={p.rank}
+          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} />}
+          name={<PlayerName player={p} yours={p.userId === mineId} />}
+          points={p.points}
+          sub={playerSub(p)}
+          profile={playerProfile(p)}
+          detail={playerRecords(p)}
+        />
       ))}
     </ol>
   );
 }
 
 function matchesName(player: PlayerRanking, query: string): boolean {
-  return player.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+  const q = query.trim().replace(/^@/, '').toLocaleLowerCase();
+  return player.name.toLocaleLowerCase().includes(q) || player.instagram.toLocaleLowerCase().includes(q);
 }
 
 function Yours({ member, loading, row }: { member: Member | null; loading: boolean; row: PlayerRanking | undefined }) {
@@ -128,6 +171,7 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
         <Rung
           key={t.teamId}
           rank={t.rank}
+          avatar={<Avatar src={t.logoUrl} name={t.name} size={44} />}
           name={t.name}
           points={t.points}
           sub={`${t.members.length} 位隊員得分`}
@@ -181,7 +225,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
         {kind === 'players' && (
           <label className={`field ${styles.find}`}>
             <span className="field-label">查選手</span>
-            <input className="input" value={query} placeholder="姓名" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
+            <input className="input" value={query} placeholder="名稱或 Instagram" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
           </label>
         )}
       </div>

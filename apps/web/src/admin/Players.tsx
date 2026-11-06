@@ -139,7 +139,7 @@ export function Players() {
   return (
     <div className="page-wide">
       <h1 className="page-title">選手</h1>
-      <p className="page-lede">選手用 Google 登入後就會出現在這裡。可以更正名稱、分配戰隊與指定隊長。</p>
+      <p className="page-lede">選手用 Google 登入後就會出現在這裡。可以更正名稱、分配戰隊與指定隊長。選手自己選過戰隊後就不能再改，換隊在這裡處理；還沒結算的賽事會一起改到新戰隊。</p>
       <form
         className={styles.toolbar}
         onSubmit={(e) => {

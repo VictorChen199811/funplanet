@@ -1,5 +1,5 @@
 import { seatStatusForNewEntry, waitlistPromotions } from '@funplanet/domain';
-import type { CheckInResult } from '@funplanet/shared';
+import { lifeName, type CheckInResult } from '@funplanet/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, type Tx } from '../db/client.js';
 import { entries, events, users } from '../db/schema.js';
@@ -29,6 +29,23 @@ export async function applyPromotions(tx: Tx, event: EventRow): Promise<Notifica
   return items;
 }
 
+type EntryRow = typeof entries.$inferSelect;
+
+/**
+ * 這位選手下一筆報名用第幾條命。取最小的空號；同號的已取消報名先刪掉，讓唯一索引成立。
+ * 已達賽事上限時回傳 null。
+ */
+async function claimLife(tx: Tx, event: EventRow, rows: EntryRow[], userId: number): Promise<number | null> {
+  const mine = rows.filter((r) => r.userId === userId);
+  const active = new Set(mine.filter((r) => r.status !== 'cancelled').map((r) => r.life));
+  if (active.size >= event.formatOptions.maxEntries) return null;
+  let life = 1;
+  while (active.has(life)) life++;
+  const stale = mine.find((r) => r.life === life);
+  if (stale) await tx.delete(entries).where(eq(entries.id, stale.id));
+  return life;
+}
+
 export async function register(eventId: number, userId: number) {
   const pushes = await db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
@@ -38,15 +55,17 @@ export async function register(eventId: number, userId: number) {
     if (!user.profileCompletedAt) throw badRequest('請先填寫選手資料再報名');
 
     const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
-    const existing = rows.find((r) => r.userId === userId);
-    if (existing && existing.status !== 'cancelled') throw conflict('你已經報名這場賽事');
-    if (existing) await tx.delete(entries).where(eq(entries.id, existing.id));
+    const life = await claimLife(tx, event, rows, userId);
+    if (life === null) {
+      throw conflict(event.formatOptions.maxEntries > 1 ? `這場每人最多報名 ${event.formatOptions.maxEntries} 次` : '你已經報名這場賽事');
+    }
 
     const confirmed = rows.filter((r) => r.status === 'confirmed').length;
     await tx.insert(entries).values({
       eventId,
       userId,
       teamId: user.teamId,
+      life,
       status: seatStatusForNewEntry(confirmed, event.capacity),
     });
     return [] as NotificationInput[];
@@ -78,12 +97,13 @@ export async function staffAddEntry(eventId: number, userId: number, reserved: b
     const [user] = await tx.select().from(users).where(eq(users.id, userId));
     if (!user) throw notFound('找不到這位選手');
     const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
-    const existing = rows.find((r) => r.userId === userId);
-    if (existing && existing.status !== 'cancelled') throw conflict('這位選手已經報名');
-    if (existing) await tx.delete(entries).where(eq(entries.id, existing.id));
+    const life = await claimLife(tx, event, rows, userId);
+    if (life === null) {
+      throw conflict(event.formatOptions.maxEntries > 1 ? `這位選手已報名 ${event.formatOptions.maxEntries} 次，達到上限` : '這位選手已經報名');
+    }
     const confirmed = rows.filter((r) => r.status === 'confirmed').length;
     const status = reserved ? 'confirmed' : seatStatusForNewEntry(confirmed, event.capacity);
-    await tx.insert(entries).values({ eventId, userId, teamId: user.teamId, status, reserved: reserved && status === 'confirmed' });
+    await tx.insert(entries).values({ eventId, userId, teamId: user.teamId, life, status, reserved: reserved && status === 'confirmed' });
   });
 }
 
@@ -98,26 +118,46 @@ export async function setReserved(entryId: number, reserved: boolean) {
   });
 }
 
-async function markCheckedIn(tx: Tx, entry: typeof entries.$inferSelect, staffId: number, name: string, memberNo: string): Promise<CheckInResult> {
-  if (entry.status !== 'confirmed' && entry.status !== 'waitlisted') throw badRequest('這筆報名已取消或記為未到');
-  const already = entry.checkedInAt !== null;
-  if (!already) {
-    await tx.update(entries).set({ checkedInAt: new Date(), checkedInBy: staffId }).where(eq(entries.id, entry.id));
+const isActive = (e: EntryRow) => e.status === 'confirmed' || e.status === 'waitlisted';
+
+async function markCheckedIn(tx: Tx, list: EntryRow[], staffId: number, name: string, memberNo: string): Promise<CheckInResult> {
+  const active = list.filter(isActive);
+  if (active.length === 0) throw badRequest('這筆報名已取消或記為未到');
+  const pending = active.filter((e) => e.checkedInAt === null);
+  if (pending.length) {
+    await tx
+      .update(entries)
+      .set({ checkedInAt: new Date(), checkedInBy: staffId })
+      .where(inArray(entries.id, pending.map((e) => e.id)));
   }
-  return { entryId: entry.id, name, memberNo, status: entry.status, alreadyCheckedIn: already };
+  const first = pending[0] ?? active[0]!;
+  return {
+    entryId: first.id,
+    name,
+    memberNo,
+    status: active.some((e) => e.status === 'confirmed') ? 'confirmed' : 'waitlisted',
+    alreadyCheckedIn: pending.length === 0,
+    checkedInCount: pending.length,
+  };
 }
 
 export async function checkInByUser(eventId: number, userId: number, staffId: number): Promise<CheckInResult> {
   return db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (!BEFORE_START.includes(event.state)) throw badRequest('這場賽事目前不開放報到');
-    const [row] = await tx
+    const rows = await tx
       .select({ entry: entries, name: users.displayName, memberNo: users.memberNo })
       .from(entries)
       .innerJoin(users, eq(entries.userId, users.id))
       .where(and(eq(entries.eventId, eventId), eq(entries.userId, userId)));
-    if (!row) throw notFound('這位選手沒有報名本場賽事');
-    return markCheckedIn(tx, row.entry, staffId, row.name, row.memberNo);
+    if (rows.length === 0) throw notFound('這位選手沒有報名本場賽事');
+    return markCheckedIn(
+      tx,
+      rows.map((r) => r.entry),
+      staffId,
+      rows[0]!.name,
+      rows[0]!.memberNo,
+    );
   });
 }
 
@@ -131,7 +171,7 @@ export async function checkInByEntry(entryId: number, staffId: number): Promise<
     if (!row) throw notFound('找不到這筆報名');
     const event = await lockEvent(tx, row.entry.eventId);
     if (!BEFORE_START.includes(event.state)) throw badRequest('這場賽事目前不開放報到');
-    return markCheckedIn(tx, row.entry, staffId, row.name, row.memberNo);
+    return markCheckedIn(tx, [row.entry], staffId, lifeName(row.name, row.entry.life), row.memberNo);
   });
 }
 

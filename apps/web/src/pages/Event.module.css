@@ -63,6 +63,28 @@
   color: var(--ink);
 }
 
+.life {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.life + .life {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.buyBack {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  width: 100%;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
 .checked {
   display: inline-flex;
   align-items: center;

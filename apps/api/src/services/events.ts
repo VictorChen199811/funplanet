@@ -1,5 +1,5 @@
 import { waitlistPosition } from '@funplanet/domain';
-import type { EventDetail, EventSummary, RosterEntry, StaffEventDetail, StaffEventEntry } from '@funplanet/shared';
+import { lifeName, type EventDetail, type EventSummary, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, teams, users } from '../db/schema.js';
@@ -82,7 +82,7 @@ export function isRegistrationOpen(event: EventRow, now = new Date()): boolean {
 }
 
 export async function eventEntries(eventId: number, ex: Executor = db) {
-  return ex
+  const rows = await ex
     .select({
       entry: entries,
       name: users.displayName,
@@ -94,6 +94,7 @@ export async function eventEntries(eventId: number, ex: Executor = db) {
     .leftJoin(teams, eq(entries.teamId, teams.id))
     .where(eq(entries.eventId, eventId))
     .orderBy(asc(entries.id));
+  return rows.map((r) => ({ ...r, name: lifeName(r.name, r.entry.life) }));
 }
 
 export function toEntryState(e: typeof entries.$inferSelect) {
@@ -121,7 +122,7 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
         }))
     : [];
 
-  const mine = viewerUserId ? rows.find((r) => r.entry.userId === viewerUserId) : undefined;
+  const mine = viewerUserId ? rows.filter((r) => r.entry.userId === viewerUserId && r.entry.status !== 'cancelled') : [];
   const activeOrder = rows.filter((r) => r.entry.status !== 'cancelled').map((r) => r.entry.id);
 
   return {
@@ -131,15 +132,14 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
     formatOptions: event.formatOptions,
     publicRoster: event.publicRoster,
     roster,
-    myEntry: mine
-      ? {
-          id: mine.entry.id,
-          status: mine.entry.status,
-          position: activeOrder.indexOf(mine.entry.id) + 1,
-          waitlistPosition: waitlistPosition(states, mine.entry.id),
-          checkedIn: mine.entry.checkedInAt !== null,
-        }
-      : null,
+    myEntries: mine.map(({ entry }) => ({
+      id: entry.id,
+      life: entry.life,
+      status: entry.status,
+      position: activeOrder.indexOf(entry.id) + 1,
+      waitlistPosition: waitlistPosition(states, entry.id),
+      checkedIn: entry.checkedInAt !== null,
+    })),
   };
 }
 
@@ -170,10 +170,11 @@ export async function lockEvent(tx: Executor, id: number): Promise<EventRow> {
 
 export async function entriesByIds(ids: number[], ex: Executor = db) {
   if (ids.length === 0) return [];
-  return ex
-    .select({ id: entries.id, userId: entries.userId, name: users.displayName, teamName: teams.name })
+  const rows = await ex
+    .select({ id: entries.id, userId: entries.userId, life: entries.life, name: users.displayName, teamName: teams.name })
     .from(entries)
     .innerJoin(users, eq(entries.userId, users.id))
     .leftJoin(teams, eq(entries.teamId, teams.id))
     .where(inArray(entries.id, ids));
+  return rows.map((r) => ({ ...r, name: lifeName(r.name, r.life) }));
 }

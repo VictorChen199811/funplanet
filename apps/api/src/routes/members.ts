@@ -17,7 +17,7 @@ import { env, googleEnabled } from '../env.js';
 import { badRequest, forbidden, handle, idParam, notFound, parse } from '../http.js';
 import { cancelEntry, register } from '../services/entries.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
-import { findOrCreateMember, toMember } from '../services/members.js';
+import { findOrCreateMember, moveToTeam, toMember } from '../services/members.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
 
@@ -28,7 +28,7 @@ const upload = multer({
     destination: env.uploadDir,
     filename: (_req, file, cb) => {
       const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
-      cb(null, `team-${randomToken(9)}${ext}`);
+      cb(null, `${file.fieldname === 'avatar' ? 'avatar' : 'team'}-${randomToken(9)}${ext}`);
     },
   }),
   limits: { fileSize: 2 * 1024 * 1024 },
@@ -118,6 +118,47 @@ membersRouter.patch(
   }),
 );
 
+membersRouter.post(
+  '/me/avatar',
+  upload.single('avatar'),
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const [updated] = await db.update(users).set({ avatarPath: file.filename }).where(eq(users.id, member.id)).returning();
+    if (member.avatarPath) await unlink(path.join(env.uploadDir, member.avatarPath)).catch(() => {});
+    res.json(await toMember(updated!));
+  }),
+);
+
+membersRouter.delete(
+  '/me/avatar',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const [updated] = await db.update(users).set({ avatarPath: null }).where(eq(users.id, member.id)).returning();
+    if (member.avatarPath) await unlink(path.join(env.uploadDir, member.avatarPath)).catch(() => {});
+    res.json(await toMember(updated!));
+  }),
+);
+
+membersRouter.put(
+  '/me/team',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ teamId: z.number().int().positive() }), req.body);
+    const updated = await db.transaction(async (tx) => {
+      const [user] = await tx.select().from(users).where(eq(users.id, member.id)).for('update');
+      if (user!.teamId !== null || user!.teamChosenAt !== null) throw forbidden('戰隊已鎖定，要更換請聯絡管理員');
+      const [team] = await tx.select().from(teams).where(eq(teams.id, body.teamId));
+      if (!team?.active) throw badRequest('找不到這支戰隊');
+      await moveToTeam(tx, member.id, team.id);
+      const [row] = await tx.update(users).set({ teamChosenAt: new Date() }).where(eq(users.id, member.id)).returning();
+      return row!;
+    });
+    res.json(await toMember(updated));
+  }),
+);
+
 membersRouter.get(
   '/me/qr',
   handle(async (req, res) => {
@@ -146,6 +187,7 @@ membersRouter.get(
       venueId: event.venueId,
       startsAt: event.startsAt.toISOString(),
       eventState: event.state,
+      life: entry.life,
       status: entry.status,
       waitlistPosition: waitlistPosition(all.filter((e) => e.eventId === event.id).map(toEntryState), entry.id),
       checkedIn: entry.checkedInAt !== null,

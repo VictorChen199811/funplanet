@@ -1,11 +1,11 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { checkInCode, hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { events, notifications, staffAccounts, venues } from './db/schema.js';
+import { entries, events, notifications, staffAccounts, teams, venues } from './db/schema.js';
 import type { FormatOptions, MatchView } from '@funplanet/shared';
 
 const app = createApp();
@@ -55,7 +55,7 @@ async function openEvent(capacity: number, pointsToWin = 4, values: Partial<Even
       startsAt: new Date(),
       capacity,
       state: 'registration',
-      formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin, placings: null, playoffSize: null, ...options },
+      formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin, placings: null, playoffSize: null, maxEntries: 1, ...options },
       ...values,
     })
     .returning();
@@ -92,12 +92,12 @@ describe('報名', () => {
     const b = await member('乙');
     const first = await a.post(`/api/members/events/${eventId}/entries`).expect(201);
     const second = await b.post(`/api/members/events/${eventId}/entries`).expect(201);
-    expect(second.body.myEntry.status).toBe('waitlisted');
-    expect(second.body.myEntry.waitlistPosition).toBe(1);
+    expect(second.body.myEntries[0].status).toBe('waitlisted');
+    expect(second.body.myEntries[0].waitlistPosition).toBe(1);
 
-    await a.post(`/api/members/entries/${first.body.myEntry.id}/cancel`).expect(200);
+    await a.post(`/api/members/entries/${first.body.myEntries[0].id}/cancel`).expect(200);
     const after = await b.get(`/api/dojo/events/${eventId}`).expect(200);
-    expect(after.body.myEntry.status).toBe('confirmed');
+    expect(after.body.myEntries[0].status).toBe('confirmed');
     const notes = await b.get('/api/members/notifications').expect(200);
     expect(notes.body[0].title).toBe('候補轉正取');
     expect(await db.select().from(notifications)).toHaveLength(1);
@@ -235,6 +235,58 @@ describe('名次與決賽圈', () => {
     return new Map((detail.body.roster as { entryId: number; finalRank: number | null }[]).map((r) => [r.entryId, r.finalRank] as const));
   }
 
+  it('買命：同一人可報名到上限，一次掃碼全部報到，首輪不打自己，只計最好名次的積分', async () => {
+    const eventId = await openEvent(8, 3, {}, { maxEntries: 2 });
+    const admin = await staff('admin');
+    const a = await member('A');
+    await a.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const twice = await a.post(`/api/members/events/${eventId}/entries`).expect(201);
+    expect(twice.body.myEntries.map((e: { life: number }) => e.life)).toEqual([1, 2]);
+    expect(twice.body.roster.map((r: { name: string }) => r.name)).toEqual(['A', 'A #2']);
+    const third = await a.post(`/api/members/events/${eventId}/entries`);
+    expect(third.status).toBe(409);
+    for (const name of ['B', 'C']) await (await member(name)).post(`/api/members/events/${eventId}/entries`).expect(201);
+
+    const me = await a.get('/api/members/me').expect(200);
+    const scan = await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);
+    expect(scan.body.checkedInCount).toBe(2);
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    for (const entry of detail.body.entries as { id: number; checkedInAt: string | null }[]) {
+      if (!entry.checkedInAt) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    const owner = new Map((detail.body.entries as { id: number; userId: number }[]).map((e) => [e.id, e.userId] as const));
+    const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
+    for (const m of (board.body.matches as MatchView[]).filter((x) => x.round === 1 && !x.isBye)) {
+      expect(owner.get(m.player1!.entryId)).not.toBe(owner.get(m.player2!.entryId));
+    }
+
+    await playAll(eventId, admin);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const rows = await db.select().from(entries).where(eq(entries.eventId, eventId));
+    const lives = rows.filter((r) => r.userId === me.body.id).sort((x, y) => x.life - y.life);
+    expect(lives.map((r) => r.finalRank)).toEqual([1, 2]);
+    expect(lives[0]!.points).toBeGreaterThan(0);
+    expect(lives[1]!.points).toBe(0);
+  });
+
+  it('只有單淘汰可以開放買命', async () => {
+    const admin = await staff('admin');
+    const res = await admin.post('/api/staff/events').send({
+      name: '瑞士買命',
+      venueId: 'taipei',
+      seasonId: null,
+      startsAt: new Date().toISOString(),
+      capacity: 8,
+      entryFee: 0,
+      format: 'swiss',
+      formatOptions: { seeding: 'random', thirdPlaceMatch: false, swissRounds: 3, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 2 },
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('只有單淘汰可以開放買命');
+  });
+
   it('3 人單淘汰加季軍賽可以完賽，首輪敗者第三名', async () => {
     const { eventId, admin } = await startWith(['A', 'B', 'C'], {}, { thirdPlaceMatch: true });
     const played = await playAll(eventId, admin);
@@ -305,5 +357,35 @@ describe('賽季積分', () => {
     const board = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
     expect(board.body[0].points).toBe(3);
     expect(board.body[0].records.some((r: { eventId: number | null }) => r.eventId === null)).toBe(true);
+
+    await player.patch('/api/members/me').send({ displayName: '阿光', instagram: 'aguang', bio: '新手' }).expect(200);
+    const withProfile = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
+    expect(withProfile.body[0]).toMatchObject({ instagram: 'aguang', bio: '新手' });
+  });
+});
+
+describe('選手戰隊', () => {
+  it('只能自己選一次，報名中的賽事一起歸到新戰隊；之後由工作人員更換', async () => {
+    const [red, blue] = await db.insert(teams).values([{ name: '紅隊' }, { name: '藍隊' }]).returning();
+    const eventId = await openEvent(8);
+    const player = await member('阿明');
+    await player.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const before = await player.get('/api/members/me').expect(200);
+    expect(before.body.canChooseTeam).toBe(true);
+
+    const chosen = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    expect(chosen.body.team.name).toBe('紅隊');
+    expect(chosen.body.canChooseTeam).toBe(false);
+    const [entry] = await db.select().from(entries).where(eq(entries.eventId, eventId));
+    expect(entry!.teamId).toBe(red!.id);
+
+    await player.put('/api/members/me/team').send({ teamId: blue!.id }).expect(403);
+
+    const admin = await staff('admin');
+    await admin.patch(`/api/staff/players/${before.body.id}`).send({ teamId: null }).expect(200);
+    const cleared = await player.get('/api/members/me').expect(200);
+    expect(cleared.body.team).toBeNull();
+    expect(cleared.body.canChooseTeam).toBe(false);
+    await player.put('/api/members/me/team').send({ teamId: blue!.id }).expect(403);
   });
 });

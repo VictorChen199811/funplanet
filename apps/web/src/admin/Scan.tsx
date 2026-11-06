@@ -120,7 +120,7 @@ export function Scan() {
       try {
         const result = await post<CheckInResult>(`/staff/events/${id}/check-in`, { code });
         setOutcome({ kind: 'ok', result });
-        setHistory((h) => [result, ...h.filter((x) => x.entryId !== result.entryId)].slice(0, 12));
+        setHistory((h) => [result, ...h.filter((x) => x.memberNo !== result.memberNo)].slice(0, 12));
         navigator.vibrate?.(60);
         void event.reload();
       } catch (err) {
@@ -156,9 +156,11 @@ export function Scan() {
             <span>
               {outcome.result.alreadyCheckedIn
                 ? '先前已報到'
-                : outcome.result.status === 'waitlisted'
-                  ? '候補報到完成，開賽時有空位會依序遞補'
-                  : '報到完成，請收取報名費'}
+                : outcome.result.checkedInCount > 1
+                  ? `${outcome.result.checkedInCount} 筆報名一起報到完成，請收取 ${outcome.result.checkedInCount} 份報名費`
+                  : outcome.result.status === 'waitlisted'
+                    ? '候補報到完成，開賽時有空位會依序遞補'
+                    : '報到完成，請收取報名費'}
             </span>
           </div>
         )}
@@ -211,7 +213,7 @@ export function Scan() {
           <h2 className="section-title">這次掃描</h2>
           <ol className={styles.history}>
             {history.map((h) => (
-              <li key={h.entryId}>
+              <li key={h.memberNo}>
                 <span>{h.name}</span>
                 <span className="muted num">{h.memberNo}</span>
                 <span className="muted">{h.status === 'waitlisted' ? '候補' : '正取'}</span>

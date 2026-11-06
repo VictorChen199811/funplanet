@@ -10,6 +10,7 @@ import { entries, events, matches, seasons, staffAccounts, teams, users, venues 
 import { adjustSeasonPoints, playerSeasonLedger, seasonPointAudit } from '../services/points.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, siteVenue, toSeason } from '../services/config.js';
+import { moveToTeam } from '../services/members.js';
 import {
   applyPromotions,
   cancelEntry,
@@ -142,7 +143,12 @@ const formatOptionsSchema = z.object({
   pointsToWin: z.number().int().min(1).max(20),
   placings: z.number().int().min(1, '取前幾名至少為 1').max(64, '取前幾名最多 64').nullable().default(null),
   playoffSize: z.number().int().min(2, '決賽圈至少 2 人').max(64, '決賽圈最多 64 人').nullable().default(null),
+  maxEntries: z.number().int().min(1, '每人至少可報名 1 次').max(10, '每人最多報名 10 次').default(1),
 });
+
+function assertBuyBack(format: string, options: { maxEntries: number }) {
+  if (options.maxEntries > 1 && format !== 'single_elimination') throw badRequest('只有單淘汰可以開放買命');
+}
 
 const optionalDate = z
   .string()
@@ -188,6 +194,7 @@ staffRouter.post(
   handle(async (req, res) => {
     requireStaff(req, 'staff');
     const body = parse(eventSchema, req.body);
+    assertBuyBack(body.format, body.formatOptions);
     const site = await siteVenue();
     if (!site) throw badRequest('尚未設定場地');
     const [created] = await db
@@ -223,6 +230,7 @@ staffRouter.patch(
     if (event.rosterBuiltAt && (body.format !== undefined || body.formatOptions !== undefined)) {
       throw badRequest('賽程已產生，無法修改賽制');
     }
+    assertBuyBack(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     const { capacity, venueId: _venueId, ...rest } = body;
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
     if (capacity !== undefined && capacity !== event.capacity) await updateCapacity(id, capacity);
@@ -561,8 +569,9 @@ staffRouter.patch(
           .update(teams)
           .set({ captainUserId: null })
           .where(and(eq(teams.captainUserId, id)));
+        await moveToTeam(tx, id, body.teamId);
       }
-      await tx.update(users).set(body).where(eq(users.id, id));
+      if (body.displayName !== undefined) await tx.update(users).set({ displayName: body.displayName }).where(eq(users.id, id));
     });
     res.json({ ok: true });
   }),

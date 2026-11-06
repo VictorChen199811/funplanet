@@ -42,8 +42,38 @@
   flex: 1 1 14rem;
 }
 
+.passHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .passName {
   font-size: var(--fs-lg);
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.team {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.teamPick {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 30rem;
+}
+
+.teamName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .passHint {

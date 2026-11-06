@@ -186,7 +186,9 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
   const [reserved, setReserved] = useState(false);
   const hits = useResource<PlayerHit[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
   const add = useAction((userId: number) => post<StaffEventDetail>(`/staff/events/${e.id}/entries`, { userId, reserved }));
-  const entered = new Set(e.entries.filter((x) => x.status !== 'cancelled').map((x) => x.userId));
+  const entered = new Map<number, number>();
+  for (const x of e.entries) if (x.status !== 'cancelled') entered.set(x.userId, (entered.get(x.userId) ?? 0) + 1);
+  const maxEntries = e.formatOptions.maxEntries;
 
   return (
     <div className="stack">
@@ -219,8 +221,8 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
                 <strong>{p.displayName}</strong> <span className="muted num">{p.memberNo}</span>
                 {p.teamName && <span className="muted">　{p.teamName}</span>}
               </span>
-              {entered.has(p.id) ? (
-                <span className="muted">已在名單中</span>
+              {(entered.get(p.id) ?? 0) >= maxEntries ? (
+                <span className="muted">{maxEntries > 1 ? `已報名 ${maxEntries} 次` : '已在名單中'}</span>
               ) : (
                 <button
                   type="button"
@@ -231,7 +233,7 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
                     if (d) onChange(d);
                   }}
                 >
-                  加入名單
+                  {entered.has(p.id) ? `買命：再加一次（已報名 ${entered.get(p.id)} 次）` : '加入名單'}
                 </button>
               )}
             </li>
@@ -309,6 +311,7 @@ export function ManageEvent() {
         </span>
         <span>
           {FORMAT_LABELS[e.format]}　先得 {e.formatOptions.pointsToWin} 分　{formatFee(e.entryFee)}
+          {e.formatOptions.maxEntries > 1 && `　買命：每人最多 ${e.formatOptions.maxEntries} 次`}
         </span>
       </p>
       <div className="cluster" style={{ marginTop: 'var(--space-3)' }}>
