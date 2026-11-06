@@ -14,6 +14,7 @@ RUN pnpm --filter @funplanet/web build
 
 FROM base AS runtime
 ENV NODE_ENV=production
+ENV NODE_OPTIONS=--max-old-space-size=384
 COPY --from=build /app /app
 EXPOSE 3000
 CMD ["pnpm", "--filter", "@funplanet/api", "start"]

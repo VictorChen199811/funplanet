@@ -1,0 +1,32 @@
+# FUNPLANET Demo：在 Render Dashboard 選 New → Blueprint，指向這個 private repo。
+# 免費 Web 閒置約 15 分鐘會休眠；免費 Postgres 建立後 30 天到期。
+services:
+  - type: web
+    name: funplanet-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/dojo/config
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO
+        value: '1'
+      - key: APP_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: funplanet-demo-db
+          property: connectionString
+      - key: PUBLIC_URL
+        fromService:
+          type: web
+          name: funplanet-demo
+          envVarKey: RENDER_EXTERNAL_URL
+
+databases:
+  - name: funplanet-demo-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: '18'

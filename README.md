@@ -130,8 +130,21 @@ pnpm staff:create <帳號> [顯示名稱] [admin|staff|referee]
 
 ## 部署
 
+本機 Docker：
+
 ```bash
 docker compose up -d --build
 ```
 
 會起 Postgres 與 `app`（先 build 前端，再由 API 在 3000 提供靜態檔與接口）。請用正式 `.env`：關掉 `DEV_LOGIN`、換成夠長的 `APP_SECRET`、設好 `PUBLIC_URL` 與資料庫連線。上傳檔寫在 `apps/api/uploads`。
+
+### Render Demo
+
+倉庫根目錄的 `render.yaml` 會建立免費 Web 服務與 Postgres（新加坡區）。在 [Render Dashboard](https://dashboard.render.com) 選 **New → Blueprint**，授權 GitHub 後選 `VictorChen199811/funplanet`。
+
+第一次啟動會自動 migration 並灌入種子資料。`DEMO=1` 會打開測試登入。
+
+- 選手頁：用測試登入，名稱例如「阿光」
+- 工作台：`/admin`，帳號 `admin` / `staff` / `referee`，密碼 `funplanet-dev`
+
+免費 Web 閒置約 15 分鐘會休眠，第一次打開可能要等一分鐘。免費 Postgres 建立後 30 天到期。

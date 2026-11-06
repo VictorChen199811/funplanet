@@ -3,7 +3,9 @@ import pg from 'pg';
 import { env } from '../env.js';
 import * as schema from './schema.js';
 
-export const pool = new pg.Pool({ connectionString: env.databaseUrl, max: 10 });
+const ssl = /render\.com|sslmode=require/i.test(env.databaseUrl) ? { rejectUnauthorized: false } : undefined;
+
+export const pool = new pg.Pool({ connectionString: env.databaseUrl, max: 5, ssl });
 
 export const db = drizzle(pool, { schema });
 

@@ -14,6 +14,7 @@ function read(name: string, fallback?: string): string {
 
 const isProduction = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test' || process.env.VITEST === 'true';
+const demo = process.env.DEMO === '1';
 
 const secret = read('APP_SECRET', isProduction ? undefined : 'dev-only-secret');
 if (isProduction && secret.length < 32) throw new Error('APP_SECRET 至少需要 32 個字元');
@@ -21,15 +22,16 @@ if (isProduction && secret.length < 32) throw new Error('APP_SECRET 至少需要
 export const env = {
   isProduction,
   isTest,
+  demo,
   port: Number(read('PORT', '3000')),
   databaseUrl: isTest
     ? read('TEST_DATABASE_URL', 'postgres://funplanet:funplanet@localhost:5432/funplanet_test')
     : read('DATABASE_URL', 'postgres://funplanet:funplanet@localhost:5432/funplanet'),
-  publicUrl: read('PUBLIC_URL', 'http://localhost:5173').replace(/\/$/, ''),
+  publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173').replace(/\/$/, ''),
   secret,
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
-  devLogin: !isProduction && process.env.DEV_LOGIN === '1',
+  devLogin: demo || (!isProduction && process.env.DEV_LOGIN === '1'),
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? '',
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? '',
   vapidSubject: process.env.VAPID_SUBJECT ?? 'mailto:admin@example.com',

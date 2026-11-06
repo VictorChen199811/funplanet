@@ -2,15 +2,20 @@ import { createApp } from './app.js';
 import { purgeExpiredSessions } from './auth/session.js';
 import { db } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
+import { seedDemoData } from './db/seed.js';
 import { env, googleEnabled, pushEnabled } from './env.js';
 
 await runMigrations(db);
+if (env.demo) {
+  const seeded = await seedDemoData();
+  if (seeded) console.log('Demo 種子資料已建立。工作人員：admin / staff / referee，密碼 funplanet-dev');
+}
 
 const app = createApp();
 app.listen(env.port, () => {
-  console.log(`FUNPLANET API 已啟動：http://localhost:${env.port}`);
+  console.log(`FUNPLANET API 已啟動：${env.publicUrl || `http://localhost:${env.port}`}`);
   if (!googleEnabled()) console.log('尚未設定 GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET，Google 登入停用');
-  if (env.devLogin) console.log('測試登入已開啟（DEV_LOGIN=1）');
+  if (env.devLogin) console.log('測試登入已開啟');
   if (!pushEnabled()) console.log('尚未設定 VAPID 金鑰，候補推播停用');
 });
 
