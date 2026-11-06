@@ -1,0 +1,59 @@
+.portrait {
+  width: 12.5rem;
+  height: 12.5rem;
+  object-fit: cover;
+  object-position: center 42%;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+
+.name {
+  margin-top: var(--space-5);
+  color: var(--ink);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.alias,
+.line {
+  max-width: 28em;
+  margin-top: var(--space-2);
+  font-size: var(--fs-md);
+}
+
+.introduction {
+  max-width: 36em;
+  margin-top: var(--space-5);
+  font-size: var(--fs-md);
+  line-height: 1.8;
+}
+
+.introduction p + p {
+  margin-top: var(--space-4);
+}
+
+.mail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-5);
+  font-size: var(--fs-sm);
+}
+
+.mail a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.mail span {
+  color: var(--gray);
+}
+
+@media (max-width: 639px) {
+  .name {
+    font-size: var(--fs-xl);
+  }
+}

@@ -33,10 +33,11 @@ import {
 } from '@funplanet/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { entries, events, matches, scores, seasons, staffAccounts } from '../db/schema.js';
+import { entries, events, matches, scores, seasons, staffAccounts, users } from '../db/schema.js';
 import type { StaffUser } from '../auth/session.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { entriesByIds, lockEvent, toEntryState } from './events.js';
+import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 
 type MatchRow = typeof matches.$inferSelect;
 type EventRow = typeof events.$inferSelect;
@@ -400,10 +401,11 @@ export async function getMatchDetail(matchId: number, staff: StaffUser): Promise
 }
 
 export async function takeMatch(matchId: number, staff: StaffUser) {
-  await db.transaction(async (tx) => {
-    const { m } = await lockForScoring(tx, matchId);
+  const pushes = await db.transaction(async (tx) => {
+    const { event, m } = await lockForScoring(tx, matchId);
     if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
     if (m.player1EntryId === null || m.player2EntryId === null) throw badRequest('對手尚未確定');
+    const starting = m.lockedByStaffId === null;
     const decision = decideLock({ lockedBy: m.lockedByStaffId, lockedAt: m.lockedAt }, staff.id, staff.role, new Date());
     if (decision === 'held_by_other') {
       const names = await staffNames([m.lockedByStaffId]);
@@ -413,7 +415,27 @@ export async function takeMatch(matchId: number, staff: StaffUser) {
       .update(matches)
       .set({ lockedByStaffId: staff.id, lockedAt: new Date(), status: 'live', updatedAt: new Date() })
       .where(eq(matches.id, matchId));
+    if (!starting) return [];
+    const rows = await tx
+      .select({ id: entries.id, userId: entries.userId, name: users.displayName })
+      .from(entries)
+      .innerJoin(users, eq(entries.userId, users.id))
+      .where(inArray(entries.id, [m.player1EntryId, m.player2EntryId]));
+    const nameOf = (entryId: number) => rows.find((r) => r.id === entryId)?.name;
+    const items: NotificationInput[] = rows.map((player) => {
+      const opponentId = player.id === m.player1EntryId ? m.player2EntryId : m.player1EntryId;
+      const opponent = nameOf(opponentId!);
+      return {
+        userId: player.userId,
+        title: '開始對戰',
+        body: opponent ? `「${event.name}」對上${opponent}，請到場上準備。` : `「${event.name}」你的場次開始了，請到場上準備。`,
+        eventId: event.id,
+      };
+    });
+    await createNotifications(tx, items);
+    return items;
   });
+  await sendPush(pushes);
 }
 
 /** 放棄判分；clearScores 時一併清除本場得分 */
