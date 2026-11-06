@@ -32,7 +32,7 @@ function blank(venueId: string, seasonId: number | null): FormState {
     capacity: 16,
     entryFee: 0,
     format: 'single_elimination',
-    formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 },
+    formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null },
     registrationOpensAt: '',
     registrationClosesAt: '',
     publicRoster: true,
@@ -57,6 +57,10 @@ function fromEvent(e: StaffEventDetail): FormState {
     prizes: e.prizes,
     description: e.description,
   };
+}
+
+function optionalNumber(value: string): number | null {
+  return value === '' ? null : Number(value);
 }
 
 export function EventForm() {
@@ -100,6 +104,7 @@ export function EventForm() {
   const formatLocked = existing.data?.state === 'running';
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm({ ...form, [key]: value });
   const setOpt = <K extends keyof FormatOptions>(key: K, value: FormatOptions[K]) => setForm({ ...form, formatOptions: { ...form.formatOptions, [key]: value } });
+  const thirdForced = (form.formatOptions.placings ?? 0) >= 3;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -183,20 +188,55 @@ export function EventForm() {
               </label>
             )}
           </div>
-          {form.format === 'single_elimination' && (
-            <>
+          <div className="cluster">
+            <label className="field">
+              <span className="field-label">取前幾名</span>
+              <span className="field-hint">只有前幾名記錄名次與積分，留空表示全部排名。淘汰賽同輪敗者在這個名次內會加打排位賽。</span>
+              <input
+                className="input num"
+                type="number"
+                min={1}
+                max={64}
+                placeholder="全部"
+                value={form.formatOptions.placings ?? ''}
+                onChange={(e) => setOpt('placings', optionalNumber(e.target.value))}
+              />
+            </label>
+            {form.format !== 'single_elimination' && (
               <label className="field">
-                <span className="field-label">首輪配對</span>
-                <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
-                  <option value="random">隨機</option>
-                  <option value="registration">依報名順序</option>
-                </select>
+                <span className="field-label">決賽圈人數</span>
+                <span className="field-hint">打完後依戰績取前幾名打單淘汰，前段種子首輪輪空。留空表示不打決賽圈。</span>
+                <input
+                  className="input num"
+                  type="number"
+                  min={2}
+                  max={64}
+                  placeholder="不打"
+                  value={form.formatOptions.playoffSize ?? ''}
+                  onChange={(e) => setOpt('playoffSize', optionalNumber(e.target.value))}
+                />
               </label>
-              <label className="check">
-                <input type="checkbox" checked={form.formatOptions.thirdPlaceMatch} onChange={(e) => setOpt('thirdPlaceMatch', e.target.checked)} />
-                進行季軍賽
-              </label>
-            </>
+            )}
+          </div>
+          {form.format === 'single_elimination' && (
+            <label className="field">
+              <span className="field-label">首輪配對</span>
+              <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
+                <option value="random">隨機</option>
+                <option value="registration">依報名順序</option>
+              </select>
+            </label>
+          )}
+          {(form.format === 'single_elimination' || form.formatOptions.playoffSize !== null) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={thirdForced || form.formatOptions.thirdPlaceMatch}
+                disabled={thirdForced}
+                onChange={(e) => setOpt('thirdPlaceMatch', e.target.checked)}
+              />
+              進行季軍賽{thirdForced && '（取前 3 名以上時一定會打）'}
+            </label>
           )}
         </fieldset>
 

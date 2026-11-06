@@ -1,23 +1,36 @@
 import {
   buildRoster,
   canCorrectMatch,
+  classificationDepth,
   computeStandings,
   decideLock,
   decidedWinner,
-  expectedSingleEliminationPlayers,
+  eliminationDownstream,
+  eliminationEntrants,
+  eliminationLayout,
+  expectedEliminationPlayers,
   normalizePointsRule,
   finalPlacements,
   matchKey,
   pointsForRank,
   roundRobinPlan,
-  singleEliminationDownstream,
   singleEliminationPlan,
   SWISS_BYE_SCORE,
   swissFirstRound,
   swissNextRound,
   tallyScores,
+  type PlannedMatch,
 } from '@funplanet/domain';
-import { FINISH_POINTS, type EventBoard, type FinishType, type MatchDetail, type MatchStatus, type MatchView, type StandingRow } from '@funplanet/shared';
+import {
+  FINISH_POINTS,
+  type EventBoard,
+  type FinishType,
+  type MatchDetail,
+  type MatchStage,
+  type MatchStatus,
+  type MatchView,
+  type StandingRow,
+} from '@funplanet/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
 import { entries, events, matches, scores, seasons, staffAccounts } from '../db/schema.js';
@@ -39,6 +52,7 @@ function statusFor(m: Pick<MatchRow, 'winnerEntryId' | 'lockedByStaffId' | 'scor
 function newMatch(eventId: number, m: Omit<NewMatch, 'eventId' | 'status'>): NewMatch {
   const row = {
     eventId,
+    stage: 'main' as const,
     bracket: 'main' as const,
     score1: 0,
     score2: 0,
@@ -75,6 +89,22 @@ function byeMatch(eventId: number, round: number, slot: number, player: number):
   });
 }
 
+function eliminationInserts(eventId: number, stage: MatchStage, planned: PlannedMatch[]): NewMatch[] {
+  return planned.map((m) =>
+    newMatch(eventId, {
+      stage,
+      round: m.round,
+      slot: m.slot,
+      bracket: m.bracket,
+      player1EntryId: m.player1,
+      player2EntryId: m.player2,
+      winnerEntryId: m.winner,
+      isBye: m.isBye,
+      completedAt: m.winner !== null ? new Date() : null,
+    }),
+  );
+}
+
 const BEFORE_START: EventRow['state'][] = ['registration', 'check_in'];
 
 /** 開賽：決定名單、未報到記未到、產生賽程 */
@@ -92,18 +122,7 @@ export async function startEvent(eventId: number) {
     const opts = event.formatOptions;
     let inserts: NewMatch[] = [];
     if (event.format === 'single_elimination') {
-      inserts = singleEliminationPlan(plan.participants, { seeding: opts.seeding, thirdPlaceMatch: opts.thirdPlaceMatch }).map((m) =>
-        newMatch(eventId, {
-          round: m.round,
-          slot: m.slot,
-          bracket: m.bracket,
-          player1EntryId: m.player1,
-          player2EntryId: m.player2,
-          winnerEntryId: m.winner,
-          isBye: m.isBye,
-          completedAt: m.isBye ? new Date() : null,
-        }),
-      );
+      inserts = eliminationInserts(eventId, 'main', singleEliminationPlan(plan.participants, { seeding: opts.seeding, depth: classificationDepth(opts) }));
     } else if (event.format === 'swiss') {
       inserts = swissFirstRound(plan.participants, opts.seeding).map((p, slot) =>
         p.player2 === null
@@ -138,7 +157,21 @@ export async function reopenCheckIn(eventId: number) {
 }
 
 async function eventMatches(ex: Executor, eventId: number) {
-  return ex.select().from(matches).where(eq(matches.eventId, eventId)).orderBy(asc(matches.bracket), asc(matches.round), asc(matches.slot));
+  return ex
+    .select()
+    .from(matches)
+    .where(eq(matches.eventId, eventId))
+    .orderBy(asc(matches.stage), asc(matches.bracket), asc(matches.round), asc(matches.slot));
+}
+
+const inStage = (rows: MatchRow[], stage: MatchStage) => rows.filter((m) => m.stage === stage);
+
+function isElimination(event: EventRow, stage: MatchStage): boolean {
+  return stage === 'playoff' || event.format === 'single_elimination';
+}
+
+function layoutFor(event: EventRow, stageRows: MatchRow[]) {
+  return eliminationLayout(eliminationEntrants(stageRows.map(toResult)).length, classificationDepth(event.formatOptions));
 }
 
 function toResult(m: MatchRow) {
@@ -155,29 +188,59 @@ function toResult(m: MatchRow) {
   };
 }
 
-/** 單淘汰：把勝方（與準決賽敗方）放進後續場次 */
-async function propagateSingleElimination(tx: Tx, eventId: number) {
-  const rows = await eventMatches(tx, eventId);
-  const expected = expectedSingleEliminationPlayers(rows.map(toResult));
+/** 淘汰賽：把勝敗方放進後續場次與排位賽；輪空場隨之決定勝方 */
+async function propagateElimination(tx: Tx, event: EventRow, stage: MatchStage) {
+  const rows = inStage(await eventMatches(tx, event.id), stage);
+  const expected = expectedEliminationPlayers(layoutFor(event, rows), rows.map(toResult));
   for (const m of rows) {
     const next = expected.get(matchKey(m));
     if (!next) continue;
-    if (next.player1 === m.player1EntryId && next.player2 === m.player2EntryId) continue;
-    const update = { player1EntryId: next.player1, player2EntryId: next.player2 };
+    const winner = next.winner !== undefined ? next.winner : m.winnerEntryId;
+    if (next.player1 === m.player1EntryId && next.player2 === m.player2EntryId && winner === m.winnerEntryId) continue;
+    const update = { player1EntryId: next.player1, player2EntryId: next.player2, winnerEntryId: winner };
     await tx
       .update(matches)
-      .set({ ...update, status: statusFor({ ...m, ...update }), updatedAt: new Date() })
+      .set({
+        ...update,
+        ...(next.winner !== undefined && { completedAt: winner === null ? null : new Date() }),
+        status: statusFor({ ...m, ...update }),
+        updatedAt: new Date(),
+      })
       .where(eq(matches.id, m.id));
   }
 }
 
-/** 瑞士制：一輪全部完賽後自動配下一輪 */
-async function advanceSwiss(tx: Tx, event: EventRow) {
+function groupStageDone(event: EventRow, mainRows: MatchRow[]): boolean {
+  if (mainRows.length === 0 || mainRows.some((m) => m.winnerEntryId === null)) return false;
+  if (event.format === 'swiss') return Math.max(...mainRows.map((m) => m.round)) >= event.formatOptions.swissRounds;
+  return true;
+}
+
+/** 瑞士制／循環賽打完後，依戰績取前幾名產生決賽圈，名次即種子順序 */
+async function maybeStartPlayoff(tx: Tx, event: EventRow) {
+  const size = event.formatOptions.playoffSize;
+  if (event.format === 'single_elimination' || !size) return;
   const rows = await eventMatches(tx, event.id);
+  if (rows.some((m) => m.stage === 'playoff')) return;
+  const mainRows = inStage(rows, 'main');
+  if (!groupStageDone(event, mainRows)) return;
+  const standings = computeStandings(participantIds(rows), mainRows.map(toResult), { useBuchholz: event.format === 'swiss' });
+  const qualified = standings.slice(0, size).map((s) => s.entryId);
+  if (qualified.length < 2) return;
+  const planned = singleEliminationPlan(qualified, { seeding: 'registration', depth: classificationDepth(event.formatOptions) });
+  await tx.insert(matches).values(eliminationInserts(event.id, 'playoff', planned));
+}
+
+/** 瑞士制：一輪全部完賽後自動配下一輪，最後一輪打完後進決賽圈 */
+async function advanceSwiss(tx: Tx, event: EventRow) {
+  const rows = inStage(await eventMatches(tx, event.id), 'main');
   const lastRound = Math.max(...rows.map((m) => m.round));
   const current = rows.filter((m) => m.round === lastRound);
   if (current.some((m) => m.winnerEntryId === null)) return;
-  if (lastRound >= event.formatOptions.swissRounds) return;
+  if (lastRound >= event.formatOptions.swissRounds) {
+    await maybeStartPlayoff(tx, event);
+    return;
+  }
 
   const participants = participantIds(rows);
   const standings = computeStandings(participants, rows.map(toResult), { useBuchholz: true });
@@ -193,7 +256,7 @@ async function advanceSwiss(tx: Tx, event: EventRow) {
 function participantIds(rows: MatchRow[]): number[] {
   const ids = new Set<number>();
   for (const m of rows) {
-    if (m.round !== 1 || m.bracket !== 'main') continue;
+    if (m.stage !== 'main' || m.round !== 1 || m.bracket !== 'main') continue;
     if (m.player1EntryId !== null) ids.add(m.player1EntryId);
     if (m.player2EntryId !== null) ids.add(m.player2EntryId);
   }
@@ -223,6 +286,7 @@ async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
     id: m.id,
     round: m.round,
     slot: m.slot,
+    stage: m.stage,
     bracket: m.bracket,
     status: m.status,
     player1: player(m.player1EntryId),
@@ -243,7 +307,7 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
 
   let standings: StandingRow[] = [];
   if (event.format !== 'single_elimination' && rows.length) {
-    const table = computeStandings(participantIds(rows), rows.map(toResult), { useBuchholz: event.format === 'swiss' });
+    const table = computeStandings(participantIds(rows), inStage(rows, 'main').map(toResult), { useBuchholz: event.format === 'swiss' });
     const people = new Map((await entriesByIds(table.map((s) => s.entryId))).map((p) => [p.id, p] as const));
     standings = table.map((s) => ({
       entryId: s.entryId,
@@ -290,15 +354,17 @@ function requireLockHolder(m: MatchRow, staff: StaffUser) {
 
 async function correctionContext(tx: Executor, event: EventRow, m: MatchRow, staff: StaffUser) {
   const rows = await eventMatches(tx, event.id);
+  const stageRows = inStage(rows, m.stage);
   let downstreamStarted = false;
-  if (event.format === 'single_elimination') {
-    const mainRounds = Math.max(...rows.filter((r) => r.bracket === 'main').map((r) => r.round));
-    const keys = new Set(singleEliminationDownstream(m, mainRounds).map(matchKey));
-    downstreamStarted = rows.some((r) => keys.has(matchKey(r)) && (r.winnerEntryId !== null || r.score1 + r.score2 > 0 || r.lockedByStaffId !== null));
-  } else if (event.format === 'swiss') {
-    downstreamStarted = rows.some((r) => r.round > m.round);
+  if (isElimination(event, m.stage)) {
+    const keys = eliminationDownstream(layoutFor(event, stageRows), m);
+    downstreamStarted = stageRows.some(
+      (r) => keys.has(matchKey(r)) && !r.isBye && (r.winnerEntryId !== null || r.score1 + r.score2 > 0 || r.lockedByStaffId !== null),
+    );
+  } else {
+    downstreamStarted = rows.some((r) => r.stage === 'playoff') || (event.format === 'swiss' && stageRows.some((r) => r.round > m.round));
   }
-  const roundComplete = rows.filter((r) => r.bracket === m.bracket && r.round === m.round).every((r) => r.winnerEntryId !== null);
+  const roundComplete = stageRows.filter((r) => r.bracket === m.bracket && r.round === m.round).every((r) => r.winnerEntryId !== null);
   return canCorrectMatch({
     matchDone: m.winnerEntryId !== null && !m.isBye,
     downstreamStarted,
@@ -412,8 +478,9 @@ export async function completeMatch(matchId: number, staff: StaffUser) {
         updatedAt: new Date(),
       })
       .where(eq(matches.id, matchId));
-    if (event.format === 'single_elimination') await propagateSingleElimination(tx, event.id);
-    if (event.format === 'swiss') await advanceSwiss(tx, event);
+    if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+    else if (event.format === 'swiss') await advanceSwiss(tx, event);
+    else await maybeStartPlayoff(tx, event);
   });
 }
 
@@ -428,15 +495,15 @@ export async function reopenMatch(matchId: number, staff: StaffUser) {
       .update(matches)
       .set({ winnerEntryId: null, status: 'live', lockedByStaffId: staff.id, lockedAt: new Date(), completedAt: null, updatedAt: new Date() })
       .where(eq(matches.id, matchId));
-    if (event.format === 'single_elimination') await propagateSingleElimination(tx, event.id);
+    if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
   });
 }
 
 function allDone(event: EventRow, rows: MatchRow[]): boolean {
-  if (rows.length === 0) return false;
-  if (rows.some((m) => m.winnerEntryId === null)) return false;
-  if (event.format === 'swiss') return Math.max(...rows.map((m) => m.round)) >= event.formatOptions.swissRounds;
-  return true;
+  if (!groupStageDone(event, inStage(rows, 'main'))) return false;
+  if (event.format === 'single_elimination' || !event.formatOptions.playoffSize) return true;
+  const playoff = inStage(rows, 'playoff');
+  return playoff.length > 0 && playoff.every((m) => m.winnerEntryId !== null);
 }
 
 /** 完賽結算：寫入名次與積分 */
@@ -446,7 +513,13 @@ export async function finishEvent(eventId: number) {
     const rows = await eventMatches(tx, eventId);
     if (!allDone(event, rows)) throw badRequest('還有場次未完賽');
     const participants = participantIds(rows);
-    const placements = finalPlacements(event.format, participants, rows.map(toResult));
+    const placements = finalPlacements({
+      format: event.format,
+      options: { thirdPlaceMatch: event.formatOptions.thirdPlaceMatch, placings: event.formatOptions.placings ?? null },
+      participants,
+      main: inStage(rows, 'main').map(toResult),
+      playoff: inStage(rows, 'playoff').map(toResult),
+    });
     const season = event.seasonId ? (await tx.select().from(seasons).where(eq(seasons.id, event.seasonId)))[0] : undefined;
     const rule = normalizePointsRule(season?.pointsRule);
     for (const entryId of participants) {

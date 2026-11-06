@@ -20,13 +20,21 @@ function registrationOpen(e: EventDetail): boolean {
   return true;
 }
 
+function placingRule(o: EventDetail['formatOptions']): string {
+  const third = o.thirdPlaceMatch || (o.placings ?? 0) >= 3 ? '進行季軍賽' : '準決賽敗者並列第三';
+  const classification = (o.placings ?? 0) > 4 ? `，前 ${o.placings} 名內同輪淘汰的選手加打排位賽分出名次` : '';
+  return `${third}${classification}`;
+}
+
 function formatRule(e: EventDetail): string {
   const o = e.formatOptions;
+  const cut = o.placings ? `取前 ${o.placings} 名記錄名次與積分。` : '';
   if (e.format === 'single_elimination') {
-    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${o.thirdPlaceMatch ? '進行季軍賽' : '準決賽敗者並列第三'}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。`;
+    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${placingRule(o)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${cut}`;
   }
-  if (e.format === 'swiss') return `瑞士制 ${o.swissRounds} 輪，先得 ${o.pointsToWin} 分獲勝。人數為奇數時，輪空計 1 勝。`;
-  return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。`;
+  const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(o)}。` : '';
+  if (e.format === 'swiss') return `瑞士制 ${o.swissRounds} 輪，先得 ${o.pointsToWin} 分獲勝。人數為奇數時，輪空計 1 勝。${playoff}${cut}`;
+  return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。${playoff}${cut}`;
 }
 
 function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: EventDetail) => void }) {
@@ -219,7 +227,7 @@ export function EventPage() {
           <h2 className="section-title">名次</h2>
           <ol className={styles.podium}>
             {ranked.slice(0, 8).map((r) => (
-              <li key={r.entryId}>
+              <li key={r.entryId} className={r.finalRank === 1 ? styles.champion : r.finalRank! <= 3 ? styles.medal : undefined}>
                 <span className={`${styles.rank} num`}>{r.finalRank}</span>
                 <span>
                   <strong>{r.name}</strong>

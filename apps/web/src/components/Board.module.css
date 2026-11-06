@@ -48,8 +48,20 @@
   font-size: var(--fs-sm);
 }
 
+.cardFinal {
+  composes: card;
+  border-left-color: var(--gold);
+}
+
+.crown {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--gold-deep);
+}
+
 a.card:hover,
-a.cardLive:hover {
+a.cardLive:hover,
+a.cardFinal:hover {
   background: var(--wash);
 }
 
