@@ -1,5 +1,36 @@
 .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-4);
   margin-top: var(--space-4);
+}
+
+.find {
+  width: 14rem;
+  max-width: 100%;
+}
+
+.mine {
+  margin-top: var(--space-5);
+}
+
+.mineTitle {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.youMark {
+  margin-left: var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.resultNote {
+  margin-top: var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--gray);
 }
 
 .note {
@@ -15,6 +46,15 @@
 .ladder {
   margin-top: var(--space-5);
   border-top: 1px solid var(--ink);
+}
+
+.mine .ladder {
+  margin-top: var(--space-2);
+}
+
+.mine + .ladder,
+.mine + .resultNote + .ladder {
+  margin-top: var(--space-7);
 }
 
 .rung {
@@ -81,8 +121,26 @@
 }
 
 .sub {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
   font-size: var(--fs-xs);
   color: var(--gray);
+}
+
+.gold {
+  color: var(--gold-deep);
+  font-weight: 600;
+}
+
+.silver {
+  color: var(--silver-deep);
+  font-weight: 600;
+}
+
+.bronze {
+  color: var(--bronze-deep);
+  font-weight: 600;
 }
 
 .points {

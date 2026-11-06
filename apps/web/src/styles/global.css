@@ -7,10 +7,12 @@
   --gray: #8a8a8a;
   --line: #e4e4e4;
   --live: #c41212;
-  /* 金色只代表品牌星與名次榮譽：gold 用於填色，gold-deep 用於文字，gold-wash 只墊在冠軍列 */
+  /* 金屬色只用於榮譽：冠軍金、亞軍銀、季軍銅。deep 用於小字，對比足夠閱讀 */
   --gold: #c29a2e;
   --gold-deep: #8c6a16;
   --gold-wash: #faf4e1;
+  --silver-deep: #5c6570;
+  --bronze-deep: #8a4b22;
   /* 灰底只用在表單與按下狀態，不另起色票 */
   --wash: #f4f4f4;
 

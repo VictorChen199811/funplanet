@@ -1,4 +1,4 @@
-import type { PlayerRanking, TeamRanking } from '@funplanet/shared';
+import type { Member, PlayerRanking, TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -8,7 +8,7 @@ import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './Rankings.module.css';
 
-function Rung({ rank, name, sub, points, detail }: { rank: number; name: string; sub: ReactNode; points: number; detail: ReactNode }) {
+function Rung({ rank, name, sub, points, detail }: { rank: number; name: ReactNode; sub: ReactNode; points: number; detail: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <li className={rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung}>
@@ -28,54 +28,96 @@ function Rung({ rank, name, sub, points, detail }: { rank: number; name: string;
   );
 }
 
-function PlayerLadder({ rows }: { rows: PlayerRanking[] }) {
+function playerSub(p: PlayerRanking) {
+  const medals = [
+    p.champions > 0 ? { label: '冠軍', count: p.champions, tone: styles.gold } : null,
+    p.runnersUp > 0 ? { label: '亞軍', count: p.runnersUp, tone: styles.silver } : null,
+    p.thirds > 0 ? { label: '季軍', count: p.thirds, tone: styles.bronze } : null,
+  ].filter((medal) => medal !== null);
+  if (!p.teamName && medals.length === 0) return null;
   return (
-    <ol className={styles.ladder}>
-      {rows.map((p) => {
-        const medals = [p.champions && `冠軍 ${p.champions}`, p.runnersUp && `亞軍 ${p.runnersUp}`, p.thirds && `季軍 ${p.thirds}`].filter(Boolean);
-        return (
-          <Rung
-            key={p.userId}
-            rank={p.rank}
-            name={p.name}
-            points={p.points}
-            sub={[p.teamName, ...medals].filter(Boolean).join('　')}
-            detail={
-              <table className="table">
-                <caption className="visually-hidden">{p.name} 的賽事紀錄</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">日期</th>
-                    <th scope="col">賽事</th>
-                    <th scope="col">名次</th>
-                    <th scope="col">積分</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.records.map((r, i) => (
-                    <tr key={r.eventId ? `e-${r.eventId}` : `a-${r.date}-${i}`}>
-                      <td className="num">{formatMonthDay(r.date)}</td>
-                      <td>{r.eventId ? <Link to={`/events/${r.eventId}`}>{r.eventName}</Link> : r.eventName}</td>
-                      <td className="num">
-                        {r.eventId ? (
-                          <>
-                            {r.rank}
-                            <span className="muted"> / {r.participants}</span>
-                          </>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="num">{r.points > 0 ? `+${r.points}` : r.points}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            }
-          />
-        );
-      })}
+    <>
+      {p.teamName && <span>{p.teamName}</span>}
+      {medals.map((medal) => (
+        <span key={medal.label} className={medal.tone}>
+          {medal.label} <span className="num">{medal.count}</span>
+        </span>
+      ))}
+    </>
+  );
+}
+
+function playerRecords(p: PlayerRanking) {
+  return (
+    <table className="table">
+      <caption className="visually-hidden">{p.name} 的賽事紀錄</caption>
+      <thead>
+        <tr>
+          <th scope="col">日期</th>
+          <th scope="col">賽事</th>
+          <th scope="col">名次</th>
+          <th scope="col">積分</th>
+        </tr>
+      </thead>
+      <tbody>
+        {p.records.map((r, i) => (
+          <tr key={r.eventId ? `e-${r.eventId}` : `a-${r.date}-${i}`}>
+            <td className="num">{formatMonthDay(r.date)}</td>
+            <td>{r.eventId ? <Link to={`/events/${r.eventId}`}>{r.eventName}</Link> : r.eventName}</td>
+            <td className="num">
+              {r.eventId ? (
+                <>
+                  {r.rank}
+                  <span className="muted"> / {r.participants}</span>
+                </>
+              ) : (
+                '—'
+              )}
+            </td>
+            <td className="num">{r.points > 0 ? `+${r.points}` : r.points}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }) {
+  return (
+    <span className={styles.name}>
+      {player.name}
+      {yours && <span className={styles.youMark}>你</span>}
+    </span>
+  );
+}
+
+function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mineId?: number; className?: string }) {
+  return (
+    <ol className={className ?? styles.ladder}>
+      {rows.map((p) => (
+        <Rung key={p.userId} rank={p.rank} name={<PlayerName player={p} yours={p.userId === mineId} />} points={p.points} sub={playerSub(p)} detail={playerRecords(p)} />
+      ))}
     </ol>
+  );
+}
+
+function matchesName(player: PlayerRanking, query: string): boolean {
+  return player.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+}
+
+function Yours({ member, loading, row }: { member: Member | null; loading: boolean; row: PlayerRanking | undefined }) {
+  if (loading) return null;
+  return (
+    <section className={styles.mine} aria-label="你的排名">
+      <h2 className={styles.mineTitle}>你的排名</h2>
+      {!member && (
+        <p>
+          登入後可以查看自己的排名。<Link to="/account">登入</Link>
+        </p>
+      )}
+      {member && !row && <p>這個賽季還沒有你的積分。</p>}
+      {member && row && <PlayerLadder rows={[row]} mineId={member.id} />}
+    </section>
   );
 }
 
@@ -108,8 +150,9 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
 }
 
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
-  const { config } = useApp();
+  const { config, member, memberLoading } = useApp();
   const [seasonId, setSeasonId] = useState(config.currentSeasonId);
+  const [query, setQuery] = useState('');
   const params = new URLSearchParams();
   if (seasonId) params.set('season', String(seasonId));
   const path = seasonId ? `/dojo/${kind === 'players' ? 'rankings' : 'teams'}?${params}` : null;
@@ -117,6 +160,9 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const teams = useResource<TeamRanking[]>(kind === 'teams' ? path : null);
   const res = kind === 'players' ? players : teams;
   const count = kind === 'players' ? players.data?.length : teams.data?.length;
+  const needle = query.trim();
+  const shownPlayers = players.data?.filter((p) => (needle ? matchesName(p, needle) : true));
+  const mine = member ? players.data?.find((p) => p.userId === member.id) : undefined;
 
   return (
     <div className="page">
@@ -132,6 +178,12 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
 
       <div className={styles.filters}>
         <SeasonSelect seasons={config.seasons} value={seasonId} onChange={setSeasonId} />
+        {kind === 'players' && (
+          <label className={`field ${styles.find}`}>
+            <span className="field-label">查選手</span>
+            <input className="input" value={query} placeholder="姓名" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        )}
       </div>
 
       <p className={styles.note}>
@@ -143,8 +195,14 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       {!seasonId && <p className="muted">賽季還沒開始。</p>}
       {res.loading && !res.data && <Loading label="正在載入排名" />}
       {res.error && <ErrorNote message={res.error} onRetry={res.reload} />}
+      {kind === 'players' && players.data && players.data.length > 0 && <Yours member={member} loading={memberLoading} row={mine} />}
+      {needle && shownPlayers && (
+        <p className={styles.resultNote} aria-live="polite">
+          {shownPlayers.length > 0 ? `${shownPlayers.length} 位選手` : `找不到「${needle}」`}
+        </p>
+      )}
       {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人取得積分。</p>}
-      {kind === 'players' && players.data && <PlayerLadder rows={players.data} />}
+      {kind === 'players' && shownPlayers && shownPlayers.length > 0 && <PlayerLadder rows={shownPlayers} mineId={member?.id} />}
       {kind === 'teams' && teams.data && <TeamLadder rows={teams.data} />}
     </div>
   );
