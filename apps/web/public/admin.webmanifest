@@ -1,10 +1,10 @@
 {
   "id": "/admin",
-  "name": "FUNPLANET 工作台",
+  "name": "工作台",
   "short_name": "工作台",
   "lang": "zh-TW",
   "start_url": "/admin",
-  "scope": "/",
+  "scope": "/admin",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",

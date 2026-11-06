@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isAdminDocument, rewriteAdminIndexHtml } from '../../web/src/homeScreenHtml.js';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { loadSessions } from './auth/session.js';
@@ -44,9 +45,14 @@ export function createApp() {
 
   if (existsSync(webDist)) {
     app.use(express.static(webDist, { index: false, maxAge: '1h' }));
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
       res.set('cache-control', 'no-cache');
-      res.sendFile(path.join(webDist, 'index.html'));
+      const file = path.join(webDist, 'index.html');
+      if (!isAdminDocument(req.path)) {
+        res.sendFile(file);
+        return;
+      }
+      res.type('html').send(rewriteAdminIndexHtml(readFileSync(file, 'utf8')));
     });
   }
   app.use(errorHandler);
