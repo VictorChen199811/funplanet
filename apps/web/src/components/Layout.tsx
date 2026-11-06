@@ -43,25 +43,27 @@ export function Layout() {
       <a className={styles.skip} href="#main">
         跳到主要內容
       </a>
-      <header className={styles.side}>
-        <Link to="/" className={styles.brand} aria-label="FUNPLANET 首頁">
-          <Mark className={styles.mark} />
-          <span className={styles.brandText}>
-            <span className={styles.brandName}>FUNPLANET</span>
-            <span className={styles.brandSub}>Fun星球戰鬥陀螺</span>
-          </span>
-        </Link>
-        <nav className={styles.nav} aria-label="主要導覽">
-          {items}
-        </nav>
-        <p className={styles.who}>{member ? <>已登入：{member.displayName}</> : <Link to="/account">登入或加入</Link>}</p>
-      </header>
-      <main id="main" className={styles.main}>
-        <Outlet />
-      </main>
+      <div className={styles.body}>
+        <header className={styles.side}>
+          <Link to="/" className={styles.brand} aria-label="FUNPLANET 首頁">
+            <Mark className={styles.mark} />
+            <span className={styles.brandText}>
+              <span className={styles.brandName}>FUNPLANET</span>
+              <span className={styles.brandSub}>好好玩聚屋 戰鬥陀螺</span>
+            </span>
+          </Link>
+          <nav className={styles.nav} aria-label="主要導覽">
+            {items}
+          </nav>
+          <p className={styles.who}>{member ? <>已登入：{member.displayName}</> : <Link to="/account">登入或加入</Link>}</p>
+        </header>
+        <main id="main" className={styles.main}>
+          <Outlet />
+        </main>
+      </div>
       <footer className={styles.footer}>
         <p className={styles.footerName}>FUNPLANET</p>
-        <p className={styles.footerLede}>Fun星球戰鬥陀螺的賽事頁。報名、賽程與積分都在這裡。</p>
+        <p className={styles.footerLede}>好好玩聚屋 戰鬥陀螺的賽事頁。報名、賽程與積分都在這裡。</p>
         <nav className={styles.footerNav} aria-label="頁尾">
           {FOOTER.map((item) => (
             <NavLink
@@ -81,7 +83,6 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <p className={styles.footerNote}>現場收費，這個網站不收款。</p>
       </footer>
       <nav className={styles.bottom} aria-label="主要導覽">
         {items}

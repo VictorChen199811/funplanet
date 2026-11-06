@@ -4,6 +4,12 @@
   min-height: 100dvh;
 }
 
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
 .skip {
   position: absolute;
   left: var(--space-3);
@@ -182,15 +188,13 @@
 }
 
 @media (min-width: 900px) {
-  .shell {
+  /* 側邊欄的 sticky 範圍只到主內容底部，捲到頁尾時才不會蓋住頁尾 */
+  .body {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr);
-    grid-template-rows: 1fr auto;
   }
 
   .side {
-    grid-column: 1;
-    grid-row: 1;
     position: sticky;
     top: 0;
     align-self: start;
@@ -233,14 +237,7 @@
     margin-top: auto;
   }
 
-  .main {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
   .footer {
-    grid-column: 1 / -1;
-    grid-row: 2;
     padding: var(--space-7) var(--space-6);
   }
 

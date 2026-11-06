@@ -39,7 +39,7 @@ export function TermsPage() {
   return (
     <div className="page">
       <h1 className="page-title">使用條款</h1>
-      <p className="page-lede">這個網站給 Fun星球的選手報名、看賽程與積分。</p>
+      <p className="page-lede">這個網站給 FUNPLANET的選手報名、看賽程與積分。</p>
 
       <div className={styles.prose}>
         <section className="section">
