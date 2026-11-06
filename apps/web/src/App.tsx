@@ -1,10 +1,11 @@
 import type { PublicConfig } from '@funplanet/shared';
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { OrbitingMark } from './components/Logo';
 import { ErrorNote, Loading } from './components/marks';
 import { AppProvider } from './lib/app';
+import { applyHomeScreen } from './lib/homeScreen';
 import { useResource } from './lib/hooks';
 import { AccountPage } from './pages/Account';
 import { ActivitiesPage } from './pages/Activities';
@@ -17,6 +18,15 @@ import { RankingsPage } from './pages/Rankings';
 import styles from './App.module.css';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+
+function HomeScreenManifest() {
+  const { pathname } = useLocation();
+  const admin = pathname === '/admin' || pathname.startsWith('/admin/');
+  useEffect(() => {
+    applyHomeScreen(admin);
+  }, [admin]);
+  return null;
+}
 
 export function App() {
   const config = useResource<PublicConfig>('/dojo/config');
@@ -33,6 +43,7 @@ export function App() {
   return (
     <AppProvider config={config.data}>
       <BrowserRouter>
+        <HomeScreenManifest />
         <Routes>
           <Route
             path="/admin/*"

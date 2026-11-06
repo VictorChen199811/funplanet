@@ -19,6 +19,12 @@
   font-size: var(--fs-sm);
 }
 
+.gateNote {
+  color: var(--gray);
+  font-size: var(--fs-sm);
+  max-width: 22em;
+}
+
 .shell {
   min-height: 100dvh;
 }

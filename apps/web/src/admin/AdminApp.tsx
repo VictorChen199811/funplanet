@@ -56,6 +56,7 @@ function Login({ onDone }: { onDone: (me: StaffMe) => void }) {
       <p className={styles.gateFoot}>
         <Link to="/">回到選手頁面</Link>
       </p>
+      <p className={styles.gateNote}>用瀏覽器的「加入主畫面」，圖示會直接打開工作台。</p>
     </div>
   );
 }
