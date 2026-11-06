@@ -46,6 +46,16 @@
   background: var(--ink);
 }
 
+/* html5-qrcode 會依相機比例自行設定影像與掃描框尺寸，外框不能鎖比例 */
+.fallback {
+  width: min(100%, 28rem);
+  background: var(--ink);
+}
+
+.fallback :global(video) {
+  max-width: 100%;
+}
+
 .manual {
   display: flex;
   flex-wrap: wrap;
@@ -54,7 +64,7 @@
   margin-top: var(--space-6);
 }
 
-.manual .field {
+.manual :global(.field) {
   flex: 1 1 16rem;
 }
 

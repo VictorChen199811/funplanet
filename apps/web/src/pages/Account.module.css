@@ -14,7 +14,7 @@
   border-top: 1px solid var(--line);
 }
 
-.devLogin .field {
+.devLogin :global(.field) {
   width: 100%;
 }
 
@@ -140,7 +140,7 @@
   gap: var(--space-3);
 }
 
-.inline .field {
+.inline :global(.field) {
   flex: 1 1 14rem;
 }
 

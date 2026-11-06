@@ -68,7 +68,19 @@ function useScanner(active: boolean, onCode: (code: string) => void) {
           const { Html5Qrcode } = await import('html5-qrcode');
           if (stopped) return;
           const scanner = new Html5Qrcode(fallbackId, { verbose: false });
-          await scanner.start({ facingMode: 'environment' }, { fps: 8, qrbox: { width: 240, height: 240 } }, (text) => handler.current(text), () => {});
+          await scanner.start(
+            { facingMode: 'environment' },
+            {
+              fps: 8,
+              aspectRatio: 1,
+              qrbox: (w, h) => {
+                const side = Math.floor(Math.min(w, h) * 0.7);
+                return { width: side, height: side };
+              },
+            },
+            (text) => handler.current(text),
+            () => {},
+          );
           cleanup = () => {
             void scanner.stop().catch(() => {});
           };
@@ -163,8 +175,7 @@ export function Scan() {
         {camera ? (
           <>
             <video ref={scanner.videoRef} className={styles.video} hidden={scanner.mode !== 'native'} muted playsInline />
-
-            <div id={scanner.fallbackId} className={scanner.mode === 'fallback' ? styles.video : undefined} />
+            {scanner.mode !== 'native' && <div id={scanner.fallbackId} className={scanner.mode === 'fallback' ? styles.fallback : undefined} />}
             <button type="button" className="btn btn-outline" onClick={() => setCamera(false)}>
               關閉相機
             </button>
