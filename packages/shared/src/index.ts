@@ -86,6 +86,21 @@ export interface TeamSummary {
   logoUrl: string | null;
 }
 
+export interface TeamMate {
+  userId: number;
+  name: string;
+  avatarUrl: string | null;
+  captain: boolean;
+}
+
+/** 登入選手自己的戰隊與隊員 */
+export interface MyTeam {
+  id: number;
+  name: string;
+  logoUrl: string | null;
+  members: TeamMate[];
+}
+
 export interface PublicConfig {
   venues: Venue[];
   seasons: Season[];

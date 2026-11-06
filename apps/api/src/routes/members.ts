@@ -17,7 +17,7 @@ import { env, googleEnabled } from '../env.js';
 import { badRequest, forbidden, handle, idParam, notFound, parse } from '../http.js';
 import { cancelEntry, register } from '../services/entries.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
-import { findOrCreateMember, moveToTeam, toMember } from '../services/members.js';
+import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
 
@@ -219,24 +219,21 @@ membersRouter.post(
   }),
 );
 
+membersRouter.get(
+  '/me/team',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const roster = await teamRoster(member);
+    if (!roster) throw notFound('目前沒有戰隊');
+    res.json(roster);
+  }),
+);
+
 async function captainTeam(userId: number) {
   const [team] = await db.select().from(teams).where(eq(teams.captainUserId, userId));
   if (!team) throw forbidden('只有隊長可以管理戰隊');
   return team;
 }
-
-membersRouter.patch(
-  '/captain/team',
-  handle(async (req, res) => {
-    const member = requireMember(req);
-    const team = await captainTeam(member.id);
-    const body = parse(z.object({ name: z.string().trim().min(1).max(24) }), req.body);
-    const [clash] = await db.select().from(teams).where(eq(teams.name, body.name));
-    if (clash && clash.id !== team.id) throw badRequest('已有同名戰隊');
-    await db.update(teams).set({ name: body.name }).where(eq(teams.id, team.id));
-    res.json(await toMember(member));
-  }),
-);
 
 membersRouter.post(
   '/captain/team/logo',

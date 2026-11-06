@@ -388,4 +388,48 @@ describe('選手戰隊', () => {
     expect(cleared.body.canChooseTeam).toBe(false);
     await player.put('/api/members/me/team').send({ teamId: blue!.id }).expect(403);
   });
+
+  it('隊員看得到自己戰隊的圖像與名單，只有隊長能換圖像', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const captain = await member('隊長');
+    const mate = await member('隊員');
+    await captain.get('/api/members/me/team').expect(404);
+
+    const joined = await captain.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    await mate.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const admin = await staff('admin');
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: joined.body.id }).expect(200);
+
+    const roster = await mate.get('/api/members/me/team').expect(200);
+    expect(roster.body).toMatchObject({ name: '紅隊', logoUrl: null });
+    expect(roster.body.members.map((m: { name: string; captain: boolean }) => [m.name, m.captain])).toEqual([
+      ['隊長', true],
+      ['隊員', false],
+    ]);
+    expect(roster.body.members[0]).not.toHaveProperty('email');
+
+    await mate
+      .post('/api/members/captain/team/logo')
+      .attach('logo', Buffer.from('not-an-image'), { filename: 'mark.png', contentType: 'image/png' })
+      .expect(403);
+    await mate.patch('/api/members/captain/team').send({ name: '不行' }).expect(404);
+  });
+
+  it('只有管理員能改戰隊名稱，工作人員仍可停用', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    await db.insert(staffAccounts).values({
+      username: 'desk',
+      displayName: '櫃台',
+      role: 'staff',
+      passwordHash: await hashPassword(PASSWORD),
+      mustChangePassword: false,
+    });
+    const desk = await staff('desk');
+    await desk.patch(`/api/staff/teams/${red!.id}`).send({ name: '新名' }).expect(403);
+    await desk.patch(`/api/staff/teams/${red!.id}`).send({ active: false }).expect(200);
+
+    const admin = await staff('admin');
+    const renamed = await admin.patch(`/api/staff/teams/${red!.id}`).send({ name: '新名' }).expect(200);
+    expect(renamed.body.name).toBe('新名');
+  });
 });

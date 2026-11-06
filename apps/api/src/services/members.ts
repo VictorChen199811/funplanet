@@ -1,5 +1,5 @@
-import type { Member } from '@funplanet/shared';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { Member, MyTeam } from '@funplanet/shared';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, oauthAccounts, teams, users } from '../db/schema.js';
 import type { MemberUser } from '../auth/session.js';
@@ -20,6 +20,27 @@ export async function moveToTeam(ex: Executor, userId: number, teamId: number | 
     .update(entries)
     .set({ teamId })
     .where(and(eq(entries.userId, userId), inArray(entries.eventId, ex.select({ id: events.id }).from(events).where(isNull(events.finalizedAt)))));
+}
+
+/** 選手只能看到自己目前所屬戰隊的名單；隊長排在最前 */
+export async function teamRoster(user: MemberUser): Promise<MyTeam | null> {
+  if (!user.teamId) return null;
+  const [team] = await db.select().from(teams).where(eq(teams.id, user.teamId));
+  if (!team) return null;
+  const people = await db
+    .select({ id: users.id, name: users.displayName, avatarUrl: users.avatarUrl, avatarPath: users.avatarPath })
+    .from(users)
+    .where(eq(users.teamId, team.id))
+    .orderBy(asc(users.displayName));
+  const members = people
+    .map((person) => ({
+      userId: person.id,
+      name: person.name,
+      avatarUrl: avatarOf(person),
+      captain: person.id === team.captainUserId,
+    }))
+    .sort((a, b) => Number(b.captain) - Number(a.captain) || a.name.localeCompare(b.name, 'zh-Hant'));
+  return { id: team.id, name: team.name, logoUrl: logoUrl(team.logoPath), members };
 }
 
 export async function toMember(user: MemberUser): Promise<Member> {
