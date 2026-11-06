@@ -1,5 +1,5 @@
-import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type Notification } from '@funplanet/shared';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type Notification } from '@funplanet/shared';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
@@ -278,18 +278,11 @@ function EntryList({ entries, empty }: { entries: MemberEntry[]; empty: ReactNod
   );
 }
 
-function Notifications() {
-  const list = useResource<Notification[]>('/members/notifications');
-  const unread = list.data?.some((n) => !n.readAt);
-  useEffect(() => {
-    if (unread) void post('/members/notifications/read').catch(() => {});
-  }, [unread]);
-
-  if (!list.data) return list.error ? <ErrorNote message={list.error} /> : null;
-  if (list.data.length === 0) return <p className="muted">目前沒有通知。</p>;
+function Notifications({ list }: { list: Notification[] }) {
+  if (list.length === 0) return <p className="muted">目前沒有通知。</p>;
   return (
     <ul className={styles.notes}>
-      {list.data.map((n) => (
+      {list.map((n) => (
         <li key={n.id} className={n.readAt ? styles.note : styles.noteNew}>
           <strong>{n.title}</strong>
           <span>{n.body}</span>
@@ -337,70 +330,121 @@ function PushToggle() {
   );
 }
 
-function CaptainPanel({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
+function TeamMark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (logoUrl && failed !== logoUrl) {
+    return <img className={styles.crestMark} src={logoUrl} alt="" width={128} height={128} onError={() => setFailed(logoUrl)} />;
+  }
+  return (
+    <span className={`${styles.crestMark} ${styles.crestInitial}`} aria-hidden="true">
+      {Array.from(name.trim())[0] ?? '?'}
+    </span>
+  );
+}
+
+function TeamSheet({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
   const team = member.team!;
-  const [name, setName] = useState(team.name);
-  const rename = useAction(() => patch<Member>('/members/captain/team', { name }));
+  const roster = useResource<MyTeam>('/members/me/team');
   const upload = useAction((file: File) => {
     const body = new FormData();
     body.append('logo', file);
     return api<Member>('/members/captain/team/logo', { method: 'POST', body });
   });
+  const count = roster.data?.members.length;
 
   return (
-    <div className="form-grid">
-      <form
-        className={styles.inline}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const m = await rename.run();
-          if (m) onSaved(m);
-        }}
-      >
-        <label className="field">
-          <span className="field-label">戰隊名稱</span>
-          <input className="input" value={name} maxLength={24} required onChange={(e) => setName(e.target.value)} />
-        </label>
-        <button type="submit" className="btn btn-outline" disabled={rename.pending || name.trim() === team.name}>
-          更改名稱
-        </button>
-      </form>
-      {rename.error && <ErrorNote message={rename.error} />}
-      <div className="field">
-        <span className="field-label">戰隊標誌</span>
-        <span className="field-hint">PNG、JPG 或 WebP，2MB 以內，建議正方形。</span>
-        <div className="cluster">
-          {team.logoUrl && <img className={styles.teamLogo} src={team.logoUrl} alt="" />}
-          <label className="btn btn-outline btn-small">
-            {upload.pending ? '上傳中' : '上傳標誌'}
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="visually-hidden"
-              disabled={upload.pending}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (!file) return;
-                const m = await upload.run(file);
-                if (m) onSaved(m);
-              }}
-            />
-          </label>
+    <div className={styles.sheet}>
+      <div className={styles.crest}>
+        <TeamMark name={team.name} logoUrl={team.logoUrl} />
+        <div className={styles.crestCopy}>
+          <h2 className={styles.crestName}>{team.name}</h2>
+          <p className={styles.crestMeta}>
+            {member.isCaptain ? '隊長' : '隊員'}
+            {count !== undefined && <span className="num">　{count} 人</span>}
+          </p>
+          {member.isCaptain && (
+            <div className={styles.crestActions}>
+              <label className="btn btn-outline btn-small">
+                {upload.pending ? '上傳中' : '更換圖像'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="visually-hidden"
+                  disabled={upload.pending}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    const saved = await upload.run(file);
+                    if (saved) onSaved(saved);
+                  }}
+                />
+              </label>
+              <span className="field-hint">PNG、JPG 或 WebP，2MB 以內。</span>
+            </div>
+          )}
+          {upload.error && <ErrorNote message={upload.error} />}
         </div>
       </div>
-      {upload.error && <ErrorNote message={upload.error} />}
+
+      <section>
+        <h3 className={styles.subhead}>隊員</h3>
+        {roster.data ? (
+          <ul className={styles.mates}>
+            {roster.data.members.map((person) => (
+              <li key={person.userId} className={styles.mate}>
+                <Avatar src={person.avatarUrl} name={person.name} size={36} />
+                <span className={styles.mateName}>
+                  {person.name}
+                  {person.userId === member.id && <span className={styles.you}>你</span>}
+                </span>
+                {person.captain && <span className={styles.mateRole}>隊長</span>}
+              </li>
+            ))}
+          </ul>
+        ) : roster.error ? (
+          <ErrorNote message={roster.error} onRetry={roster.reload} />
+        ) : (
+          <Loading />
+        )}
+      </section>
     </div>
   );
 }
 
+const TABS = [
+  { id: 'checkin', label: '報到' },
+  { id: 'events', label: '賽事' },
+  { id: 'notices', label: '通知' },
+  { id: 'team', label: '戰隊' },
+  { id: 'profile', label: '資料' },
+] as const;
+
+type AccountTab = (typeof TABS)[number]['id'];
+
+function accountTab(value: string | null): AccountTab {
+  return TABS.some((tab) => tab.id === value) ? (value as AccountTab) : 'checkin';
+}
+
 export function AccountPage() {
   const { member, memberLoading, setMember } = useApp();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const entries = useResource<MemberEntry[]>(member ? '/members/me/entries' : null);
+  const tab = accountTab(params.get('tab'));
+  const entries = useResource<MemberEntry[]>(member?.profileComplete ? '/members/me/entries' : null);
+  const notices = useResource<Notification[]>(member?.profileComplete ? '/members/notifications' : null);
   const logout = useAction(() => post('/members/logout'));
   const next = safeNext(params.get('next'));
+  const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
+  const [noticesSeen, setNoticesSeen] = useState(false);
+  const pendingNotices = notices.data?.filter((n) => !n.readAt).length ?? 0;
+  const unread = noticesSeen ? 0 : pendingNotices;
+
+  useEffect(() => {
+    if (tab !== 'notices' || noticesSeen || pendingNotices === 0) return;
+    setNoticesSeen(true);
+    void post('/members/notifications/read').catch(() => {});
+  }, [tab, noticesSeen, pendingNotices]);
 
   if (memberLoading && !member) return <div className="page"><Loading /></div>;
   if (!member) return <SignIn />;
@@ -426,94 +470,146 @@ export function AccountPage() {
   );
   const past = (entries.data ?? []).filter((e) => !upcoming.includes(e));
 
+  const selectTab = (id: AccountTab, focus = false) => {
+    const nextParams = new URLSearchParams(params);
+    if (id === 'checkin') nextParams.delete('tab');
+    else nextParams.set('tab', id);
+    setParams(nextParams, { replace: true });
+    if (focus) {
+      const index = TABS.findIndex((item) => item.id === id);
+      tabsRef.current[index]?.focus();
+    }
+  };
+
+  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = TABS.findIndex((item) => item.id === tab);
+    const move = (nextIndex: number) => {
+      event.preventDefault();
+      selectTab(TABS[nextIndex]!.id, true);
+    };
+    if (event.key === 'ArrowRight') move((index + 1) % TABS.length);
+    if (event.key === 'ArrowLeft') move((index - 1 + TABS.length) % TABS.length);
+    if (event.key === 'Home') move(0);
+    if (event.key === 'End') move(TABS.length - 1);
+  };
+
   return (
     <div className="page">
       <h1 className="page-title">我的</h1>
+      <div className="tabs" role="tablist" aria-label="個人功能" onKeyDown={onTabKeyDown}>
+        {TABS.map((item, index) => {
+          const selected = item.id === tab;
+          return (
+            <button
+              key={item.id}
+              ref={(node) => {
+                tabsRef.current[index] = node;
+              }}
+              id={`account-tab-${item.id}`}
+              className="tab"
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`account-panel-${item.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => selectTab(item.id)}
+            >
+              {item.label}
+              {item.id === 'notices' && unread > 0 && (
+                <span className={styles.tabMark}>
+                  <span className="visually-hidden">，未讀 </span>
+                  {unread}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-      <section className={styles.pass} aria-labelledby="pass-title">
-        <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={176} height={176} />
-        <div className={styles.passText}>
-          <div className={styles.passHead}>
-            <Avatar src={member.avatarUrl} name={member.displayName} size={44} />
-            <h2 id="pass-title" className={styles.passName}>
-              {member.displayName}
-            </h2>
-          </div>
-          <p className="num">選手編號 {member.memberNo}</p>
-          {member.team && (
-            <p>
-              {member.team.name}
-              {member.isCaptain && '　隊長'}
-            </p>
+      {tab === 'checkin' && (
+        <div className={styles.panel} role="tabpanel" id="account-panel-checkin" aria-labelledby="account-tab-checkin">
+          <section className={styles.pass} aria-labelledby="pass-title">
+            <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={176} height={176} />
+            <div className={styles.passText}>
+              <div className={styles.passHead}>
+                <Avatar src={member.avatarUrl} name={member.displayName} size={44} />
+                <h2 id="pass-title" className={styles.passName}>
+                  {member.displayName}
+                </h2>
+              </div>
+              <p className="num">選手編號 {member.memberNo}</p>
+              {member.team && (
+                <p>
+                  {member.team.name}
+                  {member.isCaptain && '　隊長'}
+                </p>
+              )}
+              <p className={styles.passHint}>比賽當天到櫃台出示報到碼，付款後完成報到。截圖也可以使用。</p>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {tab === 'events' && (
+        <div className={styles.panel} role="tabpanel" id="account-panel-events" aria-labelledby="account-tab-events">
+          <section>
+            <h2 className={styles.subhead}>即將參加</h2>
+            {entries.data ? (
+              <EntryList
+                entries={upcoming}
+                empty={
+                  <>
+                    還沒有即將參加的賽事。<Link to="/">看看最近的賽事</Link>
+                  </>
+                }
+              />
+            ) : entries.error ? (
+              <ErrorNote message={entries.error} />
+            ) : (
+              <Loading />
+            )}
+          </section>
+          {past.length > 0 && (
+            <section>
+              <h2 className={styles.subhead}>參賽紀錄</h2>
+              <EntryList entries={past} empty="還沒有完賽紀錄。" />
+            </section>
           )}
-          <p className={styles.passHint}>比賽當天到櫃台出示報到碼，付款後完成報到。截圖也可以使用。</p>
         </div>
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">即將參加</h2>
-        {entries.data ? (
-          <EntryList
-            entries={upcoming}
-            empty={
-              <>
-                還沒有即將參加的賽事。<Link to="/">看看最近的賽事</Link>
-              </>
-            }
-          />
-        ) : entries.error ? (
-          <ErrorNote message={entries.error} />
-        ) : (
-          <Loading />
-        )}
-      </section>
-
-      {past.length > 0 && (
-        <section className="section">
-          <h2 className="section-title">參賽紀錄</h2>
-          <EntryList entries={past} empty="還沒有完賽紀錄。" />
-        </section>
       )}
 
-      <section className="section">
-        <h2 className="section-title">通知</h2>
-        <PushToggle />
-        <Notifications />
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">戰隊</h2>
-        <TeamField member={member} onSaved={setMember} />
-      </section>
-
-      {member.isCaptain && member.team && (
-        <section className="section">
-          <h2 className="section-title">管理戰隊</h2>
-          <CaptainPanel member={member} onSaved={setMember} />
-        </section>
+      {tab === 'notices' && (
+        <div className={styles.panel} role="tabpanel" id="account-panel-notices" aria-labelledby="account-tab-notices">
+          <PushToggle />
+          {notices.data ? <Notifications list={notices.data} /> : notices.error ? <ErrorNote message={notices.error} /> : <Loading />}
+        </div>
       )}
 
-      <section className="section">
-        <h2 className="section-title">選手資料</h2>
-        <div className={styles.stack}>
-          <AvatarField member={member} onSaved={setMember} />
-          <ProfileForm member={member} onSaved={setMember} />
+      {tab === 'team' && (
+        <div className={styles.panel} role="tabpanel" id="account-panel-team" aria-labelledby="account-tab-team">
+          {member.team ? <TeamSheet member={member} onSaved={setMember} /> : <TeamField member={member} onSaved={setMember} />}
         </div>
-      </section>
+      )}
 
-      <section className="section">
-        <button
-          type="button"
-          className="btn-link"
-          disabled={logout.pending}
-          onClick={async () => {
-            await logout.run();
-            setMember(null);
-          }}
-        >
-          登出
-        </button>
-      </section>
+      {tab === 'profile' && (
+        <div className={styles.panel} role="tabpanel" id="account-panel-profile" aria-labelledby="account-tab-profile">
+          <div className={styles.stack}>
+            <AvatarField member={member} onSaved={setMember} />
+            <ProfileForm member={member} onSaved={setMember} />
+          </div>
+          <button
+            type="button"
+            className={`btn-link ${styles.signOut}`}
+            disabled={logout.pending}
+            onClick={async () => {
+              await logout.run();
+              setMember(null);
+            }}
+          >
+            登出
+          </button>
+        </div>
+      )}
     </div>
   );
 }

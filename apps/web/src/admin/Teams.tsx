@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ErrorNote, Loading } from '../components/marks';
 import { patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
+import { useStaff } from './staff';
 import styles from './admin.module.css';
 
 export interface StaffTeam {
@@ -15,7 +16,7 @@ export interface StaffTeam {
   logoUrl: string | null;
 }
 
-function TeamRow({ t, onSaved }: { t: StaffTeam; onSaved: () => void }) {
+function TeamRow({ t, canRename, onSaved }: { t: StaffTeam; canRename: boolean; onSaved: () => void }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: t.name });
   const save = useAction(async (body: Partial<StaffTeam>) => {
@@ -59,9 +60,11 @@ function TeamRow({ t, onSaved }: { t: StaffTeam; onSaved: () => void }) {
             </>
           ) : (
             <>
-              <button type="button" className="btn-link" onClick={() => setEditing(true)}>
-                編輯
-              </button>
+              {canRename && (
+                <button type="button" className="btn-link" onClick={() => setEditing(true)}>
+                  編輯
+                </button>
+              )}
               <button type="button" className="btn-link" disabled={save.pending} onClick={() => run({ active: !t.active })}>
                 {t.active ? '停用' : '重新啟用'}
               </button>
@@ -75,6 +78,8 @@ function TeamRow({ t, onSaved }: { t: StaffTeam; onSaved: () => void }) {
 }
 
 export function Teams() {
+  const { can } = useStaff();
+  const canRename = can('admin');
   const teams = useResource<StaffTeam[]>('/staff/teams');
   const [form, setForm] = useState({ name: '' });
   const create = useAction(() => post('/staff/teams', { name: form.name, venueId: null }));
@@ -82,7 +87,7 @@ export function Teams() {
   return (
     <div className="page-wide">
       <h1 className="page-title">戰隊</h1>
-      <p className="page-lede">隊員在「選手」頁分配，隊長也在那裡指定。隊長可以自己改戰隊名稱與標誌。</p>
+      <p className="page-lede">隊員在「選手」頁分配，隊長也在那裡指定。隊長可以更換圖像，戰隊名稱只有管理員能改。</p>
       <form
         className={styles.toolbar}
         onSubmit={async (e) => {
@@ -120,7 +125,7 @@ export function Teams() {
             </thead>
             <tbody>
               {teams.data.map((t) => (
-                <TeamRow key={`${t.id}-${t.name}-${t.active}`} t={t} onSaved={() => void teams.reload()} />
+                <TeamRow key={`${t.id}-${t.name}-${t.active}`} t={t} canRename={canRename} onSaved={() => void teams.reload()} />
               ))}
             </tbody>
           </table>

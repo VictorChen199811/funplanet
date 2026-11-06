@@ -632,9 +632,10 @@ staffRouter.post(
 staffRouter.patch(
   '/teams/:id',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    const actor = requireStaff(req, 'staff');
     const id = idParam(req);
     const body = parse(teamSchema.partial(), req.body);
+    if (body.name !== undefined && actor.role !== 'admin') throw forbidden('只有管理員可以更改戰隊名稱');
     if (body.name) {
       const [clash] = await db.select().from(teams).where(eq(teams.name, body.name));
       if (clash && clash.id !== id) throw conflict('已有同名戰隊');
