@@ -1,0 +1,860 @@
+import { DEFAULT_POINTS_RULE, normalizePointsRule } from '@funplanet/domain';
+import { EVENT_FORMATS, FINISH_TYPES, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { hashPassword, initialPassword, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
+import { endSession, endStaffSessions, requireStaff, startSession, type StaffUser } from '../auth/session.js';
+import { db } from '../db/client.js';
+import { entries, events, matches, seasons, staffAccounts, teams, users, venues } from '../db/schema.js';
+import { adjustSeasonPoints, playerSeasonLedger, seasonPointAudit } from '../services/points.js';
+import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
+import { listVenues, siteVenue, toSeason } from '../services/config.js';
+import {
+  applyPromotions,
+  cancelEntry,
+  checkInByEntry,
+  checkInByUser,
+  setReserved,
+  staffAddEntry,
+  undoCheckIn,
+  updateCapacity,
+} from '../services/entries.js';
+import { eventEntries, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
+import {
+  addScore,
+  canFinish,
+  completeMatch,
+  deleteScore,
+  finishEvent,
+  getBoard,
+  getMatchDetail,
+  releaseMatch,
+  reopenCheckIn,
+  reopenMatch,
+  startEvent,
+  takeMatch,
+} from '../services/matches.js';
+import { createNotifications, sendPush } from '../services/notify.js';
+
+export const staffRouter = Router();
+
+const toStaffMe = (s: StaffUser): StaffMe => ({
+  id: s.id,
+  username: s.username,
+  displayName: s.displayName,
+  role: s.role,
+  mustChangePassword: s.mustChangePassword,
+});
+
+const TAIPEI_OFFSET = '+08:00';
+
+function dayRange(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw badRequest('日期格式應為 YYYY-MM-DD');
+  const from = new Date(`${date}T00:00:00${TAIPEI_OFFSET}`);
+  return { from, to: new Date(from.getTime() + 24 * 60 * 60 * 1000) };
+}
+
+function taipeiDate(d = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(d);
+}
+
+function taipeiTime(d: Date): string {
+  return new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+}
+
+/* ---------- 登入 ---------- */
+
+const loginFailures = new Map<string, { count: number; until: number }>();
+const MAX_FAILURES = 8;
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+function failureKey(req: Request, username: string) {
+  return `${req.ip}:${username.toLowerCase()}`;
+}
+
+staffRouter.post(
+  '/auth/login',
+  handle(async (req, res) => {
+    const body = parse(z.object({ username: z.string().trim().min(1).max(40), password: z.string().min(1).max(200) }), req.body);
+    const key = failureKey(req, body.username);
+    const record = loginFailures.get(key);
+    if (record && record.count >= MAX_FAILURES && record.until > Date.now()) {
+      throw new HttpError(429, '登入失敗次數過多，請 15 分鐘後再試');
+    }
+    const [account] = await db.select().from(staffAccounts).where(eq(staffAccounts.username, body.username));
+    const ok = account?.active ? await verifyPassword(body.password, account.passwordHash) : false;
+    if (!ok || !account) {
+      const next = { count: (record && record.until > Date.now() ? record.count : 0) + 1, until: Date.now() + LOCKOUT_MS };
+      loginFailures.set(key, next);
+      throw unauthorized('帳號或密碼錯誤');
+    }
+    loginFailures.delete(key);
+    await startSession(res, 'staff', account.id);
+    res.json(toStaffMe(account));
+  }),
+);
+
+staffRouter.post(
+  '/auth/logout',
+  handle(async (req, res) => {
+    await endSession(req, res, 'staff');
+    res.json({ ok: true });
+  }),
+);
+
+staffRouter.get(
+  '/me',
+  handle(async (req, res) => {
+    if (!req.staff) throw unauthorized('請先登入工作人員帳號');
+    res.json(toStaffMe(req.staff));
+  }),
+);
+
+staffRouter.post(
+  '/auth/password',
+  handle(async (req, res) => {
+    const staff = req.staff;
+    if (!staff) throw unauthorized('請先登入工作人員帳號');
+    const body = parse(
+      z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(10, '新密碼至少 10 個字元').max(200) }),
+      req.body,
+    );
+    if (!(await verifyPassword(body.currentPassword, staff.passwordHash))) throw badRequest('目前密碼不正確');
+    if (body.currentPassword === body.newPassword) throw badRequest('新密碼不可與目前密碼相同');
+    const [updated] = await db
+      .update(staffAccounts)
+      .set({ passwordHash: await hashPassword(body.newPassword), mustChangePassword: false })
+      .where(eq(staffAccounts.id, staff.id))
+      .returning();
+    await endStaffSessions(staff.id);
+    await startSession(res, 'staff', staff.id);
+    res.json(toStaffMe(updated!));
+  }),
+);
+
+/* ---------- 賽事 ---------- */
+
+const formatOptionsSchema = z.object({
+  seeding: z.enum(['registration', 'random']),
+  thirdPlaceMatch: z.boolean(),
+  swissRounds: z.number().int().min(1).max(12),
+  pointsToWin: z.number().int().min(1).max(20),
+});
+
+const optionalDate = z
+  .string()
+  .datetime({ offset: true })
+  .nullable()
+  .optional()
+  .transform((v) => (v ? new Date(v) : v === null ? null : undefined));
+
+const eventSchema = z.object({
+  name: z.string().trim().min(1, '請填寫賽事名稱').max(40),
+  venueId: z.string().min(1),
+  seasonId: z.number().int().positive().nullable(),
+  startsAt: z
+    .string()
+    .datetime({ offset: true })
+    .transform((v) => new Date(v)),
+  capacity: z.number().int().min(2).max(256),
+  entryFee: z.number().int().min(0).max(100000),
+  prizes: z.string().max(2000).default(''),
+  description: z.string().max(2000).default(''),
+  format: z.enum(EVENT_FORMATS),
+  formatOptions: formatOptionsSchema,
+  registrationOpensAt: optionalDate,
+  registrationClosesAt: optionalDate,
+  publicRoster: z.boolean().default(true),
+});
+
+staffRouter.get(
+  '/events',
+  handle(async (req, res) => {
+    requireStaff(req);
+    const q = parse(
+      z.object({ date: z.string().optional(), season: z.coerce.number().int().positive().optional(), venue: z.string().optional() }),
+      req.query,
+    );
+    const range = q.date ? dayRange(q.date) : {};
+    res.json(await listEvents({ includeDrafts: true, seasonId: q.season, venueId: q.venue, ...range }));
+  }),
+);
+
+staffRouter.post(
+  '/events',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const body = parse(eventSchema, req.body);
+    const site = await siteVenue();
+    if (!site) throw badRequest('尚未設定場地');
+    const [created] = await db
+      .insert(events)
+      .values({
+        ...body,
+        venueId: site.id,
+        registrationOpensAt: body.registrationOpensAt ?? null,
+        registrationClosesAt: body.registrationClosesAt ?? null,
+        state: 'draft',
+      })
+      .returning();
+    res.status(201).json(await getStaffEventDetail(created!.id));
+  }),
+);
+
+staffRouter.get(
+  '/events/:id',
+  handle(async (req, res) => {
+    requireStaff(req);
+    res.json(await getStaffEventDetail(idParam(req)));
+  }),
+);
+
+staffRouter.patch(
+  '/events/:id',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const body = parse(eventSchema.partial(), req.body);
+    const event = await getEventRow(id);
+    if (event.state === 'finished' || event.state === 'cancelled') throw badRequest('已結束或已取消的賽事無法修改');
+    if (event.rosterBuiltAt && (body.format !== undefined || body.formatOptions !== undefined)) {
+      throw badRequest('賽程已產生，無法修改賽制');
+    }
+    const { capacity, venueId: _venueId, ...rest } = body;
+    if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
+    if (capacity !== undefined && capacity !== event.capacity) await updateCapacity(id, capacity);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+const STATE_TRANSITIONS: Record<string, string[]> = {
+  draft: ['registration', 'cancelled'],
+  registration: ['draft', 'check_in', 'cancelled'],
+  check_in: ['registration', 'cancelled'],
+};
+
+staffRouter.post(
+  '/events/:id/state',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const { state } = parse(z.object({ state: z.enum(['draft', 'registration', 'check_in', 'cancelled']) }), req.body);
+    const pushes = await db.transaction(async (tx) => {
+      const event = await lockEvent(tx, id);
+      if (!STATE_TRANSITIONS[event.state]?.includes(state)) {
+        throw badRequest(`無法從「${STATE_LABELS[event.state]}」改為「${STATE_LABELS[state]}」`);
+      }
+      const [updated] = await tx.update(events).set({ state }).where(eq(events.id, id)).returning();
+      if (state === 'cancelled') {
+        const active = await tx
+          .select()
+          .from(entries)
+          .where(and(eq(entries.eventId, id), inArray(entries.status, ['confirmed', 'waitlisted'])));
+        const items = active.map((e) => ({ userId: e.userId, title: '賽事已取消', body: `「${event.name}」已取消，現場不需報到。`, eventId: id }));
+        await createNotifications(tx, items);
+        return items;
+      }
+      return applyPromotions(tx, updated!);
+    });
+    await sendPush(pushes);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/start',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    await startEvent(id);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/reopen-check-in',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    await reopenCheckIn(id);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/finish',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    await finishEvent(id);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.get(
+  '/events/:id/board',
+  handle(async (req, res) => {
+    requireStaff(req);
+    const id = idParam(req);
+    res.json({ ...(await getBoard(id)), canFinish: await canFinish(id) });
+  }),
+);
+
+/* ---------- 報名與報到 ---------- */
+
+staffRouter.post(
+  '/events/:id/entries',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const body = parse(z.object({ userId: z.number().int().positive(), reserved: z.boolean().default(false) }), req.body);
+    await staffAddEntry(id, body.userId, body.reserved);
+    res.status(201).json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/check-in',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
+    const userId = verifyCheckInCode(body.code);
+    if (userId === null) throw badRequest('無法辨識這個報到碼，請選手重新整理後再掃');
+    res.json(await checkInByUser(idParam(req), userId, staff.id));
+  }),
+);
+
+async function entryEventId(entryId: number): Promise<number> {
+  const [row] = await db.select({ eventId: entries.eventId }).from(entries).where(eq(entries.id, entryId));
+  if (!row) throw notFound('找不到這筆報名');
+  return row.eventId;
+}
+
+staffRouter.post(
+  '/entries/:id/check-in',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const id = idParam(req);
+    await checkInByEntry(id, staff.id);
+    res.json(await getStaffEventDetail(await entryEventId(id)));
+  }),
+);
+
+staffRouter.post(
+  '/entries/:id/undo-check-in',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    await undoCheckIn(id);
+    res.json(await getStaffEventDetail(await entryEventId(id)));
+  }),
+);
+
+staffRouter.post(
+  '/entries/:id/reserve',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const body = parse(z.object({ reserved: z.boolean() }), req.body);
+    await setReserved(id, body.reserved);
+    res.json(await getStaffEventDetail(await entryEventId(id)));
+  }),
+);
+
+staffRouter.post(
+  '/entries/:id/cancel',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    await cancelEntry(id, { staff: true });
+    res.json(await getStaffEventDetail(await entryEventId(id)));
+  }),
+);
+
+/* ---------- 公告與名單 ---------- */
+
+staffRouter.get(
+  '/announcement',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const q = parse(z.object({ date: z.string().optional() }), req.query);
+    const date = q.date ?? taipeiDate();
+    const venue = await siteVenue();
+    if (!venue) throw notFound('尚未設定場地');
+    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled');
+    const [, month, day] = date.split('-');
+    const lines = [`FUNPLANET ${Number(month)}/${Number(day)} 今日賽事`, ''];
+    if (list.length === 0) lines.push('今日暫無賽事');
+    for (const e of list) {
+      const open = e.capacity - e.confirmed;
+      const seat = open > 0 ? `尚有 ${open} 個名額` : `已額滿，候補 ${e.waitlisted} 人`;
+      lines.push(`${taipeiTime(new Date(e.startsAt))} ${e.name}　正取 ${e.confirmed}/${e.capacity}　${seat}`);
+    }
+    lines.push('', '名額已滿時依序候補，取消或未到會依候補順序補位。');
+    res.json({ text: lines.join('\n'), date, events: list });
+  }),
+);
+
+staffRouter.get(
+  '/events/:id/roster.txt',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const event = await getEventRow(id);
+    if (event.state === 'cancelled') throw badRequest('賽事已取消，無法匯出參賽名單');
+    const rows = await eventEntries(id);
+    const playing = event.rosterBuiltAt
+      ? rows.filter((r) => r.entry.status === 'confirmed')
+      : rows.filter((r) => r.entry.status === 'confirmed' && (r.entry.checkedInAt || r.entry.reserved));
+    if (playing.length === 0) throw badRequest('目前沒有已付款報到或保留席位的選手');
+    const body = [`${event.name} 參賽名單（${playing.length} 人）`, '', ...playing.map((r, i) => `${i + 1}. ${r.name}　${r.memberNo}${r.teamName ? `　${r.teamName}` : ''}`)].join('\n');
+    res
+      .type('text/plain; charset=utf-8')
+      .set('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${event.name}-參賽名單.txt`)}`)
+      .send(body);
+  }),
+);
+
+/* ---------- 判分 ---------- */
+
+staffRouter.get(
+  '/referee',
+  handle(async (req, res) => {
+    requireStaff(req);
+    const running = await db.select().from(events).where(eq(events.state, 'running')).orderBy(asc(events.startsAt));
+    const result = await Promise.all(
+      running.map(async (event) => {
+        const board = await getBoard(event.id);
+        return {
+          eventId: event.id,
+          eventName: event.name,
+          venueId: event.venueId,
+          matches: board.matches.filter((m) => m.status === 'ready' || m.status === 'live'),
+        };
+      }),
+    );
+    res.json(result);
+  }),
+);
+
+staffRouter.get(
+  '/matches/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    res.json(await getMatchDetail(idParam(req), staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/take',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await takeMatch(id, staff);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/release',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    const body = parse(z.object({ clearScores: z.boolean().default(false) }), req.body ?? {});
+    await releaseMatch(id, staff, body.clearScores);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/scores',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    const body = parse(z.object({ entryId: z.number().int().positive(), finish: z.enum(FINISH_TYPES) }), req.body);
+    await addScore(id, staff, body.entryId, body.finish);
+    res.status(201).json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.delete(
+  '/matches/:id/scores/:scoreId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await deleteScore(id, idParam(req, 'scoreId'), staff);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/complete',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await completeMatch(id, staff);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/reopen',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await reopenMatch(id, staff);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+/* ---------- 選手與戰隊 ---------- */
+
+staffRouter.get(
+  '/players',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const q = parse(z.object({ q: z.string().trim().max(40).default('') }), req.query);
+    const pattern = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    const rows = await db
+      .select({ user: users, teamName: teams.name })
+      .from(users)
+      .leftJoin(teams, eq(users.teamId, teams.id))
+      .where(q.q ? or(ilike(users.displayName, pattern), ilike(users.memberNo, pattern), ilike(users.email, pattern)) : undefined)
+      .orderBy(desc(users.id))
+      .limit(40);
+    res.json(
+      rows.map((r) => ({
+        id: r.user.id,
+        memberNo: r.user.memberNo,
+        displayName: r.user.displayName,
+        email: r.user.email,
+        teamId: r.user.teamId,
+        teamName: r.teamName,
+        profileComplete: r.user.profileCompletedAt !== null,
+        createdAt: r.user.createdAt.toISOString(),
+      })),
+    );
+  }),
+);
+
+staffRouter.patch(
+  '/players/:id',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const body = parse(
+      z.object({ displayName: z.string().trim().min(1).max(24).optional(), teamId: z.number().int().positive().nullable().optional() }),
+      req.body,
+    );
+    await db.transaction(async (tx) => {
+      const [user] = await tx.select().from(users).where(eq(users.id, id));
+      if (!user) throw notFound('找不到這位選手');
+      if (body.teamId) {
+        const [team] = await tx.select().from(teams).where(eq(teams.id, body.teamId));
+        if (!team?.active) throw badRequest('找不到這支戰隊');
+      }
+      if (body.teamId !== undefined && body.teamId !== user.teamId) {
+        await tx
+          .update(teams)
+          .set({ captainUserId: null })
+          .where(and(eq(teams.captainUserId, id)));
+      }
+      await tx.update(users).set(body).where(eq(users.id, id));
+    });
+    res.json({ ok: true });
+  }),
+);
+
+staffRouter.get(
+  '/teams',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const rows = await db
+      .select({
+        team: teams,
+        members: sql<number>`(select count(*) from ${users} where ${users.teamId} = ${teams.id})::int`,
+        captainName: sql<string | null>`(select ${users.displayName} from ${users} where ${users.id} = ${teams.captainUserId})`,
+      })
+      .from(teams)
+      .orderBy(desc(teams.active), asc(teams.name));
+    res.json(
+      rows.map((r) => ({
+        id: r.team.id,
+        name: r.team.name,
+        venueId: r.team.venueId,
+        active: r.team.active,
+        captainUserId: r.team.captainUserId,
+        captainName: r.captainName,
+        members: r.members,
+        logoUrl: r.team.logoPath ? `/uploads/${r.team.logoPath}` : null,
+      })),
+    );
+  }),
+);
+
+const teamSchema = z.object({
+  name: z.string().trim().min(1, '請填寫戰隊名稱').max(24),
+  venueId: z.string().nullable(),
+  active: z.boolean().default(true),
+  captainUserId: z.number().int().positive().nullable().default(null),
+});
+
+async function assertCaptainMember(teamId: number, captainUserId: number | null | undefined) {
+  if (!captainUserId) return;
+  const [user] = await db.select().from(users).where(eq(users.id, captainUserId));
+  if (user?.teamId !== teamId) throw badRequest('隊長必須是這支戰隊的成員');
+}
+
+staffRouter.post(
+  '/teams',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const body = parse(teamSchema.omit({ captainUserId: true }), req.body);
+    const [clash] = await db.select().from(teams).where(eq(teams.name, body.name));
+    if (clash) throw conflict('已有同名戰隊');
+    const [created] = await db.insert(teams).values(body).returning();
+    res.status(201).json(created);
+  }),
+);
+
+staffRouter.patch(
+  '/teams/:id',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const body = parse(teamSchema.partial(), req.body);
+    if (body.name) {
+      const [clash] = await db.select().from(teams).where(eq(teams.name, body.name));
+      if (clash && clash.id !== id) throw conflict('已有同名戰隊');
+    }
+    await assertCaptainMember(id, body.captainUserId);
+    const [updated] = await db.update(teams).set(body).where(eq(teams.id, id)).returning();
+    if (!updated) throw notFound('找不到這支戰隊');
+    res.json(updated);
+  }),
+);
+
+/* ---------- 帳號（管理員） ---------- */
+
+const accountView = (a: typeof staffAccounts.$inferSelect) => ({
+  id: a.id,
+  username: a.username,
+  displayName: a.displayName,
+  role: a.role,
+  active: a.active,
+  mustChangePassword: a.mustChangePassword,
+  createdAt: a.createdAt.toISOString(),
+});
+
+staffRouter.get(
+  '/accounts',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const rows = await db.select().from(staffAccounts).orderBy(asc(staffAccounts.id));
+    res.json(rows.map(accountView));
+  }),
+);
+
+staffRouter.post(
+  '/accounts',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const body = parse(
+      z.object({
+        username: z
+          .string()
+          .trim()
+          .min(3)
+          .max(30)
+          .regex(/^[a-z0-9._-]+$/, '帳號只能使用小寫英數、點、底線與連字號'),
+        displayName: z.string().trim().min(1).max(24),
+        role: z.enum(STAFF_ROLES),
+      }),
+      req.body,
+    );
+    const [clash] = await db.select().from(staffAccounts).where(eq(staffAccounts.username, body.username));
+    if (clash) throw conflict('這個帳號已被使用');
+    const password = initialPassword();
+    const [created] = await db
+      .insert(staffAccounts)
+      .values({ ...body, passwordHash: await hashPassword(password), mustChangePassword: true })
+      .returning();
+    res.status(201).json({ account: accountView(created!), initialPassword: password });
+  }),
+);
+
+staffRouter.patch(
+  '/accounts/:id',
+  handle(async (req, res) => {
+    const me = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const body = parse(
+      z.object({ displayName: z.string().trim().min(1).max(24).optional(), role: z.enum(STAFF_ROLES).optional(), active: z.boolean().optional() }),
+      req.body,
+    );
+    if (id === me.id && (body.active === false || (body.role && body.role !== 'admin'))) throw forbidden('不能停用自己或移除自己的管理員權限');
+    const [updated] = await db.update(staffAccounts).set(body).where(eq(staffAccounts.id, id)).returning();
+    if (!updated) throw notFound('找不到這個帳號');
+    if (body.active === false) await endStaffSessions(id);
+    res.json(accountView(updated));
+  }),
+);
+
+staffRouter.post(
+  '/accounts/:id/reset-password',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const id = idParam(req);
+    const password = initialPassword();
+    const [updated] = await db
+      .update(staffAccounts)
+      .set({ passwordHash: await hashPassword(password), mustChangePassword: true })
+      .where(eq(staffAccounts.id, id))
+      .returning();
+    if (!updated) throw notFound('找不到這個帳號');
+    await endStaffSessions(id);
+    res.json({ account: accountView(updated), initialPassword: password });
+  }),
+);
+
+/* ---------- 賽季與場地（管理員） ---------- */
+
+const pointsRuleSchema = z
+  .object({
+    bands: z
+      .array(
+        z.object({
+          maxParticipants: z.number().int().min(1).max(256).nullable(),
+          table: z.array(z.number().int().min(0).max(100)).min(1).max(16),
+        }),
+      )
+      .min(1)
+      .max(8),
+  })
+  .transform((rule) => normalizePointsRule(rule))
+  .refine((rule) => {
+    const maxes = rule.bands.map((b) => b.maxParticipants);
+    const nulls = maxes.filter((m) => m === null).length;
+    const finite = maxes.filter((m): m is number => m !== null);
+    return nulls <= 1 && new Set(finite).size === finite.length;
+  }, '每一檔的人數上限不能重複，最多只能有一檔「以上」');
+
+const seasonSchema = z.object({
+  name: z.string().trim().min(1).max(30),
+  startsAt: z
+    .string()
+    .datetime({ offset: true })
+    .transform((v) => new Date(v)),
+  endsAt: z
+    .string()
+    .datetime({ offset: true })
+    .transform((v) => new Date(v)),
+  announcement: z.string().max(4000).default(''),
+  qualifiers: z.object({
+    individual: z.number().int().min(0).max(64),
+    team: z.number().int().min(0).max(64),
+  }),
+  pointsRule: pointsRuleSchema.nullable().default(null),
+});
+
+staffRouter.get(
+  '/seasons',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const rows = await db.select().from(seasons).orderBy(desc(seasons.startsAt));
+    res.json(rows.map((s) => ({ ...toSeason(s), pointsRule: normalizePointsRule(s.pointsRule ?? DEFAULT_POINTS_RULE) })));
+  }),
+);
+
+staffRouter.post(
+  '/seasons',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const body = parse(seasonSchema, req.body);
+    if (body.endsAt <= body.startsAt) throw badRequest('結束日期需晚於開始日期');
+    const [created] = await db.insert(seasons).values(body).returning();
+    res.status(201).json({ ...toSeason(created!), pointsRule: normalizePointsRule(created!.pointsRule) });
+  }),
+);
+
+staffRouter.patch(
+  '/seasons/:id',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const body = parse(seasonSchema.partial(), req.body);
+    const [updated] = await db.update(seasons).set(body).where(eq(seasons.id, idParam(req))).returning();
+    if (!updated) throw notFound('找不到這個賽季');
+    if (updated.endsAt <= updated.startsAt) throw badRequest('結束日期需晚於開始日期');
+    res.json({ ...toSeason(updated), pointsRule: normalizePointsRule(updated.pointsRule) });
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/points/:userId',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await playerSeasonLedger(idParam(req), idParam(req, 'userId')));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/points',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        delta: z.number().int().min(-100).max(100),
+        reason: z.string().trim().min(1).max(200),
+        applyToTeam: z.boolean().default(true),
+      }),
+      req.body,
+    );
+    await adjustSeasonPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
+    res.status(201).json(await playerSeasonLedger(idParam(req), body.userId));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/audit-logs',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await seasonPointAudit(idParam(req)));
+  }),
+);
+
+staffRouter.put(
+  '/venues/:id',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const id = z
+      .string()
+      .regex(/^[a-z0-9-]{2,30}$/, '場地代號只能使用小寫英數與連字號')
+      .parse(req.params.id);
+    const body = parse(z.object({ name: z.string().trim().min(1).max(20), address: z.string().max(120).default(''), sort: z.number().int().default(0) }), req.body);
+    const [existing] = await db.select().from(venues).where(eq(venues.id, id));
+    if (!existing) throw badRequest('只服務單一場地，不能新增場地');
+    await db.update(venues).set(body).where(eq(venues.id, id));
+    res.json(await listVenues());
+  }),
+);
+
+staffRouter.get(
+  '/overview',
+  handle(async (req, res) => {
+    requireStaff(req);
+    const q = parse(z.object({ date: z.string().optional() }), req.query);
+    const date = q.date ?? taipeiDate();
+    const list = await listEvents({ includeDrafts: true, ...dayRange(date) });
+    const live = list.length
+      ? await db
+          .select({ eventId: matches.eventId, count: sql<number>`count(*)::int` })
+          .from(matches)
+          .where(and(inArray(matches.eventId, list.map((e) => e.id)), eq(matches.status, 'live')))
+          .groupBy(matches.eventId)
+      : [];
+    const liveBy = new Map(live.map((l) => [l.eventId, l.count] as const));
+    res.json({ date, events: list.map((e) => ({ ...e, liveMatches: liveBy.get(e.id) ?? 0 })) });
+  }),
+);

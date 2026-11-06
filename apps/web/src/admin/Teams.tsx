@@ -1,0 +1,131 @@
+import { useState } from 'react';
+import { ErrorNote, Loading } from '../components/marks';
+import { patch, post } from '../lib/api';
+import { useAction, useResource } from '../lib/hooks';
+import styles from './admin.module.css';
+
+export interface StaffTeam {
+  id: number;
+  name: string;
+  venueId: string | null;
+  active: boolean;
+  captainUserId: number | null;
+  captainName: string | null;
+  members: number;
+  logoUrl: string | null;
+}
+
+function TeamRow({ t, onSaved }: { t: StaffTeam; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ name: t.name });
+  const save = useAction(async (body: Partial<StaffTeam>) => {
+    await patch(`/staff/teams/${t.id}`, body);
+    return true;
+  });
+  const run = async (body: Partial<StaffTeam>) => {
+    if (await save.run(body)) {
+      setEditing(false);
+      onSaved();
+    }
+  };
+
+  return (
+    <tr className={t.active ? undefined : styles.dim}>
+      <td data-label="戰隊">
+        {editing ? (
+          <input className="input" value={form.name} maxLength={24} aria-label="戰隊名稱" onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        ) : (
+          <span className="cluster">
+            {t.logoUrl && <img src={t.logoUrl} alt="" width={28} height={28} style={{ borderRadius: '50%', objectFit: 'cover' }} />}
+            <strong>{t.name}</strong>
+            {!t.active && <span className="muted">已停用</span>}
+          </span>
+        )}
+      </td>
+      <td className="num" data-label="隊員">
+        {t.members}
+      </td>
+      <td data-label="隊長">{t.captainName ?? <span className="muted">未指定</span>}</td>
+      <td>
+        <div className={styles.rowActions}>
+          {editing ? (
+            <>
+              <button type="button" className="btn btn-small" disabled={save.pending || !form.name.trim()} onClick={() => run(form)}>
+                儲存
+              </button>
+              <button type="button" className="btn-link" onClick={() => setEditing(false)}>
+                不儲存
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn-link" onClick={() => setEditing(true)}>
+                編輯
+              </button>
+              <button type="button" className="btn-link" disabled={save.pending} onClick={() => run({ active: !t.active })}>
+                {t.active ? '停用' : '重新啟用'}
+              </button>
+            </>
+          )}
+        </div>
+        {save.error && <p className="field-hint">{save.error}</p>}
+      </td>
+    </tr>
+  );
+}
+
+export function Teams() {
+  const teams = useResource<StaffTeam[]>('/staff/teams');
+  const [form, setForm] = useState({ name: '' });
+  const create = useAction(() => post('/staff/teams', { name: form.name, venueId: null }));
+
+  return (
+    <div className="page-wide">
+      <h1 className="page-title">戰隊</h1>
+      <p className="page-lede">隊員在「選手」頁分配，隊長也在那裡指定。隊長可以自己改戰隊名稱與標誌。</p>
+      <form
+        className={styles.toolbar}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await create.run()) {
+            setForm({ name: '' });
+            void teams.reload();
+          }
+        }}
+      >
+        <label className="field">
+          <span className="field-label">新戰隊名稱</span>
+          <input className="input" value={form.name} maxLength={24} required onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </label>
+        <button type="submit" className="btn" disabled={create.pending}>
+          建立戰隊
+        </button>
+      </form>
+      {create.error && <ErrorNote message={create.error} />}
+
+      {teams.loading && !teams.data && <Loading />}
+      {teams.error && <ErrorNote message={teams.error} onRetry={teams.reload} />}
+      {teams.data && (
+        <div className="table-scroll table-stack">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">戰隊</th>
+                <th scope="col">隊員</th>
+                <th scope="col">隊長</th>
+                <th scope="col">
+                  <span className="visually-hidden">操作</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {teams.data.map((t) => (
+                <TeamRow key={`${t.id}-${t.name}-${t.active}`} t={t} onSaved={() => void teams.reload()} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

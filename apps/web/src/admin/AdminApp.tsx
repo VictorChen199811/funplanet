@@ -1,0 +1,253 @@
+import type { StaffMe, StaffRole } from '@funplanet/shared';
+import { STAFF_ROLE_LABELS } from '@funplanet/shared';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Link, NavLink, Navigate, Route, Routes } from 'react-router';
+import { Mark } from '../components/Logo';
+import { ErrorNote, Loading } from '../components/marks';
+import { post } from '../lib/api';
+import { useAction, useResource } from '../lib/hooks';
+import { Accounts } from './Accounts';
+import { EventForm } from './EventForm';
+import { ManageEvent } from './ManageEvent';
+import { MatchScore } from './MatchScore';
+import { Overview } from './Overview';
+import { Players } from './Players';
+import { RefereeList } from './RefereeList';
+import { Scan } from './Scan';
+import { SeasonPoints } from './SeasonPoints';
+import { Settings } from './Settings';
+import { StaffContext, useStaff } from './staff';
+import { Teams } from './Teams';
+import styles from './admin.module.css';
+
+function Login({ onDone }: { onDone: (me: StaffMe) => void }) {
+  const [form, setForm] = useState({ username: '', password: '' });
+  const login = useAction(() => post<StaffMe>('/staff/auth/login', form));
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const me = await login.run();
+    if (me) onDone(me);
+  };
+  return (
+    <div className={styles.gate}>
+      <Mark className={styles.gateMark} />
+      <h1 className={styles.gateTitle}>工作人員登入</h1>
+      <form className="form-grid" onSubmit={submit}>
+        <label className="field">
+          <span className="field-label">帳號</span>
+          <input className="input" autoComplete="username" value={form.username} required onChange={(e) => setForm({ ...form, username: e.target.value })} />
+        </label>
+        <label className="field">
+          <span className="field-label">密碼</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={form.password}
+            required
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
+        </label>
+        <button type="submit" className="btn" disabled={login.pending}>
+          登入
+        </button>
+        {login.error && <ErrorNote message={login.error} />}
+      </form>
+      <p className={styles.gateFoot}>
+        <Link to="/">回到選手頁面</Link>
+      </p>
+    </div>
+  );
+}
+
+function ChangePassword({ forced, onDone }: { forced: boolean; onDone: (me: StaffMe) => void }) {
+  const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const change = useAction(() => post<StaffMe>('/staff/auth/password', { currentPassword: form.currentPassword, newPassword: form.newPassword }));
+  const mismatch = form.confirm.length > 0 && form.confirm !== form.newPassword;
+  return (
+    <div className={forced ? styles.gate : undefined}>
+      {forced && (
+        <>
+          <Mark className={styles.gateMark} />
+          <h1 className={styles.gateTitle}>設定新密碼</h1>
+          <p>第一次登入或密碼被重設後，需要先換成只有你知道的密碼。</p>
+        </>
+      )}
+      <form
+        className="form-grid"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (mismatch) return;
+          const me = await change.run();
+          if (me) {
+            setForm({ currentPassword: '', newPassword: '', confirm: '' });
+            onDone(me);
+          }
+        }}
+      >
+        <label className="field">
+          <span className="field-label">目前密碼</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={form.currentPassword}
+            required
+            onChange={(e) => setForm({ ...form, currentPassword: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">新密碼</span>
+          <span className="field-hint">至少 10 個字元。</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            minLength={10}
+            value={form.newPassword}
+            required
+            onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">再輸入一次新密碼</span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={form.confirm}
+            required
+            aria-invalid={mismatch}
+            onChange={(e) => setForm({ ...form, confirm: e.target.value })}
+          />
+          {mismatch && <span className="field-hint">兩次輸入的新密碼不同。</span>}
+        </label>
+        <button type="submit" className="btn" disabled={change.pending || mismatch}>
+          更新密碼
+        </button>
+        {change.error && <ErrorNote message={change.error} />}
+      </form>
+    </div>
+  );
+}
+
+function Profile() {
+  const { me, setMe } = useStaff();
+  const [done, setDone] = useState(false);
+  return (
+    <div className="page">
+      <h1 className="page-title">{me.displayName}</h1>
+      <p className="page-lede">
+        帳號 {me.username}　{STAFF_ROLE_LABELS[me.role]}
+      </p>
+      <section className="section">
+        <h2 className="section-title">更改密碼</h2>
+        {done && <p className="notice">密碼已更新，其他裝置上的登入已登出。</p>}
+        <ChangePassword
+          forced={false}
+          onDone={(m) => {
+            setMe(m);
+            setDone(true);
+          }}
+        />
+      </section>
+    </div>
+  );
+}
+
+const NAV: { to: string; label: string; role: StaffRole; end?: boolean }[] = [
+  { to: '/admin', label: '今日', role: 'referee', end: true },
+  { to: '/admin/referee', label: '判分', role: 'referee' },
+  { to: '/admin/players', label: '選手', role: 'staff' },
+  { to: '/admin/teams', label: '戰隊', role: 'staff' },
+  { to: '/admin/accounts', label: '帳號', role: 'admin' },
+  { to: '/admin/points', label: '積分', role: 'admin' },
+  { to: '/admin/settings', label: '設定', role: 'admin' },
+];
+
+function Shell({ children }: { children: ReactNode }) {
+  const { me, setMe, can } = useStaff();
+  const logout = useAction(() => post('/staff/auth/logout'));
+  return (
+    <div className={styles.shell}>
+      <header className={styles.bar}>
+        <Link to="/admin" className={styles.brand}>
+          <Mark className={styles.mark} />
+          <span>工作台</span>
+        </Link>
+        <nav className={styles.nav} aria-label="工作人員導覽">
+          {NAV.filter((n) => can(n.role)).map((n) => (
+            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}>
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className={styles.user}>
+          <Link to="/admin/me">{me.displayName}</Link>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={async () => {
+              await logout.run();
+              setMe(null);
+            }}
+          >
+            登出
+          </button>
+        </div>
+      </header>
+      <main className={styles.main}>{children}</main>
+    </div>
+  );
+}
+
+function Guard({ role, children }: { role: StaffRole; children: ReactNode }) {
+  const { can } = useStaff();
+  if (!can(role)) {
+    return (
+      <div className="page">
+        <h1 className="page-title">沒有權限</h1>
+        <p>這個頁面需要{STAFF_ROLE_LABELS[role]}以上的權限。</p>
+      </div>
+    );
+  }
+  return children;
+}
+
+export default function AdminApp() {
+  const res = useResource<StaffMe | null>('/staff/me');
+  const me = res.data ?? null;
+
+  if (res.loading && !res.data) return <Loading label="正在確認工作人員身分" />;
+  if (res.error && res.status !== 401) return <ErrorNote message={res.error} onRetry={res.reload} />;
+  if (!me) return <Login onDone={res.setData} />;
+  if (me.mustChangePassword) return <ChangePassword forced onDone={res.setData} />;
+
+  return (
+    <StaffContext.Provider
+      value={{
+        me,
+        setMe: res.setData,
+      }}
+    >
+      <Shell>
+        <Routes>
+          <Route index element={<Overview />} />
+          <Route path="me" element={<Profile />} />
+          <Route path="referee" element={<RefereeList />} />
+          <Route path="matches/:id" element={<MatchScore />} />
+          <Route path="events/new" element={<Guard role="staff"><EventForm /></Guard>} />
+          <Route path="events/:id" element={<ManageEvent />} />
+          <Route path="events/:id/edit" element={<Guard role="staff"><EventForm /></Guard>} />
+          <Route path="events/:id/scan" element={<Guard role="staff"><Scan /></Guard>} />
+          <Route path="players" element={<Guard role="staff"><Players /></Guard>} />
+          <Route path="teams" element={<Guard role="staff"><Teams /></Guard>} />
+          <Route path="accounts" element={<Guard role="admin"><Accounts /></Guard>} />
+          <Route path="points" element={<Guard role="admin"><SeasonPoints /></Guard>} />
+          <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Routes>
+      </Shell>
+    </StaffContext.Provider>
+  );
+}

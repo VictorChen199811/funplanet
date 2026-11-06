@@ -1,0 +1,98 @@
+import type { EventSummary } from '@funplanet/shared';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { EventRow } from '../components/EventRow';
+import { ErrorNote, Loading } from '../components/marks';
+import { api } from '../lib/api';
+import { dateKey } from '../lib/format';
+import { useAction, useResource } from '../lib/hooks';
+import { useStaff } from './staff';
+import styles from './admin.module.css';
+
+type OverviewEvent = EventSummary & { liveMatches: number };
+
+function Announcement({ date }: { date: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const load = useAction(() => api<{ text: string }>(`/staff/announcement?date=${date}`));
+
+  const copy = async () => {
+    const res = await load.run();
+    if (!res) return;
+    setText(res.text);
+    try {
+      await navigator.clipboard.writeText(res.text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="stack">
+      <div className="cluster">
+        <button type="button" className="btn btn-outline btn-small" disabled={load.pending} onClick={copy}>
+          複製今日公告
+        </button>
+        {copied && <span role="status">已複製，可以貼到 LINE 群組</span>}
+      </div>
+      {load.error && <ErrorNote message={load.error} />}
+      {text !== null && <textarea className={`textarea ${styles.announcement}`} readOnly value={text} aria-label="今日公告內容" onFocus={(e) => e.target.select()} />}
+    </div>
+  );
+}
+
+export function Overview() {
+  const { can } = useStaff();
+  const [date, setDate] = useState(() => dateKey());
+  const data = useResource<{ date: string; events: OverviewEvent[] }>(`/staff/overview?date=${date}`, { pollMs: 15000 });
+  const list = data.data?.events ?? [];
+
+  return (
+    <div className="page-wide">
+      <h1 className="page-title">今日賽事</h1>
+      <div className={styles.toolbar}>
+        <label className="field">
+          <span className="field-label">日期</span>
+          <input className="input" type="date" value={date} required onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </label>
+        {date !== dateKey() && (
+          <button type="button" className="btn-link" onClick={() => setDate(dateKey())}>
+            回到今天
+          </button>
+        )}
+        {can('staff') && (
+          <Link className="btn" to="/admin/events/new">
+            建立賽事
+          </Link>
+        )}
+      </div>
+
+      {data.loading && !data.data && <Loading />}
+      {data.error && <ErrorNote message={data.error} onRetry={data.reload} />}
+
+      <section className="section">
+        {list.length === 0 ? (
+          <p className="muted">這天沒有賽事。</p>
+        ) : (
+          <ul>
+            {list.map((e) => (
+              <EventRow
+                key={e.id}
+                event={e}
+                href={`/admin/events/${e.id}`}
+                extra={
+                  <>
+                    <span>已報到 {e.checkedIn}</span>
+                    {e.liveMatches > 0 && <span>{e.liveMatches} 場判分中</span>}
+                  </>
+                }
+              />
+            ))}
+          </ul>
+        )}
+        {can('staff') && <Announcement date={date} />}
+      </section>
+    </div>
+  );
+}

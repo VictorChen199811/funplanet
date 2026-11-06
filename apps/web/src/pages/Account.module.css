@@ -1,0 +1,153 @@
+.signIn {
+  display: grid;
+  gap: var(--space-6);
+  justify-items: start;
+  margin-top: var(--space-5);
+}
+
+.devLogin {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  width: min(100%, 20rem);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.devLogin .field {
+  width: 100%;
+}
+
+.pass {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+
+.qr {
+  width: min(160px, 52vw);
+  height: auto;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+}
+
+.passText {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 14rem;
+}
+
+.passName {
+  font-size: var(--fs-lg);
+}
+
+.passHint {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--gray);
+}
+
+.entries li + li {
+  border-top: 1px solid var(--line);
+}
+
+.entry {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.entry:hover .entryName {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.entryName {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.entryMeta {
+  font-size: var(--fs-sm);
+}
+
+.entryState {
+  display: flex;
+  gap: var(--space-4);
+  font-size: var(--fs-xs);
+}
+
+.push {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  font-size: var(--fs-sm);
+}
+
+.notes {
+  display: grid;
+}
+
+.note {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) 0 var(--space-3) var(--space-4);
+  border-left: 2px solid var(--line);
+}
+
+.noteNew {
+  composes: note;
+  border-left-color: var(--ink);
+}
+
+.noteMeta {
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+@media (min-width: 640px) {
+  .pass {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-5);
+    margin-top: var(--space-5);
+    padding: var(--space-5) 0;
+  }
+
+  .qr {
+    width: 176px;
+    height: 176px;
+  }
+
+  .passName {
+    font-size: var(--fs-xl);
+  }
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.inline .field {
+  flex: 1 1 14rem;
+}
+
+.teamLogo {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}

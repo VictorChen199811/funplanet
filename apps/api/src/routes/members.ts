@@ -1,0 +1,271 @@
+import { mkdirSync } from 'node:fs';
+import { unlink } from 'node:fs/promises';
+import path from 'node:path';
+import type { MemberEntry, Notification } from '@funplanet/shared';
+import { waitlistPosition } from '@funplanet/domain';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { Router } from 'express';
+import multer from 'multer';
+import QRCode from 'qrcode';
+import { z } from 'zod';
+import { checkInCode, randomToken, safeEqual } from '../auth/crypto.js';
+import { authorizationUrl, exchangeCode } from '../auth/google.js';
+import { endSession, requireMember, startSession } from '../auth/session.js';
+import { db } from '../db/client.js';
+import { entries, events, notifications, pushSubscriptions, teams, users } from '../db/schema.js';
+import { env, googleEnabled } from '../env.js';
+import { badRequest, forbidden, handle, idParam, notFound, parse } from '../http.js';
+import { cancelEntry, register } from '../services/entries.js';
+import { getEventDetail, toEntryState } from '../services/events.js';
+import { findOrCreateMember, toMember } from '../services/members.js';
+
+const OAUTH_STATE_COOKIE = 'fp_oauth_state';
+
+mkdirSync(env.uploadDir, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: env.uploadDir,
+    filename: (_req, file, cb) => {
+      const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
+      cb(null, `team-${randomToken(9)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) cb(null, true);
+    else cb(badRequest('只接受 PNG、JPG 或 WebP 圖片'));
+  },
+});
+
+export const membersRouter = Router();
+
+membersRouter.get(
+  '/google',
+  handle(async (_req, res) => {
+    if (!googleEnabled()) throw badRequest('尚未設定 Google 登入');
+    const state = randomToken(16);
+    res.cookie(OAUTH_STATE_COOKIE, state, { httpOnly: true, sameSite: 'lax', secure: env.isProduction, maxAge: 10 * 60 * 1000, path: '/' });
+    res.redirect(authorizationUrl(state));
+  }),
+);
+
+membersRouter.get(
+  '/google/callback',
+  handle(async (req, res) => {
+    const { code, state } = req.query;
+    const expected = req.cookies?.[OAUTH_STATE_COOKIE];
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: '/' });
+    if (typeof code !== 'string' || typeof state !== 'string' || typeof expected !== 'string' || !safeEqual(state, expected)) {
+      res.redirect('/account?login=failed');
+      return;
+    }
+    const profile = await exchangeCode(code);
+    const user = await findOrCreateMember({ provider: 'google', subject: profile.sub, name: profile.name, email: profile.email, picture: profile.picture });
+    await startSession(res, 'member', user.id);
+    res.redirect('/account');
+  }),
+);
+
+membersRouter.post(
+  '/dev-login',
+  handle(async (req, res) => {
+    if (!env.devLogin) throw forbidden('測試登入未開啟');
+    const body = parse(z.object({ name: z.string().trim().min(1).max(40) }), req.body);
+    const user = await findOrCreateMember({ provider: 'dev', subject: body.name, name: body.name, email: null, picture: null });
+    await startSession(res, 'member', user.id);
+    res.json(await toMember(user));
+  }),
+);
+
+membersRouter.post(
+  '/logout',
+  handle(async (req, res) => {
+    await endSession(req, res, 'member');
+    res.json({ ok: true });
+  }),
+);
+
+membersRouter.get(
+  '/me',
+  handle(async (req, res) => {
+    res.json(await toMember(requireMember(req)));
+  }),
+);
+
+const profileSchema = z.object({
+  displayName: z.string().trim().min(1, '請填寫選手名稱').max(24, '選手名稱最多 24 字'),
+  bio: z.string().trim().max(120, '自我介紹最多 120 字').default(''),
+  instagram: z
+    .string()
+    .trim()
+    .max(30)
+    .regex(/^[A-Za-z0-9._]*$/, 'Instagram 帳號只能包含英數、底線與句點')
+    .default(''),
+});
+
+membersRouter.patch(
+  '/me',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(profileSchema, req.body);
+    const [updated] = await db
+      .update(users)
+      .set({ ...body, profileCompletedAt: member.profileCompletedAt ?? new Date() })
+      .where(eq(users.id, member.id))
+      .returning();
+    res.json(await toMember(updated!));
+  }),
+);
+
+membersRouter.get(
+  '/me/qr',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const svg = await QRCode.toString(checkInCode(member.id), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+    res.type('image/svg+xml').set('cache-control', 'private, no-store').send(svg);
+  }),
+);
+
+membersRouter.get(
+  '/me/entries',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const mine = await db
+      .select({ entry: entries, event: events })
+      .from(entries)
+      .innerJoin(events, eq(entries.eventId, events.id))
+      .where(eq(entries.userId, member.id))
+      .orderBy(desc(events.startsAt));
+    const eventIds = mine.map((m) => m.event.id);
+    const all = eventIds.length ? await db.select().from(entries).where(inArray(entries.eventId, eventIds)) : [];
+    const result: MemberEntry[] = mine.map(({ entry, event }) => ({
+      id: entry.id,
+      eventId: event.id,
+      eventName: event.name,
+      venueId: event.venueId,
+      startsAt: event.startsAt.toISOString(),
+      eventState: event.state,
+      status: entry.status,
+      waitlistPosition: waitlistPosition(all.filter((e) => e.eventId === event.id).map(toEntryState), entry.id),
+      checkedIn: entry.checkedInAt !== null,
+      finalRank: entry.finalRank,
+    }));
+    res.json(result);
+  }),
+);
+
+membersRouter.post(
+  '/events/:id/entries',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const eventId = idParam(req);
+    await register(eventId, member.id);
+    res.status(201).json(await getEventDetail(eventId, member.id));
+  }),
+);
+
+membersRouter.post(
+  '/entries/:id/cancel',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const entryId = idParam(req);
+    const [entry] = await db.select().from(entries).where(eq(entries.id, entryId));
+    if (!entry) throw notFound('找不到這筆報名');
+    await cancelEntry(entryId, { userId: member.id });
+    res.json(await getEventDetail(entry.eventId, member.id));
+  }),
+);
+
+async function captainTeam(userId: number) {
+  const [team] = await db.select().from(teams).where(eq(teams.captainUserId, userId));
+  if (!team) throw forbidden('只有隊長可以管理戰隊');
+  return team;
+}
+
+membersRouter.patch(
+  '/captain/team',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const team = await captainTeam(member.id);
+    const body = parse(z.object({ name: z.string().trim().min(1).max(24) }), req.body);
+    const [clash] = await db.select().from(teams).where(eq(teams.name, body.name));
+    if (clash && clash.id !== team.id) throw badRequest('已有同名戰隊');
+    await db.update(teams).set({ name: body.name }).where(eq(teams.id, team.id));
+    res.json(await toMember(member));
+  }),
+);
+
+membersRouter.post(
+  '/captain/team/logo',
+  upload.single('logo'),
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const team = await captainTeam(member.id).catch(async (err) => {
+      await unlink(file.path).catch(() => {});
+      throw err;
+    });
+    await db.update(teams).set({ logoPath: file.filename }).where(eq(teams.id, team.id));
+    if (team.logoPath) await unlink(path.join(env.uploadDir, team.logoPath)).catch(() => {});
+    res.json(await toMember(member));
+  }),
+);
+
+membersRouter.get(
+  '/notifications',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const rows = await db.select().from(notifications).where(eq(notifications.userId, member.id)).orderBy(desc(notifications.createdAt)).limit(30);
+    const result: Notification[] = rows.map((n) => ({
+      id: n.id,
+      title: n.title,
+      body: n.body,
+      eventId: n.eventId,
+      readAt: n.readAt?.toISOString() ?? null,
+      createdAt: n.createdAt.toISOString(),
+    }));
+    res.json(result);
+  }),
+);
+
+membersRouter.post(
+  '/notifications/read',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    await db
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(and(eq(notifications.userId, member.id), isNull(notifications.readAt)));
+    res.json({ ok: true });
+  }),
+);
+
+const subscriptionSchema = z.object({
+  endpoint: z.string().url().max(1000),
+  keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
+});
+
+membersRouter.post(
+  '/push/subscriptions',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const sub = parse(subscriptionSchema, req.body);
+    await db
+      .insert(pushSubscriptions)
+      .values({ userId: member.id, endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: member.id, p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
+    res.status(201).json({ ok: true });
+  }),
+);
+
+membersRouter.post(
+  '/push/unsubscribe',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ endpoint: z.string().max(1000) }), req.body);
+    await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, member.id), eq(pushSubscriptions.endpoint, body.endpoint)));
+    res.json({ ok: true });
+  }),
+);

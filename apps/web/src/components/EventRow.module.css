@@ -1,0 +1,77 @@
+.row {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  grid-template-areas:
+    'time body'
+    'time seats';
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.row:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.rowEnded {
+  composes: row;
+  color: var(--gray);
+}
+
+.time {
+  grid-area: time;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.rowEnded .time,
+.rowEnded .name {
+  color: var(--gray);
+}
+
+.body {
+  grid-area: body;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--fs-xs);
+}
+
+.seats {
+  grid-area: seats;
+}
+
+@media (min-width: 640px) {
+  .row {
+    grid-template-columns: 6rem minmax(0, 1fr) auto;
+    grid-template-areas: 'time body seats';
+    column-gap: var(--space-4);
+    row-gap: var(--space-2);
+    padding: var(--space-4) 0;
+    align-items: center;
+  }
+
+  .time {
+    font-size: var(--fs-xl);
+  }
+}

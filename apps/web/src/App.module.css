@@ -1,0 +1,23 @@
+.boot {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-height: 100dvh;
+  padding: 16vh var(--space-4) var(--space-4);
+}
+
+.bootMark {
+  width: min(260px, 60vw);
+  height: auto;
+}
+
+.bootText {
+  font-size: var(--fs-sm);
+  color: var(--gray);
+}
+
+@media (min-width: 640px) {
+  .boot {
+    padding: 18vh var(--space-5) var(--space-5) max(var(--space-5), 12vw);
+  }
+}

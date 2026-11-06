@@ -1,0 +1,57 @@
+import type { PublicConfig } from '@funplanet/shared';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { Layout } from './components/Layout';
+import { OrbitingMark } from './components/Logo';
+import { ErrorNote, Loading } from './components/marks';
+import { AppProvider } from './lib/app';
+import { useResource } from './lib/hooks';
+import { AccountPage } from './pages/Account';
+import { ActivitiesPage } from './pages/Activities';
+import { EventPage } from './pages/Event';
+import { HomePage } from './pages/Home';
+import { NotFoundPage } from './pages/NotFound';
+import { RankingsPage } from './pages/Rankings';
+import styles from './App.module.css';
+
+const AdminApp = lazy(() => import('./admin/AdminApp'));
+
+export function App() {
+  const config = useResource<PublicConfig>('/dojo/config');
+
+  if (!config.data) {
+    return (
+      <div className={styles.boot}>
+        <OrbitingMark className={styles.bootMark} label="FUNPLANET 載入中" />
+        {config.error ? <ErrorNote message={config.error} onRetry={config.reload} /> : <p className={styles.bootText}>正在載入賽事</p>}
+      </div>
+    );
+  }
+
+  return (
+    <AppProvider config={config.data}>
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/admin/*"
+            element={
+              <Suspense fallback={<Loading label="正在載入工作人員頁面" />}>
+                <AdminApp />
+              </Suspense>
+            }
+          />
+          <Route element={<Layout />}>
+            <Route index element={<HomePage />} />
+            <Route path="events" element={<Navigate to="/" replace />} />
+            <Route path="events/:id" element={<EventPage />} />
+            <Route path="activities" element={<ActivitiesPage />} />
+            <Route path="rankings" element={<RankingsPage kind="players" />} />
+            <Route path="teams" element={<RankingsPage kind="teams" />} />
+            <Route path="account" element={<AccountPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AppProvider>
+  );
+}

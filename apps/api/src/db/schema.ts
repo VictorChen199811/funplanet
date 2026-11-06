@@ -1,0 +1,258 @@
+import type { EntryStatus, EventFormat, EventState, FinishType, FormatOptions, MatchStatus, SeasonQualifiers, StaffRole } from '@funplanet/shared';
+import type { PointsRule } from '@funplanet/domain';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+export const venues = pgTable('venues', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  address: text('address').notNull().default(''),
+  sort: integer('sort').notNull().default(0),
+});
+
+export const seasons = pgTable('seasons', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  startsAt: ts('starts_at').notNull(),
+  endsAt: ts('ends_at').notNull(),
+  announcement: text('announcement').notNull().default(''),
+  qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
+  pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
+  createdAt: createdAt(),
+});
+
+export const teams = pgTable('teams', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  venueId: text('venue_id').references(() => venues.id),
+  logoPath: text('logo_path'),
+  captainUserId: integer('captain_user_id'),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const users = pgTable('users', {
+  id: serial('id').primaryKey(),
+  memberNo: text('member_no').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  email: text('email'),
+  avatarUrl: text('avatar_url'),
+  bio: text('bio').notNull().default(''),
+  instagram: text('instagram').notNull().default(''),
+  teamId: integer('team_id').references(() => teams.id),
+  profileCompletedAt: ts('profile_completed_at'),
+  createdAt: createdAt(),
+});
+
+export const oauthAccounts = pgTable(
+  'oauth_accounts',
+  {
+    provider: text('provider').notNull(),
+    subject: text('subject').notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.subject] })],
+);
+
+export const staffAccounts = pgTable('staff_accounts', {
+  id: serial('id').primaryKey(),
+  username: text('username').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role').$type<StaffRole>().notNull(),
+  mustChangePassword: boolean('must_change_password').notNull().default(true),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').$type<'member' | 'staff'>().notNull(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    staffId: integer('staff_id').references(() => staffAccounts.id, { onDelete: 'cascade' }),
+    expiresAt: ts('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_expires_idx').on(t.expiresAt)],
+);
+
+export const events = pgTable(
+  'events',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    venueId: text('venue_id')
+      .notNull()
+      .references(() => venues.id),
+    seasonId: integer('season_id').references(() => seasons.id),
+    startsAt: ts('starts_at').notNull(),
+    state: text('state').$type<EventState>().notNull().default('draft'),
+    format: text('format').$type<EventFormat>().notNull().default('single_elimination'),
+    formatOptions: jsonb('format_options')
+      .$type<FormatOptions>()
+      .notNull()
+      .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 }),
+    capacity: integer('capacity').notNull().default(32),
+    entryFee: integer('entry_fee').notNull().default(0),
+    prizes: text('prizes').notNull().default(''),
+    description: text('description').notNull().default(''),
+    registrationOpensAt: ts('registration_opens_at'),
+    registrationClosesAt: ts('registration_closes_at'),
+    publicRoster: boolean('public_roster').notNull().default(true),
+    rosterBuiltAt: ts('roster_built_at'),
+    finalizedAt: ts('finalized_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('events_starts_idx').on(t.startsAt)],
+);
+
+export const entries = pgTable(
+  'entries',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    teamId: integer('team_id').references(() => teams.id),
+    status: text('status').$type<EntryStatus>().notNull(),
+    reserved: boolean('reserved').notNull().default(false),
+    checkedInAt: ts('checked_in_at'),
+    checkedInBy: integer('checked_in_by').references(() => staffAccounts.id),
+    finalRank: integer('final_rank'),
+    points: integer('points'),
+    cancelledAt: ts('cancelled_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('entries_event_user_idx').on(t.eventId, t.userId), index('entries_event_idx').on(t.eventId)],
+);
+
+export const matches = pgTable(
+  'matches',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    round: integer('round').notNull(),
+    slot: integer('slot').notNull(),
+    bracket: text('bracket').$type<'main' | 'third'>().notNull().default('main'),
+    player1EntryId: integer('player1_entry_id').references(() => entries.id),
+    player2EntryId: integer('player2_entry_id').references(() => entries.id),
+    score1: integer('score1').notNull().default(0),
+    score2: integer('score2').notNull().default(0),
+    winnerEntryId: integer('winner_entry_id').references(() => entries.id),
+    isBye: boolean('is_bye').notNull().default(false),
+    status: text('status').$type<MatchStatus>().notNull().default('pending'),
+    lockedByStaffId: integer('locked_by_staff_id').references(() => staffAccounts.id),
+    lockedAt: ts('locked_at'),
+    judgedByStaffId: integer('judged_by_staff_id').references(() => staffAccounts.id),
+    completedAt: ts('completed_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('matches_position_idx').on(t.eventId, t.bracket, t.round, t.slot)],
+);
+
+export const scores = pgTable(
+  'scores',
+  {
+    id: serial('id').primaryKey(),
+    matchId: integer('match_id')
+      .notNull()
+      .references(() => matches.id, { onDelete: 'cascade' }),
+    entryId: integer('entry_id')
+      .notNull()
+      .references(() => entries.id),
+    finish: text('finish').$type<FinishType>().notNull(),
+    points: integer('points').notNull(),
+    staffId: integer('staff_id').references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('scores_match_idx').on(t.matchId)],
+);
+
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: createdAt(),
+});
+
+export const seasonPointAdjustments = pgTable(
+  'season_point_adjustments',
+  {
+    id: serial('id').primaryKey(),
+    seasonId: integer('season_id')
+      .notNull()
+      .references(() => seasons.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    teamId: integer('team_id').references(() => teams.id),
+    delta: integer('delta').notNull(),
+    reason: text('reason').notNull(),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('season_point_adj_season_idx').on(t.seasonId), index('season_point_adj_user_idx').on(t.userId)],
+);
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: serial('id').primaryKey(),
+    staffId: integer('staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    summary: text('summary').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_logs_created_idx').on(t.createdAt), index('audit_logs_entity_idx').on(t.entityType, t.entityId)],
+);
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    eventId: integer('event_id').references(() => events.id, { onDelete: 'set null' }),
+    readAt: ts('read_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notifications_user_idx').on(t.userId, sql`${t.createdAt} desc`)],
+);

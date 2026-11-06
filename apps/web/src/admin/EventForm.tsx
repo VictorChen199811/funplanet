@@ -1,0 +1,237 @@
+import { EVENT_FORMATS, FORMAT_LABELS, type EventFormat, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ErrorNote, Loading } from '../components/marks';
+import { patch, post } from '../lib/api';
+import { useApp } from '../lib/app';
+import { fromLocalInput, toLocalInput } from '../lib/format';
+import { useAction, useResource } from '../lib/hooks';
+
+interface FormState {
+  name: string;
+  venueId: string;
+  seasonId: number | null;
+  startsAt: string;
+  capacity: number;
+  entryFee: number;
+  format: EventFormat;
+  formatOptions: FormatOptions;
+  registrationOpensAt: string;
+  registrationClosesAt: string;
+  publicRoster: boolean;
+  prizes: string;
+  description: string;
+}
+
+function blank(venueId: string, seasonId: number | null): FormState {
+  return {
+    name: '',
+    venueId,
+    seasonId,
+    startsAt: '',
+    capacity: 16,
+    entryFee: 0,
+    format: 'single_elimination',
+    formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 },
+    registrationOpensAt: '',
+    registrationClosesAt: '',
+    publicRoster: true,
+    prizes: '',
+    description: '',
+  };
+}
+
+function fromEvent(e: StaffEventDetail): FormState {
+  return {
+    name: e.name,
+    venueId: e.venueId,
+    seasonId: e.seasonId,
+    startsAt: toLocalInput(e.startsAt),
+    capacity: e.capacity,
+    entryFee: e.entryFee,
+    format: e.format,
+    formatOptions: e.formatOptions,
+    registrationOpensAt: toLocalInput(e.registrationOpensAt),
+    registrationClosesAt: toLocalInput(e.registrationClosesAt),
+    publicRoster: e.publicRoster,
+    prizes: e.prizes,
+    description: e.description,
+  };
+}
+
+export function EventForm() {
+  const { id } = useParams();
+  const { config } = useApp();
+  const navigate = useNavigate();
+  const existing = useResource<StaffEventDetail>(id ? `/staff/events/${id}` : null);
+  const [form, setForm] = useState<FormState | null>(id ? null : blank(config.venues[0]?.id ?? '', config.currentSeasonId));
+
+  useEffect(() => {
+    if (existing.data && !form) setForm(fromEvent(existing.data));
+  }, [existing.data, form]);
+
+  const save = useAction(async (f: FormState) => {
+    const body = {
+      ...f,
+      startsAt: fromLocalInput(f.startsAt),
+      registrationOpensAt: fromLocalInput(f.registrationOpensAt),
+      registrationClosesAt: fromLocalInput(f.registrationClosesAt),
+    };
+    if (id) {
+      const locked = existing.data && existing.data.state === 'running';
+      const { format, formatOptions, ...rest } = body;
+      return patch<StaffEventDetail>(`/staff/events/${id}`, locked ? rest : { ...rest, format, formatOptions });
+    }
+    return post<StaffEventDetail>('/staff/events', body);
+  });
+
+  if (id && !form) return <div className="page">{existing.error ? <ErrorNote message={existing.error} /> : <Loading />}</div>;
+  if (!form) return null;
+  if (existing.data && (existing.data.state === 'finished' || existing.data.state === 'cancelled')) {
+    return (
+      <div className="page">
+        <h1 className="page-title">{existing.data.name}</h1>
+        <p>已結束或已取消的賽事無法修改。</p>
+        <Link to={`/admin/events/${id}`}>回到賽事</Link>
+      </div>
+    );
+  }
+
+  const formatLocked = existing.data?.state === 'running';
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm({ ...form, [key]: value });
+  const setOpt = <K extends keyof FormatOptions>(key: K, value: FormatOptions[K]) => setForm({ ...form, formatOptions: { ...form.formatOptions, [key]: value } });
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const saved = await save.run(form);
+    if (saved) navigate(`/admin/events/${saved.id}`);
+  };
+
+  return (
+    <div className="page">
+      <h1 className="page-title">{id ? '編輯賽事' : '建立賽事'}</h1>
+      {!id && <p className="page-lede">新賽事會先存成「未公開」，確認內容後再到賽事頁開放報名。</p>}
+      <form className="form-grid" onSubmit={submit}>
+        <label className="field">
+          <span className="field-label">賽事名稱</span>
+          <input className="input" value={form.name} maxLength={40} required onChange={(e) => set('name', e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field-label">賽季</span>
+          <select className="select" value={form.seasonId ?? ''} onChange={(e) => set('seasonId', e.target.value ? Number(e.target.value) : null)}>
+            <option value="">不計入賽季</option>
+            {config.seasons.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">開賽時間</span>
+          <input className="input" type="datetime-local" value={form.startsAt} required onChange={(e) => set('startsAt', e.target.value)} />
+        </label>
+        <div className="cluster">
+          <label className="field">
+            <span className="field-label">名額</span>
+            <span className="field-hint">減少名額時，超出的正取會依報名順序轉為候補。</span>
+            <input className="input num" type="number" min={2} max={256} value={form.capacity} required onChange={(e) => set('capacity', Number(e.target.value))} />
+          </label>
+          <label className="field">
+            <span className="field-label">報名費（元）</span>
+            <input className="input num" type="number" min={0} value={form.entryFee} required onChange={(e) => set('entryFee', Number(e.target.value))} />
+          </label>
+        </div>
+
+        <fieldset className="form-grid" disabled={formatLocked}>
+          <legend className="field-label">賽制{formatLocked && '（已產生賽程，無法修改）'}</legend>
+          <div className="cluster">
+            <label className="field">
+              <span className="field-label">類型</span>
+              <select className="select" value={form.format} onChange={(e) => set('format', e.target.value as EventFormat)}>
+                {EVENT_FORMATS.map((f) => (
+                  <option key={f} value={f}>
+                    {FORMAT_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">先得幾分獲勝</span>
+              <input
+                className="input num"
+                type="number"
+                min={1}
+                max={20}
+                value={form.formatOptions.pointsToWin}
+                required
+                onChange={(e) => setOpt('pointsToWin', Number(e.target.value))}
+              />
+            </label>
+            {form.format === 'swiss' && (
+              <label className="field">
+                <span className="field-label">輪數</span>
+                <input
+                  className="input num"
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={form.formatOptions.swissRounds}
+                  required
+                  onChange={(e) => setOpt('swissRounds', Number(e.target.value))}
+                />
+              </label>
+            )}
+          </div>
+          {form.format === 'single_elimination' && (
+            <>
+              <label className="field">
+                <span className="field-label">首輪配對</span>
+                <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
+                  <option value="random">隨機</option>
+                  <option value="registration">依報名順序</option>
+                </select>
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={form.formatOptions.thirdPlaceMatch} onChange={(e) => setOpt('thirdPlaceMatch', e.target.checked)} />
+                進行季軍賽
+              </label>
+            </>
+          )}
+        </fieldset>
+
+        <div className="cluster">
+          <label className="field">
+            <span className="field-label">開放報名時間</span>
+            <span className="field-hint">留空表示開放後立即可報名。</span>
+            <input className="input" type="datetime-local" value={form.registrationOpensAt} onChange={(e) => set('registrationOpensAt', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">截止報名時間</span>
+            <span className="field-hint">留空表示到開始報到為止。</span>
+            <input className="input" type="datetime-local" value={form.registrationClosesAt} onChange={(e) => set('registrationClosesAt', e.target.value)} />
+          </label>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={form.publicRoster} onChange={(e) => set('publicRoster', e.target.checked)} />
+          公開報名名單
+        </label>
+        <label className="field">
+          <span className="field-label">獎品</span>
+          <textarea className="textarea" rows={3} maxLength={2000} value={form.prizes} onChange={(e) => set('prizes', e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field-label">說明</span>
+          <textarea className="textarea" rows={4} maxLength={2000} value={form.description} onChange={(e) => set('description', e.target.value)} />
+        </label>
+        <div className="cluster">
+          <button type="submit" className="btn" disabled={save.pending}>
+            {id ? '儲存變更' : '建立賽事'}
+          </button>
+          <Link to={id ? `/admin/events/${id}` : '/admin'}>不儲存離開</Link>
+        </div>
+        {save.error && <ErrorNote message={save.error} />}
+      </form>
+    </div>
+  );
+}

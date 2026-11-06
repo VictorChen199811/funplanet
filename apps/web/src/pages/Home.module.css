@@ -1,0 +1,42 @@
+.lede {
+  max-width: 34em;
+  font-size: var(--fs-sm);
+}
+
+.lede a {
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+  .lede {
+    font-size: var(--fs-md);
+  }
+}
+
+.day {
+  margin-top: var(--space-5);
+}
+
+.dayTitle {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ink);
+}
+
+.past {
+  margin-top: var(--space-8);
+}
+
+.pastTitle {
+  font-size: var(--fs-lg);
+  color: var(--gray);
+}
+
+.empty {
+  padding: var(--space-6) 0;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}

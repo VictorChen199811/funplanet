@@ -1,0 +1,66 @@
+.result {
+  margin: var(--space-5) 0;
+  min-height: 7rem;
+}
+
+.ok,
+.repeat,
+.fail {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border-left: 6px solid var(--ink);
+  font-size: var(--fs-md);
+}
+
+.ok {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.repeat {
+  background: var(--wash);
+}
+
+.fail {
+  border-left-style: double;
+  border-left-width: 9px;
+}
+
+.resultName {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+}
+
+.camera {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.video {
+  width: min(100%, 28rem);
+  aspect-ratio: 1;
+  max-height: 48svh;
+  object-fit: cover;
+  background: var(--ink);
+}
+
+.manual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.manual .field {
+  flex: 1 1 16rem;
+}
+
+.history li {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}

@@ -1,0 +1,20 @@
+{
+  "name": "funplanet",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=26.13.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @funplanet/api --filter @funplanet/web dev",
+    "build": "pnpm --filter @funplanet/web build",
+    "start": "pnpm --filter @funplanet/api start",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @funplanet/api db:generate",
+    "db:migrate": "pnpm --filter @funplanet/api db:migrate",
+    "db:seed": "pnpm --filter @funplanet/api db:seed",
+    "staff:create": "pnpm --filter @funplanet/api staff:create"
+  }
+}

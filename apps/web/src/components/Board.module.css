@@ -1,0 +1,161 @@
+.bracketScroll {
+  overflow-x: auto;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: 0 var(--space-4) var(--space-3);
+  -webkit-overflow-scrolling: touch;
+}
+
+.bracket {
+  display: flex;
+  gap: var(--space-5);
+  min-width: max-content;
+}
+
+.round {
+  display: flex;
+  flex-direction: column;
+  width: 10.5rem;
+}
+
+.roundTitle {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--gray);
+  margin-bottom: var(--space-2);
+}
+
+.roundList {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  flex: 1;
+  gap: var(--space-3);
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.card {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+  font-size: var(--fs-sm);
+}
+
+a.card:hover,
+a.cardLive:hover {
+  background: var(--wash);
+}
+
+.cardLive {
+  composes: card;
+  position: relative;
+  border-left-color: transparent;
+}
+
+.cardLive::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  width: 2px;
+  background: var(--live);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.side,
+.winner,
+.loser {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.winner {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.loser {
+  color: var(--gray);
+}
+
+.player {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score {
+  min-width: 1.5em;
+  text-align: right;
+}
+
+.bye {
+  font-weight: 400;
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--live);
+}
+
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.28;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardLive::before,
+  .liveDot {
+    animation: none;
+  }
+}
+
+.rounds {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .bracketScroll {
+    margin: 0 calc(var(--space-5) * -1);
+    padding: 0 var(--space-5) var(--space-3);
+  }
+
+  .round {
+    width: 11.5rem;
+  }
+}

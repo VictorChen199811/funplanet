@@ -1,0 +1,234 @@
+import { sql } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from './app.js';
+import { checkInCode, hashPassword } from './auth/crypto.js';
+import { db, pool } from './db/client.js';
+import { runMigrations } from './db/migrations.js';
+import { events, notifications, staffAccounts, venues } from './db/schema.js';
+
+const app = createApp();
+const PASSWORD = 'test-password-123';
+
+beforeAll(async () => {
+  await runMigrations(db);
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+beforeEach(async () => {
+  await db.execute(
+    sql`truncate audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+  );
+  await db.insert(venues).values({ id: 'taipei', name: '台北' });
+  await db.insert(staffAccounts).values([
+    { username: 'admin', displayName: '站長', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+    { username: 'ref1', displayName: '裁判一', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+    { username: 'ref2', displayName: '裁判二', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+  ]);
+});
+
+async function member(name: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/members/dev-login').send({ name }).expect(200);
+  await agent.patch('/api/members/me').send({ displayName: name }).expect(200);
+  return agent;
+}
+
+async function staff(username: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/staff/auth/login').send({ username, password: PASSWORD }).expect(200);
+  return agent;
+}
+
+async function openEvent(capacity: number, pointsToWin = 4) {
+  const [event] = await db
+    .insert(events)
+    .values({
+      name: '測試賽',
+      venueId: 'taipei',
+      startsAt: new Date(),
+      capacity,
+      state: 'registration',
+      formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin },
+    })
+    .returning();
+  return event!.id;
+}
+
+describe('報名', () => {
+  it('同時搶報名時正取不超過名額，其餘進候補', async () => {
+    const eventId = await openEvent(4);
+    const players = await Promise.all(Array.from({ length: 10 }, (_, i) => member(`選手${i}`)));
+    const results = await Promise.all(players.map((p) => p.post(`/api/members/events/${eventId}/entries`)));
+    expect(results.every((r) => r.status === 201)).toBe(true);
+    const detail = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(detail.body.confirmed).toBe(4);
+    expect(detail.body.waitlisted).toBe(6);
+  });
+
+  it('未填選手資料不能報名，重複報名會被拒絕', async () => {
+    const eventId = await openEvent(4);
+    const fresh = request.agent(app);
+    await fresh.post('/api/members/dev-login').send({ name: '新來的' }).expect(200);
+    const blocked = await fresh.post(`/api/members/events/${eventId}/entries`);
+    expect(blocked.status).toBe(400);
+
+    const p = await member('阿光');
+    await p.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const again = await p.post(`/api/members/events/${eventId}/entries`);
+    expect(again.status).toBe(409);
+  });
+
+  it('正取取消後，第一順位候補轉正取並收到通知', async () => {
+    const eventId = await openEvent(1);
+    const a = await member('甲');
+    const b = await member('乙');
+    const first = await a.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const second = await b.post(`/api/members/events/${eventId}/entries`).expect(201);
+    expect(second.body.myEntry.status).toBe('waitlisted');
+    expect(second.body.myEntry.waitlistPosition).toBe(1);
+
+    await a.post(`/api/members/entries/${first.body.myEntry.id}/cancel`).expect(200);
+    const after = await b.get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(after.body.myEntry.status).toBe('confirmed');
+    const notes = await b.get('/api/members/notifications').expect(200);
+    expect(notes.body[0].title).toBe('候補轉正取');
+    expect(await db.select().from(notifications)).toHaveLength(1);
+  });
+});
+
+describe('工作人員權限', () => {
+  it('未登入或權限不足時擋下', async () => {
+    await request(app).get('/api/staff/events').expect(401);
+    const ref = await staff('ref1');
+    await ref.post('/api/staff/events').send({}).expect(403);
+    await ref.get('/api/staff/accounts').expect(403);
+  });
+
+  it('錯誤密碼不能登入', async () => {
+    await request(app).post('/api/staff/auth/login').send({ username: 'admin', password: 'wrong' }).expect(401);
+  });
+});
+
+describe('比賽當天', () => {
+  async function runningEvent(pointsToWin = 4) {
+    const eventId = await openEvent(4, pointsToWin);
+    const players = await Promise.all(['A', 'B', 'C', 'D'].map((n) => member(n)));
+    for (const p of players) await p.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const admin = await staff('admin');
+    for (const p of players) {
+      const me = await p.get('/api/members/me').expect(200);
+      const res = await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: checkInCode(me.body.id) });
+      expect(res.status).toBe(200);
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
+    return { eventId, admin, board: board.body };
+  }
+
+  it('偽造的報到碼會被拒絕', async () => {
+    const eventId = await openEvent(4);
+    const admin = await staff('admin');
+    const res = await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: 'FP1.1.forged' });
+    expect(res.status).toBe(400);
+  });
+
+  it('同一場只能由一位裁判判分', async () => {
+    const { board } = await runningEvent();
+    const match = board.matches.find((m: { round: number }) => m.round === 1);
+    const ref1 = await staff('ref1');
+    const ref2 = await staff('ref2');
+    await ref1.post(`/api/staff/matches/${match.id}/take`).expect(200);
+    const blocked = await ref2.post(`/api/staff/matches/${match.id}/take`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error).toContain('裁判一');
+    const score = await ref2.post(`/api/staff/matches/${match.id}/scores`).send({ entryId: match.player1.entryId, finish: 'xtreme' });
+    expect(score.status).toBe(409);
+  });
+
+  it('判分、確認勝方後勝者晉級；後續場次開打後不能修正', async () => {
+    const { eventId, admin, board } = await runningEvent(3);
+    const ref = await staff('ref1');
+    const [m1, m2] = board.matches.filter((m: { round: number }) => m.round === 1);
+
+    await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
+    await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'spin' }).expect(201);
+    const early = await ref.post(`/api/staff/matches/${m1.id}/complete`);
+    expect(early.status).toBe(400);
+    await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'burst' }).expect(201);
+    const done = await ref.post(`/api/staff/matches/${m1.id}/complete`).expect(200);
+    expect(done.body.winnerEntryId).toBe(m1.player1.entryId);
+    expect(done.body.canCorrect).toBe(true);
+
+    await ref.post(`/api/staff/matches/${m2.id}/take`).expect(200);
+    await ref.post(`/api/staff/matches/${m2.id}/scores`).send({ entryId: m2.player2.entryId, finish: 'xtreme' }).expect(201);
+    await ref.post(`/api/staff/matches/${m2.id}/complete`).expect(200);
+
+    const after = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
+    const final = after.body.matches.find((m: { round: number }) => m.round === 2);
+    expect(final.player1.entryId).toBe(m1.player1.entryId);
+    expect(final.player2.entryId).toBe(m2.player2.entryId);
+    expect(final.status).toBe('ready');
+
+    const selfFix = await ref.post(`/api/staff/matches/${m1.id}/reopen`);
+    expect(selfFix.status).toBe(403);
+
+    await ref.post(`/api/staff/matches/${final.id}/take`).expect(200);
+    const adminFix = await admin.post(`/api/staff/matches/${m1.id}/reopen`);
+    expect(adminFix.status).toBe(403);
+
+    await ref.post(`/api/staff/matches/${final.id}/scores`).send({ entryId: final.player1.entryId, finish: 'xtreme' }).expect(201);
+    await ref.post(`/api/staff/matches/${final.id}/complete`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+
+    const rankings = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(rankings.body.state).toBe('finished');
+    const champion = rankings.body.roster.find((r: { finalRank: number }) => r.finalRank === 1);
+    expect(champion.entryId).toBe(m1.player1.entryId);
+  });
+});
+
+describe('賽季積分', () => {
+  it('手動調整會寫入稽核紀錄並計入排名', async () => {
+    const admin = await staff('admin');
+    const created = await admin.post('/api/staff/seasons').send({
+      name: '榮譽戰',
+      startsAt: new Date(Date.now() - 86400000).toISOString(),
+      endsAt: new Date(Date.now() + 86400000).toISOString(),
+      announcement: '',
+      qualifiers: { individual: 6, team: 4 },
+      pointsRule: {
+        bands: [
+          { maxParticipants: 20, table: [3, 1] },
+          { maxParticipants: 40, table: [5, 3, 2] },
+          { maxParticipants: null, table: [10, 5, 3] },
+        ],
+      },
+    });
+    expect(created.status).toBe(201);
+    const seasonId = created.body.id as number;
+
+    const player = await member('阿光');
+    const me = await player.get('/api/members/me').expect(200);
+    const adj = await admin.post(`/api/staff/seasons/${seasonId}/points`).send({
+      userId: me.body.id,
+      delta: 3,
+      reason: '季軍漏給分',
+      applyToTeam: false,
+    });
+    expect(adj.status).toBe(201);
+    expect(adj.body.total).toBe(3);
+    expect(adj.body.adjusted).toBe(3);
+
+    const logs = await admin.get(`/api/staff/seasons/${seasonId}/audit-logs`).expect(200);
+    expect(logs.body[0].summary).toContain('季軍漏給分');
+    expect(logs.body[0].staffName).toBe('站長');
+
+    const board = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
+    expect(board.body[0].points).toBe(3);
+    expect(board.body[0].records.some((r: { eventId: number | null }) => r.eventId === null)).toBe(true);
+  });
+});

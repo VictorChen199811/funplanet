@@ -1,0 +1,287 @@
+import { ENTRY_STATUS_LABELS, FORMAT_LABELS, type EventBoard, type EventDetail } from '@funplanet/shared';
+import { useState } from 'react';
+import { Link, Navigate, useParams } from 'react-router';
+import { BoardView } from '../components/Board';
+import { LiveCourts } from '../components/LiveCourt';
+import { ErrorNote, Loading, SeatTrack, StatusMark } from '../components/marks';
+import liveStyles from '../components/LiveCourt.module.css';
+import { post } from '../lib/api';
+import { useApp } from '../lib/app';
+import { formatDay, formatFee, formatTime } from '../lib/format';
+import { useAction, useResource } from '../lib/hooks';
+import { NotFoundPage } from './NotFound';
+import styles from './Event.module.css';
+
+function registrationOpen(e: EventDetail): boolean {
+  if (e.state !== 'registration') return false;
+  const now = Date.now();
+  if (e.registrationOpensAt && new Date(e.registrationOpensAt).getTime() > now) return false;
+  if (e.registrationClosesAt && new Date(e.registrationClosesAt).getTime() <= now) return false;
+  return true;
+}
+
+function formatRule(e: EventDetail): string {
+  const o = e.formatOptions;
+  if (e.format === 'single_elimination') {
+    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${o.thirdPlaceMatch ? '進行季軍賽' : '準決賽敗者並列第三'}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。`;
+  }
+  if (e.format === 'swiss') return `瑞士制 ${o.swissRounds} 輪，先得 ${o.pointsToWin} 分獲勝。人數為奇數時，輪空計 1 勝。`;
+  return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。`;
+}
+
+function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: EventDetail) => void }) {
+  const { member, memberLoading } = useApp();
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const register = useAction(() => post<EventDetail>(`/members/events/${event.id}/entries`));
+  const cancel = useAction((entryId: number) => post<EventDetail>(`/members/entries/${entryId}/cancel`));
+  const open = registrationOpen(event);
+  const mine = event.myEntry && event.myEntry.status !== 'cancelled' ? event.myEntry : null;
+  const full = event.confirmed >= event.capacity;
+
+  if (memberLoading) return null;
+
+  if (mine) {
+    const beforeStart = event.state === 'registration' || event.state === 'check_in';
+    return (
+      <div className={styles.panel}>
+        <p className={styles.mine}>
+          {mine.status === 'confirmed' && <>你已報名，取得正取名額。</>}
+          {mine.status === 'waitlisted' && <>你在候補第 {mine.waitlistPosition} 位。有人取消時會依序遞補，轉正取時會通知你。</>}
+          {mine.status === 'no_show' && <>開賽時你尚未報到，這場記為未到。</>}
+        </p>
+        {mine.checkedIn ? (
+          <p className={styles.checked}>已完成報到</p>
+        ) : (
+          beforeStart && (
+            <p className="muted">
+              比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，付款後完成報到。
+            </p>
+          )
+        )}
+        {beforeStart && !mine.checkedIn && (
+          <div className="cluster">
+            {confirmCancel ? (
+              <>
+                <span>確定要取消報名？</span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-small"
+                  disabled={cancel.pending}
+                  onClick={async () => {
+                    const next = await cancel.run(mine.id);
+                    if (next) {
+                      onChange(next);
+                      setConfirmCancel(false);
+                    }
+                  }}
+                >
+                  取消報名
+                </button>
+                <button type="button" className="btn-link" onClick={() => setConfirmCancel(false)}>
+                  保留報名
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn-link" onClick={() => setConfirmCancel(true)}>
+                取消報名
+              </button>
+            )}
+          </div>
+        )}
+        {cancel.error && <ErrorNote message={cancel.error} />}
+      </div>
+    );
+  }
+
+  if (!open) {
+    const reason =
+      event.state === 'registration' && event.registrationOpensAt && new Date(event.registrationOpensAt).getTime() > Date.now()
+        ? `${formatDay(event.registrationOpensAt)} ${formatTime(event.registrationOpensAt)} 開放報名。`
+        : event.state === 'registration'
+          ? '報名已截止。'
+          : event.state === 'check_in'
+            ? '報名已截止，現場報到進行中。'
+            : null;
+    return reason ? <p className={styles.panel}>{reason}</p> : null;
+  }
+
+  if (!member) {
+    return (
+      <div className={styles.panel}>
+        <p>登入後即可報名{full ? '候補' : ''}。</p>
+        <Link className="btn" to={`/account?next=/events/${event.id}`}>
+          登入報名
+        </Link>
+      </div>
+    );
+  }
+
+  if (!member.profileComplete) {
+    return (
+      <div className={styles.panel}>
+        <p>報名前請先填寫選手名稱。</p>
+        <Link className="btn" to={`/account?next=/events/${event.id}`}>
+          填寫選手資料
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.panel}>
+      <p>{full ? `正取已滿，報名後列入候補第 ${event.waitlisted + 1} 位。` : `尚有 ${event.capacity - event.confirmed} 個名額。`}</p>
+      <button
+        type="button"
+        className="btn"
+        disabled={register.pending}
+        onClick={async () => {
+          const next = await register.run();
+          if (next) onChange(next);
+        }}
+      >
+        {full ? '報名候補' : '報名'}
+      </button>
+      {register.error && <ErrorNote message={register.error} />}
+    </div>
+  );
+}
+
+export function EventPage() {
+  const { id } = useParams();
+  const { config } = useApp();
+  const event = useResource<EventDetail>(id ? `/dojo/events/${id}` : null);
+  const live = event.data?.state === 'running';
+  const board = useResource<EventBoard>(id && event.data && (live || event.data.state === 'finished') ? `/dojo/events/${id}/board` : null, {
+    pollMs: live ? 3000 : undefined,
+  });
+  if (!id) return <Navigate to="/" replace />;
+
+  if (event.status === 404) return <NotFoundPage />;
+  if (!event.data) {
+    return <div className="page">{event.error ? <ErrorNote message={event.error} onRetry={event.reload} /> : <Loading />}</div>;
+  }
+  const e = event.data;
+  const confirmed = e.roster.filter((r) => r.status === 'confirmed');
+  const waitlist = e.roster.filter((r) => r.status === 'waitlisted');
+  const ranked = e.state === 'finished' ? [...confirmed].filter((r) => r.finalRank).sort((a, b) => a.finalRank! - b.finalRank!) : [];
+
+  return (
+    <div className="page-wide">
+      <Link to="/" className={styles.back}>
+        所有賽事
+      </Link>
+      <header className={styles.head}>
+        <p className={styles.when}>
+          <span className={`${styles.time} num`}>{formatTime(e.startsAt)}</span>
+          <span>
+            {formatDay(e.startsAt)}
+            {config.venues[0]?.address ? (
+              <>
+                <br />
+                {config.venues[0].address}
+              </>
+            ) : null}
+          </span>
+        </p>
+        <h1 className={styles.title}>{e.name}</h1>
+        <div className={styles.facts}>
+          <StatusMark state={e.state} />
+          <span>{FORMAT_LABELS[e.format]}</span>
+          <span>報名費 {formatFee(e.entryFee)}</span>
+        </div>
+        <SeatTrack confirmed={e.confirmed} capacity={e.capacity} waitlisted={e.waitlisted} />
+      </header>
+
+      {live && (
+        <div className={styles.now} aria-live="polite" aria-label="場上比分">
+          <div className={liveStyles.band}>
+            <LiveCourts matches={board.data?.matches ?? []} loading={!board.data && board.loading} />
+          </div>
+        </div>
+      )}
+
+      <EntryPanel event={e} onChange={event.setData} />
+
+      {(e.state === 'running' || e.state === 'finished') && (
+        <section className="section" aria-labelledby="board-title">
+          <div className={styles.boardHead}>
+            <h2 id="board-title" className="section-title">
+              {e.state === 'running' ? '即時賽程' : '賽程結果'}
+            </h2>
+            {live && <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>}
+          </div>
+          {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+        </section>
+      )}
+
+      {ranked.length > 0 && (
+        <section className="section">
+          <h2 className="section-title">名次</h2>
+          <ol className={styles.podium}>
+            {ranked.slice(0, 8).map((r) => (
+              <li key={r.entryId}>
+                <span className={`${styles.rank} num`}>{r.finalRank}</span>
+                <span>
+                  <strong>{r.name}</strong>
+                  {r.teamName && <span className="muted">　{r.teamName}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <div className={styles.columns}>
+        <section className="section">
+          <h2 className="section-title">賽制</h2>
+          <p>{formatRule(e)}</p>
+          {e.prizes && (
+            <>
+              <h3 className={styles.subTitle}>獎品</h3>
+              <p className={styles.pre}>{e.prizes}</p>
+            </>
+          )}
+          {e.description && (
+            <>
+              <h3 className={styles.subTitle}>說明</h3>
+              <p className={styles.pre}>{e.description}</p>
+            </>
+          )}
+        </section>
+
+        {e.publicRoster && e.state !== 'finished' && (
+          <section className="section">
+            <h2 className="section-title">報名名單</h2>
+            {confirmed.length === 0 && waitlist.length === 0 && <p className="muted">還沒有人報名。</p>}
+            {confirmed.length > 0 && (
+              <ol className={styles.roster}>
+                {confirmed.map((r) => (
+                  <li key={r.entryId}>
+                    <span>{r.name}</span>
+                    {r.teamName && <span className="muted">{r.teamName}</span>}
+                    {r.checkedIn && <span className={styles.tag}>已報到</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
+            {waitlist.length > 0 && (
+              <>
+                <h3 className={styles.subTitle}>
+                  {ENTRY_STATUS_LABELS.waitlisted} {waitlist.length} 人
+                </h3>
+                <ol className={styles.roster}>
+                  {waitlist.map((r) => (
+                    <li key={r.entryId}>
+                      <span>{r.name}</span>
+                      {r.teamName && <span className="muted">{r.teamName}</span>}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
