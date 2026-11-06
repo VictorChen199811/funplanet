@@ -9,7 +9,7 @@ export function DevelopersPage() {
       <p className={styles.line}>做了這個網站。</p>
       <div className={styles.introduction}>
         <p>
-          希望來到 Fun星球的每個人，都能更方便地找到賽事、完成報名，隨時查看賽程與積分。
+          希望來到 FUNPLANET的每個人，都能更方便地找到賽事、完成報名，隨時查看賽程與積分。
           也希望透過這個網站，讓現場的報到與賽事安排更順暢。
         </p>
         <p>

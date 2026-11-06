@@ -33,7 +33,7 @@ export default defineConfig({
       },
       manifest: {
         id: '/',
-        name: 'FUNPLANET Fun星球戰鬥陀螺',
+        name: 'FUNPLANET 戰鬥陀螺',
         short_name: 'FUNPLANET',
         lang: 'zh-TW',
         start_url: '/',
