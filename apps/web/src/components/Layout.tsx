@@ -83,7 +83,6 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <p className={styles.footerNote}>現場收費，這個網站不收款。</p>
       </footer>
       <nav className={styles.bottom} aria-label="主要導覽">
         {items}
