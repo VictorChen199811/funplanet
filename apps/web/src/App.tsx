@@ -8,8 +8,10 @@ import { AppProvider } from './lib/app';
 import { useResource } from './lib/hooks';
 import { AccountPage } from './pages/Account';
 import { ActivitiesPage } from './pages/Activities';
+import { DevelopersPage } from './pages/Developers';
 import { EventPage } from './pages/Event';
 import { HomePage } from './pages/Home';
+import { PrivacyPage, TermsPage } from './pages/Legal';
 import { NotFoundPage } from './pages/NotFound';
 import { RankingsPage } from './pages/Rankings';
 import styles from './App.module.css';
@@ -48,6 +50,9 @@ export function App() {
             <Route path="rankings" element={<RankingsPage kind="players" />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
             <Route path="account" element={<AccountPage />} />
+            <Route path="developers" element={<DevelopersPage />} />
+            <Route path="privacy" element={<PrivacyPage />} />
+            <Route path="terms" element={<TermsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

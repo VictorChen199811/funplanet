@@ -146,6 +146,13 @@ describe('比賽當天', () => {
     const ref1 = await staff('ref1');
     const ref2 = await staff('ref2');
     await ref1.post(`/api/staff/matches/${match.id}/take`).expect(200);
+    const notes = await db.select().from(notifications);
+    expect(notes.map((n) => n.title).sort()).toEqual(['開始對戰', '開始對戰']);
+    expect(notes.map((n) => n.body).sort()).toEqual(
+      [`「測試賽」對上${match.player2.name}，請到場上準備。`, `「測試賽」對上${match.player1.name}，請到場上準備。`].sort(),
+    );
+    await ref1.post(`/api/staff/matches/${match.id}/take`).expect(200);
+    expect(await db.select().from(notifications)).toHaveLength(2);
     const blocked = await ref2.post(`/api/staff/matches/${match.id}/take`);
     expect(blocked.status).toBe(409);
     expect(blocked.body.error).toContain('裁判一');

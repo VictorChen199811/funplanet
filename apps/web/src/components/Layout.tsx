@@ -10,6 +10,19 @@ const NAV = [
   { to: '/account', label: '我的', end: false },
 ];
 
+const FOOTER = [
+  { to: '/', label: '賽事', end: true, also: ['/events'] },
+  { to: '/activities', label: '活動', end: false },
+  { to: '/rankings', label: '排名', end: false, also: ['/teams'] },
+  { to: '/account', label: '我的', end: false },
+  { to: '/developers', label: '開發者', end: false },
+];
+
+const LEGAL = [
+  { to: '/privacy', label: '隱私權' },
+  { to: '/terms', label: '使用條款' },
+];
+
 export function Layout() {
   const { member } = useApp();
   const { pathname } = useLocation();
@@ -46,6 +59,30 @@ export function Layout() {
       <main id="main" className={styles.main}>
         <Outlet />
       </main>
+      <footer className={styles.footer}>
+        <p className={styles.footerName}>FUNPLANET</p>
+        <p className={styles.footerLede}>Fun星球戰鬥陀螺的賽事頁。報名、賽程與積分都在這裡。</p>
+        <nav className={styles.footerNav} aria-label="頁尾">
+          {FOOTER.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => (isActive || item.also?.some((p) => pathname.startsWith(p)) ? styles.footerHere : styles.footerLink)}
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <nav className={styles.footerLegal} aria-label="條款">
+          {LEGAL.map((item) => (
+            <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? styles.footerHere : styles.footerLink)}>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <p className={styles.footerNote}>現場收費，這個網站不收款。</p>
+      </footer>
       <nav className={styles.bottom} aria-label="主要導覽">
         {items}
       </nav>
