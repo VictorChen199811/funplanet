@@ -32,7 +32,7 @@ function blank(venueId: string, seasonId: number | null): FormState {
     capacity: 16,
     entryFee: 0,
     format: 'single_elimination',
-    formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null },
+    formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 },
     registrationOpensAt: '',
     registrationClosesAt: '',
     publicRoster: true,
@@ -153,7 +153,18 @@ export function EventForm() {
           <div className="cluster">
             <label className="field">
               <span className="field-label">類型</span>
-              <select className="select" value={form.format} onChange={(e) => set('format', e.target.value as EventFormat)}>
+              <select
+                className="select"
+                value={form.format}
+                onChange={(e) => {
+                  const format = e.target.value as EventFormat;
+                  setForm({
+                    ...form,
+                    format,
+                    formatOptions: format === 'single_elimination' ? form.formatOptions : { ...form.formatOptions, maxEntries: 1 },
+                  });
+                }}
+              >
                 {EVENT_FORMATS.map((f) => (
                   <option key={f} value={f}>
                     {FORMAT_LABELS[f]}
@@ -219,13 +230,30 @@ export function EventForm() {
             )}
           </div>
           {form.format === 'single_elimination' && (
-            <label className="field">
-              <span className="field-label">首輪配對</span>
-              <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
-                <option value="random">隨機</option>
-                <option value="registration">依報名順序</option>
-              </select>
-            </label>
+            <div className="cluster">
+              <label className="field">
+                <span className="field-label">首輪配對</span>
+                <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
+                  <option value="random">隨機</option>
+                  <option value="registration">依報名順序</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">買命：每人最多報名幾次</span>
+                <span className="field-hint">
+                  1 表示不開放。2 以上時同一人可以重複報名，每次報名各占一個籤位、各付一次報名費；首輪不會抽到自己，積分只計最好的名次。
+                </span>
+                <input
+                  className="input num"
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={form.formatOptions.maxEntries}
+                  required
+                  onChange={(e) => setOpt('maxEntries', Number(e.target.value))}
+                />
+              </label>
+            </div>
           )}
           {(form.format === 'single_elimination' || form.formatOptions.playoffSize !== null) && (
             <label className="check">

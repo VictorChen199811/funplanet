@@ -1,4 +1,4 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, type EventBoard, type EventDetail } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, FORMAT_LABELS, type EventBoard, type EventDetail, type MyEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
@@ -30,73 +30,118 @@ function formatRule(e: EventDetail): string {
   const o = e.formatOptions;
   const cut = o.placings ? `取前 ${o.placings} 名記錄名次與積分。` : '';
   if (e.format === 'single_elimination') {
-    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${placingRule(o)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${cut}`;
+    const buyBack =
+      o.maxEntries > 1 ? `開放買命：每人最多報名 ${o.maxEntries} 次，每次報名各占一個籤位、各付一次報名費，首輪不會抽到自己，積分只計最好的名次。` : '';
+    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${placingRule(o)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
   }
   const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(o)}。` : '';
   if (e.format === 'swiss') return `瑞士制 ${o.swissRounds} 輪，先得 ${o.pointsToWin} 分獲勝。人數為奇數時，輪空計 1 勝。${playoff}${cut}`;
   return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。${playoff}${cut}`;
 }
 
+function MyLife({ event, mine, numbered, onChange }: { event: EventDetail; mine: MyEntry; numbered: boolean; onChange: (e: EventDetail) => void }) {
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const cancel = useAction((entryId: number) => post<EventDetail>(`/members/entries/${entryId}/cancel`));
+  const beforeStart = event.state === 'registration' || event.state === 'check_in';
+  const label = numbered ? `第 ${mine.life} 次報名：` : '';
+  return (
+    <div className={styles.life}>
+      <p className={styles.mine}>
+        {mine.status === 'confirmed' && <>{label || '你已報名，'}取得正取名額。</>}
+        {mine.status === 'waitlisted' && (
+          <>
+            {label || '你'}在候補第 {mine.waitlistPosition} 位。有人取消時會依序遞補，轉正取時會通知你。
+          </>
+        )}
+        {mine.status === 'no_show' && <>{label}開賽時尚未報到，記為未到。</>}
+      </p>
+      {mine.checkedIn ? (
+        <p className={styles.checked}>已完成報到</p>
+      ) : (
+        beforeStart &&
+        !numbered && (
+          <p className="muted">
+            比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，付款後完成報到。
+          </p>
+        )
+      )}
+      {beforeStart && !mine.checkedIn && (
+        <div className="cluster">
+          {confirmCancel ? (
+            <>
+              <span>確定要取消{numbered ? `第 ${mine.life} 次` : ''}報名？</span>
+              <button
+                type="button"
+                className="btn btn-outline btn-small"
+                disabled={cancel.pending}
+                onClick={async () => {
+                  const next = await cancel.run(mine.id);
+                  if (next) {
+                    onChange(next);
+                    setConfirmCancel(false);
+                  }
+                }}
+              >
+                取消報名
+              </button>
+              <button type="button" className="btn-link" onClick={() => setConfirmCancel(false)}>
+                保留報名
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn-link" onClick={() => setConfirmCancel(true)}>
+              取消報名
+            </button>
+          )}
+        </div>
+      )}
+      {cancel.error && <ErrorNote message={cancel.error} />}
+    </div>
+  );
+}
+
 function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: EventDetail) => void }) {
   const { member, memberLoading } = useApp();
-  const [confirmCancel, setConfirmCancel] = useState(false);
   const register = useAction(() => post<EventDetail>(`/members/events/${event.id}/entries`));
-  const cancel = useAction((entryId: number) => post<EventDetail>(`/members/entries/${entryId}/cancel`));
   const open = registrationOpen(event);
-  const mine = event.myEntry && event.myEntry.status !== 'cancelled' ? event.myEntry : null;
+  const mine = event.myEntries;
+  const maxEntries = event.formatOptions.maxEntries;
   const full = event.confirmed >= event.capacity;
 
   if (memberLoading) return null;
 
-  if (mine) {
+  if (mine.length > 0) {
+    const canBuy = open && mine.length < maxEntries;
     const beforeStart = event.state === 'registration' || event.state === 'check_in';
     return (
       <div className={styles.panel}>
-        <p className={styles.mine}>
-          {mine.status === 'confirmed' && <>你已報名，取得正取名額。</>}
-          {mine.status === 'waitlisted' && <>你在候補第 {mine.waitlistPosition} 位。有人取消時會依序遞補，轉正取時會通知你。</>}
-          {mine.status === 'no_show' && <>開賽時你尚未報到，這場記為未到。</>}
-        </p>
-        {mine.checkedIn ? (
-          <p className={styles.checked}>已完成報到</p>
-        ) : (
-          beforeStart && (
-            <p className="muted">
-              比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，付款後完成報到。
-            </p>
-          )
+        {mine.map((entry) => (
+          <MyLife key={entry.id} event={event} mine={entry} numbered={mine.length > 1} onChange={onChange} />
+        ))}
+        {mine.length > 1 && beforeStart && mine.some((e) => !e.checkedIn) && (
+          <p className="muted">
+            比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，每次報名各付一次報名費，掃一次就全部報到。
+          </p>
         )}
-        {beforeStart && !mine.checkedIn && (
-          <div className="cluster">
-            {confirmCancel ? (
-              <>
-                <span>確定要取消報名？</span>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-small"
-                  disabled={cancel.pending}
-                  onClick={async () => {
-                    const next = await cancel.run(mine.id);
-                    if (next) {
-                      onChange(next);
-                      setConfirmCancel(false);
-                    }
-                  }}
-                >
-                  取消報名
-                </button>
-                <button type="button" className="btn-link" onClick={() => setConfirmCancel(false)}>
-                  保留報名
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn-link" onClick={() => setConfirmCancel(true)}>
-                取消報名
-              </button>
-            )}
+        {canBuy && (
+          <div className={styles.buyBack}>
+            <p>
+              這場開放買命，你已報名 {mine.length} 次，最多 {maxEntries} 次。再報名一次會多一個籤位{full ? '，正取已滿，會列入候補' : ''}。
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={register.pending}
+              onClick={async () => {
+                const next = await register.run();
+                if (next) onChange(next);
+              }}
+            >
+              買命：再報名一次
+            </button>
+            {register.error && <ErrorNote message={register.error} />}
           </div>
         )}
-        {cancel.error && <ErrorNote message={cancel.error} />}
       </div>
     );
   }
@@ -137,7 +182,10 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
 
   return (
     <div className={styles.panel}>
-      <p>{full ? `正取已滿，報名後列入候補第 ${event.waitlisted + 1} 位。` : `尚有 ${event.capacity - event.confirmed} 個名額。`}</p>
+      <p>
+        {full ? `正取已滿，報名後列入候補第 ${event.waitlisted + 1} 位。` : `尚有 ${event.capacity - event.confirmed} 個名額。`}
+        {maxEntries > 1 && `這場開放買命，每人最多報名 ${maxEntries} 次。`}
+      </p>
       <button
         type="button"
         className="btn"

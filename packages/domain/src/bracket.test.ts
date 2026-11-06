@@ -9,6 +9,7 @@ import {
   matchKey,
   seedOrder,
   singleEliminationPlan,
+  spreadLives,
   type PlannedMatch,
 } from './bracket.js';
 import { finalPlacements } from './placements.js';
@@ -178,5 +179,30 @@ describe('最終名次', () => {
     expect([4, 3, 2, 1].map((id) => ranks.get(id))).toEqual([1, 2, 3, 4]);
     expect(ranks.get(5)).toBe(5);
     expect(ranks.get(6)).toBe(6);
+  });
+});
+
+describe('買命', () => {
+  it('第二條命排在所有第一條命之後，輪空先給第一條命', () => {
+    expect(spreadLives([1, 2, 3, 4, 5], (id) => ({ 1: 10, 2: 10, 3: 20, 4: 10, 5: 30 })[id]!)).toEqual([1, 3, 5, 2, 4]);
+  });
+
+  it('首輪不會自己打自己', () => {
+    // 6 人，其中 3 人各買一條命，共 9 筆報名
+    const owners = new Map([
+      [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6],
+      [7, 1], [8, 2], [9, 3],
+    ]);
+    for (let s = 1; s <= 200; s++) {
+      const plan = singleEliminationPlan(ids(9), { seeding: 'random', depth: 0, owners, rng: seededRng(s) });
+      for (const m of plan.filter((p) => p.bracket === 'main' && p.round === 1 && !p.isBye)) {
+        expect(owners.get(m.player1!)).not.toBe(owners.get(m.player2!));
+      }
+    }
+  });
+
+  it('只有同一人時無法避開，照樣產生賽程', () => {
+    const plan = singleEliminationPlan([1, 2], { seeding: 'registration', depth: 0, owners: new Map([[1, 1], [2, 1]]) });
+    expect(plan).toHaveLength(1);
   });
 });

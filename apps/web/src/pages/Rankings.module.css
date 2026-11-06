@@ -74,10 +74,18 @@
   border-bottom-color: var(--gold);
 }
 
+.rung {
+  --rank-col: 1.5rem;
+  --avatar-col: 44px;
+  --col-gap: var(--space-3);
+  /* 自介與明細對齊名字那一欄 */
+  --name-indent: calc(var(--rank-col) + var(--avatar-col) + var(--col-gap) * 2);
+}
+
 .head {
   display: grid;
-  grid-template-columns: 2.5ch minmax(0, 1fr) auto;
-  gap: var(--space-3);
+  grid-template-columns: var(--rank-col) var(--avatar-col) minmax(0, 1fr) auto;
+  gap: var(--col-gap);
   align-items: center;
   width: 100%;
   padding: var(--space-3) 0;
@@ -156,6 +164,27 @@
   color: var(--gray);
 }
 
+.profile {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin-top: calc(var(--space-2) * -1);
+  padding: 0 0 var(--space-3) var(--name-indent);
+  font-size: var(--fs-xs);
+}
+
+.instagram {
+  color: var(--text);
+  text-underline-offset: 0.2em;
+}
+
+.bio {
+  max-width: 34em;
+  color: var(--gray);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .detail {
   padding: 0 0 var(--space-4);
   font-size: var(--fs-sm);
@@ -169,9 +198,9 @@
 }
 
 @media (min-width: 640px) {
-  .head {
-    grid-template-columns: 3ch minmax(0, 1fr) auto;
-    gap: var(--space-4);
+  .rung {
+    --rank-col: 2rem;
+    --col-gap: var(--space-4);
   }
 
   .top .rank {
@@ -179,7 +208,7 @@
   }
 
   .detail {
-    padding-left: calc(3ch + var(--space-4));
+    padding-left: var(--name-indent);
   }
 
   .first {

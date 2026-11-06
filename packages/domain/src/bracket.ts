@@ -156,6 +156,34 @@ export interface SingleEliminationOptions {
   seeding: 'registration' | 'random';
   depth: number;
   rng?: Rng;
+  /** 報名屬於哪位選手；買命的同一人有多筆報名 */
+  owners?: ReadonlyMap<number, number>;
+}
+
+/** 每人的第一條命排在前面，第二條命接在所有第一條命之後，依此類推；同一層維持原本順序 */
+export function spreadLives(seeds: readonly number[], owner: (id: number) => number): number[] {
+  const count = new Map<number, number>();
+  return seeds
+    .map((id, index) => {
+      const tier = count.get(owner(id)) ?? 0;
+      count.set(owner(id), tier + 1);
+      return { id, tier, index };
+    })
+    .sort((a, b) => a.tier - b.tier || a.index - b.index)
+    .map((s) => s.id);
+}
+
+/** 首輪若同一人的兩條命碰頭，和其他場的下半籤對調；真的換不開時（例如只剩自己）保持原樣 */
+export function separateFirstRound(seeds: number[], layout: EliminationLayout, owner: (id: number) => number): void {
+  const pairs = layout.matches.filter((m) => m.seeds && m.seeds[1] !== null).map((m) => [m.seeds![0] - 1, m.seeds![1]! - 1] as const);
+  const clash = (a: number, b: number) => owner(seeds[a]!) === owner(seeds[b]!);
+  for (const [a, b] of pairs) {
+    if (!clash(a, b)) continue;
+    const swap = pairs.find(([c, d]) => d !== b && owner(seeds[d]!) !== owner(seeds[a]!) && owner(seeds[b]!) !== owner(seeds[c]!));
+    if (!swap) continue;
+    const d = swap[1];
+    [seeds[b], seeds[d]] = [seeds[d]!, seeds[b]!];
+  }
 }
 
 /**
@@ -163,8 +191,14 @@ export interface SingleEliminationOptions {
  * 輪空給前段種子，第一輪輪空直接晉級。
  */
 export function singleEliminationPlan(entryIds: readonly number[], options: SingleEliminationOptions): PlannedMatch[] {
-  const seeds = options.seeding === 'random' ? shuffle(entryIds, options.rng) : [...entryIds];
+  let seeds = options.seeding === 'random' ? shuffle(entryIds, options.rng) : [...entryIds];
   const layout = eliminationLayout(seeds.length, options.depth);
+  if (options.owners) {
+    const owners = options.owners;
+    const owner = (id: number) => owners.get(id) ?? -id;
+    seeds = spreadLives(seeds, owner);
+    separateFirstRound(seeds, layout, owner);
+  }
   const matches: PlannedMatch[] = layout.matches.map((m) => {
     const player1 = m.seeds ? seeds[m.seeds[0] - 1]! : null;
     const player2 = m.seeds && m.seeds[1] !== null ? seeds[m.seeds[1] - 1]! : null;

@@ -96,7 +96,7 @@ export async function seedDemoData(options: { reset?: boolean } = {}): Promise<b
     return new Date(`${base}T${hhmm}:00+08:00`);
   }
 
-  const baseOptions = { seeding: 'random' as const, thirdPlaceMatch: true, swissRounds: 3, pointsToWin: 4, placings: null, playoffSize: null };
+  const baseOptions = { seeding: 'random' as const, thirdPlaceMatch: true, swissRounds: 3, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 };
 
   async function createEvent(values: Partial<typeof events.$inferInsert> & { name: string; venueId: string; startsAt: Date }) {
     const [row] = await db

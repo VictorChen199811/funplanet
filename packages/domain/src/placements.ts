@@ -43,3 +43,15 @@ export function finalPlacements(input: PlacementInput): Map<number, number> {
   }
   return ranks;
 }
+
+/** 買命的選手每場只以最好的那條命計分；回傳要計分的報名。沒有名次的命排在最後，同名次取先報名的 */
+export function bestLives(entryIds: readonly number[], owners: ReadonlyMap<number, number>, ranks: ReadonlyMap<number, number>): Set<number> {
+  const best = new Map<number, number>();
+  for (const id of entryIds) {
+    const owner = owners.get(id) ?? -id;
+    const current = best.get(owner);
+    const rank = ranks.get(id) ?? Infinity;
+    if (current === undefined || rank < (ranks.get(current) ?? Infinity)) best.set(owner, id);
+  }
+  return new Set(best.values());
+}

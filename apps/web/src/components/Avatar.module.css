@@ -1,0 +1,17 @@
+.avatar {
+  flex: none;
+  display: block;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  object-fit: cover;
+  background: var(--wash);
+}
+
+.initial {
+  composes: avatar;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+}

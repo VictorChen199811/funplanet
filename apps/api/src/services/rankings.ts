@@ -5,6 +5,7 @@ import { db } from '../db/client.js';
 import { entries, events, seasonPointAdjustments, seasons, teams, users } from '../db/schema.js';
 import { notFound } from '../http.js';
 import { logoUrl, toSeason } from './config.js';
+import { avatarOf } from './members.js';
 
 export interface RankingFilter {
   seasonId: number;
@@ -20,10 +21,17 @@ async function seasonResults(filter: RankingFilter): Promise<EventResult[]> {
     .innerJoin(events, eq(entries.eventId, events.id))
     .where(and(...where));
 
-  const participants = new Map<number, number>();
-  for (const r of rows) participants.set(r.event.id, (participants.get(r.event.id) ?? 0) + 1);
+  const people = new Map<number, Set<number>>();
+  const best = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    people.set(r.event.id, (people.get(r.event.id) ?? new Set()).add(r.entry.userId));
+    const key = `${r.event.id}:${r.entry.userId}`;
+    const kept = best.get(key);
+    if (!kept || r.entry.finalRank! < kept.entry.finalRank!) best.set(key, r);
+  }
+  const participants = new Map([...people].map(([eventId, ids]) => [eventId, ids.size] as const));
 
-  const eventResults: EventResult[] = rows.map((r) => ({
+  const eventResults: EventResult[] = [...best.values()].map((r) => ({
     eventId: r.event.id,
     eventName: r.event.name,
     date: r.event.startsAt.toISOString(),
@@ -57,31 +65,44 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
   const totals = aggregatePlayers(await seasonResults(filter));
   if (totals.length === 0) return [];
   const people = await db
-    .select({ id: users.id, name: users.displayName, avatar: users.avatarUrl, teamName: teams.name })
+    .select({
+      id: users.id,
+      name: users.displayName,
+      avatarUrl: users.avatarUrl,
+      avatarPath: users.avatarPath,
+      instagram: users.instagram,
+      bio: users.bio,
+      teamName: teams.name,
+    })
     .from(users)
     .leftJoin(teams, eq(users.teamId, teams.id))
     .where(inArray(users.id, totals.map((t) => t.userId)));
   const byId = new Map(people.map((p) => [p.id, p] as const));
-  return totals.map((t) => ({
-    userId: t.userId,
-    rank: t.rank,
-    name: byId.get(t.userId)?.name ?? '',
-    avatarUrl: byId.get(t.userId)?.avatar ?? null,
-    teamName: byId.get(t.userId)?.teamName ?? null,
-    points: t.points,
-    champions: t.champions,
-    runnersUp: t.runnersUp,
-    thirds: t.thirds,
-    records: t.records.map((r) => ({
-      eventId: r.eventId,
-      eventName: r.eventName,
-      date: r.date,
-      venueId: r.venueId,
-      rank: r.rank,
-      points: r.points,
-      participants: r.participants,
-    })),
-  }));
+  return totals.map((t) => {
+    const person = byId.get(t.userId);
+    return {
+      userId: t.userId,
+      rank: t.rank,
+      name: person?.name ?? '',
+      avatarUrl: person ? avatarOf(person) : null,
+      teamName: person?.teamName ?? null,
+      instagram: person?.instagram ?? '',
+      bio: person?.bio ?? '',
+      points: t.points,
+      champions: t.champions,
+      runnersUp: t.runnersUp,
+      thirds: t.thirds,
+      records: t.records.map((r) => ({
+        eventId: r.eventId,
+        eventName: r.eventName,
+        date: r.date,
+        venueId: r.venueId,
+        rank: r.rank,
+        points: r.points,
+        participants: r.participants,
+      })),
+    };
+  });
 }
 
 export async function teamRankings(filter: RankingFilter): Promise<TeamRanking[]> {

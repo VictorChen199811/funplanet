@@ -9,6 +9,7 @@ import {
   eliminationEntrants,
   eliminationLayout,
   expectedEliminationPlayers,
+  bestLives,
   normalizePointsRule,
   finalPlacements,
   matchKey,
@@ -123,7 +124,12 @@ export async function startEvent(eventId: number) {
     const opts = event.formatOptions;
     let inserts: NewMatch[] = [];
     if (event.format === 'single_elimination') {
-      inserts = eliminationInserts(eventId, 'main', singleEliminationPlan(plan.participants, { seeding: opts.seeding, depth: classificationDepth(opts) }));
+      const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
+      inserts = eliminationInserts(
+        eventId,
+        'main',
+        singleEliminationPlan(plan.participants, { seeding: opts.seeding, depth: classificationDepth(opts), owners }),
+      );
     } else if (event.format === 'swiss') {
       inserts = swissFirstRound(plan.participants, opts.seeding).map((p, slot) =>
         p.player2 === null
@@ -544,11 +550,18 @@ export async function finishEvent(eventId: number) {
     });
     const season = event.seasonId ? (await tx.select().from(seasons).where(eq(seasons.id, event.seasonId)))[0] : undefined;
     const rule = normalizePointsRule(season?.pointsRule);
+    const owners = new Map(
+      (await tx.select({ id: entries.id, userId: entries.userId }).from(entries).where(inArray(entries.id, participants))).map(
+        (r) => [r.id, r.userId] as const,
+      ),
+    );
+    const scoring = bestLives(participants, owners, placements);
+    const people = new Set(owners.values()).size;
     for (const entryId of participants) {
       const rank = placements.get(entryId) ?? null;
       await tx
         .update(entries)
-        .set({ finalRank: rank, points: rank === null ? 0 : pointsForRank(rank, participants.length, rule) })
+        .set({ finalRank: rank, points: rank === null || !scoring.has(entryId) ? 0 : pointsForRank(rank, people, rule) })
         .where(eq(entries.id, entryId));
     }
     await tx.update(events).set({ state: 'finished', finalizedAt: new Date() }).where(eq(events.id, eventId));

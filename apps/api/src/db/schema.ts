@@ -61,10 +61,15 @@ export const users = pgTable('users', {
   memberNo: text('member_no').notNull().unique(),
   displayName: text('display_name').notNull(),
   email: text('email'),
+  /** Google 頭像，每次登入同步 */
   avatarUrl: text('avatar_url'),
+  /** 選手自行上傳的頭像，有值時優先顯示 */
+  avatarPath: text('avatar_path'),
   bio: text('bio').notNull().default(''),
   instagram: text('instagram').notNull().default(''),
   teamId: integer('team_id').references(() => teams.id),
+  /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
+  teamChosenAt: ts('team_chosen_at'),
   profileCompletedAt: ts('profile_completed_at'),
   createdAt: createdAt(),
 });
@@ -121,7 +126,7 @@ export const events = pgTable(
     formatOptions: jsonb('format_options')
       .$type<FormatOptions>()
       .notNull()
-      .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null }),
+      .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 }),
     capacity: integer('capacity').notNull().default(32),
     entryFee: integer('entry_fee').notNull().default(0),
     prizes: text('prizes').notNull().default(''),
@@ -147,6 +152,8 @@ export const entries = pgTable(
       .notNull()
       .references(() => users.id),
     teamId: integer('team_id').references(() => teams.id),
+    /** 同一人在這場的第幾次報名（買命），從 1 起算 */
+    life: integer('life').notNull().default(1),
     status: text('status').$type<EntryStatus>().notNull(),
     reserved: boolean('reserved').notNull().default(false),
     checkedInAt: ts('checked_in_at'),
@@ -156,7 +163,7 @@ export const entries = pgTable(
     cancelledAt: ts('cancelled_at'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('entries_event_user_idx').on(t.eventId, t.userId), index('entries_event_idx').on(t.eventId)],
+  (t) => [uniqueIndex('entries_event_user_life_idx').on(t.eventId, t.userId, t.life), index('entries_event_idx').on(t.eventId)],
 );
 
 export const matches = pgTable(

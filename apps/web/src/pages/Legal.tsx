@@ -13,12 +13,12 @@ export function PrivacyPage() {
       <div className={styles.prose}>
         <section className="section">
           <h2 className="section-title">公開的</h2>
-          <p>選手名稱、戰隊、賽程、比分和名次會出現在賽事頁與排名。自我介紹、Instagram 和電子郵件不會放上這些頁面。</p>
+          <p>選手名稱、戰隊、賽程、比分和名次會出現在賽事頁與排名。頭像、自我介紹和 Instagram 會顯示在排名上，不想公開就留空。電子郵件不會放上這些頁面。</p>
         </section>
 
         <section className="section">
           <h2 className="section-title">登入</h2>
-          <p>用 Google 登入時，會留下電子郵件，以及用來辨識這個 Google 帳號的編號。登入狀態保存在瀏覽器裡，選手登入大約保留 30 天。在「我的」登出會清掉這次登入。</p>
+          <p>用 Google 登入時，會留下電子郵件、Google 頭像，以及用來辨識這個 Google 帳號的編號。登入狀態保存在瀏覽器裡，選手登入大約保留 30 天。在「我的」登出會清掉這次登入。</p>
         </section>
 
         <section className="section">
@@ -28,7 +28,7 @@ export function PrivacyPage() {
 
         <section className="section">
           <h2 className="section-title">修改與刪除</h2>
-          <p>選手名稱、自我介紹和 Instagram 可以在「我的」修改。這個網站沒有自行刪除帳號的按鈕。要刪除帳號，<WriteMochi>寫信給麻糬</WriteMochi>。</p>
+          <p>選手名稱、頭像、自我介紹和 Instagram 可以在「我的」修改。戰隊選定後要更換，請聯絡管理員。這個網站沒有自行刪除帳號的按鈕。要刪除帳號，<WriteMochi>寫信給麻糬</WriteMochi>。</p>
         </section>
       </div>
     </div>
