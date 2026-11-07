@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { evaluateTitles, MIN_VALID_PARTICIPANTS, taipeiMonth, type TitleDef, type TitleEventRecord, type TitleStats } from './titles.js';
+
+const day = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString();
+
+const played = (n: number, values: Partial<TitleEventRecord> = {}): TitleEventRecord => ({
+  eventId: n,
+  date: day(n),
+  participants: 16,
+  rank: null,
+  finishes: {},
+  ...values,
+});
+
+const stats = (values: Partial<TitleStats>): TitleStats => ({ captain: false, events: [], teamPoints: [], ...values });
+
+const def = (rule: TitleDef['rule']): TitleDef => ({ id: 't', name: '測試', category: 'attendance', description: '', rule });
+
+const only = (rule: TitleDef['rule'], s: TitleStats) => evaluateTitles(s, [def(rule)])[0]!;
+
+describe('稱號', () => {
+  it('累積場次，解鎖日是達標的那一場', () => {
+    const s = stats({ events: [played(3), played(1), played(2)] });
+    expect(only({ kind: 'eventsPlayed', count: 2 }, s)).toMatchObject({ current: 2, target: 2, unlocked: true, unlockedAt: day(2) });
+    expect(only({ kind: 'eventsPlayed', count: 5 }, s)).toMatchObject({ current: 3, unlocked: false, unlockedAt: null });
+  });
+
+  it(`實際參賽未滿 ${MIN_VALID_PARTICIPANTS} 人的賽事不算`, () => {
+    const s = stats({ events: [played(1, { participants: MIN_VALID_PARTICIPANTS - 1, rank: 1 }), played(2, { participants: MIN_VALID_PARTICIPANTS, rank: 1 })] });
+    expect(only({ kind: 'placed', rank: 1, count: 1 }, s).unlockedAt).toBe(day(2));
+    expect(only({ kind: 'placed', rank: 1, count: 2 }, s)).toMatchObject({ current: 1, unlocked: false });
+  });
+
+  it('前三名與指定名次分開計算', () => {
+    const s = stats({ events: [played(1, { rank: 1 }), played(2, { rank: 3 }), played(3, { rank: 4 }), played(4, { rank: 2 })] });
+    expect(only({ kind: 'podiums', count: 3 }, s)).toMatchObject({ unlocked: true, unlockedAt: day(4) });
+    expect(only({ kind: 'placed', rank: 3, count: 1 }, s).unlockedAt).toBe(day(2));
+  });
+
+  it('得分方式依每場的次數累加', () => {
+    const s = stats({ events: [played(1, { finishes: { xtreme: 4, burst: 1 } }), played(2, { finishes: { xtreme: 6 } })] });
+    expect(only({ kind: 'finishes', finish: 'xtreme', count: 10 }, s)).toMatchObject({ current: 10, unlockedAt: day(2) });
+    expect(only({ kind: 'finishes', finish: 'burst', count: 3 }, s)).toMatchObject({ current: 1, unlocked: false });
+  });
+
+  it('同月場次以台北時間切月，取最多的月份', () => {
+    const lastNight = '2026-01-31T15:30:00.000Z';
+    expect(taipeiMonth(lastNight)).toBe('2026-01');
+    expect(taipeiMonth('2026-01-31T16:30:00.000Z')).toBe('2026-02');
+    const s = stats({
+      events: [
+        played(1, { date: '2026-01-05T10:00:00.000Z' }),
+        played(2, { date: lastNight }),
+        played(3, { date: '2026-02-01T10:00:00.000Z' }),
+      ],
+    });
+    expect(only({ kind: 'eventsInMonth', count: 2 }, s)).toMatchObject({ current: 2, unlockedAt: lastNight });
+    expect(only({ kind: 'eventsInMonth', count: 3 }, s)).toMatchObject({ current: 2, unlocked: false });
+  });
+
+  it('戰隊積分要替同一隊累積，被扣分後已解鎖的不收回', () => {
+    const s = stats({
+      teamPoints: [
+        { teamId: 1, date: day(1), points: 3 },
+        { teamId: 2, date: day(2), points: 3 },
+        { teamId: 1, date: day(3), points: 2 },
+        { teamId: 1, date: day(4), points: -4 },
+      ],
+    });
+    expect(only({ kind: 'teamPoints', count: 5 }, s)).toMatchObject({ current: 5, unlocked: true, unlockedAt: day(3) });
+    expect(only({ kind: 'teamPoints', count: 6 }, s)).toMatchObject({ current: 5, unlocked: false });
+  });
+
+  it('戰隊積分不受賽事人數限制', () => {
+    const s = stats({ events: [played(1, { participants: 3 })], teamPoints: [{ teamId: 1, date: day(1), points: 5 }] });
+    expect(only({ kind: 'teamPoints', count: 5 }, s).unlocked).toBe(true);
+    expect(only({ kind: 'eventsPlayed', count: 1 }, s).unlocked).toBe(false);
+  });
+
+  it('隊長稱號只看現況，沒有解鎖日', () => {
+    expect(only({ kind: 'captain' }, stats({ captain: true }))).toEqual({ id: 't', current: 1, target: 1, unlocked: true, unlockedAt: null });
+    expect(only({ kind: 'captain' }, stats({})).unlocked).toBe(false);
+  });
+
+  it('預設清單的 id 不重複', () => {
+    const ids = evaluateTitles(stats({})).map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});

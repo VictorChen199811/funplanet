@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { entries, events, notifications, staffAccounts, teams, venues } from './db/schema.js';
+import { entries, events, notifications, seasons, staffAccounts, teams, userTitles, venues } from './db/schema.js';
 import type { FormatOptions, MatchView } from '@funplanet/shared';
 
 const app = createApp();
@@ -21,7 +21,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate user_titles, audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -269,6 +269,89 @@ describe('名次與決賽圈', () => {
     expect(lives.map((r) => r.finalRank)).toEqual([1, 2]);
     expect(lives[0]!.points).toBeGreaterThan(0);
     expect(lives[1]!.points).toBe(0);
+  });
+
+  it('8 人賽事結算後解鎖稱號，可以配戴並顯示在排名；未取得的不能配戴', async () => {
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '稱號賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const eventId = await openEvent(8, 3, { seasonId: season!.id });
+    const admin = await staff('admin');
+    const players: { agent: Awaited<ReturnType<typeof member>>; id: number }[] = [];
+    for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
+      const agent = await member(name);
+      await agent.post(`/api/members/events/${eventId}/entries`).expect(201);
+      const me = await agent.get('/api/members/me').expect(200);
+      await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);
+      players.push({ agent, id: me.body.id });
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    await playAll(eventId, admin);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+
+    const rows = await db.select().from(entries).where(eq(entries.eventId, eventId));
+    const byRank = (rank: number) => players.find((p) => p.id === rows.find((r) => r.finalRank === rank)!.userId)!;
+    const champion = byRank(1);
+    const fifth = players.find((p) => (rows.find((r) => r.userId === p.id)!.finalRank ?? 99) > 3)!;
+
+    const unlocked = async (agent: typeof champion.agent) => {
+      const board = await agent.get('/api/dojo/titles').expect(200);
+      return board.body.titles as { id: string; unlocked: boolean; current: number }[];
+    };
+    const won = await unlocked(champion.agent);
+    expect(won.filter((t) => t.unlocked).map((t) => t.id)).toEqual(expect.arrayContaining(['events-1', 'podium-1', 'champion-1']));
+    expect(won.find((t) => t.id === 'xtreme-10')!.current).toBe(3);
+    const other = await unlocked(fifth.agent);
+    expect(other.find((t) => t.id === 'events-1')!.unlocked).toBe(true);
+    expect(other.find((t) => t.id === 'podium-1')!.unlocked).toBe(false);
+
+    const guest = await request(app).get('/api/dojo/titles').expect(200);
+    expect(guest.body.signedIn).toBe(false);
+    expect(guest.body.titles[0].current).toBeNull();
+
+    await champion.agent.put('/api/members/me/title').send({ titleId: 'events-10' }).expect(400);
+    const worn = await champion.agent.put('/api/members/me/title').send({ titleId: 'champion-1' }).expect(200);
+    expect(worn.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃' });
+    const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
+    expect(ranking.body.find((r: { userId: number }) => r.userId === champion.id).title).toBe('第一座獎盃');
+
+    const notes = await champion.agent.get('/api/members/notifications').expect(200);
+    const notice = notes.body.find((n: { title: string }) => n.title === '取得新稱號');
+    expect(notice.body).toContain('「第一座獎盃」');
+    expect(await db.select().from(userTitles).where(eq(userTitles.userId, champion.id))).not.toHaveLength(0);
+    expect((await unlocked(champion.agent)).find((t) => t.id === 'champion-1')).toMatchObject({ unlocked: true, holders: 1 });
+
+    // 成績更正後名次不見了，已取得的稱號仍然保留，也不會重發通知
+    await db.update(entries).set({ finalRank: null }).where(eq(entries.userId, champion.id));
+    const kept = await champion.agent.get('/api/members/me').expect(200);
+    expect(kept.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃' });
+    expect((await unlocked(champion.agent)).find((t) => t.id === 'champion-1')!.unlocked).toBe(true);
+
+    const removed = await champion.agent.put('/api/members/me/title').send({ titleId: null }).expect(200);
+    expect(removed.body.title).toBeNull();
+  });
+
+  it('手動調整戰隊積分達標時取得稱號並收到通知', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '調分賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const player = await member('阿光');
+    const me = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const admin = await staff('admin');
+    const adjust = (delta: number, applyToTeam: boolean) =>
+      admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId: me.body.id, delta, reason: '補登', applyToTeam }).expect(201);
+
+    await adjust(5, false);
+    expect(await db.select().from(userTitles)).toHaveLength(0);
+    await adjust(5, true);
+    const rows = await db.select().from(userTitles).where(eq(userTitles.userId, me.body.id));
+    expect(rows.map((r) => r.titleId)).toEqual(['team-points-5']);
+    const notes = await player.get('/api/members/notifications').expect(200);
+    expect(notes.body[0]).toMatchObject({ title: '取得新稱號', eventId: null });
+    expect(notes.body[0].body).toContain('「戰隊推進器」');
   });
 
   it('只有單淘汰可以開放買命', async () => {

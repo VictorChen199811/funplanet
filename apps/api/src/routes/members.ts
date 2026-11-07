@@ -18,6 +18,7 @@ import { badRequest, forbidden, handle, idParam, notFound, parse } from '../http
 import { cancelEntry, register } from '../services/entries.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
+import { equipTitle } from '../services/titles.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
 
@@ -156,6 +157,15 @@ membersRouter.put(
       return row!;
     });
     res.json(await toMember(updated));
+  }),
+);
+
+membersRouter.put(
+  '/me/title',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ titleId: z.string().max(40).nullable() }), req.body);
+    res.json(await toMember(await equipTitle(member.id, body.titleId)));
   }),
 );
 

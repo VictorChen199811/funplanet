@@ -13,12 +13,14 @@ export interface NotificationInput {
   title: string;
   body: string;
   eventId: number | null;
+  /** 推播點開的頁面；沒填時依 eventId 開賽事頁或我的頁 */
+  url?: string;
 }
 
 /** 在交易內寫入通知；推播要等交易提交後再呼叫 sendPush */
 export async function createNotifications(tx: Executor, items: NotificationInput[]) {
   if (items.length === 0) return;
-  await tx.insert(notifications).values(items);
+  await tx.insert(notifications).values(items.map(({ userId, title, body, eventId }) => ({ userId, title, body, eventId })));
 }
 
 export async function sendPush(items: NotificationInput[]) {
@@ -34,7 +36,7 @@ export async function sendPush(items: NotificationInput[]) {
           const payload = JSON.stringify({
             title: item.title,
             body: item.body,
-            url: item.eventId ? `/events/${item.eventId}` : '/account',
+            url: item.url ?? (item.eventId ? `/events/${item.eventId}` : '/account'),
           });
           try {
             await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload);

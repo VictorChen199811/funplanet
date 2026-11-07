@@ -271,6 +271,7 @@ export interface PlayerRanking {
   name: string;
   avatarUrl: string | null;
   teamName: string | null;
+  title: string | null;
   instagram: string;
   bio: string;
   points: number;
@@ -297,6 +298,42 @@ export interface Activity {
   team: { slots: number; qualified: TeamRanking[] };
 }
 
+export const TITLE_CATEGORIES = ['team', 'attendance', 'placing', 'battle'] as const;
+export type TitleCategory = (typeof TITLE_CATEGORIES)[number];
+
+export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
+  team: '戰隊',
+  attendance: '參賽',
+  placing: '名次',
+  battle: '對戰',
+};
+
+export interface TitleRef {
+  id: string;
+  name: string;
+}
+
+export interface TitleView extends TitleRef {
+  category: TitleCategory;
+  description: string;
+  target: number;
+  /** 沒登入時為 null */
+  current: number | null;
+  unlocked: boolean;
+  /** 職務類稱號沒有解鎖日 */
+  unlockedAt: string | null;
+  /** 目前持有的選手人數 */
+  holders: number;
+}
+
+export interface TitleBoard {
+  /** 成就類稱號只計實際參賽達這個人數的賽事 */
+  minParticipants: number;
+  titles: TitleView[];
+  equippedId: string | null;
+  signedIn: boolean;
+}
+
 export interface Member {
   id: number;
   memberNo: string;
@@ -312,6 +349,8 @@ export interface Member {
   canChooseTeam: boolean;
   isCaptain: boolean;
   profileComplete: boolean;
+  /** 配戴中、而且目前仍符合條件的稱號 */
+  title: TitleRef | null;
 }
 
 export interface MemberEntry {

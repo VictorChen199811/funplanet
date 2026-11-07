@@ -1,0 +1,218 @@
+.plate {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+
+.plateName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* 稱號前面掛標誌上的四角星，和導覽列的所在頁記號同一個形狀 */
+.plateTitle,
+.plateEmpty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-md);
+}
+
+.plateTitle {
+  color: var(--gold-deep);
+}
+
+.plateTitle::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.plateEmpty {
+  color: var(--gray);
+  font-weight: 400;
+}
+
+.plateMeta {
+  max-width: 34em;
+  font-size: var(--fs-sm);
+}
+
+.guest {
+  margin-bottom: var(--space-6);
+}
+
+.tabCount {
+  margin-left: 0.4em;
+  font-weight: 400;
+}
+
+.groups {
+  display: grid;
+  gap: var(--space-7);
+}
+
+.groupTitle {
+  font-size: var(--fs-lg);
+  margin-bottom: var(--space-2);
+}
+
+.list {
+  border-top: 1px solid var(--ink);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.got {
+  composes: row;
+}
+
+/* 配戴中墊金底並向兩側略為外擴，和排名榜首同一種處理 */
+.worn {
+  composes: row;
+  margin: 0 calc(var(--space-3) * -1);
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+  background: var(--gold-wash);
+  border-bottom-color: var(--gold);
+}
+
+.rowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-4);
+}
+
+.name {
+  font-size: var(--fs-md);
+}
+
+.count {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.of {
+  font-weight: 400;
+  color: var(--gray);
+}
+
+.when {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--gold-deep);
+}
+
+.desc {
+  max-width: 34em;
+  font-size: var(--fs-sm);
+}
+
+.holders {
+  margin-left: var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--gray);
+  white-space: nowrap;
+}
+
+/* 一格一場（或一次、一分），格數就是門檻；寬度跟格數走，50 格時才撐滿 */
+.rail {
+  display: flex;
+  gap: 2px;
+  width: calc(var(--n) * 10px);
+  max-width: 100%;
+  height: 12px;
+  margin-top: var(--space-2);
+}
+
+.railDone {
+  composes: rail;
+}
+
+.notch {
+  flex: 1 1 0;
+  min-width: 2px;
+  background: var(--line);
+}
+
+.notchOn {
+  composes: notch;
+  background: var(--ink);
+}
+
+.railDone .notchOn {
+  background: var(--gold);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notchOn {
+    animation: fill 220ms ease-out both;
+    animation-delay: calc(min(var(--i), 40) * 14ms);
+  }
+}
+
+@keyframes fill {
+  from {
+    background: var(--line);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.wearing {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.empty {
+  padding: var(--space-5) 0;
+}
+
+@media (min-width: 640px) {
+  .plate {
+    padding: var(--space-5) 0;
+  }
+
+  .plateName {
+    font-size: var(--fs-2xl);
+  }
+
+  .plateTitle {
+    font-size: var(--fs-lg);
+  }
+
+  .worn {
+    margin: 0 calc(var(--space-4) * -1);
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+}

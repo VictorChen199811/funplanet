@@ -4,6 +4,7 @@ import { db, type Executor } from '../db/client.js';
 import { entries, events, oauthAccounts, teams, users } from '../db/schema.js';
 import type { MemberUser } from '../auth/session.js';
 import { logoUrl, toTeamSummary } from './config.js';
+import { equippedTitles } from './titles.js';
 
 export function formatMemberNo(id: number): string {
   return `FP${String(id).padStart(5, '0')}`;
@@ -58,6 +59,7 @@ export async function toMember(user: MemberUser): Promise<Member> {
     canChooseTeam: user.teamId === null && user.teamChosenAt === null,
     isCaptain: team?.captainUserId === user.id,
     profileComplete: user.profileCompletedAt !== null,
+    title: user.equippedTitleId ? ((await equippedTitles([user.id])).get(user.id) ?? null) : null,
   };
 }
 
