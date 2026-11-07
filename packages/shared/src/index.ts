@@ -271,7 +271,7 @@ export interface PlayerRanking {
   name: string;
   avatarUrl: string | null;
   teamName: string | null;
-  title: string | null;
+  title: TitleRef | null;
   instagram: string;
   bio: string;
   points: number;
@@ -308,13 +308,17 @@ export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
   battle: '對戰',
 };
 
+/** 稀有度，1 最常見、4 最難取得；決定稱號在畫面上的份量 */
+export type TitleTier = 1 | 2 | 3 | 4;
+
 export interface TitleRef {
   id: string;
   name: string;
+  category: TitleCategory;
+  tier: TitleTier;
 }
 
 export interface TitleView extends TitleRef {
-  category: TitleCategory;
   description: string;
   target: number;
   /** 沒登入時為 null */

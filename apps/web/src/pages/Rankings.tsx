@@ -4,6 +4,7 @@ import { Link, NavLink } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
+import { TitleBadge } from '../components/TitleBadge';
 import { useApp } from '../lib/app';
 import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
@@ -119,7 +120,7 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
   return (
     <span className={styles.name}>
       {player.name}
-      {player.title && <span className={styles.title}>{player.title}</span>}
+      {player.title && <TitleBadge title={player.title} className={styles.title} />}
       {yours && <span className={styles.youMark}>你</span>}
     </span>
   );

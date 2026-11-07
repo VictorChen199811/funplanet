@@ -88,7 +88,7 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
       name: person?.name ?? '',
       avatarUrl: person ? avatarOf(person) : null,
       teamName: person?.teamName ?? null,
-      title: titles.get(t.userId)?.name ?? null,
+      title: titles.get(t.userId) ?? null,
       instagram: person?.instagram ?? '',
       bio: person?.bio ?? '',
       points: t.points,

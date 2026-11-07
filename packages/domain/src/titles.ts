@@ -1,4 +1,4 @@
-import type { FinishType, TitleCategory } from '@funplanet/shared';
+import type { FinishType, TitleCategory, TitleRef, TitleTier } from '@funplanet/shared';
 
 /** 成就類稱號只計實際參賽達這個人數、且已結算的賽事；戰隊貢獻不受限 */
 export const MIN_VALID_PARTICIPANTS = 8;
@@ -17,41 +17,46 @@ export interface TitleDef {
   id: string;
   name: string;
   category: TitleCategory;
+  tier: TitleTier;
   description: string;
   rule: TitleRule;
 }
 
 export const TITLES: readonly TitleDef[] = [
-  { id: 'captain', name: '艦長', category: 'team', description: '擔任戰隊的現任隊長。卸任後就不再顯示。', rule: { kind: 'captain' } },
-  { id: 'team-points-5', name: '戰隊推進器', category: 'team', description: '替同一支戰隊累積 5 分戰隊積分。', rule: { kind: 'teamPoints', count: 5 } },
-  { id: 'team-points-10', name: '戰隊主引擎', category: 'team', description: '替同一支戰隊累積 10 分戰隊積分。', rule: { kind: 'teamPoints', count: 10 } },
-  { id: 'team-points-15', name: '戰隊引力核心', category: 'team', description: '替同一支戰隊累積 15 分戰隊積分。', rule: { kind: 'teamPoints', count: 15 } },
+  { id: 'captain', name: '艦長', category: 'team', tier: 3, description: '擔任戰隊的現任隊長。卸任後就不再顯示。', rule: { kind: 'captain' } },
+  { id: 'team-points-5', name: '戰隊推進器', category: 'team', tier: 1, description: '替同一支戰隊累積 5 分戰隊積分。', rule: { kind: 'teamPoints', count: 5 } },
+  { id: 'team-points-10', name: '戰隊主引擎', category: 'team', tier: 2, description: '替同一支戰隊累積 10 分戰隊積分。', rule: { kind: 'teamPoints', count: 10 } },
+  { id: 'team-points-15', name: '戰隊引力核心', category: 'team', tier: 3, description: '替同一支戰隊累積 15 分戰隊積分。', rule: { kind: 'teamPoints', count: 15 } },
 
-  { id: 'events-1', name: '初次著陸', category: 'attendance', description: '完成第 1 場有效賽事。', rule: { kind: 'eventsPlayed', count: 1 } },
-  { id: 'events-10', name: '道館常客', category: 'attendance', description: '累積完成 10 場有效賽事。', rule: { kind: 'eventsPlayed', count: 10 } },
-  { id: 'events-30', name: '星球居民', category: 'attendance', description: '累積完成 30 場有效賽事。', rule: { kind: 'eventsPlayed', count: 30 } },
-  { id: 'events-50', name: '星球原住民', category: 'attendance', description: '累積完成 50 場有效賽事。', rule: { kind: 'eventsPlayed', count: 50 } },
-  { id: 'month-8', name: '這個月住在道館', category: 'attendance', description: '同一個月內完成 8 場有效賽事。', rule: { kind: 'eventsInMonth', count: 8 } },
+  { id: 'events-1', name: '初次著陸', category: 'attendance', tier: 1, description: '完成第 1 場有效賽事。', rule: { kind: 'eventsPlayed', count: 1 } },
+  { id: 'events-10', name: '道館常客', category: 'attendance', tier: 2, description: '累積完成 10 場有效賽事。', rule: { kind: 'eventsPlayed', count: 10 } },
+  { id: 'events-30', name: '星球居民', category: 'attendance', tier: 3, description: '累積完成 30 場有效賽事。', rule: { kind: 'eventsPlayed', count: 30 } },
+  { id: 'events-50', name: '星球原住民', category: 'attendance', tier: 4, description: '累積完成 50 場有效賽事。', rule: { kind: 'eventsPlayed', count: 50 } },
+  { id: 'month-8', name: '這個月住在道館', category: 'attendance', tier: 3, description: '同一個月內完成 8 場有效賽事。', rule: { kind: 'eventsInMonth', count: 8 } },
 
-  { id: 'podium-1', name: '初登頒獎台', category: 'placing', description: '在 1 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 1 } },
-  { id: 'podium-5', name: '頒獎台熟面孔', category: 'placing', description: '在 5 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 5 } },
-  { id: 'podium-10', name: '頒獎台常駐', category: 'placing', description: '在 10 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 10 } },
-  { id: 'podium-20', name: '頒獎台是我家', category: 'placing', description: '在 20 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 20 } },
-  { id: 'champion-1', name: '第一座獎盃', category: 'placing', description: '在有效賽事拿下第 1 次冠軍。', rule: { kind: 'placed', rank: 1, count: 1 } },
-  { id: 'champion-3', name: '金牌收藏家', category: 'placing', description: '在有效賽事拿下 3 次冠軍。', rule: { kind: 'placed', rank: 1, count: 3 } },
-  { id: 'champion-10', name: '恆星', category: 'placing', description: '在有效賽事拿下 10 次冠軍。', rule: { kind: 'placed', rank: 1, count: 10 } },
-  { id: 'runner-up-3', name: '差一步摘星', category: 'placing', description: '在有效賽事拿下 3 次亞軍。', rule: { kind: 'placed', rank: 2, count: 3 } },
-  { id: 'third-3', name: '老銅學', category: 'placing', description: '在有效賽事拿下 3 次季軍。', rule: { kind: 'placed', rank: 3, count: 3 } },
+  { id: 'podium-1', name: '初登頒獎台', category: 'placing', tier: 1, description: '在 1 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 1 } },
+  { id: 'podium-5', name: '頒獎台熟面孔', category: 'placing', tier: 2, description: '在 5 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 5 } },
+  { id: 'podium-10', name: '頒獎台常駐', category: 'placing', tier: 3, description: '在 10 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 10 } },
+  { id: 'podium-20', name: '頒獎台是我家', category: 'placing', tier: 4, description: '在 20 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 20 } },
+  { id: 'champion-1', name: '第一座獎盃', category: 'placing', tier: 2, description: '在有效賽事拿下第 1 次冠軍。', rule: { kind: 'placed', rank: 1, count: 1 } },
+  { id: 'champion-3', name: '金牌收藏家', category: 'placing', tier: 3, description: '在有效賽事拿下 3 次冠軍。', rule: { kind: 'placed', rank: 1, count: 3 } },
+  { id: 'champion-10', name: '恆星', category: 'placing', tier: 4, description: '在有效賽事拿下 10 次冠軍。', rule: { kind: 'placed', rank: 1, count: 10 } },
+  { id: 'runner-up-3', name: '差一步摘星', category: 'placing', tier: 2, description: '在有效賽事拿下 3 次亞軍。', rule: { kind: 'placed', rank: 2, count: 3 } },
+  { id: 'third-3', name: '老銅學', category: 'placing', tier: 2, description: '在有效賽事拿下 3 次季軍。', rule: { kind: 'placed', rank: 3, count: 3 } },
 
-  { id: 'xtreme-10', name: '極限衝刺', category: 'battle', description: '在有效賽事累積 10 次極限得分。', rule: { kind: 'finishes', finish: 'xtreme', count: 10 } },
-  { id: 'xtreme-50', name: '極限之王', category: 'battle', description: '在有效賽事累積 50 次極限得分。', rule: { kind: 'finishes', finish: 'xtreme', count: 50 } },
-  { id: 'burst-20', name: '爆裂專家', category: 'battle', description: '在有效賽事累積 20 次爆裂得分。', rule: { kind: 'finishes', finish: 'burst', count: 20 } },
-  { id: 'over-20', name: '擊飛專家', category: 'battle', description: '在有效賽事累積 20 次擊飛得分。', rule: { kind: 'finishes', finish: 'over', count: 20 } },
-  { id: 'spin-20', name: '轉到最後', category: 'battle', description: '在有效賽事累積 20 次旋轉得分。', rule: { kind: 'finishes', finish: 'spin', count: 20 } },
+  { id: 'xtreme-10', name: '極限衝刺', category: 'battle', tier: 2, description: '在有效賽事累積 10 次極限得分。', rule: { kind: 'finishes', finish: 'xtreme', count: 10 } },
+  { id: 'xtreme-50', name: '極限之王', category: 'battle', tier: 4, description: '在有效賽事累積 50 次極限得分。', rule: { kind: 'finishes', finish: 'xtreme', count: 50 } },
+  { id: 'burst-20', name: '爆裂專家', category: 'battle', tier: 2, description: '在有效賽事累積 20 次爆裂得分。', rule: { kind: 'finishes', finish: 'burst', count: 20 } },
+  { id: 'over-20', name: '擊飛專家', category: 'battle', tier: 2, description: '在有效賽事累積 20 次擊飛得分。', rule: { kind: 'finishes', finish: 'over', count: 20 } },
+  { id: 'spin-20', name: '轉到最後', category: 'battle', tier: 2, description: '在有效賽事累積 20 次旋轉得分。', rule: { kind: 'finishes', finish: 'spin', count: 20 } },
 ];
 
 export function findTitle(id: string): TitleDef | undefined {
   return TITLES.find((t) => t.id === id);
+}
+
+export function titleRef(def: TitleDef): TitleRef {
+  return { id: def.id, name: def.name, category: def.category, tier: def.tier };
 }
 
 /** 一位選手在一場已結算賽事的成績；買命時取最好的名次、得分合計 */

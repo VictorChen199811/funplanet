@@ -3,6 +3,7 @@ import {
   findTitle,
   MIN_VALID_PARTICIPANTS,
   TITLES,
+  titleRef,
   titleTarget,
   type TitleEventRecord,
   type TitleStats,
@@ -180,9 +181,7 @@ export async function titleBoard(userId: number | null): Promise<TitleBoard> {
       const target = titleTarget(def.rule);
       const unlocked = held?.has(def.id) ?? false;
       return {
-        id: def.id,
-        name: def.name,
-        category: def.category,
+        ...titleRef(def),
         description: def.description,
         target,
         current: progress ? (unlocked ? target : (byId.get(def.id)?.current ?? 0)) : null,
@@ -206,7 +205,7 @@ export async function equippedTitles(userIds: number[]): Promise<Map<number, Tit
   const held = await heldTitles(wearing.map((w) => w.id));
   for (const w of wearing) {
     const def = findTitle(w.titleId!);
-    if (def && held.get(w.id)!.has(def.id)) shown.set(w.id, { id: def.id, name: def.name });
+    if (def && held.get(w.id)!.has(def.id)) shown.set(w.id, titleRef(def));
   }
   return shown;
 }

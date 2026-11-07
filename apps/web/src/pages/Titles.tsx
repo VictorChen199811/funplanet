@@ -2,6 +2,7 @@ import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type TitleBoard, 
 import { useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
+import { TitleBadge } from '../components/TitleBadge';
 import { put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDate } from '../lib/format';
@@ -34,9 +35,11 @@ function TitleRow({
   onEquip: (id: string | null) => void;
 }) {
   return (
-    <li className={equipped ? styles.worn : title.unlocked ? styles.got : styles.row}>
+    <li className={equipped ? styles.worn : title.unlocked ? styles.got : styles.row} data-title-category={title.category}>
       <div className={styles.rowHead}>
-        <h3 className={styles.name}>{title.name}</h3>
+        <h3 className={styles.name}>
+          <TitleBadge title={title} />
+        </h3>
         {signedIn && !title.unlocked && (
           <span className={`${styles.count} num`}>
             {title.current}
@@ -73,13 +76,17 @@ function TitleRow({
 }
 
 /** 跟排名上的樣子一樣：名字旁邊掛著配戴的稱號 */
-function Nameplate({ member, board }: { member: Member; board: TitleBoard }) {
+function Nameplate({ member, board, glint }: { member: Member; board: TitleBoard; glint: boolean }) {
   const got = board.titles.filter((t) => t.unlocked).length;
   return (
     <section className={styles.plate} aria-label="你的稱號">
       <p className={styles.plateName}>
         <span>{member.displayName}</span>
-        {member.title ? <span className={styles.plateTitle}>{member.title.name}</span> : <span className={styles.plateEmpty}>還沒配戴稱號</span>}
+        {member.title ? (
+          <TitleBadge key={member.title.id} title={member.title} glint={glint} className={styles.plateTitle} />
+        ) : (
+          <span className={styles.plateEmpty}>還沒配戴稱號</span>
+        )}
       </p>
       <p className={styles.plateMeta}>
         已取得 <span className="num">{got}</span> / <span className="num">{board.titles.length}</span> 個稱號。配戴的稱號會顯示在排名上你的名字旁邊。
@@ -100,6 +107,7 @@ export function TitlesPage() {
   const { member, setMember } = useApp();
   const board = useResource<TitleBoard>(`/dojo/titles${member ? `?u=${member.id}` : ''}`);
   const [filter, setFilter] = useState<Filter>('all');
+  const [justEquipped, setJustEquipped] = useState(false);
   const equip = useAction((titleId: string | null) => put<Member>('/members/me/title', { titleId }));
   const data = board.data;
   const signedIn = Boolean(data?.signedIn && member);
@@ -108,6 +116,7 @@ export function TitlesPage() {
     const m = await equip.run(titleId);
     if (!m || !data) return;
     setMember(m);
+    setJustEquipped(true);
     board.setData({ ...data, equippedId: m.title?.id ?? null });
   };
 
@@ -138,7 +147,7 @@ export function TitlesPage() {
       {board.loading && !data && <Loading label="正在載入稱號" />}
       {board.error && <ErrorNote message={board.error} onRetry={board.reload} />}
 
-      {data && member && signedIn && <Nameplate member={member} board={data} />}
+      {data && member && signedIn && <Nameplate member={member} board={data} glint={justEquipped} />}
       {data && !member && (
         <p className={styles.guest}>
           <Link to="/account?next=/titles">登入</Link>後可以看到自己的進度，並選一個稱號掛在名字旁。
