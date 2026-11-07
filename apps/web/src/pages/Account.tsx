@@ -486,10 +486,27 @@ export function AccountPage() {
   if (memberLoading && !member) return <div className="page"><Loading /></div>;
   if (!member) return <SignIn />;
 
+  const signOut = (
+    <button
+      type="button"
+      className={`btn-link ${styles.signOut}`}
+      disabled={logout.pending}
+      onClick={async () => {
+        await logout.run();
+        setMember(null);
+      }}
+    >
+      登出
+    </button>
+  );
+
   if (!member.profileComplete) {
     return (
       <div className="page">
-        <h1 className="page-title">填寫選手資料</h1>
+        <div className={styles.head}>
+          <h1 className="page-title">填寫選手資料</h1>
+          {signOut}
+        </div>
         <p className="page-lede">報名前需要一個選手名稱，之後可以隨時修改。</p>
         <ProfileForm
           member={member}
@@ -532,7 +549,10 @@ export function AccountPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">我的</h1>
+      <div className={styles.head}>
+        <h1 className="page-title">我的</h1>
+        {signOut}
+      </div>
       <div className="tabs" role="tablist" aria-label="個人功能" onKeyDown={onTabKeyDown}>
         {TABS.map((item, index) => {
           const selected = item.id === tab;
@@ -641,17 +661,6 @@ export function AccountPage() {
             </div>
             <ProfileForm member={member} onSaved={setMember} />
           </div>
-          <button
-            type="button"
-            className={`btn-link ${styles.signOut}`}
-            disabled={logout.pending}
-            onClick={async () => {
-              await logout.run();
-              setMember(null);
-            }}
-          >
-            登出
-          </button>
         </div>
       )}
     </div>
