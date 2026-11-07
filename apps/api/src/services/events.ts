@@ -1,9 +1,10 @@
 import { waitlistPosition } from '@funplanet/domain';
-import { lifeName, type EventDetail, type EventSummary, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { lifeName, MAX_EVENT_PHOTOS, type EventDetail, type EventPhoto, type EventSummary, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { entries, events, teams, users } from '../db/schema.js';
-import { notFound } from '../http.js';
+import { entries, eventPhotos, events, teams, users } from '../db/schema.js';
+import { logoUrl } from './config.js';
+import { badRequest, notFound } from '../http.js';
 
 type EventRow = typeof events.$inferSelect;
 
@@ -101,11 +102,34 @@ export function toEntryState(e: typeof entries.$inferSelect) {
   return { id: e.id, status: e.status, position: e.id, checkedIn: e.checkedInAt !== null, reserved: e.reserved };
 }
 
+export async function listEventPhotos(eventId: number, ex: Executor = db): Promise<EventPhoto[]> {
+  const rows = await ex.select().from(eventPhotos).where(eq(eventPhotos.eventId, eventId)).orderBy(asc(eventPhotos.id));
+  return rows.map((row) => ({ id: row.id, url: logoUrl(row.path)! }));
+}
+
+export async function addEventPhotos(eventId: number, filenames: string[]): Promise<void> {
+  if (filenames.length === 0) throw badRequest('請選擇圖片');
+  await db.transaction(async (tx) => {
+    await lockEvent(tx, eventId);
+    const existing = await tx.select({ id: eventPhotos.id }).from(eventPhotos).where(eq(eventPhotos.eventId, eventId));
+    if (existing.length + filenames.length > MAX_EVENT_PHOTOS) throw badRequest(`這場最多 ${MAX_EVENT_PHOTOS} 張活動圖`);
+    await tx.insert(eventPhotos).values(filenames.map((path) => ({ eventId, path })));
+  });
+}
+
+export async function deleteEventPhoto(eventId: number, photoId: number): Promise<string> {
+  const [row] = await db
+    .delete(eventPhotos)
+    .where(and(eq(eventPhotos.id, photoId), eq(eventPhotos.eventId, eventId)))
+    .returning();
+  if (!row) throw notFound('找不到這張活動圖');
+  return row.path;
+}
+
 export async function getEventDetail(id: number, viewerUserId: number | null, options: { includeDrafts?: boolean } = {}): Promise<EventDetail> {
   const event = await getEventRow(id);
   if (event.state === 'draft' && !options.includeDrafts) throw notFound('找不到這場賽事');
-  const summary = await getEventSummary(id);
-  const rows = await eventEntries(id);
+  const [summary, rows, photos] = await Promise.all([getEventSummary(id), eventEntries(id), listEventPhotos(id)]);
   const states = rows.map((r) => toEntryState(r.entry));
 
   const showRoster = event.publicRoster || options.includeDrafts;
@@ -132,6 +156,7 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
     formatOptions: event.formatOptions,
     publicRoster: event.publicRoster,
     roster,
+    photos,
     myEntries: mine.map(({ entry }) => ({
       id: entry.id,
       life: entry.life,

@@ -235,6 +235,19 @@ async function captainTeam(userId: number) {
   return team;
 }
 
+membersRouter.patch(
+  '/captain/team',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const team = await captainTeam(member.id);
+    const body = parse(z.object({ description: z.string().trim().max(200, '戰隊介紹最多 200 字') }), req.body);
+    await db.update(teams).set({ description: body.description }).where(eq(teams.id, team.id));
+    const roster = await teamRoster(member);
+    if (!roster) throw notFound('目前沒有戰隊');
+    res.json(roster);
+  }),
+);
+
 membersRouter.post(
   '/captain/team/logo',
   upload.single('logo'),

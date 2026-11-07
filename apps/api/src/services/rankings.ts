@@ -121,6 +121,7 @@ export async function teamRankings(filter: RankingFilter): Promise<TeamRanking[]
       name: team?.name ?? '',
       logoUrl: logoUrl(team?.logoPath ?? null),
       venueId: team?.venueId ?? null,
+      description: team?.description ?? '',
       points: t.points,
       members: t.members.map((m) => ({ userId: m.userId, name: nameById.get(m.userId) ?? '', points: m.points })),
     };

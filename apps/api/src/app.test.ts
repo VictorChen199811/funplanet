@@ -21,7 +21,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -412,7 +412,7 @@ describe('選手戰隊', () => {
       .post('/api/members/captain/team/logo')
       .attach('logo', Buffer.from('not-an-image'), { filename: 'mark.png', contentType: 'image/png' })
       .expect(403);
-    await mate.patch('/api/members/captain/team').send({ name: '不行' }).expect(404);
+    await mate.patch('/api/members/captain/team').send({ description: '不行' }).expect(403);
   });
 
   it('只有管理員能改戰隊名稱，工作人員仍可停用', async () => {
@@ -431,5 +431,95 @@ describe('選手戰隊', () => {
     const admin = await staff('admin');
     const renamed = await admin.patch(`/api/staff/teams/${red!.id}`).send({ name: '新名' }).expect(200);
     expect(renamed.body.name).toBe('新名');
+  });
+
+  it('隊長可寫戰隊介紹，排名展開時帶出這段文字', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const captain = await member('隊長');
+    const joined = await captain.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const admin = await staff('admin');
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: joined.body.id }).expect(200);
+
+    const saved = await captain.patch('/api/members/captain/team').send({ description: '  週末固定來店打。  ' }).expect(200);
+    expect(saved.body.description).toBe('週末固定來店打。');
+    expect(saved.body.name).toBe('紅隊');
+    await captain.patch('/api/members/captain/team').send({ description: '長'.repeat(201) }).expect(400);
+
+    const season = await admin
+      .post('/api/staff/seasons')
+      .send({
+        name: '介紹賽季',
+        startsAt: new Date(Date.now() - 86400000).toISOString(),
+        endsAt: new Date(Date.now() + 86400000).toISOString(),
+        announcement: '',
+        qualifiers: { individual: 0, team: 0 },
+        pointsRule: null,
+      })
+      .expect(201);
+    await admin
+      .post(`/api/staff/seasons/${season.body.id}/points`)
+      .send({ userId: joined.body.id, delta: 3, reason: '測試給分', applyToTeam: true })
+      .expect(201);
+    const board = await request(app).get(`/api/dojo/teams?season=${season.body.id}`).expect(200);
+    expect(board.body[0]).toMatchObject({ name: '紅隊', description: '週末固定來店打。', points: 3 });
+  });
+});
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+describe('活動圖', () => {
+  it('工作人員可上傳與移除，選手頁看得到；已結束的賽事也能補圖', async () => {
+    const eventId = await openEvent(8);
+    const admin = await staff('admin');
+    const ref = await staff('ref1');
+
+    await ref
+      .post(`/api/staff/events/${eventId}/photos`)
+      .attach('photos', PNG, { filename: 'a.png', contentType: 'image/png' })
+      .expect(403);
+
+    const rejected = await admin
+      .post(`/api/staff/events/${eventId}/photos`)
+      .attach('photos', Buffer.from('GIF89a'), { filename: 'a.gif', contentType: 'image/gif' });
+    expect(rejected.status).toBe(400);
+
+    const uploaded = await admin
+      .post(`/api/staff/events/${eventId}/photos`)
+      .attach('photos', PNG, { filename: 'a.png', contentType: 'image/png' })
+      .attach('photos', PNG, { filename: 'b.jpg', contentType: 'image/jpeg' })
+      .expect(201);
+    expect(uploaded.body.photos).toHaveLength(2);
+    expect(uploaded.body.photos[0].url).toMatch(/^\/uploads\/event-.+\.png$/);
+
+    const pub = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(pub.body.photos).toEqual(uploaded.body.photos);
+
+    await db.update(events).set({ state: 'finished' }).where(eq(events.id, eventId));
+    const after = await admin
+      .post(`/api/staff/events/${eventId}/photos`)
+      .attach('photos', PNG, { filename: 'c.webp', contentType: 'image/webp' })
+      .expect(201);
+    expect(after.body.photos).toHaveLength(3);
+
+    const removed = await admin.delete(`/api/staff/events/${eventId}/photos/${uploaded.body.photos[0].id}`).expect(200);
+    expect(removed.body.photos.map((p: { id: number }) => p.id)).toEqual(after.body.photos.slice(1).map((p: { id: number }) => p.id));
+    await admin.delete(`/api/staff/events/${eventId}/photos/99999`).expect(404);
+  });
+
+  it('一場最多 12 張', async () => {
+    const eventId = await openEvent(4);
+    const admin = await staff('admin');
+    let batch = admin.post(`/api/staff/events/${eventId}/photos`);
+    for (let i = 0; i < 12; i++) batch = batch.attach('photos', PNG, { filename: `${i}.png`, contentType: 'image/png' });
+    const full = await batch.expect(201);
+    expect(full.body.photos).toHaveLength(12);
+
+    const over = await admin
+      .post(`/api/staff/events/${eventId}/photos`)
+      .attach('photos', PNG, { filename: 'more.png', contentType: 'image/png' })
+      .expect(400);
+    expect(over.body.error).toContain('12');
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    expect(detail.body.photos).toHaveLength(12);
   });
 });

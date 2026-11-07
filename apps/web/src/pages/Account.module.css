@@ -67,6 +67,12 @@
   gap: var(--space-1);
 }
 
+.intro {
+  max-width: 34em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .mates li + li {
   border-top: 1px solid var(--line);
 }

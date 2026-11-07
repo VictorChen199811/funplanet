@@ -98,6 +98,7 @@ export interface MyTeam {
   id: number;
   name: string;
   logoUrl: string | null;
+  description: string;
   members: TeamMate[];
 }
 
@@ -175,6 +176,14 @@ export interface EventSummary {
   registrationClosesAt: string | null;
 }
 
+/** 一場賽事最多幾張活動圖 */
+export const MAX_EVENT_PHOTOS = 12;
+
+export interface EventPhoto {
+  id: number;
+  url: string;
+}
+
 export interface EventDetail extends EventSummary {
   description: string;
   prizes: string;
@@ -183,6 +192,7 @@ export interface EventDetail extends EventSummary {
   roster: RosterEntry[];
   /** 自己在這場的報名，依報名先後；買命時會有多筆 */
   myEntries: MyEntry[];
+  photos: EventPhoto[];
 }
 
 export interface RosterEntry {
@@ -276,6 +286,7 @@ export interface TeamRanking {
   name: string;
   logoUrl: string | null;
   venueId: string | null;
+  description: string;
   points: number;
   members: { userId: number; name: string; points: number }[];
 }

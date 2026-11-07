@@ -1,12 +1,17 @@
+import { mkdirSync } from 'node:fs';
+import { unlink } from 'node:fs/promises';
+import path from 'node:path';
 import { DEFAULT_POINTS_RULE, normalizePointsRule } from '@funplanet/domain';
 import { EVENT_FORMATS, FINISH_TYPES, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
-import { hashPassword, initialPassword, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
+import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
 import { endSession, endStaffSessions, requireStaff, startSession, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, matches, seasons, staffAccounts, teams, users, venues } from '../db/schema.js';
+import { env } from '../env.js';
 import { adjustSeasonPoints, playerSeasonLedger, seasonPointAudit } from '../services/points.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, siteVenue, toSeason } from '../services/config.js';
@@ -21,7 +26,7 @@ import {
   undoCheckIn,
   updateCapacity,
 } from '../services/entries.js';
-import { eventEntries, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
+import { addEventPhotos, deleteEventPhoto, eventEntries, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addScore,
   canFinish,
@@ -37,6 +42,23 @@ import {
   takeMatch,
 } from '../services/matches.js';
 import { createNotifications, sendPush } from '../services/notify.js';
+
+mkdirSync(env.uploadDir, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: env.uploadDir,
+    filename: (_req, file, cb) => {
+      const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
+      cb(null, `event-${randomToken(9)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 2 * 1024 * 1024, files: 12 },
+  fileFilter: (_req, file, cb) => {
+    if (['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) cb(null, true);
+    else cb(badRequest('只接受 PNG、JPG 或 WebP 圖片'));
+  },
+});
 
 export const staffRouter = Router();
 
@@ -234,6 +256,42 @@ staffRouter.patch(
     const { capacity, venueId: _venueId, ...rest } = body;
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
     if (capacity !== undefined && capacity !== event.capacity) await updateCapacity(id, capacity);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/photos',
+  (req, _res, next) => {
+    try {
+      requireStaff(req, 'staff');
+      next();
+    } catch (err) {
+      next(err);
+    }
+  },
+  upload.array('photos', 12),
+  handle(async (req, res) => {
+    const id = idParam(req);
+    const files = Array.isArray(req.files) ? req.files : [];
+    if (files.length === 0) throw badRequest('請選擇圖片');
+    try {
+      await addEventPhotos(id, files.map((file) => file.filename));
+    } catch (err) {
+      await Promise.all(files.map((file) => unlink(path.join(env.uploadDir, file.filename)).catch(() => {})));
+      throw err;
+    }
+    res.status(201).json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.delete(
+  '/events/:id/photos/:photoId',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const filename = await deleteEventPhoto(id, idParam(req, 'photoId'));
+    await unlink(path.join(env.uploadDir, filename)).catch(() => {});
     res.json(await getStaffEventDetail(id));
   }),
 );

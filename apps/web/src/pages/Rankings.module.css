@@ -190,6 +190,14 @@
   font-size: var(--fs-sm);
 }
 
+.teamIntro {
+  max-width: 34em;
+  margin: 0 0 var(--space-3) var(--name-indent);
+  color: var(--text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .members li {
   display: flex;
   justify-content: space-between;
@@ -209,6 +217,10 @@
 
   .detail {
     padding-left: var(--name-indent);
+  }
+
+  .teamIntro {
+    margin-left: 0;
   }
 
   .first {

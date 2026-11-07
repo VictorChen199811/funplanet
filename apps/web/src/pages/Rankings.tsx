@@ -176,16 +176,19 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
           points={t.points}
           sub={`${t.members.length} 位隊員得分`}
           detail={
-            <ul className={styles.members}>
-              {[...t.members]
-                .sort((a, b) => b.points - a.points)
-                .map((m) => (
-                  <li key={m.userId}>
-                    <span>{m.name}</span>
-                    <span className="num">{m.points} 分</span>
-                  </li>
-                ))}
-            </ul>
+            <>
+              {t.description && <p className={styles.teamIntro}>{t.description}</p>}
+              <ul className={styles.members}>
+                {[...t.members]
+                  .sort((a, b) => b.points - a.points)
+                  .map((m) => (
+                    <li key={m.userId}>
+                      <span>{m.name}</span>
+                      <span className="num">{m.points} 分</span>
+                    </li>
+                  ))}
+              </ul>
+            </>
           }
         />
       ))}
@@ -233,7 +236,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       <p className={styles.note}>
         {kind === 'players'
           ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手查看每場紀錄。'
-          : '戰隊積分是隊員在賽季中取得的積分總和。點選戰隊查看隊員得分。'}
+          : '戰隊積分是隊員在賽季中取得的積分總和。點選戰隊查看介紹與隊員得分。'}
       </p>
 
       {!seasonId && <p className="muted">賽季還沒開始。</p>}

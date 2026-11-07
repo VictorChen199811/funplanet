@@ -1,9 +1,9 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, FORMAT_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
-import { api, post } from '../lib/api';
+import { api, del, post } from '../lib/api';
 import { formatDay, formatFee, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { useStaff } from './staff';
@@ -274,6 +274,92 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
   );
 }
 
+function EventPhotos({ e, canEdit, onChange }: { e: StaffEventDetail; canEdit: boolean; onChange: (d: StaffEventDetail) => void }) {
+  const [pendingRemove, setPendingRemove] = useState<number | null>(null);
+  const upload = useAction((files: File[]) => {
+    if (files.length === 0) throw new Error('請選擇圖片');
+    if (files.some((file) => !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))) {
+      throw new Error('只接受 PNG、JPG 或 WebP 圖片');
+    }
+    if (files.some((file) => file.size > 2 * 1024 * 1024)) throw new Error('圖片不可超過 2MB');
+    if (e.photos.length + files.length > MAX_EVENT_PHOTOS) throw new Error(`這場最多 ${MAX_EVENT_PHOTOS} 張活動圖`);
+    const body = new FormData();
+    for (const file of files) body.append('photos', file);
+    return api<StaffEventDetail>(`/staff/events/${e.id}/photos`, { method: 'POST', body });
+  });
+  const remove = useAction((photoId: number) => del<StaffEventDetail>(`/staff/events/${e.id}/photos/${photoId}`));
+  const full = e.photos.length >= MAX_EVENT_PHOTOS;
+
+  return (
+    <section className="section" aria-labelledby="event-photos">
+      <h2 id="event-photos" className="section-title">
+        活動圖
+      </h2>
+      <div className="stack">
+        {canEdit && <p className="field-hint">PNG、JPG 或 WebP，每張 2MB 以內，最多 {MAX_EVENT_PHOTOS} 張。會顯示在這場賽事的頁面上。</p>}
+        {e.photos.length === 0 ? (
+          <p className="muted">還沒有活動圖。</p>
+        ) : (
+          <ul className={styles.photoGrid}>
+            {e.photos.map((photo, i) => (
+              <li key={photo.id}>
+                <img src={photo.url} alt={`${e.name}活動圖 ${i + 1}`} />
+                {canEdit &&
+                  (pendingRemove === photo.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-link"
+                        disabled={remove.pending}
+                        onClick={async () => {
+                          const next = await remove.run(photo.id);
+                          if (next) {
+                            onChange(next);
+                            setPendingRemove(null);
+                          }
+                        }}
+                      >
+                        確定移除
+                      </button>
+                      <button type="button" className="btn-link" onClick={() => setPendingRemove(null)}>
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn-link" onClick={() => setPendingRemove(photo.id)}>
+                      移除
+                    </button>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        )}
+        {canEdit && !full && (
+          <label className="btn btn-outline btn-small">
+            {upload.pending ? '上傳中' : '上傳活動圖'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              className="visually-hidden"
+              disabled={upload.pending}
+              onChange={async (ev) => {
+                const files = [...(ev.target.files ?? [])];
+                ev.target.value = '';
+                if (files.length === 0) return;
+                const next = await upload.run(files);
+                if (next) onChange(next);
+              }}
+            />
+          </label>
+        )}
+        {canEdit && full && <p className="muted">已有 {MAX_EVENT_PHOTOS} 張，移除一張後才能再上傳。</p>}
+        {(upload.error || remove.error) && <ErrorNote message={upload.error ?? remove.error ?? ''} />}
+      </div>
+    </section>
+  );
+}
+
 export function ManageEvent() {
   const { id } = useParams();
   const { can } = useStaff();
@@ -329,6 +415,8 @@ export function ManageEvent() {
         )}
       </div>
       {exportRoster.error && <ErrorNote message={exportRoster.error} />}
+
+      {(staff || e.photos.length > 0) && <EventPhotos e={e} canEdit={staff} onChange={res.setData} />}
 
       <Counts e={e} />
       {staff && <StateActions e={e} onChange={res.setData} />}

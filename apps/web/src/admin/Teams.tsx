@@ -87,7 +87,7 @@ export function Teams() {
   return (
     <div className="page-wide">
       <h1 className="page-title">戰隊</h1>
-      <p className="page-lede">隊員在「選手」頁分配，隊長也在那裡指定。隊長可以更換圖像，戰隊名稱只有管理員能改。</p>
+      <p className="page-lede">隊員在「選手」頁分配，隊長也在那裡指定。隊長可以更換圖像和戰隊介紹，戰隊名稱只有管理員能改。</p>
       <form
         className={styles.toolbar}
         onSubmit={async (e) => {
