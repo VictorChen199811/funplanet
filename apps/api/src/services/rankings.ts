@@ -6,6 +6,7 @@ import { entries, events, seasonPointAdjustments, seasons, teams, users } from '
 import { notFound } from '../http.js';
 import { logoUrl, toSeason } from './config.js';
 import { avatarOf } from './members.js';
+import { equippedTitles } from './titles.js';
 
 export interface RankingFilter {
   seasonId: number;
@@ -78,6 +79,7 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
     .leftJoin(teams, eq(users.teamId, teams.id))
     .where(inArray(users.id, totals.map((t) => t.userId)));
   const byId = new Map(people.map((p) => [p.id, p] as const));
+  const titles = await equippedTitles(totals.map((t) => t.userId));
   return totals.map((t) => {
     const person = byId.get(t.userId);
     return {
@@ -86,6 +88,7 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
       name: person?.name ?? '',
       avatarUrl: person ? avatarOf(person) : null,
       teamName: person?.teamName ?? null,
+      title: titles.get(t.userId)?.name ?? null,
       instagram: person?.instagram ?? '',
       bio: person?.bio ?? '',
       points: t.points,

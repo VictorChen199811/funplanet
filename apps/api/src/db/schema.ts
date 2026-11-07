@@ -72,6 +72,8 @@ export const users = pgTable('users', {
   teamId: integer('team_id').references(() => teams.id),
   /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
   teamChosenAt: ts('team_chosen_at'),
+  /** 對應 @funplanet/domain 的 TITLES；顯示前會再確認仍符合條件 */
+  equippedTitleId: text('equipped_title_id'),
   profileCompletedAt: ts('profile_completed_at'),
   createdAt: createdAt(),
 });
@@ -224,6 +226,20 @@ export const scores = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('scores_match_idx').on(t.matchId)],
+);
+
+/** 成就類稱號的解鎖紀錄；寫入後不收回。職務類（艦長）不記錄，每次依現況判定 */
+export const userTitles = pgTable(
+  'user_titles',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    titleId: text('title_id').notNull(),
+    unlockedAt: ts('unlocked_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.titleId] }), index('user_titles_title_idx').on(t.titleId)],
 );
 
 export const pushSubscriptions = pgTable('push_subscriptions', {

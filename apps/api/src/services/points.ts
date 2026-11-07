@@ -3,6 +3,8 @@ import { db } from '../db/client.js';
 import { auditLogs, entries, events, seasonPointAdjustments, seasons, staffAccounts, teams, users } from '../db/schema.js';
 import { badRequest, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
+import { createNotifications, sendPush } from './notify.js';
+import { grantTitles, titleNotices } from './titles.js';
 
 export async function playerSeasonLedger(seasonId: number, userId: number) {
   const [season] = await db.select().from(seasons).where(eq(seasons.id, seasonId));
@@ -88,7 +90,7 @@ export async function adjustSeasonPoints(input: {
   if (input.delta === 0) throw badRequest('增減不能是 0');
   if (!reason) throw badRequest('請填寫調整原因');
 
-  return db.transaction(async (tx) => {
+  const { row, pushes } = await db.transaction(async (tx) => {
     const [season] = await tx.select().from(seasons).where(eq(seasons.id, input.seasonId));
     if (!season) throw notFound('找不到這個賽季');
     const [user] = await tx.select().from(users).where(eq(users.id, input.userId));
@@ -123,8 +125,12 @@ export async function adjustSeasonPoints(input: {
       },
     });
 
-    return row!;
+    const items = teamId ? titleNotices(await grantTitles(tx, [input.userId])) : [];
+    await createNotifications(tx, items);
+    return { row: row!, pushes: items };
   });
+  await sendPush(pushes);
+  return row;
 }
 
 export async function seasonPointAudit(seasonId: number, limit = 50) {

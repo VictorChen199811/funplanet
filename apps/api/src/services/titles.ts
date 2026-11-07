@@ -1,0 +1,222 @@
+import {
+  evaluateTitles,
+  findTitle,
+  MIN_VALID_PARTICIPANTS,
+  TITLES,
+  titleTarget,
+  type TitleEventRecord,
+  type TitleStats,
+} from '@funplanet/domain';
+import type { TitleBoard, TitleRef } from '@funplanet/shared';
+import { and, count, countDistinct, eq, inArray, isNotNull } from 'drizzle-orm';
+import { db, type Executor } from '../db/client.js';
+import { entries, events, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
+import { badRequest } from '../http.js';
+import type { NotificationInput } from './notify.js';
+
+/** 從已結算的賽事整理稱號判定需要的資料；跨賽季累計 */
+export async function titleStats(userIds: number[], ex: Executor = db): Promise<Map<number, TitleStats>> {
+  const result = new Map<number, TitleStats>(userIds.map((id) => [id, { captain: false, events: [], teamPoints: [] }]));
+  if (userIds.length === 0) return result;
+
+  // 結算時每筆上場的報名都會寫入 points，名次範圍外的 finalRank 才會是 null
+  const rows = await ex
+    .select({
+      userId: entries.userId,
+      eventId: entries.eventId,
+      teamId: entries.teamId,
+      rank: entries.finalRank,
+      points: entries.points,
+      date: events.startsAt,
+    })
+    .from(entries)
+    .innerJoin(events, eq(entries.eventId, events.id))
+    .where(and(inArray(entries.userId, userIds), eq(events.state, 'finished'), isNotNull(events.finalizedAt), isNotNull(entries.points)));
+
+  const eventIds = [...new Set(rows.map((r) => r.eventId))];
+  const heads =
+    eventIds.length === 0
+      ? []
+      : await ex
+          .select({ eventId: entries.eventId, people: countDistinct(entries.userId) })
+          .from(entries)
+          .where(and(inArray(entries.eventId, eventIds), isNotNull(entries.points)))
+          .groupBy(entries.eventId);
+  const finishes =
+    eventIds.length === 0
+      ? []
+      : await ex
+          .select({ userId: entries.userId, eventId: entries.eventId, finish: scores.finish, n: count() })
+          .from(scores)
+          .innerJoin(entries, eq(scores.entryId, entries.id))
+          .where(and(inArray(entries.userId, userIds), inArray(entries.eventId, eventIds)))
+          .groupBy(entries.userId, entries.eventId, scores.finish);
+  const adjustments = await ex
+    .select({ userId: seasonPointAdjustments.userId, teamId: seasonPointAdjustments.teamId, delta: seasonPointAdjustments.delta, at: seasonPointAdjustments.createdAt })
+    .from(seasonPointAdjustments)
+    .where(and(inArray(seasonPointAdjustments.userId, userIds), isNotNull(seasonPointAdjustments.teamId)));
+  const captains = await captainIds(ex, userIds);
+
+  const people = new Map(heads.map((h) => [h.eventId, h.people] as const));
+  const records = new Map<string, TitleEventRecord & { userId: number }>();
+  for (const r of rows) {
+    const key = `${r.userId}:${r.eventId}`;
+    const record = records.get(key) ?? {
+      userId: r.userId,
+      eventId: r.eventId,
+      date: r.date.toISOString(),
+      participants: people.get(r.eventId) ?? 0,
+      rank: null,
+      finishes: {},
+    };
+    if (r.rank !== null && (record.rank === null || r.rank < record.rank)) record.rank = r.rank;
+    records.set(key, record);
+    if (r.teamId !== null && r.points) result.get(r.userId)!.teamPoints.push({ teamId: r.teamId, date: r.date.toISOString(), points: r.points });
+  }
+  for (const f of finishes) {
+    const record = records.get(`${f.userId}:${f.eventId}`);
+    if (record) record.finishes[f.finish] = (record.finishes[f.finish] ?? 0) + f.n;
+  }
+  for (const { userId, ...record } of records.values()) result.get(userId)!.events.push(record);
+  for (const a of adjustments) result.get(a.userId)!.teamPoints.push({ teamId: a.teamId!, date: a.at.toISOString(), points: a.delta });
+  for (const id of captains) result.get(id)!.captain = true;
+  return result;
+}
+
+async function captainIds(ex: Executor, userIds: number[]): Promise<Set<number>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await ex
+    .select({ userId: teams.captainUserId })
+    .from(teams)
+    .where(and(inArray(teams.captainUserId, userIds), eq(teams.active, true)));
+  return new Set(rows.map((r) => r.userId!));
+}
+
+export interface GrantedTitle {
+  userId: number;
+  titleId: string;
+  unlockedAt: Date;
+}
+
+/** 把已符合條件、還沒記錄的成就類稱號寫入解鎖紀錄，回傳這次新取得的 */
+export async function grantTitles(ex: Executor, userIds: number[]): Promise<GrantedTitle[]> {
+  const stats = await titleStats(userIds, ex);
+  const rows: GrantedTitle[] = [];
+  for (const [userId, s] of stats) {
+    for (const p of evaluateTitles(s)) {
+      if (p.unlocked && p.unlockedAt) rows.push({ userId, titleId: p.id, unlockedAt: new Date(p.unlockedAt) });
+    }
+  }
+  if (rows.length === 0) return [];
+  return ex
+    .insert(userTitles)
+    .values(rows)
+    .onConflictDoNothing()
+    .returning({ userId: userTitles.userId, titleId: userTitles.titleId, unlockedAt: userTitles.unlockedAt });
+}
+
+/** 每人一則通知，一次取得多個稱號時合在一起 */
+export function titleNotices(granted: GrantedTitle[]): NotificationInput[] {
+  const byUser = new Map<number, string[]>();
+  for (const g of granted) {
+    const name = findTitle(g.titleId)?.name;
+    if (name) byUser.set(g.userId, [...(byUser.get(g.userId) ?? []), name]);
+  }
+  return [...byUser].map(([userId, names]) => ({
+    userId,
+    title: '取得新稱號',
+    body: `你取得了${names.map((n) => `「${n}」`).join('')}。到稱號頁配戴，排名上你的名字旁就會出現。`,
+    eventId: null,
+    url: '/titles',
+  }));
+}
+
+/** 啟動時補上漏記的解鎖紀錄，例如舊賽事或新增的稱號；不發通知 */
+export async function backfillTitles(): Promise<number> {
+  const [played, adjusted] = await Promise.all([
+    db.selectDistinct({ id: entries.userId }).from(entries).where(isNotNull(entries.points)),
+    db.selectDistinct({ id: seasonPointAdjustments.userId }).from(seasonPointAdjustments).where(isNotNull(seasonPointAdjustments.teamId)),
+  ]);
+  const ids = [...new Set([...played, ...adjusted].map((r) => r.id))];
+  let granted = 0;
+  for (let i = 0; i < ids.length; i += 200) granted += (await grantTitles(db, ids.slice(i, i + 200))).length;
+  return granted;
+}
+
+/** 選手目前持有的稱號：解鎖紀錄加上現任職務 */
+async function heldTitles(userIds: number[], ex: Executor = db): Promise<Map<number, Map<string, Date | null>>> {
+  const held = new Map<number, Map<string, Date | null>>(userIds.map((id) => [id, new Map()]));
+  if (userIds.length === 0) return held;
+  const rows = await ex.select().from(userTitles).where(inArray(userTitles.userId, userIds));
+  for (const r of rows) held.get(r.userId)!.set(r.titleId, r.unlockedAt);
+  for (const id of await captainIds(ex, userIds)) held.get(id)!.set('captain', null);
+  return held;
+}
+
+async function holderCounts(): Promise<Map<string, number>> {
+  const [rows, [captains]] = await Promise.all([
+    db.select({ titleId: userTitles.titleId, n: count() }).from(userTitles).groupBy(userTitles.titleId),
+    db.select({ n: countDistinct(teams.captainUserId) }).from(teams).where(and(eq(teams.active, true), isNotNull(teams.captainUserId))),
+  ]);
+  const counts = new Map(rows.map((r) => [r.titleId, r.n] as const));
+  counts.set('captain', captains?.n ?? 0);
+  return counts;
+}
+
+export async function titleBoard(userId: number | null): Promise<TitleBoard> {
+  if (userId) await grantTitles(db, [userId]);
+  const [progress, held, holders, equipped] = await Promise.all([
+    userId ? titleStats([userId]).then((s) => evaluateTitles(s.get(userId)!)) : null,
+    userId ? heldTitles([userId]).then((h) => h.get(userId)!) : null,
+    holderCounts(),
+    userId ? equippedTitles([userId]).then((e) => e.get(userId)) : undefined,
+  ]);
+  const byId = new Map(progress?.map((p) => [p.id, p] as const));
+  return {
+    minParticipants: MIN_VALID_PARTICIPANTS,
+    signedIn: userId !== null,
+    equippedId: equipped?.id ?? null,
+    titles: TITLES.map((def) => {
+      const target = titleTarget(def.rule);
+      const unlocked = held?.has(def.id) ?? false;
+      return {
+        id: def.id,
+        name: def.name,
+        category: def.category,
+        description: def.description,
+        target,
+        current: progress ? (unlocked ? target : (byId.get(def.id)?.current ?? 0)) : null,
+        unlocked,
+        unlockedAt: held?.get(def.id)?.toISOString() ?? null,
+        holders: holders.get(def.id) ?? 0,
+      };
+    }),
+  };
+}
+
+/** 選手配戴中、而且目前仍持有的稱號；已卸任的職務稱號略過不顯示 */
+export async function equippedTitles(userIds: number[]): Promise<Map<number, TitleRef>> {
+  const shown = new Map<number, TitleRef>();
+  if (userIds.length === 0) return shown;
+  const wearing = await db
+    .select({ id: users.id, titleId: users.equippedTitleId })
+    .from(users)
+    .where(and(inArray(users.id, userIds), isNotNull(users.equippedTitleId)));
+  if (wearing.length === 0) return shown;
+  const held = await heldTitles(wearing.map((w) => w.id));
+  for (const w of wearing) {
+    const def = findTitle(w.titleId!);
+    if (def && held.get(w.id)!.has(def.id)) shown.set(w.id, { id: def.id, name: def.name });
+  }
+  return shown;
+}
+
+export async function equipTitle(userId: number, titleId: string | null) {
+  if (titleId !== null) {
+    if (!findTitle(titleId)) throw badRequest('找不到這個稱號');
+    await grantTitles(db, [userId]);
+    if (!(await heldTitles([userId])).get(userId)!.has(titleId)) throw badRequest('還沒取得這個稱號');
+  }
+  const [updated] = await db.update(users).set({ equippedTitleId: titleId }).where(eq(users.id, userId)).returning();
+  return updated!;
+}

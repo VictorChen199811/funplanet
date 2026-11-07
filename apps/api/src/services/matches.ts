@@ -39,6 +39,7 @@ import type { StaffUser } from '../auth/session.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { entriesByIds, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
+import { grantTitles, titleNotices } from './titles.js';
 
 type MatchRow = typeof matches.$inferSelect;
 type EventRow = typeof events.$inferSelect;
@@ -534,9 +535,9 @@ function allDone(event: EventRow, rows: MatchRow[]): boolean {
   return playoff.length > 0 && playoff.every((m) => m.winnerEntryId !== null);
 }
 
-/** 完賽結算：寫入名次與積分 */
+/** 完賽結算：寫入名次與積分，並記下這場讓選手新取得的稱號 */
 export async function finishEvent(eventId: number) {
-  await db.transaction(async (tx) => {
+  const pushes = await db.transaction(async (tx) => {
     const event = await requireRunning(tx, eventId);
     const rows = await eventMatches(tx, eventId);
     if (!allDone(event, rows)) throw badRequest('還有場次未完賽');
@@ -565,7 +566,11 @@ export async function finishEvent(eventId: number) {
         .where(eq(entries.id, entryId));
     }
     await tx.update(events).set({ state: 'finished', finalizedAt: new Date() }).where(eq(events.id, eventId));
+    const items = titleNotices(await grantTitles(tx, [...new Set(owners.values())]));
+    await createNotifications(tx, items);
+    return items;
   });
+  await sendPush(pushes);
 }
 
 export async function canFinish(eventId: number): Promise<boolean> {

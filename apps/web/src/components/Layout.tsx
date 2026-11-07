@@ -7,6 +7,7 @@ const NAV = [
   { to: '/', label: '賽事', end: true, also: ['/events'] },
   { to: '/activities', label: '活動', end: false },
   { to: '/rankings', label: '排名', end: false, also: ['/teams'] },
+  { to: '/titles', label: '稱號', end: false },
   { to: '/account', label: '我的', end: false },
 ];
 
@@ -14,6 +15,7 @@ const FOOTER = [
   { to: '/', label: '賽事', end: true, also: ['/events'] },
   { to: '/activities', label: '活動', end: false },
   { to: '/rankings', label: '排名', end: false, also: ['/teams'] },
+  { to: '/titles', label: '稱號', end: false },
   { to: '/account', label: '我的', end: false },
   { to: '/developers', label: '開發者', end: false },
 ];

@@ -4,12 +4,15 @@ import { db } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { seedDemoData } from './db/seed.js';
 import { env, googleEnabled, pushEnabled } from './env.js';
+import { backfillTitles } from './services/titles.js';
 
 await runMigrations(db);
 if (env.demo) {
   const seeded = await seedDemoData();
   if (seeded) console.log('Demo 種子資料已建立。工作人員：admin / staff / referee，密碼 funplanet-dev');
 }
+const backfilled = await backfillTitles();
+if (backfilled > 0) console.log(`補上 ${backfilled} 筆稱號解鎖紀錄`);
 
 const app = createApp();
 app.listen(env.port, () => {

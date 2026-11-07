@@ -632,6 +632,13 @@ export function AccountPage() {
         <div className={styles.panel} role="tabpanel" id="account-panel-profile" aria-labelledby="account-tab-profile">
           <div className={styles.stack}>
             <AvatarField member={member} onSaved={setMember} />
+            <div className="field">
+              <span className="field-label">稱號</span>
+              <span className="field-hint">配戴的稱號會顯示在排名上你的名字旁邊。</span>
+              <p>
+                {member.title ? member.title.name : <span className="muted">還沒配戴稱號</span>}　<Link to="/titles">選擇稱號</Link>
+              </p>
+            </div>
             <ProfileForm member={member} onSaved={setMember} />
           </div>
           <button

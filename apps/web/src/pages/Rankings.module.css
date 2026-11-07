@@ -21,6 +21,27 @@
   color: var(--ink);
 }
 
+/* 配戴的稱號：標誌四角星加金色小字，和稱號頁的名牌一致 */
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--gold-deep);
+  vertical-align: 0.1em;
+}
+
+.title::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  flex: none;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
 .youMark {
   margin-left: var(--space-2);
   font-size: var(--fs-xs);

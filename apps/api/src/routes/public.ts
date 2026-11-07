@@ -5,6 +5,7 @@ import { currentSeason, getPublicConfig } from '../services/config.js';
 import { getEventDetail, listEvents } from '../services/events.js';
 import { getBoard } from '../services/matches.js';
 import { playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
+import { titleBoard } from '../services/titles.js';
 
 const filterSchema = z.object({
   season: z.coerce.number().int().positive().optional(),
@@ -68,6 +69,13 @@ publicRouter.get(
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
     res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue }));
+  }),
+);
+
+publicRouter.get(
+  '/titles',
+  handle(async (req, res) => {
+    res.json(await titleBoard(req.member?.id ?? null));
   }),
 );
 

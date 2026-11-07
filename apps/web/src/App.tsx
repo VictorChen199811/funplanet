@@ -15,6 +15,7 @@ import { HomePage } from './pages/Home';
 import { PrivacyPage, TermsPage } from './pages/Legal';
 import { NotFoundPage } from './pages/NotFound';
 import { RankingsPage } from './pages/Rankings';
+import { TitlesPage } from './pages/Titles';
 import styles from './App.module.css';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -60,6 +61,7 @@ export function App() {
             <Route path="activities" element={<ActivitiesPage />} />
             <Route path="rankings" element={<RankingsPage kind="players" />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
+            <Route path="titles" element={<TitlesPage />} />
             <Route path="account" element={<AccountPage />} />
             <Route path="developers" element={<DevelopersPage />} />
             <Route path="privacy" element={<PrivacyPage />} />

@@ -119,6 +119,7 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
   return (
     <span className={styles.name}>
       {player.name}
+      {player.title && <span className={styles.title}>{player.title}</span>}
       {yours && <span className={styles.youMark}>你</span>}
     </span>
   );
