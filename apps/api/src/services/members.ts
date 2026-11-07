@@ -40,7 +40,7 @@ export async function teamRoster(user: MemberUser): Promise<MyTeam | null> {
       captain: person.id === team.captainUserId,
     }))
     .sort((a, b) => Number(b.captain) - Number(a.captain) || a.name.localeCompare(b.name, 'zh-Hant'));
-  return { id: team.id, name: team.name, logoUrl: logoUrl(team.logoPath), members };
+  return { id: team.id, name: team.name, logoUrl: logoUrl(team.logoPath), description: team.description, members };
 }
 
 export async function toMember(user: MemberUser): Promise<Member> {

@@ -52,6 +52,10 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(400).json({ error: '圖片不可超過 2MB' });
     return;
   }
+  if (err && typeof err === 'object' && 'code' in err && (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE')) {
+    res.status(400).json({ error: '一次最多上傳 12 張' });
+    return;
+  }
   console.error(err);
   res.status(500).json({ error: '伺服器發生錯誤，請稍後再試' });
 }

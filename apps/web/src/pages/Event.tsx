@@ -1,5 +1,5 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, type EventBoard, type EventDetail, type MyEntry } from '@funplanet/shared';
-import { useState } from 'react';
+import { ENTRY_STATUS_LABELS, FORMAT_LABELS, type EventBoard, type EventDetail, type EventPhoto, type MyEntry } from '@funplanet/shared';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
 import { LiveCourts } from '../components/LiveCourt';
@@ -202,6 +202,92 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
   );
 }
 
+function ActivityPhotos({ name, photos }: { name: string; photos: EventPhoto[] }) {
+  const [currentId, setCurrentId] = useState(photos[0]?.id ?? 0);
+  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const index = Math.max(0, photos.findIndex((photo) => photo.id === currentId));
+  const current = photos[index] ?? photos[0];
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  if (!current) return null;
+  const step = (delta: number) => {
+    const next = photos[(index + delta + photos.length) % photos.length];
+    if (next) setCurrentId(next.id);
+  };
+
+  return (
+    <section className="section" aria-labelledby="photos-title">
+      <button type="button" className={styles.frame} onClick={() => setOpen(true)} aria-label={`放大${name}的活動圖`}>
+        <img src={current.url} alt="" />
+      </button>
+      {photos.length > 1 && (
+        <div className={styles.strip}>
+          {photos.map((photo, i) => (
+            <button
+              key={photo.id}
+              type="button"
+              className={i === index ? styles.thumbOn : styles.thumb}
+              aria-label={`第 ${i + 1} 張`}
+              aria-pressed={i === index}
+              onClick={() => setCurrentId(photo.id)}
+            >
+              <img src={photo.url} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+      <dialog
+        ref={dialogRef}
+        className={styles.viewer}
+        aria-label={`${name}的活動圖`}
+        onClose={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (photos.length < 2) return;
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            step(1);
+          }
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            step(-1);
+          }
+        }}
+      >
+        <img src={current.url} alt={`${name}的活動圖`} />
+        <div className={styles.viewerBar}>
+          {photos.length > 1 ? (
+            <div className="cluster">
+              <button type="button" className="btn btn-outline btn-small" onClick={() => step(-1)}>
+                上一張
+              </button>
+              <span className="num">
+                {index + 1} / {photos.length}
+              </span>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => step(1)}>
+                下一張
+              </button>
+            </div>
+          ) : (
+            <span />
+          )}
+          <form method="dialog">
+            <button type="submit" className="btn btn-small">
+              關閉
+            </button>
+          </form>
+        </div>
+      </dialog>
+    </section>
+  );
+}
+
 export function EventPage() {
   const { id } = useParams();
   const { config } = useApp();
@@ -255,6 +341,8 @@ export function EventPage() {
           </div>
         </div>
       )}
+
+      {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
 
       <EntryPanel event={e} onChange={event.setData} />
 

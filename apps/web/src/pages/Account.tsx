@@ -342,6 +342,40 @@ function TeamMark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
   );
 }
 
+function TeamIntroForm({ description, onSaved }: { description: string; onSaved: (team: MyTeam) => void }) {
+  const [text, setText] = useState(description);
+  const [saved, setSaved] = useState(false);
+  const save = useAction(() => patch<MyTeam>('/members/captain/team', { description: text }));
+
+  return (
+    <form
+      className="form-grid"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaved(false);
+        const team = await save.run();
+        if (team) {
+          onSaved(team);
+          setSaved(true);
+        }
+      }}
+    >
+      <label className="field">
+        <span className="field-label">戰隊介紹</span>
+        <span className="field-hint">會顯示在戰隊排名，點開戰隊後出現在隊名下方，最多 200 字。</span>
+        <textarea className="textarea" rows={3} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <div className="cluster">
+        <button type="submit" className="btn" disabled={save.pending}>
+          儲存戰隊介紹
+        </button>
+        {saved && <span role="status">已儲存</span>}
+      </div>
+      {save.error && <ErrorNote message={save.error} />}
+    </form>
+  );
+}
+
 function TeamSheet({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
   const team = member.team!;
   const roster = useResource<MyTeam>('/members/me/team');
@@ -386,6 +420,9 @@ function TeamSheet({ member, onSaved }: { member: Member; onSaved: (m: Member) =
           {upload.error && <ErrorNote message={upload.error} />}
         </div>
       </div>
+
+      {roster.data && member.isCaptain && <TeamIntroForm description={roster.data.description} onSaved={roster.setData} />}
+      {roster.data && !member.isCaptain && roster.data.description && <p className={styles.intro}>{roster.data.description}</p>}
 
       <section>
         <h3 className={styles.subhead}>隊員</h3>

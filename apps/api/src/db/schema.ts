@@ -51,6 +51,8 @@ export const teams = pgTable('teams', {
   name: text('name').notNull().unique(),
   venueId: text('venue_id').references(() => venues.id),
   logoPath: text('logo_path'),
+  /** 隊長撰寫，展開戰隊排名時顯示在隊名下方 */
+  description: text('description').notNull().default(''),
   captainUserId: integer('captain_user_id'),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
@@ -139,6 +141,19 @@ export const events = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('events_starts_idx').on(t.startsAt)],
+);
+
+export const eventPhotos = pgTable(
+  'event_photos',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('event_photos_event_idx').on(t.eventId, t.id)],
 );
 
 export const entries = pgTable(
