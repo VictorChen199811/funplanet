@@ -60,6 +60,7 @@ export async function toMember(user: MemberUser): Promise<Member> {
     isCaptain: team?.captainUserId === user.id,
     profileComplete: user.profileCompletedAt !== null,
     title: user.equippedTitleId ? ((await equippedTitles([user.id])).get(user.id) ?? null) : null,
+    pointBalance: user.pointBalance,
   };
 }
 

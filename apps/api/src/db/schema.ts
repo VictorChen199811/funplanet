@@ -7,6 +7,10 @@ import type {
   MatchBracket,
   MatchStage,
   MatchStatus,
+  MissionConfig,
+  MissionKind,
+  PointSource,
+  RedemptionStatus,
   SeasonQualifiers,
   StaffRole,
 } from '@funplanet/shared';
@@ -74,6 +78,8 @@ export const users = pgTable('users', {
   teamChosenAt: ts('team_chosen_at'),
   /** 對應 @funplanet/domain 的 TITLES；顯示前會再確認仍符合條件 */
   equippedTitleId: text('equipped_title_id'),
+  /** 積分商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
+  pointBalance: integer('point_balance').notNull().default(0),
   profileCompletedAt: ts('profile_completed_at'),
   createdAt: createdAt(),
 });
@@ -289,6 +295,93 @@ export const auditLogs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('audit_logs_created_idx').on(t.createdAt), index('audit_logs_entity_idx').on(t.entityType, t.entityId)],
+);
+
+export const missions = pgTable('missions', {
+  id: serial('id').primaryKey(),
+  kind: text('kind').$type<MissionKind>().notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  points: integer('points').notNull(),
+  config: jsonb('config').$type<MissionConfig>().notNull().default({ weeklyCap: null }),
+  startsAt: ts('starts_at'),
+  endsAt: ts('ends_at'),
+  active: boolean('active').notNull().default(true),
+  /** QR 簽章的一部分；重新產生後舊的 QR 失效 */
+  qrSecret: text('qr_secret').notNull(),
+  createdByStaffId: integer('created_by_staff_id')
+    .notNull()
+    .references(() => staffAccounts.id),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const products = pgTable('products', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  imagePath: text('image_path'),
+  cost: integer('cost').notNull(),
+  /** null 表示不限量 */
+  stock: integer('stock'),
+  perUserLimit: integer('per_user_limit'),
+  active: boolean('active').notNull().default(false),
+  sort: integer('sort').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const redemptions = pgTable(
+  'redemptions',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id),
+    productName: text('product_name').notNull(),
+    cost: integer('cost').notNull(),
+    status: text('status').$type<RedemptionStatus>().notNull().default('pending'),
+    fulfilledAt: ts('fulfilled_at'),
+    fulfilledByStaffId: integer('fulfilled_by_staff_id').references(() => staffAccounts.id),
+    cancelledAt: ts('cancelled_at'),
+    /** null 表示選手自己取消 */
+    cancelledByStaffId: integer('cancelled_by_staff_id').references(() => staffAccounts.id),
+    cancelReason: text('cancel_reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('redemptions_user_idx').on(t.userId, sql`${t.createdAt} desc`), index('redemptions_status_idx').on(t.status, t.createdAt)],
+);
+
+/** 點數帳本：資料庫 trigger 禁止修改與刪除；每位選手各自一條 HMAC 雜湊鏈 */
+export const pointLedger = pgTable(
+  'point_ledger',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    delta: integer('delta').notNull(),
+    balanceAfter: integer('balance_after').notNull(),
+    source: text('source').$type<PointSource>().notNull(),
+    missionId: integer('mission_id').references(() => missions.id),
+    eventId: integer('event_id').references(() => events.id),
+    redemptionId: integer('redemption_id').references(() => redemptions.id),
+    staffId: integer('staff_id').references(() => staffAccounts.id),
+    reason: text('reason').notNull().default(''),
+    /** 同一件事只能入帳一次 */
+    refKey: text('ref_key').notNull().unique(),
+    prevHash: text('prev_hash').notNull(),
+    hash: text('hash').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    index('point_ledger_user_idx').on(t.userId, t.id),
+    index('point_ledger_mission_idx').on(t.missionId, t.userId, t.createdAt),
+    index('point_ledger_created_idx').on(t.createdAt),
+  ],
 );
 
 export const notifications = pgTable(

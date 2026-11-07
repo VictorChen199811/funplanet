@@ -1,0 +1,680 @@
+import { cappedGrant, missionOpen, normalizeMissionConfig, taipeiWeekStart } from '@funplanet/domain';
+import type {
+  LedgerProblem,
+  LedgerVerifyResult,
+  MissionClaimResult,
+  MissionConfigs,
+  MissionKind,
+  MissionView,
+  PointLedgerEntry,
+  PointSource,
+  Redemption,
+  RedemptionStatus,
+  ShopOverview,
+  ShopProduct,
+  StaffLedgerEntry,
+  StaffMission,
+  StaffProduct,
+  StaffRedemption,
+} from '@funplanet/shared';
+import { and, asc, count, desc, eq, gte, ilike, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
+import { db, type Executor, type Tx } from '../db/client.js';
+import { events, missions, pointLedger, products, redemptions, staffAccounts, users } from '../db/schema.js';
+import { badRequest, conflict, notFound } from '../http.js';
+import { writeAudit } from './audit.js';
+import { logoUrl } from './config.js';
+import type { NotificationInput } from './notify.js';
+
+type MissionRow = typeof missions.$inferSelect;
+type ProductRow = typeof products.$inferSelect;
+type RedemptionRow = typeof redemptions.$inferSelect;
+type LedgerRow = typeof pointLedger.$inferSelect;
+
+/* ---------- 帳本 ---------- */
+
+const GENESIS = 'genesis';
+
+type HashedFields = Pick<
+  LedgerRow,
+  'userId' | 'delta' | 'balanceAfter' | 'source' | 'missionId' | 'eventId' | 'redemptionId' | 'staffId' | 'reason' | 'refKey' | 'createdAt'
+>;
+
+function ledgerHash(prevHash: string, r: HashedFields): string {
+  return sign(
+    JSON.stringify([
+      prevHash,
+      r.userId,
+      r.delta,
+      r.balanceAfter,
+      r.source,
+      r.missionId,
+      r.eventId,
+      r.redemptionId,
+      r.staffId,
+      r.reason,
+      r.refKey,
+      r.createdAt.toISOString(),
+    ]),
+  );
+}
+
+export interface PointChange {
+  userId: number;
+  delta: number;
+  source: PointSource;
+  /** 同一件事的唯一鍵；重複入帳時回傳 null */
+  refKey: string;
+  reason: string;
+  missionId?: number | null;
+  eventId?: number | null;
+  redemptionId?: number | null;
+  staffId?: number | null;
+}
+
+async function lockUser(tx: Tx, userId: number) {
+  const [user] = await tx
+    .select({ id: users.id, pointBalance: users.pointBalance, memberNo: users.memberNo, displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for('update');
+  if (!user) throw notFound('找不到這位選手');
+  return user;
+}
+
+/** 所有點數異動的唯一入口：鎖住選手、寫入帳本並串上雜湊鏈、更新餘額 */
+export async function applyPoints(tx: Tx, change: PointChange): Promise<{ entry: LedgerRow; balance: number } | null> {
+  if (!Number.isInteger(change.delta) || change.delta === 0) throw badRequest('點數異動必須是非 0 的整數');
+  const user = await lockUser(tx, change.userId);
+  const balance = user.pointBalance + change.delta;
+  if (balance < 0) throw badRequest(`點數不足，目前只有 ${user.pointBalance} 點`);
+  const [last] = await tx
+    .select({ hash: pointLedger.hash })
+    .from(pointLedger)
+    .where(eq(pointLedger.userId, change.userId))
+    .orderBy(desc(pointLedger.id))
+    .limit(1);
+  const prevHash = last?.hash ?? GENESIS;
+  const fields: HashedFields = {
+    userId: change.userId,
+    delta: change.delta,
+    balanceAfter: balance,
+    source: change.source,
+    missionId: change.missionId ?? null,
+    eventId: change.eventId ?? null,
+    redemptionId: change.redemptionId ?? null,
+    staffId: change.staffId ?? null,
+    reason: change.reason,
+    refKey: change.refKey,
+    createdAt: new Date(),
+  };
+  const [entry] = await tx
+    .insert(pointLedger)
+    .values({ ...fields, prevHash, hash: ledgerHash(prevHash, fields) })
+    .onConflictDoNothing({ target: pointLedger.refKey })
+    .returning();
+  if (!entry) return null;
+  await tx.update(users).set({ pointBalance: balance }).where(eq(users.id, change.userId));
+  return { entry, balance };
+}
+
+/** 重算每位選手的雜湊鏈與餘額；任何繞過 applyPoints 的修改都會在這裡露出來 */
+export async function verifyLedger(): Promise<LedgerVerifyResult> {
+  const [rows, people] = await Promise.all([
+    db.select().from(pointLedger).orderBy(asc(pointLedger.userId), asc(pointLedger.id)),
+    db.select({ id: users.id, memberNo: users.memberNo, displayName: users.displayName, pointBalance: users.pointBalance }).from(users),
+  ]);
+  const byId = new Map(people.map((p) => [p.id, p] as const));
+  const problems: LedgerProblem[] = [];
+  const report = (userId: number, ledgerId: number | null, issue: string) => {
+    const p = byId.get(userId);
+    problems.push({ userId, memberNo: p?.memberNo ?? '', userName: p?.displayName ?? '', ledgerId, issue });
+  };
+  const state = new Map<number, { hash: string; balance: number }>();
+  for (const r of rows) {
+    const prev = state.get(r.userId) ?? { hash: GENESIS, balance: 0 };
+    if (r.prevHash !== prev.hash) report(r.userId, r.id, '與上一筆的雜湊鏈接不上，可能有紀錄被刪除或插入');
+    if (r.hash !== ledgerHash(r.prevHash, r)) report(r.userId, r.id, '內容與雜湊不符，紀錄可能被修改');
+    const balance = prev.balance + r.delta;
+    if (r.balanceAfter !== balance) report(r.userId, r.id, `異動後餘額應為 ${balance}，紀錄上是 ${r.balanceAfter}`);
+    state.set(r.userId, { hash: r.hash, balance });
+  }
+  for (const p of people) {
+    const expected = state.get(p.id)?.balance ?? 0;
+    if (p.pointBalance !== expected) report(p.id, null, `目前餘額 ${p.pointBalance} 與帳本加總 ${expected} 不符`);
+  }
+  return { ok: problems.length === 0, users: state.size, entries: rows.length, problems };
+}
+
+/* ---------- 任務 ---------- */
+
+function toMissionView(m: MissionRow): MissionView {
+  return {
+    id: m.id,
+    kind: m.kind,
+    title: m.title,
+    description: m.description,
+    points: m.points,
+    config: normalizeMissionConfig(m.kind, m.config),
+    startsAt: m.startsAt?.toISOString() ?? null,
+    endsAt: m.endsAt?.toISOString() ?? null,
+  };
+}
+
+export async function listStaffMissions(): Promise<StaffMission[]> {
+  const rows = await db.select().from(missions).orderBy(desc(missions.active), desc(missions.id));
+  const stats = await db
+    .select({ missionId: pointLedger.missionId, claims: count(), points: sql<number>`coalesce(sum(${pointLedger.delta}), 0)::int` })
+    .from(pointLedger)
+    .where(eq(pointLedger.source, 'mission'))
+    .groupBy(pointLedger.missionId);
+  const byMission = new Map(stats.map((s) => [s.missionId, s] as const));
+  return rows.map((m) => ({
+    ...toMissionView(m),
+    active: m.active,
+    claims: byMission.get(m.id)?.claims ?? 0,
+    pointsGranted: byMission.get(m.id)?.points ?? 0,
+    createdAt: m.createdAt.toISOString(),
+    updatedAt: m.updatedAt.toISOString(),
+  }));
+}
+
+export async function getMission(id: number): Promise<MissionRow> {
+  const [m] = await db.select().from(missions).where(eq(missions.id, id));
+  if (!m) throw notFound('找不到這個任務');
+  return m;
+}
+
+export interface MissionInput {
+  kind: MissionKind;
+  title: string;
+  description: string;
+  points: number;
+  config: unknown;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  active: boolean;
+}
+
+function checkWindow(startsAt: Date | null, endsAt: Date | null) {
+  if (startsAt && endsAt && endsAt <= startsAt) throw badRequest('結束時間必須晚於開始時間');
+}
+
+export async function createMission(staffId: number, input: MissionInput) {
+  checkWindow(input.startsAt, input.endsAt);
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(missions)
+      .values({ ...input, config: normalizeMissionConfig(input.kind, input.config), qrSecret: randomToken(24), createdByStaffId: staffId })
+      .returning();
+    await writeAudit(tx, {
+      staffId,
+      action: 'mission.create',
+      entityType: 'mission',
+      entityId: String(row!.id),
+      summary: `新增任務「${row!.title}」${row!.points} 點`,
+      payload: { ...toMissionView(row!), active: row!.active },
+    });
+    return row!;
+  });
+}
+
+/** 任務類型建立後不能改，避免已發出的點數對不上原本的規則 */
+export async function updateMission(staffId: number, id: number, input: Partial<Omit<MissionInput, 'kind'>>) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(missions).where(eq(missions.id, id)).for('update');
+    if (!before) throw notFound('找不到這個任務');
+    const startsAt = input.startsAt !== undefined ? input.startsAt : before.startsAt;
+    const endsAt = input.endsAt !== undefined ? input.endsAt : before.endsAt;
+    checkWindow(startsAt, endsAt);
+    const { config, ...rest } = input;
+    const [row] = await tx
+      .update(missions)
+      .set({ ...rest, ...(config !== undefined ? { config: normalizeMissionConfig(before.kind, config) } : {}), updatedAt: new Date() })
+      .where(eq(missions.id, id))
+      .returning();
+    await writeAudit(tx, {
+      staffId,
+      action: 'mission.update',
+      entityType: 'mission',
+      entityId: String(id),
+      summary: `修改任務「${row!.title}」`,
+      payload: { before: { ...toMissionView(before), active: before.active }, after: { ...toMissionView(row!), active: row!.active } },
+    });
+    return row!;
+  });
+}
+
+export async function rotateMissionQr(staffId: number, id: number) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(missions).set({ qrSecret: randomToken(24), updatedAt: new Date() }).where(eq(missions.id, id)).returning();
+    if (!row) throw notFound('找不到這個任務');
+    if (row.kind !== 'qr_scan') throw badRequest('只有 QR 任務有 QR code');
+    await writeAudit(tx, {
+      staffId,
+      action: 'mission.rotate_qr',
+      entityType: 'mission',
+      entityId: String(id),
+      summary: `重新產生任務「${row.title}」的 QR code，舊的 QR code 已失效`,
+    });
+    return row;
+  });
+}
+
+async function openMissions<K extends MissionKind>(ex: Executor, kind: K, at = new Date()) {
+  const rows = await ex
+    .select()
+    .from(missions)
+    .where(and(eq(missions.kind, kind), eq(missions.active, true)));
+  return rows.filter((m) => missionOpen(m, at)).map((m) => ({ ...m, config: normalizeMissionConfig(kind, m.config) as MissionConfigs[K] }));
+}
+
+export interface EventGrant {
+  userId: number;
+  missionTitle: string;
+  points: number;
+}
+
+/** 完賽結算時呼叫：每個參賽任務各發一次，受每週上限限制 */
+export async function grantEventMissions(tx: Tx, event: { id: number; name: string }, userIds: number[], at = new Date()): Promise<EventGrant[]> {
+  const list = await openMissions(tx, 'event_participation', at);
+  if (list.length === 0 || userIds.length === 0) return [];
+  const weekStart = taipeiWeekStart(at);
+  const grants: EventGrant[] = [];
+  for (const userId of [...new Set(userIds)].sort((a, b) => a - b)) {
+    await lockUser(tx, userId);
+    for (const m of list) {
+      const [used] = await tx
+        .select({ points: sql<number>`coalesce(sum(${pointLedger.delta}), 0)::int` })
+        .from(pointLedger)
+        .where(and(eq(pointLedger.missionId, m.id), eq(pointLedger.userId, userId), gte(pointLedger.createdAt, weekStart)));
+      const points = cappedGrant(m.points, m.config.weeklyCap, used?.points ?? 0);
+      if (points === 0) continue;
+      const done = await applyPoints(tx, {
+        userId,
+        delta: points,
+        source: 'mission',
+        refKey: `mission:${m.id}:event:${event.id}:user:${userId}`,
+        reason: `${m.title}：${event.name}`,
+        missionId: m.id,
+        eventId: event.id,
+      });
+      if (done) grants.push({ userId, missionTitle: m.title, points });
+    }
+  }
+  return grants;
+}
+
+export function eventGrantNotices(event: { id: number; name: string }, grants: EventGrant[]): NotificationInput[] {
+  const byUser = new Map<number, number>();
+  for (const g of grants) byUser.set(g.userId, (byUser.get(g.userId) ?? 0) + g.points);
+  return [...byUser].map(([userId, points]) => ({
+    userId,
+    title: '獲得點數',
+    body: `參加「${event.name}」完成任務，獲得 ${points} 點，可以到積分商城兌換商品。`,
+    eventId: null,
+    url: '/shop',
+  }));
+}
+
+const INVALID_CODE = '這不是有效的任務 QR code';
+
+export async function claimQrMission(userId: number, raw: string): Promise<MissionClaimResult> {
+  const parsed = parseMissionCode(raw);
+  if (!parsed) throw badRequest(INVALID_CODE);
+  return db.transaction(async (tx) => {
+    const [m] = await tx.select().from(missions).where(eq(missions.id, parsed.missionId)).for('update');
+    if (!m || m.kind !== 'qr_scan' || !verifyMissionCode(parsed.code, m.id, m.qrSecret)) throw badRequest(INVALID_CODE);
+    if (!missionOpen(m, new Date())) throw badRequest('這個任務目前不在進行期間');
+    const { totalLimit } = normalizeMissionConfig('qr_scan', m.config);
+    if (totalLimit !== null) {
+      const [claimed] = await tx.select({ n: count() }).from(pointLedger).where(eq(pointLedger.missionId, m.id));
+      if ((claimed?.n ?? 0) >= totalLimit) throw badRequest('這個任務的名額已經領完了');
+    }
+    const done = await applyPoints(tx, {
+      userId,
+      delta: m.points,
+      source: 'mission',
+      refKey: `mission:${m.id}:user:${userId}`,
+      reason: m.title,
+      missionId: m.id,
+    });
+    if (!done) throw conflict('你已經領過這個任務的點數');
+    return { missionTitle: m.title, points: m.points, balance: done.balance };
+  });
+}
+
+/* ---------- 商品 ---------- */
+
+function toShopProduct(p: ProductRow): ShopProduct {
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    imageUrl: logoUrl(p.imagePath),
+    cost: p.cost,
+    stock: p.stock,
+    perUserLimit: p.perUserLimit,
+  };
+}
+
+export async function listStaffProducts(): Promise<StaffProduct[]> {
+  const rows = await db.select().from(products).orderBy(desc(products.active), asc(products.sort), asc(products.id));
+  const stats = await db
+    .select({ productId: redemptions.productId, status: redemptions.status, n: count() })
+    .from(redemptions)
+    .where(ne(redemptions.status, 'cancelled'))
+    .groupBy(redemptions.productId, redemptions.status);
+  return rows.map((p) => {
+    const mine = stats.filter((s) => s.productId === p.id);
+    return {
+      ...toShopProduct(p),
+      active: p.active,
+      sort: p.sort,
+      redeemed: mine.reduce((sum, s) => sum + s.n, 0),
+      pending: mine.find((s) => s.status === 'pending')?.n ?? 0,
+    };
+  });
+}
+
+export interface ProductInput {
+  name: string;
+  description: string;
+  cost: number;
+  stock: number | null;
+  perUserLimit: number | null;
+  active: boolean;
+  sort: number;
+}
+
+const productAudit = (p: ProductRow) => ({ ...toShopProduct(p), active: p.active, sort: p.sort });
+
+export async function createProduct(staffId: number, input: ProductInput) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.insert(products).values(input).returning();
+    await writeAudit(tx, {
+      staffId,
+      action: 'product.create',
+      entityType: 'product',
+      entityId: String(row!.id),
+      summary: `新增商品「${row!.name}」${row!.cost} 點${row!.active ? '，已上架' : ''}`,
+      payload: productAudit(row!),
+    });
+    return row!;
+  });
+}
+
+export async function updateProduct(staffId: number, id: number, input: Partial<ProductInput> & { imagePath?: string | null }) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
+    if (!before) throw notFound('找不到這個商品');
+    const [row] = await tx
+      .update(products)
+      .set({ ...input, updatedAt: new Date() })
+      .where(eq(products.id, id))
+      .returning();
+    const toggled = input.active !== undefined && input.active !== before.active;
+    await writeAudit(tx, {
+      staffId,
+      action: 'product.update',
+      entityType: 'product',
+      entityId: String(id),
+      summary: toggled ? `${row!.active ? '上架' : '下架'}商品「${row!.name}」` : `修改商品「${row!.name}」`,
+      payload: { before: productAudit(before), after: productAudit(row!) },
+    });
+    return { before, after: row! };
+  });
+}
+
+/* ---------- 兌換 ---------- */
+
+function toRedemption(r: RedemptionRow): Redemption {
+  return {
+    id: r.id,
+    productId: r.productId,
+    productName: r.productName,
+    cost: r.cost,
+    status: r.status,
+    createdAt: r.createdAt.toISOString(),
+    fulfilledAt: r.fulfilledAt?.toISOString() ?? null,
+    cancelledAt: r.cancelledAt?.toISOString() ?? null,
+    cancelReason: r.cancelReason,
+  };
+}
+
+export async function redeem(userId: number, productId: number): Promise<Redemption> {
+  return db.transaction(async (tx) => {
+    const [p] = await tx.select().from(products).where(eq(products.id, productId)).for('update');
+    if (!p?.active) throw badRequest('這個商品目前沒有上架');
+    if (p.stock !== null && p.stock <= 0) throw badRequest('這個商品已經兌換完了');
+    if (p.perUserLimit !== null) {
+      const [mine] = await tx
+        .select({ n: count() })
+        .from(redemptions)
+        .where(and(eq(redemptions.userId, userId), eq(redemptions.productId, p.id), ne(redemptions.status, 'cancelled')));
+      if ((mine?.n ?? 0) >= p.perUserLimit) throw badRequest(`這個商品每人最多兌換 ${p.perUserLimit} 個`);
+    }
+    const [row] = await tx.insert(redemptions).values({ userId, productId: p.id, productName: p.name, cost: p.cost }).returning();
+    await applyPoints(tx, {
+      userId,
+      delta: -p.cost,
+      source: 'redemption',
+      refKey: `redemption:${row!.id}`,
+      reason: `兌換「${p.name}」`,
+      redemptionId: row!.id,
+    });
+    if (p.stock !== null) await tx.update(products).set({ stock: p.stock - 1 }).where(eq(products.id, p.id));
+    return toRedemption(row!);
+  });
+}
+
+export type Canceller = { userId: number } | { staffId: number; reason: string };
+
+export async function cancelRedemption(redemptionId: number, by: Canceller): Promise<Redemption> {
+  return db.transaction(async (tx) => {
+    const [r] = await tx.select().from(redemptions).where(eq(redemptions.id, redemptionId)).for('update');
+    if (!r) throw notFound('找不到這張兌換單');
+    if ('userId' in by && r.userId !== by.userId) throw notFound('找不到這張兌換單');
+    if (r.status !== 'pending') throw badRequest(r.status === 'fulfilled' ? '已領取的兌換單不能取消' : '這張兌換單已經取消了');
+    const reason = 'staffId' in by ? by.reason.trim() : '選手自行取消';
+    if (!reason) throw badRequest('請填寫取消原因');
+    const [p] = await tx.select().from(products).where(eq(products.id, r.productId)).for('update');
+    if (p && p.stock !== null) await tx.update(products).set({ stock: p.stock + 1 }).where(eq(products.id, p.id));
+    const [row] = await tx
+      .update(redemptions)
+      .set({ status: 'cancelled', cancelledAt: new Date(), cancelledByStaffId: 'staffId' in by ? by.staffId : null, cancelReason: reason })
+      .where(eq(redemptions.id, r.id))
+      .returning();
+    await applyPoints(tx, {
+      userId: r.userId,
+      delta: r.cost,
+      source: 'refund',
+      refKey: `refund:${r.id}`,
+      reason: `取消兌換「${r.productName}」：${reason}`,
+      redemptionId: r.id,
+      staffId: 'staffId' in by ? by.staffId : null,
+    });
+    if ('staffId' in by) {
+      await writeAudit(tx, {
+        staffId: by.staffId,
+        action: 'redemption.cancel',
+        entityType: 'redemption',
+        entityId: String(r.id),
+        summary: `取消兌換單 #${r.id}「${r.productName}」，退回 ${r.cost} 點：${reason}`,
+        payload: { userId: r.userId, cost: r.cost, reason },
+      });
+    }
+    return toRedemption(row!);
+  });
+}
+
+/** 櫃台交付：可以掃領取碼，也可以從清單直接指定 */
+export async function fulfillRedemption(staffId: number, target: { code: string } | { id: number }): Promise<StaffRedemption> {
+  const id = 'id' in target ? target.id : verifyRedemptionCode(target.code);
+  if (!id) throw badRequest('這不是有效的領取碼');
+  await db.transaction(async (tx) => {
+    const [r] = await tx.select().from(redemptions).where(eq(redemptions.id, id)).for('update');
+    if (!r) throw notFound('找不到這張兌換單');
+    if (r.status === 'fulfilled') throw conflict(`這張兌換單已在 ${r.fulfilledAt!.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })} 領取過`);
+    if (r.status === 'cancelled') throw badRequest('這張兌換單已經取消，點數已退回');
+    await tx.update(redemptions).set({ status: 'fulfilled', fulfilledAt: new Date(), fulfilledByStaffId: staffId }).where(eq(redemptions.id, id));
+    await writeAudit(tx, {
+      staffId,
+      action: 'redemption.fulfill',
+      entityType: 'redemption',
+      entityId: String(id),
+      summary: `交付兌換單 #${id}「${r.productName}」`,
+      payload: { userId: r.userId, productId: r.productId, cost: r.cost },
+    });
+  });
+  const [row] = await listStaffRedemptions({ id });
+  return row!;
+}
+
+export async function memberRedemption(userId: number, id: number) {
+  const [r] = await db.select().from(redemptions).where(and(eq(redemptions.id, id), eq(redemptions.userId, userId)));
+  if (!r) throw notFound('找不到這張兌換單');
+  return r;
+}
+
+const fulfilledBy = alias(staffAccounts, 'fulfilled_by');
+const cancelledBy = alias(staffAccounts, 'cancelled_by');
+
+export async function listStaffRedemptions(filter: { status?: RedemptionStatus; id?: number; limit?: number }): Promise<StaffRedemption[]> {
+  const where: SQL[] = [];
+  if (filter.status) where.push(eq(redemptions.status, filter.status));
+  if (filter.id) where.push(eq(redemptions.id, filter.id));
+  const rows = await db
+    .select({ r: redemptions, memberNo: users.memberNo, userName: users.displayName, fulfilledByName: fulfilledBy.displayName, cancelledByName: cancelledBy.displayName })
+    .from(redemptions)
+    .innerJoin(users, eq(redemptions.userId, users.id))
+    .leftJoin(fulfilledBy, eq(redemptions.fulfilledByStaffId, fulfilledBy.id))
+    .leftJoin(cancelledBy, eq(redemptions.cancelledByStaffId, cancelledBy.id))
+    .where(and(...where))
+    .orderBy(filter.status === 'pending' ? asc(redemptions.createdAt) : desc(redemptions.createdAt))
+    .limit(filter.limit ?? 100);
+  return rows.map((x) => ({
+    ...toRedemption(x.r),
+    userId: x.r.userId,
+    memberNo: x.memberNo,
+    userName: x.userName,
+    fulfilledByName: x.fulfilledByName,
+    cancelledByName: x.cancelledByName,
+  }));
+}
+
+/* ---------- 選手端 ---------- */
+
+export async function shopOverview(userId: number | null): Promise<ShopOverview> {
+  const [items, active, user, mine] = await Promise.all([
+    db.select().from(products).where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
+    Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan')]),
+    userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
+    userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
+  ]);
+  const counts = new Map<number, number>();
+  for (const r of mine) if (r.status !== 'cancelled') counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
+  return {
+    signedIn: userId !== null,
+    balance: user[0]?.balance ?? 0,
+    products: items.map((p) => ({ ...toShopProduct(p), mine: counts.get(p.id) ?? 0 })),
+    missions: active.flat().map(toMissionView),
+    redemptions: mine.map(toRedemption),
+  };
+}
+
+export async function memberLedger(userId: number, limit = 50): Promise<PointLedgerEntry[]> {
+  const rows = await db.select().from(pointLedger).where(eq(pointLedger.userId, userId)).orderBy(desc(pointLedger.id)).limit(limit);
+  return rows.map((r) => ({ id: r.id, delta: r.delta, balanceAfter: r.balanceAfter, source: r.source, reason: r.reason, createdAt: r.createdAt.toISOString() }));
+}
+
+/* ---------- 後台稽核 ---------- */
+
+export interface LedgerFilter {
+  q?: string;
+  userId?: number;
+  source?: PointSource;
+  missionId?: number;
+  from?: Date;
+  to?: Date;
+  before?: number;
+  limit?: number;
+}
+
+const ledgerStaff = alias(staffAccounts, 'ledger_staff');
+
+export async function staffLedger(f: LedgerFilter): Promise<StaffLedgerEntry[]> {
+  const where: SQL[] = [];
+  if (f.userId) where.push(eq(pointLedger.userId, f.userId));
+  if (f.source) where.push(eq(pointLedger.source, f.source));
+  if (f.missionId) where.push(eq(pointLedger.missionId, f.missionId));
+  if (f.from) where.push(gte(pointLedger.createdAt, f.from));
+  if (f.to) where.push(lt(pointLedger.createdAt, f.to));
+  if (f.before) where.push(lt(pointLedger.id, f.before));
+  if (f.q) {
+    const like = `%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    where.push(or(ilike(users.displayName, like), ilike(users.memberNo, like))!);
+  }
+  const rows = await db
+    .select({
+      l: pointLedger,
+      memberNo: users.memberNo,
+      userName: users.displayName,
+      missionTitle: missions.title,
+      eventName: events.name,
+      staffName: ledgerStaff.displayName,
+    })
+    .from(pointLedger)
+    .innerJoin(users, eq(pointLedger.userId, users.id))
+    .leftJoin(missions, eq(pointLedger.missionId, missions.id))
+    .leftJoin(events, eq(pointLedger.eventId, events.id))
+    .leftJoin(ledgerStaff, eq(pointLedger.staffId, ledgerStaff.id))
+    .where(and(...where))
+    .orderBy(desc(pointLedger.id))
+    .limit(Math.min(f.limit ?? 100, 500));
+  return rows.map(({ l, ...x }) => ({
+    id: l.id,
+    delta: l.delta,
+    balanceAfter: l.balanceAfter,
+    source: l.source,
+    reason: l.reason,
+    createdAt: l.createdAt.toISOString(),
+    userId: l.userId,
+    memberNo: x.memberNo,
+    userName: x.userName,
+    missionId: l.missionId,
+    missionTitle: x.missionTitle,
+    eventId: l.eventId,
+    eventName: x.eventName,
+    redemptionId: l.redemptionId,
+    staffName: x.staffName,
+    refKey: l.refKey,
+    hash: l.hash,
+  }));
+}
+
+export async function adjustPoints(input: { staffId: number; userId: number; delta: number; reason: string }) {
+  const reason = input.reason.trim();
+  if (!reason) throw badRequest('請填寫調整原因');
+  return db.transaction(async (tx) => {
+    const done = await applyPoints(tx, {
+      userId: input.userId,
+      delta: input.delta,
+      source: 'adjust',
+      refKey: `adjust:${randomToken(12)}`,
+      reason,
+      staffId: input.staffId,
+    });
+    const user = await lockUser(tx, input.userId);
+    await writeAudit(tx, {
+      staffId: input.staffId,
+      action: 'points.adjust',
+      entityType: 'user',
+      entityId: String(input.userId),
+      summary: `${user.displayName} 點數 ${input.delta > 0 ? '+' : ''}${input.delta}：${reason}`,
+      payload: { userId: input.userId, delta: input.delta, reason, ledgerId: done!.entry.id, balance: done!.balance },
+    });
+    return done!;
+  });
+}

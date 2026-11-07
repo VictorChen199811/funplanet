@@ -7,4 +7,5 @@ export * from './scoring.js';
 export * from './placements.js';
 export * from './points.js';
 export * from './titles.js';
+export * from './missions.js';
 export * from './rng.js';

@@ -77,6 +77,62 @@
   flex: 1;
 }
 
+/* 積分商城入口：手機放在頂部列右側，桌機放在主內容右上角 */
+.shopTop,
+.shopMain {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.shopTop::before,
+.shopMain::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  flex: none;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.shopTop:hover,
+.shopMain:hover {
+  background: var(--wash);
+}
+
+.shopHere {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.shopHere:hover {
+  background: var(--text);
+}
+
+.shopPoints {
+  padding-left: var(--space-2);
+  border-left: 1px solid currentColor;
+  font-weight: 400;
+}
+
+.shopPoints .num {
+  font-weight: 600;
+}
+
+.mainBar {
+  display: none;
+}
+
 .footer {
   background: var(--ink);
   color: var(--white);
@@ -235,6 +291,20 @@
   .who {
     display: block;
     margin-top: auto;
+  }
+
+  .shopTop {
+    display: none;
+  }
+
+  .mainBar {
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--space-4) var(--space-5) 0;
+  }
+
+  .shopMain {
+    font-size: var(--fs-sm);
   }
 
   .footer {

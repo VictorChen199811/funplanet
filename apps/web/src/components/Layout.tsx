@@ -25,6 +25,20 @@ const LEGAL = [
   { to: '/terms', label: '使用條款' },
 ];
 
+function ShopLink({ className }: { className: string | undefined }) {
+  const { member } = useApp();
+  return (
+    <NavLink to="/shop" className={({ isActive }) => `${className} ${isActive ? styles.shopHere : ''}`}>
+      <span className={styles.shopLabel}>積分商城</span>
+      {member && (
+        <span className={styles.shopPoints}>
+          <span className="num">{member.pointBalance.toLocaleString('zh-TW')}</span> 點
+        </span>
+      )}
+    </NavLink>
+  );
+}
+
 export function Layout() {
   const { member } = useApp();
   const { pathname } = useLocation();
@@ -54,12 +68,16 @@ export function Layout() {
               <span className={styles.brandSub}>好好玩聚屋 戰鬥陀螺</span>
             </span>
           </Link>
+          <ShopLink className={styles.shopTop} />
           <nav className={styles.nav} aria-label="主要導覽">
             {items}
           </nav>
           <p className={styles.who}>{member ? <>已登入：{member.displayName}</> : <Link to="/account">登入或加入</Link>}</p>
         </header>
         <main id="main" className={styles.main}>
+          <div className={styles.mainBar}>
+            <ShopLink className={styles.shopMain} />
+          </div>
           <Outlet />
         </main>
       </div>

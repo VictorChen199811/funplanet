@@ -10,6 +10,7 @@ import { errorHandler } from './http.js';
 import { membersRouter } from './routes/members.js';
 import { publicRouter } from './routes/public.js';
 import { staffRouter } from './routes/staff.js';
+import { staffRewardsRouter } from './routes/staffRewards.js';
 
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
@@ -35,7 +36,7 @@ export function createApp() {
   app.use('/api', sameOrigin, loadSessions);
   app.use('/api/dojo', publicRouter);
   app.use('/api/members', membersRouter);
-  app.use('/api/staff', staffRouter);
+  app.use('/api/staff', staffRouter, staffRewardsRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: '找不到此 API' });
   });

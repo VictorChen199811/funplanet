@@ -1,0 +1,252 @@
+.wallet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+
+.balance {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.balanceLabel {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.balanceValue {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.balanceValue::after {
+  content: ' 點';
+  font-size: var(--fs-md);
+  font-weight: 400;
+}
+
+/* ---------- 待領取 ---------- */
+
+.tickets {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ticket {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--ink);
+  border-left: 6px solid var(--gold);
+  font-size: var(--fs-sm);
+}
+
+.ticketQr {
+  width: 100%;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+}
+
+.ticketBody {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.ticketName {
+  font-size: var(--fs-md);
+}
+
+.ticketActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+/* ---------- 商品 ---------- */
+
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-5) var(--space-4);
+}
+
+.product {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  border-top: 1px solid var(--ink);
+}
+
+.productImage {
+  aspect-ratio: 4 / 3;
+  margin: var(--space-3) 0;
+  background: var(--wash);
+  overflow: hidden;
+}
+
+.productImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 沒有圖時放一顆淡淡的四角星 */
+.productBlank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--line);
+  clip-path: polygon(50% 28%, 54% 46%, 66% 50%, 54% 54%, 50% 72%, 46% 54%, 34% 50%, 46% 46%);
+}
+
+.productBody {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: var(--space-1);
+}
+
+.productName {
+  font-size: var(--fs-md);
+}
+
+.cost {
+  font-size: var(--fs-sm);
+  color: var(--gold-deep);
+  font-weight: 600;
+}
+
+.cost .num {
+  font-size: var(--fs-lg);
+}
+
+.productDesc {
+  font-size: var(--fs-sm);
+}
+
+.productMeta {
+  align-self: end;
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.productAction {
+  margin-top: var(--space-2);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- 任務 ---------- */
+
+.missions {
+  border-top: 1px solid var(--ink);
+}
+
+.mission {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.missionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.missionName {
+  font-size: var(--fs-md);
+}
+
+.missionPoints {
+  font-weight: 600;
+  color: var(--gold-deep);
+}
+
+.missionRule {
+  font-weight: 600;
+}
+
+.missionDesc {
+  max-width: 34em;
+}
+
+/* ---------- 明細 ---------- */
+
+.ledger {
+  border-top: 1px solid var(--ink);
+}
+
+.ledgerRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.ledgerWhat {
+  overflow-wrap: anywhere;
+}
+
+.ledgerSource {
+  margin-right: var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--gray);
+}
+
+.ledgerWhen {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+}
+
+.plus,
+.minus {
+  font-weight: 600;
+  text-align: right;
+}
+
+.plus {
+  color: var(--ink);
+}
+
+.minus {
+  color: var(--gray);
+}
+
+@media (min-width: 640px) {
+  .products {
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .ticket {
+    grid-template-columns: 1fr;
+  }
+
+  .ticketQr {
+    width: min(14rem, 100%);
+  }
+}

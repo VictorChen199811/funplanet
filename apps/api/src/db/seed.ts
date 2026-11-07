@@ -16,7 +16,7 @@ export async function seedDemoData(options: { reset?: boolean } = {}): Promise<b
   if (env.isProduction && !env.demo) throw new Error('正式環境不可執行種子資料');
   if (options.reset) {
     await db.execute(
-      sql`truncate audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+      sql`truncate point_ledger, redemptions, products, missions, audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
     );
   }
   const [{ count }] = (await db.execute<{ count: number }>(sql`select count(*)::int as count from venues`)).rows as [{ count: number }];
