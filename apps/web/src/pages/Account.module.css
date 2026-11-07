@@ -118,9 +118,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
 .signOut {
-  justify-self: start;
-  margin-top: var(--space-2);
+  flex: none;
+  min-height: 44px;
 }
 
 .signIn {
