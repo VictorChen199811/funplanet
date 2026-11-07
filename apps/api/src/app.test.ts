@@ -312,9 +312,9 @@ describe('名次與決賽圈', () => {
 
     await champion.agent.put('/api/members/me/title').send({ titleId: 'events-10' }).expect(400);
     const worn = await champion.agent.put('/api/members/me/title').send({ titleId: 'champion-1' }).expect(200);
-    expect(worn.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃' });
+    expect(worn.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃', category: 'placing', tier: 2 });
     const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
-    expect(ranking.body.find((r: { userId: number }) => r.userId === champion.id).title).toBe('第一座獎盃');
+    expect(ranking.body.find((r: { userId: number }) => r.userId === champion.id).title).toEqual({ id: 'champion-1', name: '第一座獎盃', category: 'placing', tier: 2 });
 
     const notes = await champion.agent.get('/api/members/notifications').expect(200);
     const notice = notes.body.find((n: { title: string }) => n.title === '取得新稱號');
@@ -325,7 +325,7 @@ describe('名次與決賽圈', () => {
     // 成績更正後名次不見了，已取得的稱號仍然保留，也不會重發通知
     await db.update(entries).set({ finalRank: null }).where(eq(entries.userId, champion.id));
     const kept = await champion.agent.get('/api/members/me').expect(200);
-    expect(kept.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃' });
+    expect(kept.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃', category: 'placing', tier: 2 });
     expect((await unlocked(champion.agent)).find((t) => t.id === 'champion-1')!.unlocked).toBe(true);
 
     const removed = await champion.agent.put('/api/members/me/title').send({ titleId: null }).expect(200);

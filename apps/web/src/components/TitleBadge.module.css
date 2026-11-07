@@ -1,0 +1,127 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--title-deep, var(--ink));
+  overflow-wrap: anywhere;
+}
+
+/* 四角星和標誌、導覽列的所在頁記號同一個形狀 */
+.badge::before {
+  content: '';
+  width: 0.75em;
+  height: 0.75em;
+  flex: none;
+  background: var(--title-star, var(--ink));
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.badge[data-tier='1']::before {
+  background: color-mix(in srgb, var(--title-star, var(--ink)) 35%, var(--white));
+}
+
+.badge[data-tier='3'],
+.badge[data-tier='4'] {
+  padding: 0.12em 0.5em 0.12em 0.4em;
+  border-radius: var(--radius);
+  background: var(--title-wash, var(--wash));
+}
+
+/* 最高等級是一塊琺瑯：本身有金屬深淺與上下兩條邊，不是平塗 */
+.badge[data-tier='4'] {
+  position: relative;
+  isolation: isolate;
+  color: var(--title-on-solid, var(--white));
+  background: linear-gradient(
+    168deg,
+    color-mix(in srgb, var(--title-solid, var(--ink)) 84%, var(--white)) 0%,
+    var(--title-solid, var(--ink)) 42%,
+    color-mix(in srgb, var(--title-solid, var(--ink)) 72%, var(--ink)) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--white) 55%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.badge[data-tier='4']::before {
+  position: relative;
+  z-index: 1;
+  background: currentColor;
+}
+
+/* 反光限制在徽章裡、走在文字後面 */
+.shine {
+  position: absolute;
+  z-index: -1;
+  overflow: hidden;
+  inset: 0;
+  pointer-events: none;
+}
+
+.shine::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 70%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    color-mix(in srgb, var(--white) 55%, transparent) 42%,
+    color-mix(in srgb, var(--white) 95%, transparent) 50%,
+    color-mix(in srgb, var(--white) 55%, transparent) 58%,
+    transparent 100%
+  );
+  transform: translateX(-160%);
+}
+
+/* 剛配戴時星星轉一下，只回應這個動作。最高等級的星星跟著反光走，不另播這一下 */
+@media (prefers-reduced-motion: no-preference) {
+  .glint:not([data-tier='4'])::before {
+    animation: glint 420ms ease-out;
+  }
+
+  /* 大部分時間靜止，一道反光慢慢掃過，星星在光經過時亮一下 */
+  .shine::before {
+    animation: title-sheen 7.2s ease-in-out infinite;
+  }
+
+  .badge[data-tier='4']::before {
+    animation: title-star 7.2s ease-in-out infinite;
+  }
+}
+
+@keyframes glint {
+  40% {
+    transform: rotate(45deg) scale(1.6);
+  }
+  to {
+    transform: rotate(90deg) scale(1);
+  }
+}
+
+@keyframes title-sheen {
+  0%,
+  58% {
+    transform: translateX(-160%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+@keyframes title-star {
+  0%,
+  70%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  80% {
+    transform: rotate(22deg) scale(1.35);
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--white) 90%, transparent));
+  }
+}

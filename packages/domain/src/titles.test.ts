@@ -14,7 +14,7 @@ const played = (n: number, values: Partial<TitleEventRecord> = {}): TitleEventRe
 
 const stats = (values: Partial<TitleStats>): TitleStats => ({ captain: false, events: [], teamPoints: [], ...values });
 
-const def = (rule: TitleDef['rule']): TitleDef => ({ id: 't', name: '測試', category: 'attendance', description: '', rule });
+const def = (rule: TitleDef['rule']): TitleDef => ({ id: 't', name: '測試', category: 'attendance', tier: 1, description: '', rule });
 
 const only = (rule: TitleDef['rule'], s: TitleStats) => evaluateTitles(s, [def(rule)])[0]!;
 

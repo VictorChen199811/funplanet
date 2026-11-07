@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
+import { TitleBadge } from '../components/TitleBadge';
 import { api, del, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDay, formatTime } from '../lib/format';
@@ -656,7 +657,7 @@ export function AccountPage() {
               <span className="field-label">稱號</span>
               <span className="field-hint">配戴的稱號會顯示在排名上你的名字旁邊。</span>
               <p>
-                {member.title ? member.title.name : <span className="muted">還沒配戴稱號</span>}　<Link to="/titles">選擇稱號</Link>
+                {member.title ? <TitleBadge title={member.title} /> : <span className="muted">還沒配戴稱號</span>}　<Link to="/titles">選擇稱號</Link>
               </p>
             </div>
             <ProfileForm member={member} onSaved={setMember} />
