@@ -25,6 +25,9 @@ export function formatDay(iso: string): string {
 }
 
 export const formatDate = (iso: string) => fullDateFmt.format(new Date(iso));
+export const formatDateTime = (iso: string) => `${fullDateFmt.format(new Date(iso))} ${timeFmt.format(new Date(iso))}`;
+
+export const formatPoints = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('zh-TW')}`;
 export const formatMonthDay = (iso: string) => monthDayFmt.format(new Date(iso));
 
 export function formatFee(fee: number): string {

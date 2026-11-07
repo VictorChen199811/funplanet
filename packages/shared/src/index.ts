@@ -351,6 +351,8 @@ export interface Member {
   profileComplete: boolean;
   /** 配戴中、而且目前仍符合條件的稱號 */
   title: TitleRef | null;
+  /** 積分商城可用點數 */
+  pointBalance: number;
 }
 
 export interface MemberEntry {
@@ -428,6 +430,159 @@ export interface MatchDetail extends MatchView {
   lockedByName: string | null;
   scores: ScoreRecord[];
   canCorrect: boolean;
+}
+
+/* ---------- 任務與積分商城（點數與賽季積分分開計算） ---------- */
+
+export const MISSION_KINDS = ['event_participation', 'qr_scan'] as const;
+export type MissionKind = (typeof MISSION_KINDS)[number];
+
+export const MISSION_KIND_LABELS: Record<MissionKind, string> = {
+  event_participation: '參加比賽',
+  qr_scan: '掃描 QR code',
+};
+
+/** 各任務類型自己的設定；新增類型時在這裡加一個欄位 */
+export interface MissionConfigs {
+  /** weeklyCap：每人每週（台北時間週一起算）最多從這個任務拿幾點，null 表示不限 */
+  event_participation: { weeklyCap: number | null };
+  /** totalLimit：全部玩家合計最多能領幾次，null 表示不限 */
+  qr_scan: { totalLimit: number | null };
+}
+export type MissionConfig = MissionConfigs[MissionKind];
+
+/** 選手在商城看到的任務 */
+export interface MissionView {
+  id: number;
+  kind: MissionKind;
+  title: string;
+  description: string;
+  points: number;
+  config: MissionConfig;
+  startsAt: string | null;
+  endsAt: string | null;
+}
+
+export interface StaffMission extends MissionView {
+  active: boolean;
+  claims: number;
+  pointsGranted: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopProduct {
+  id: number;
+  name: string;
+  description: string;
+  imageUrl: string | null;
+  cost: number;
+  /** null 表示不限量 */
+  stock: number | null;
+  perUserLimit: number | null;
+}
+
+export interface ShopProductView extends ShopProduct {
+  /** 自己已兌換（未取消）的數量 */
+  mine: number;
+}
+
+export interface StaffProduct extends ShopProduct {
+  active: boolean;
+  sort: number;
+  redeemed: number;
+  pending: number;
+}
+
+export const REDEMPTION_STATUSES = ['pending', 'fulfilled', 'cancelled'] as const;
+export type RedemptionStatus = (typeof REDEMPTION_STATUSES)[number];
+
+export const REDEMPTION_STATUS_LABELS: Record<RedemptionStatus, string> = {
+  pending: '待領取',
+  fulfilled: '已領取',
+  cancelled: '已取消',
+};
+
+export interface Redemption {
+  id: number;
+  productId: number;
+  productName: string;
+  cost: number;
+  status: RedemptionStatus;
+  createdAt: string;
+  fulfilledAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+}
+
+export interface StaffRedemption extends Redemption {
+  userId: number;
+  memberNo: string;
+  userName: string;
+  fulfilledByName: string | null;
+  cancelledByName: string | null;
+}
+
+export const POINT_SOURCES = ['mission', 'redemption', 'refund', 'adjust'] as const;
+export type PointSource = (typeof POINT_SOURCES)[number];
+
+export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
+  mission: '任務',
+  redemption: '兌換',
+  refund: '退點',
+  adjust: '手動調整',
+};
+
+export interface PointLedgerEntry {
+  id: number;
+  delta: number;
+  balanceAfter: number;
+  source: PointSource;
+  reason: string;
+  createdAt: string;
+}
+
+export interface StaffLedgerEntry extends PointLedgerEntry {
+  userId: number;
+  memberNo: string;
+  userName: string;
+  missionId: number | null;
+  missionTitle: string | null;
+  eventId: number | null;
+  eventName: string | null;
+  redemptionId: number | null;
+  staffName: string | null;
+  refKey: string;
+  hash: string;
+}
+
+export interface ShopOverview {
+  signedIn: boolean;
+  balance: number;
+  products: ShopProductView[];
+  missions: MissionView[];
+  redemptions: Redemption[];
+}
+
+export interface MissionClaimResult {
+  missionTitle: string;
+  points: number;
+  balance: number;
+}
+
+export interface LedgerProblem {
+  userId: number;
+  memberNo: string;
+  userName: string;
+  ledgerId: number | null;
+  issue: string;
+}
+
+export interface LedgerVerifyResult {
+  ok: boolean;
+  users: number;
+  entries: number;
+  problems: LedgerProblem[];
 }
 
 export interface ApiError {

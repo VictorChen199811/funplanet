@@ -64,3 +64,45 @@ export function verifyCheckInCode(code: string): number | null {
   const expected = sign(`${CHECK_IN_PREFIX}.${userId}`).slice(0, 22);
   return safeEqual(sig, expected) ? userId : null;
 }
+
+const MISSION_PREFIX = 'FPM1';
+const REDEMPTION_PREFIX = 'FPR1';
+
+/** 任務 QR：簽章包含任務的 qr_secret，換掉 secret 後舊碼就驗不過 */
+export function missionCode(missionId: number, qrSecret: string): string {
+  return `${MISSION_PREFIX}.${missionId}.${sign(`${MISSION_PREFIX}.${missionId}.${qrSecret}`).slice(0, 22)}`;
+}
+
+/** 掃到的可能是整個網址（手機相機開啟）或只有代碼 */
+export function parseMissionCode(raw: string): { missionId: number; code: string } | null {
+  let code = raw.trim();
+  if (/^https?:\/\//i.test(code)) {
+    try {
+      code = new URL(code).searchParams.get('c') ?? '';
+    } catch {
+      return null;
+    }
+  }
+  const [prefix, id, sig, extra] = code.split('.');
+  if (prefix !== MISSION_PREFIX || !id || !sig || extra !== undefined) return null;
+  const missionId = Number(id);
+  if (!Number.isInteger(missionId) || missionId <= 0) return null;
+  return { missionId, code };
+}
+
+export function verifyMissionCode(code: string, missionId: number, qrSecret: string): boolean {
+  return safeEqual(code, missionCode(missionId, qrSecret));
+}
+
+export function redemptionCode(redemptionId: number): string {
+  const body = `${REDEMPTION_PREFIX}.${redemptionId}`;
+  return `${body}.${sign(body).slice(0, 22)}`;
+}
+
+export function verifyRedemptionCode(code: string): number | null {
+  const [prefix, id, sig] = code.trim().split('.');
+  if (prefix !== REDEMPTION_PREFIX || !id || !sig) return null;
+  const redemptionId = Number(id);
+  if (!Number.isInteger(redemptionId) || redemptionId <= 0) return null;
+  return safeEqual(code.trim(), redemptionCode(redemptionId)) ? redemptionId : null;
+}

@@ -1,0 +1,134 @@
+.panel {
+  margin: var(--space-5) 0;
+  padding: var(--space-4) 0 var(--space-5);
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+
+.fixed {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  justify-content: flex-end;
+}
+
+.off td {
+  color: var(--gray);
+}
+
+.qrLayout {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.qr {
+  width: min(100%, 16rem);
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+}
+
+.url {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: var(--fs-xs);
+  color: var(--gray);
+  overflow-wrap: anywhere;
+}
+
+.productCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.thumb {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  object-fit: cover;
+  background: var(--wash);
+  border: 1px solid var(--line);
+}
+
+.inlineForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.inlineForm :global(.input) {
+  flex: 1 1 12rem;
+  width: auto;
+}
+
+.pickList {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.filters :global(.field) {
+  flex: 1 1 9rem;
+}
+
+.verifyOk,
+.verifyBad {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-sm);
+}
+
+.verifyOk {
+  border-left: 6px solid var(--gold);
+  background: var(--gold-wash);
+}
+
+.verifyBad {
+  border-left: 9px double var(--live);
+  background: var(--wash);
+}
+
+.verifyBad ul {
+  margin-top: var(--space-2);
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+.plus,
+.minus {
+  font-weight: 600;
+}
+
+.minus {
+  color: var(--gray);
+}
+
+.hash {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+@media (min-width: 640px) {
+  .qrLayout {
+    grid-template-columns: 16rem minmax(0, 1fr);
+    align-items: start;
+  }
+}

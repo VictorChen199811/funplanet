@@ -1,0 +1,50 @@
+.result {
+  margin: var(--space-5) 0;
+  min-height: 7rem;
+}
+
+.ok,
+.fail {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--fs-md);
+}
+
+.ok {
+  border-left: 6px solid var(--gold);
+  background: var(--ink);
+  color: var(--white);
+}
+
+.ok a {
+  color: var(--white);
+}
+
+.gain {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.fail {
+  border-left: 9px double var(--ink);
+  background: var(--wash);
+}
+
+.failTitle {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.manual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.manual :global(.field) {
+  flex: 1 1 16rem;
+}

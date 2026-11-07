@@ -1,0 +1,313 @@
+import { mkdirSync } from 'node:fs';
+import { unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { MISSION_KINDS, POINT_SOURCES, REDEMPTION_STATUSES } from '@funplanet/shared';
+import { Router, type RequestHandler } from 'express';
+import multer from 'multer';
+import QRCode from 'qrcode';
+import { z } from 'zod';
+import { missionCode, randomToken } from '../auth/crypto.js';
+import { requireStaff } from '../auth/session.js';
+import { env } from '../env.js';
+import { badRequest, handle, idParam, parse } from '../http.js';
+import {
+  adjustPoints,
+  cancelRedemption,
+  createMission,
+  createProduct,
+  fulfillRedemption,
+  getMission,
+  listStaffMissions,
+  listStaffProducts,
+  listStaffRedemptions,
+  rotateMissionQr,
+  staffLedger,
+  updateMission,
+  updateProduct,
+  verifyLedger,
+} from '../services/rewards.js';
+
+mkdirSync(env.uploadDir, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: env.uploadDir,
+    filename: (_req, file, cb) => {
+      const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
+      cb(null, `product-${randomToken(9)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) cb(null, true);
+    else cb(badRequest('只接受 PNG、JPG 或 WebP 圖片'));
+  },
+});
+
+/** 上傳前先確認權限，沒權限的請求不會寫入檔案 */
+const adminOnly: RequestHandler = (req, _res, next) => {
+  try {
+    requireStaff(req, 'admin');
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const staffRewardsRouter = Router();
+
+const optionalDate = z
+  .string()
+  .datetime({ offset: true })
+  .nullable()
+  .default(null)
+  .transform((v) => (v ? new Date(v) : null));
+
+/* ---------- 任務 ---------- */
+
+const missionSchema = z.object({
+  kind: z.enum(MISSION_KINDS),
+  title: z.string().trim().min(1, '請填寫任務名稱').max(40, '任務名稱最多 40 字'),
+  description: z.string().trim().max(300, '說明最多 300 字').default(''),
+  points: z.number().int().min(1, '點數至少 1').max(10000, '點數最多 10000'),
+  config: z
+    .object({
+      weeklyCap: z.number().int().min(1, '每週上限至少 1').max(100000).nullable().optional(),
+      totalLimit: z.number().int().min(1, '總領取上限至少 1').max(1000000).nullable().optional(),
+    })
+    .default({}),
+  startsAt: optionalDate,
+  endsAt: optionalDate,
+  active: z.boolean().default(true),
+});
+
+staffRewardsRouter.get(
+  '/missions',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await listStaffMissions());
+  }),
+);
+
+staffRewardsRouter.post(
+  '/missions',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const body = parse(missionSchema, req.body);
+    const row = await createMission(staff.id, body);
+    res.status(201).json((await listStaffMissions()).find((m) => m.id === row.id));
+  }),
+);
+
+staffRewardsRouter.patch(
+  '/missions/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const raw = (req.body ?? {}) as Record<string, unknown>;
+    const body = parse(missionSchema.omit({ kind: true }).partial(), req.body);
+    await updateMission(staff.id, id, {
+      ...body,
+      startsAt: 'startsAt' in raw ? body.startsAt : undefined,
+      endsAt: 'endsAt' in raw ? body.endsAt : undefined,
+    });
+    res.json((await listStaffMissions()).find((m) => m.id === id));
+  }),
+);
+
+function missionUrl(m: { id: number; qrSecret: string }) {
+  return `${env.publicUrl}/shop/claim?c=${encodeURIComponent(missionCode(m.id, m.qrSecret))}`;
+}
+
+async function qrMission(id: number) {
+  const m = await getMission(id);
+  if (m.kind !== 'qr_scan') throw badRequest('只有 QR 任務有 QR code');
+  return m;
+}
+
+staffRewardsRouter.get(
+  '/missions/:id/qr',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const m = await qrMission(idParam(req));
+    res.set('cache-control', 'private, no-store').json({ url: missionUrl(m) });
+  }),
+);
+
+staffRewardsRouter.get(
+  '/missions/:id/qr.svg',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const m = await qrMission(idParam(req));
+    const svg = await QRCode.toString(missionUrl(m), { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+    res.type('image/svg+xml').set('cache-control', 'private, no-store').send(svg);
+  }),
+);
+
+staffRewardsRouter.post(
+  '/missions/:id/rotate-qr',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const m = await rotateMissionQr(staff.id, idParam(req));
+    res.json({ url: missionUrl(m) });
+  }),
+);
+
+/* ---------- 商品 ---------- */
+
+const productSchema = z.object({
+  name: z.string().trim().min(1, '請填寫商品名稱').max(40, '商品名稱最多 40 字'),
+  description: z.string().trim().max(500, '說明最多 500 字').default(''),
+  cost: z.number().int().min(1, '所需點數至少 1').max(1000000),
+  stock: z.number().int().min(0, '庫存不能是負數').max(100000).nullable().default(null),
+  perUserLimit: z.number().int().min(1, '每人上限至少 1').max(1000).nullable().default(null),
+  active: z.boolean().default(false),
+  sort: z.number().int().min(-1000).max(1000).default(0),
+});
+
+staffRewardsRouter.get(
+  '/products',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await listStaffProducts());
+  }),
+);
+
+staffRewardsRouter.post(
+  '/products',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const row = await createProduct(staff.id, parse(productSchema, req.body));
+    res.status(201).json((await listStaffProducts()).find((p) => p.id === row.id));
+  }),
+);
+
+staffRewardsRouter.patch(
+  '/products/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const raw = (req.body ?? {}) as Record<string, unknown>;
+    const body = parse(productSchema.partial(), req.body);
+    const input = Object.fromEntries(Object.entries(body).filter(([k]) => k in raw));
+    await updateProduct(staff.id, id, input);
+    res.json((await listStaffProducts()).find((p) => p.id === id));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/products/:id/image',
+  adminOnly,
+  upload.single('image'),
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const { before } = await updateProduct(staff.id, id, { imagePath: file.filename }).catch(async (err) => {
+      await unlink(file.path).catch(() => {});
+      throw err;
+    });
+    if (before.imagePath) await unlink(path.join(env.uploadDir, before.imagePath)).catch(() => {});
+    res.json((await listStaffProducts()).find((p) => p.id === id));
+  }),
+);
+
+/* ---------- 兌換單 ---------- */
+
+staffRewardsRouter.get(
+  '/redemptions',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const q = parse(z.object({ status: z.enum(REDEMPTION_STATUSES).optional() }), req.query);
+    res.json(await listStaffRedemptions({ status: q.status }));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/redemptions/fulfill',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
+    res.json(await fulfillRedemption(staff.id, { code: body.code }));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/redemptions/:id/fulfill',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    res.json(await fulfillRedemption(staff.id, { id: idParam(req) }));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/redemptions/:id/cancel',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(z.object({ reason: z.string().trim().min(1, '請填寫取消原因').max(200) }), req.body);
+    await cancelRedemption(idParam(req), { staffId: staff.id, reason: body.reason });
+    const [row] = await listStaffRedemptions({ id: idParam(req) });
+    res.json(row);
+  }),
+);
+
+/* ---------- 點數稽核 ---------- */
+
+staffRewardsRouter.get(
+  '/points/ledger',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const q = parse(
+      z.object({
+        q: z.string().trim().max(40).optional(),
+        userId: z.coerce.number().int().positive().optional(),
+        source: z.enum(POINT_SOURCES).optional(),
+        missionId: z.coerce.number().int().positive().optional(),
+        from: z.string().datetime({ offset: true }).optional(),
+        to: z.string().datetime({ offset: true }).optional(),
+        before: z.coerce.number().int().positive().optional(),
+        limit: z.coerce.number().int().min(1).max(500).optional(),
+      }),
+      req.query,
+    );
+    res.json(
+      await staffLedger({
+        ...q,
+        q: q.q || undefined,
+        from: q.from ? new Date(q.from) : undefined,
+        to: q.to ? new Date(q.to) : undefined,
+      }),
+    );
+  }),
+);
+
+staffRewardsRouter.post(
+  '/points/verify',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await verifyLedger());
+  }),
+);
+
+staffRewardsRouter.post(
+  '/points/adjust',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        delta: z
+          .number()
+          .int()
+          .min(-100000)
+          .max(100000)
+          .refine((v) => v !== 0, '增減不能是 0'),
+        reason: z.string().trim().min(1, '請填寫調整原因').max(200),
+      }),
+      req.body,
+    );
+    const done = await adjustPoints({ staffId: staff.id, ...body });
+    res.status(201).json({ balance: done.balance });
+  }),
+);

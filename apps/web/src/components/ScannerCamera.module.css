@@ -1,0 +1,23 @@
+.camera {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.video {
+  width: min(100%, 28rem);
+  aspect-ratio: 1;
+  max-height: 48svh;
+  object-fit: cover;
+  background: var(--ink);
+}
+
+/* html5-qrcode 會依相機比例自行設定影像與掃描框尺寸，外框不能鎖比例 */
+.fallback {
+  width: min(100%, 28rem);
+  background: var(--ink);
+}
+
+.fallback :global(video) {
+  max-width: 100%;
+}

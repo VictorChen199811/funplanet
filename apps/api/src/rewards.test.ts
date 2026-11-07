@@ -1,0 +1,279 @@
+import type { MatchView } from '@funplanet/shared';
+import { eq, sql } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from './app.js';
+import { checkInCode, hashPassword, missionCode, redemptionCode } from './auth/crypto.js';
+import { db, pool } from './db/client.js';
+import { runMigrations } from './db/migrations.js';
+import { events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
+import { resetClaimFailures } from './routes/members.js';
+
+const app = createApp();
+const PASSWORD = 'test-password-123';
+
+beforeAll(async () => {
+  await runMigrations(db);
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+beforeEach(async () => {
+  resetClaimFailures();
+  await db.execute(
+    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+  );
+  await db.insert(venues).values({ id: 'taipei', name: '台北' });
+  await db.insert(staffAccounts).values([
+    { username: 'admin', displayName: '站長', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+    { username: 'desk', displayName: '櫃台', role: 'staff', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+  ]);
+});
+
+async function member(name: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/members/dev-login').send({ name }).expect(200);
+  await agent.patch('/api/members/me').send({ displayName: name }).expect(200);
+  return agent;
+}
+
+async function staff(username: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/staff/auth/login').send({ username, password: PASSWORD }).expect(200);
+  return agent;
+}
+
+type Agent = Awaited<ReturnType<typeof staff>>;
+
+async function balance(agent: Agent) {
+  return (await agent.get('/api/members/me').expect(200)).body.pointBalance as number;
+}
+
+async function qrMission(admin: Agent, values: Record<string, unknown> = {}) {
+  const res = await admin
+    .post('/api/staff/missions')
+    .send({ kind: 'qr_scan', title: '來店打卡', points: 5, ...values })
+    .expect(201);
+  const url = (await admin.get(`/api/staff/missions/${res.body.id}/qr`).expect(200)).body.url as string;
+  return { id: res.body.id as number, url };
+}
+
+async function product(admin: Agent, values: Record<string, unknown> = {}) {
+  const res = await admin
+    .post('/api/staff/products')
+    .send({ name: '貼紙', cost: 5, active: true, ...values })
+    .expect(201);
+  return res.body.id as number;
+}
+
+/** 4 人單淘汰，跑完並結算 */
+async function playEvent(admin: Agent, players: Agent[], startsAt = new Date()) {
+  const [event] = await db
+    .insert(events)
+    .values({
+      name: '週末賽',
+      venueId: 'taipei',
+      startsAt,
+      capacity: players.length,
+      state: 'registration',
+      formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin: 3, placings: null, playoffSize: null, maxEntries: 1 },
+    })
+    .returning();
+  const eventId = event!.id;
+  for (const p of players) {
+    await p.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const me = await p.get('/api/members/me').expect(200);
+    await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);
+  }
+  await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+  for (let guard = 0; guard < 50; guard++) {
+    const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
+    const ready = (board.body.matches as MatchView[]).find((m) => m.status === 'ready');
+    if (!ready) break;
+    const winner = Math.min(ready.player1!.entryId, ready.player2!.entryId);
+    await admin.post(`/api/staff/matches/${ready.id}/take`).expect(200);
+    await admin.post(`/api/staff/matches/${ready.id}/scores`).send({ entryId: winner, finish: 'xtreme' }).expect(201);
+    await admin.post(`/api/staff/matches/${ready.id}/complete`).expect(200);
+  }
+  await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+  return eventId;
+}
+
+describe('QR 任務', () => {
+  it('同一人重複掃只加一次；網址或代碼都能領', async () => {
+    const admin = await staff('admin');
+    const { url } = await qrMission(admin);
+    const p = await member('阿光');
+    const first = await p.post('/api/members/missions/claim').send({ code: url }).expect(200);
+    expect(first.body).toMatchObject({ missionTitle: '來店打卡', points: 5, balance: 5 });
+    const code = new URL(url).searchParams.get('c')!;
+    const again = await p.post('/api/members/missions/claim').send({ code });
+    expect(again.status).toBe(409);
+    const both = await Promise.all([1, 2, 3].map(() => p.post('/api/members/missions/claim').send({ code })));
+    expect(both.every((r) => r.status === 409)).toBe(true);
+    expect(await balance(p)).toBe(5);
+  });
+
+  it('竄改簽章、重新產生後的舊碼、期限外、停用的任務都會被拒絕', async () => {
+    const admin = await staff('admin');
+    const { id, url } = await qrMission(admin);
+    const p = await member('阿光');
+    const code = new URL(url).searchParams.get('c')!;
+
+    expect((await p.post('/api/members/missions/claim').send({ code: `${code.slice(0, -2)}xx` })).status).toBe(400);
+    expect((await p.post('/api/members/missions/claim').send({ code: code.replace(`.${id}.`, `.${id + 1}.`) })).status).toBe(400);
+    const [m] = await db.select().from(missions).where(eq(missions.id, id));
+    expect((await p.post('/api/members/missions/claim').send({ code: missionCode(id, `${m!.qrSecret}x`) })).status).toBe(400);
+
+    await admin.post(`/api/staff/missions/${id}/rotate-qr`).expect(200);
+    expect((await p.post('/api/members/missions/claim').send({ code })).status).toBe(400);
+
+    const expired = await qrMission(admin, { endsAt: new Date(Date.now() - 1000).toISOString() });
+    expect((await p.post('/api/members/missions/claim').send({ code: expired.url })).status).toBe(400);
+
+    const paused = await qrMission(admin, { active: false });
+    expect((await p.post('/api/members/missions/claim').send({ code: paused.url })).status).toBe(400);
+    expect(await balance(p)).toBe(0);
+  });
+
+  it('總領取上限額滿後其他人領不到', async () => {
+    const admin = await staff('admin');
+    const { url } = await qrMission(admin, { config: { totalLimit: 2 } });
+    const players = await Promise.all(['甲', '乙', '丙', '丁'].map(member));
+    const results = await Promise.all(players.map((p) => p.post('/api/members/missions/claim').send({ code: url })));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(2);
+  });
+
+  it('連續送錯碼會被暫時擋下', async () => {
+    const p = await member('阿光');
+    for (let i = 0; i < 10; i++) expect((await p.post('/api/members/missions/claim').send({ code: `FPM1.1.bad${i}` })).status).toBe(400);
+    expect((await p.post('/api/members/missions/claim').send({ code: 'FPM1.1.bad' })).status).toBe(429);
+  });
+});
+
+describe('參賽任務', () => {
+  it('完賽結算時發給上場選手，同一週受上限限制', async () => {
+    const admin = await staff('admin');
+    await admin
+      .post('/api/staff/missions')
+      .send({ kind: 'event_participation', title: '參加比賽', points: 3, config: { weeklyCap: 5 } })
+      .expect(201);
+    const players = await Promise.all(['A', 'B', 'C', 'D'].map(member));
+    await playEvent(admin, players);
+    expect(await Promise.all(players.map(balance))).toEqual([3, 3, 3, 3]);
+    await playEvent(admin, players);
+    expect(await Promise.all(players.map(balance))).toEqual([5, 5, 5, 5]);
+    await playEvent(admin, players);
+    expect(await Promise.all(players.map(balance))).toEqual([5, 5, 5, 5]);
+
+    const notes = await players[0]!.get('/api/members/notifications').expect(200);
+    expect(notes.body.filter((n: { title: string }) => n.title === '獲得點數')).toHaveLength(2);
+  });
+});
+
+describe('兌換', () => {
+  async function richPlayer(admin: Agent, points: number) {
+    const p = await member('阿光');
+    const me = await p.get('/api/members/me').expect(200);
+    await admin.post('/api/staff/points/adjust').send({ userId: me.body.id, delta: points, reason: '測試' }).expect(201);
+    return p;
+  }
+
+  it('點數或庫存不足、未上架、超過每人上限時不能兌換', async () => {
+    const admin = await staff('admin');
+    const p = await richPlayer(admin, 12);
+    const hidden = await product(admin, { active: false });
+    expect((await p.post('/api/members/shop/redeem').send({ productId: hidden })).status).toBe(400);
+    const pricey = await product(admin, { cost: 100 });
+    expect((await p.post('/api/members/shop/redeem').send({ productId: pricey })).status).toBe(400);
+    const single = await product(admin, { stock: 1 });
+    await p.post('/api/members/shop/redeem').send({ productId: single }).expect(201);
+    expect((await p.post('/api/members/shop/redeem').send({ productId: single })).status).toBe(400);
+    const limited = await product(admin, { cost: 1, perUserLimit: 1 });
+    await p.post('/api/members/shop/redeem').send({ productId: limited }).expect(201);
+    expect((await p.post('/api/members/shop/redeem').send({ productId: limited })).status).toBe(400);
+    expect(await balance(p)).toBe(6);
+  });
+
+  it('同時兌換不會讓餘額變成負數', async () => {
+    const admin = await staff('admin');
+    const p = await richPlayer(admin, 10);
+    const id = await product(admin, { cost: 3 });
+    const results = await Promise.all(Array.from({ length: 8 }, () => p.post('/api/members/shop/redeem').send({ productId: id })));
+    expect(results.filter((r) => r.status === 201)).toHaveLength(3);
+    expect(await balance(p)).toBe(1);
+  });
+
+  it('櫃台掃碼交付；取消會退點並補回庫存；已交付不能取消', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const p = await richPlayer(admin, 10);
+    const id = await product(admin, { cost: 4, stock: 2 });
+    const a = await p.post('/api/members/shop/redeem').send({ productId: id }).expect(201);
+    const b = await p.post('/api/members/shop/redeem').send({ productId: id }).expect(201);
+    expect(await balance(p)).toBe(2);
+
+    expect((await desk.post('/api/staff/redemptions/fulfill').send({ code: `FPR1.${a.body.id}.forged` })).status).toBe(400);
+    const done = await desk.post('/api/staff/redemptions/fulfill').send({ code: redemptionCode(a.body.id) }).expect(200);
+    expect(done.body).toMatchObject({ status: 'fulfilled', fulfilledByName: '櫃台', userName: '阿光' });
+    expect((await desk.post('/api/staff/redemptions/fulfill').send({ code: redemptionCode(a.body.id) })).status).toBe(409);
+    expect((await p.post(`/api/members/redemptions/${a.body.id}/cancel`)).status).toBe(400);
+
+    await p.post(`/api/members/redemptions/${b.body.id}/cancel`).expect(200);
+    expect(await balance(p)).toBe(6);
+    const list = await admin.get('/api/staff/products').expect(200);
+    expect(list.body.find((x: { id: number }) => x.id === id).stock).toBe(1);
+
+    const other = await member('別人');
+    expect((await other.post(`/api/members/redemptions/${a.body.id}/cancel`)).status).toBe(404);
+    expect((await other.get(`/api/members/redemptions/${a.body.id}/qr`)).status).toBe(404);
+  });
+});
+
+describe('帳本稽核', () => {
+  it('帳本不能修改或刪除；驗證能找出被改過的餘額', async () => {
+    const admin = await staff('admin');
+    const { url } = await qrMission(admin);
+    const p = await member('阿光');
+    await p.post('/api/members/missions/claim').send({ code: url }).expect(200);
+
+    await expect(db.update(pointLedger).set({ delta: 999 })).rejects.toThrow();
+    await expect(db.delete(pointLedger)).rejects.toThrow();
+
+    const ok = await admin.post('/api/staff/points/verify').expect(200);
+    expect(ok.body).toMatchObject({ ok: true, entries: 1, problems: [] });
+
+    const me = await p.get('/api/members/me').expect(200);
+    await db.update(users).set({ pointBalance: 500 }).where(eq(users.id, me.body.id));
+    const bad = await admin.post('/api/staff/points/verify').expect(200);
+    expect(bad.body.ok).toBe(false);
+    expect(bad.body.problems[0].userId).toBe(me.body.id);
+
+    const ledger = await admin.get('/api/staff/points/ledger').query({ q: '阿光' }).expect(200);
+    expect(ledger.body).toHaveLength(1);
+    expect(ledger.body[0]).toMatchObject({ source: 'mission', missionTitle: '來店打卡', delta: 5 });
+  });
+
+  it('會員與權限不足的工作人員不能使用後台點數功能', async () => {
+    const p = await member('阿光');
+    await p.get('/api/staff/points/ledger').expect(401);
+    await p.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(401);
+    const desk = await staff('desk');
+    await desk.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(403);
+    await desk.post('/api/staff/missions').send({ kind: 'qr_scan', title: 'x', points: 1 }).expect(403);
+    await desk.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(403);
+    await desk.get('/api/staff/redemptions').expect(200);
+  });
+
+  it('手動調點不能扣到負數，並寫入 audit log', async () => {
+    const admin = await staff('admin');
+    const p = await member('阿光');
+    const me = await p.get('/api/members/me').expect(200);
+    expect((await admin.post('/api/staff/points/adjust').send({ userId: me.body.id, delta: -1, reason: '扣' })).status).toBe(400);
+    await admin.post('/api/staff/points/adjust').send({ userId: me.body.id, delta: 3, reason: '補發' }).expect(201);
+    const logs = await db.execute<{ action: string }>(sql`select action from audit_logs where action = 'points.adjust'`);
+    expect(logs.rows).toHaveLength(1);
+  });
+});

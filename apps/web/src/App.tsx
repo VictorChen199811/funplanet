@@ -15,6 +15,8 @@ import { HomePage } from './pages/Home';
 import { PrivacyPage, TermsPage } from './pages/Legal';
 import { NotFoundPage } from './pages/NotFound';
 import { RankingsPage } from './pages/Rankings';
+import { ShopPage } from './pages/Shop';
+import { ShopClaimPage } from './pages/ShopClaim';
 import { TitlesPage } from './pages/Titles';
 import styles from './App.module.css';
 
@@ -62,6 +64,8 @@ export function App() {
             <Route path="rankings" element={<RankingsPage kind="players" />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
             <Route path="titles" element={<TitlesPage />} />
+            <Route path="shop" element={<ShopPage />} />
+            <Route path="shop/claim" element={<ShopClaimPage />} />
             <Route path="account" element={<AccountPage />} />
             <Route path="developers" element={<DevelopersPage />} />
             <Route path="privacy" element={<PrivacyPage />} />

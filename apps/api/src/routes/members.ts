@@ -8,16 +8,17 @@ import { Router } from 'express';
 import multer from 'multer';
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { checkInCode, randomToken, safeEqual } from '../auth/crypto.js';
+import { checkInCode, randomToken, redemptionCode, safeEqual } from '../auth/crypto.js';
 import { authorizationUrl, exchangeCode } from '../auth/google.js';
 import { endSession, requireMember, startSession } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, notifications, pushSubscriptions, teams, users } from '../db/schema.js';
 import { env, googleEnabled } from '../env.js';
-import { badRequest, forbidden, handle, idParam, notFound, parse } from '../http.js';
+import { badRequest, forbidden, handle, HttpError, idParam, notFound, parse } from '../http.js';
 import { cancelEntry, register } from '../services/entries.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
+import { cancelRedemption, claimQrMission, memberLedger, memberRedemption, redeem, shopOverview } from '../services/rewards.js';
 import { equipTitle } from '../services/titles.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
@@ -301,6 +302,82 @@ membersRouter.post(
       .set({ readAt: new Date() })
       .where(and(eq(notifications.userId, member.id), isNull(notifications.readAt)));
     res.json({ ok: true });
+  }),
+);
+
+/* ---------- 積分商城 ---------- */
+
+membersRouter.get(
+  '/shop',
+  handle(async (req, res) => {
+    res.json(await shopOverview(req.member?.id ?? null));
+  }),
+);
+
+membersRouter.post(
+  '/shop/redeem',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ productId: z.number().int().positive() }), req.body);
+    res.status(201).json(await redeem(member.id, body.productId));
+  }),
+);
+
+membersRouter.post(
+  '/redemptions/:id/cancel',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    res.json(await cancelRedemption(idParam(req), { userId: member.id }));
+  }),
+);
+
+membersRouter.get(
+  '/redemptions/:id/qr',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const r = await memberRedemption(member.id, idParam(req));
+    if (r.status !== 'pending') throw notFound('這張兌換單已經不需要領取碼');
+    const svg = await QRCode.toString(redemptionCode(r.id), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+    res.type('image/svg+xml').set('cache-control', 'private, no-store').send(svg);
+  }),
+);
+
+const claimFailures = new Map<number, { count: number; until: number }>();
+const MAX_CLAIM_FAILURES = 10;
+const CLAIM_LOCKOUT_MS = 10 * 60 * 1000;
+
+/** 測試重建資料庫後會員 id 會重複使用 */
+export function resetClaimFailures() {
+  claimFailures.clear();
+}
+
+membersRouter.post(
+  '/missions/claim',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ code: z.string().trim().min(1).max(500) }), req.body);
+    const record = claimFailures.get(member.id);
+    if (record && record.count >= MAX_CLAIM_FAILURES && record.until > Date.now()) {
+      throw new HttpError(429, '嘗試次數過多，請 10 分鐘後再試');
+    }
+    try {
+      const result = await claimQrMission(member.id, body.code);
+      claimFailures.delete(member.id);
+      res.json(result);
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 400) {
+        claimFailures.set(member.id, { count: (record && record.until > Date.now() ? record.count : 0) + 1, until: Date.now() + CLAIM_LOCKOUT_MS });
+      }
+      throw err;
+    }
+  }),
+);
+
+membersRouter.get(
+  '/points/ledger',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    res.json(await memberLedger(member.id));
   }),
 );
 
