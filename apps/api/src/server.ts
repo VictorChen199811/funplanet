@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { purgeExpiredSessions } from './auth/session.js';
+import { ensureProductionBaseline } from './db/bootstrap.js';
 import { db } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { seedDemoData } from './db/seed.js';
@@ -10,6 +11,20 @@ await runMigrations(db);
 if (env.demo) {
   const seeded = await seedDemoData();
   if (seeded) console.log('Demo 種子資料已建立。工作人員：admin / staff / referee，密碼 funplanet-dev');
+} else if (env.isProduction) {
+  const baseline = await ensureProductionBaseline({
+    venueName: env.venueName,
+    adminUsername: env.initialAdminUsername,
+    adminPassword: env.initialAdminPassword,
+  });
+  if (baseline.venueCreated) console.log('已建立場地 home');
+  if (baseline.adminCreated && baseline.initialPassword) {
+    console.log(`已建立管理員 ${baseline.adminUsername}。初始密碼：${baseline.initialPassword}。第一次登入後需要改密碼。`);
+  } else if (baseline.adminCreated) {
+    console.log(`已建立管理員 ${baseline.adminUsername}。第一次登入後需要改密碼。`);
+  } else if (baseline.note) {
+    console.log(baseline.note);
+  }
 }
 const backfilled = await backfillTitles();
 if (backfilled > 0) console.log(`補上 ${backfilled} 筆稱號解鎖紀錄`);

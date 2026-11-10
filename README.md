@@ -163,13 +163,28 @@ docker compose up -d --build
 
 會起 Postgres 與 `app`（先 build 前端，再由 API 在 3000 提供靜態檔與接口）。請用正式 `.env`：關掉 `DEV_LOGIN`、換成夠長的 `APP_SECRET`、設好 `PUBLIC_URL` 與資料庫連線。上傳檔寫在 `apps/api/uploads`。
 
-### Render Demo
+### Render
 
-倉庫根目錄的 `render.yaml` 會建立免費 Web 服務與 Postgres（新加坡區）。在 [Render Dashboard](https://dashboard.render.com) 選 **New → Blueprint**，授權 GitHub 後選 `VictorChen199811/funplanet`。
+倉庫根目錄的 `render.yaml` 會建立兩組服務，都在新加坡區。Demo 已經在跑的話，把這份檔案推上 Blueprint 所追蹤的分支，到 [Render Dashboard](https://dashboard.render.com) 打開該 Blueprint，同步後確認要新增的付費資源。
 
-第一次啟動會自動 migration 並灌入種子資料。`DEMO=1` 會打開測試登入。
+| | Demo `funplanet-demo` | 正式 `funplanet` |
+| --- | --- | --- |
+| Web | 免費，閒置約 15 分鐘會休眠 | `0.5c-512mb`，每月 7 美元，不休眠 |
+| Postgres | 免費，建立後 30 天到期 | `0.1c-256mb`、1 GB，每月 6 美元，不到期 |
+| 上傳檔 | 重新部署後消失 | 1 GB 持久磁碟，每月 0.25 美元 |
+| 資料 | `DEMO=1`，測試登入與種子帳號 | 空庫，只有場地與一位管理員 |
+
+費用約每月 13 美元，跟現有的免費 Demo 分開計。同步 Blueprint 才會開始計費。
+
+Demo 第一次啟動會自動 migration 並灌入種子資料。
 
 - 選手頁：用測試登入，名稱例如「阿光」
 - 工作台：`/admin`，帳號 `admin` / `staff` / `referee`，密碼 `funplanet-dev`
 
-免費 Web 閒置約 15 分鐘會休眠，第一次打開可能要等一分鐘。免費 Postgres 建立後 30 天到期。
+正式環境不開測試登入，也不灌種子。第一次啟動會 migration、建立場地 `home`，以及管理員（預設帳號 `admin`）。初始密碼印在該次部署的啟動日誌，格式像 `已建立管理員 admin。初始密碼：……`。第一次登入必須改密碼。之後要加工作人員，用工作台或：
+
+```bash
+pnpm staff:create <帳號> [顯示名稱] [admin|staff|referee]
+```
+
+想自己指定第一組密碼時，在服務第一次啟動前設 `INITIAL_ADMIN_PASSWORD`（至少 10 個字元）。Google 登入與推播可之後在服務的環境變數補上 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`。Google 重新導向 URI 用正式網址：`https://<正式網域>/api/members/google/callback`。
