@@ -80,6 +80,9 @@ export function Layout() {
           </div>
           <Outlet />
         </main>
+        <nav className={styles.bottom} aria-label="主要導覽">
+          {items}
+        </nav>
       </div>
       <footer className={styles.footer}>
         <p className={styles.footerName}>FUNPLANET</p>
@@ -104,9 +107,6 @@ export function Layout() {
           ))}
         </nav>
       </footer>
-      <nav className={styles.bottom} aria-label="主要導覽">
-        {items}
-      </nav>
     </div>
   );
 }
