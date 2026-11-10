@@ -13,12 +13,12 @@
 
 .ok {
   border-left: 6px solid var(--gold);
-  background: var(--ink);
-  color: var(--white);
+  background: var(--night);
+  color: var(--starlight, var(--white));
 }
 
 .ok a {
-  color: var(--white);
+  color: var(--starlight, var(--white));
 }
 
 .gain {

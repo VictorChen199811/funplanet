@@ -14,3 +14,8 @@
   height: auto;
   opacity: 0.08;
 }
+
+:global(body:has([data-cosmos])) .mark {
+  fill: #d5e6ff;
+  opacity: 0.16;
+}

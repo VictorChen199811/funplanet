@@ -36,6 +36,9 @@ export const env = {
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? '',
   vapidSubject: process.env.VAPID_SUBJECT ?? 'mailto:admin@example.com',
   uploadDir: read('UPLOAD_DIR', fileURLToPath(new URL('../uploads/', import.meta.url))),
+  venueName: process.env.VENUE_NAME || 'FUNPLANET',
+  initialAdminUsername: process.env.INITIAL_ADMIN_USERNAME || 'admin',
+  initialAdminPassword: process.env.INITIAL_ADMIN_PASSWORD ?? '',
 };
 
 export const googleEnabled = () => env.googleClientId !== '' && env.googleClientSecret !== '';

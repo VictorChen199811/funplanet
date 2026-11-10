@@ -3,12 +3,18 @@
 :root {
   --white: #ffffff;
   --ink: #000000;
+  --night: #12182a;
+  --paper: #f4f6fa;
+  --night-muted: rgb(255 255 255 / 68%);
+  --night-line: rgb(255 255 255 / 18%);
   --text: #242424;
   --gray: #8a8a8a;
   --line: #e4e4e4;
   --live: #c41212;
   /* 金屬色只用於榮譽：冠軍金、亞軍銀、季軍銅，以及名次類稱號。deep 用於小字，對比足夠閱讀 */
   --gold: #c29a2e;
+  /* 夜空點綴用的四角星，和標誌、所在頁是同一個形狀 */
+  --night-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23C29A2E' d='M8 0 9.76 6.24 16 8 9.76 9.76 8 16 6.24 9.76 0 8 6.24 6.24Z'/%3E%3C/svg%3E");
   --gold-deep: #8c6a16;
   --gold-wash: #faf4e1;
   --silver-deep: #5c6570;
@@ -47,7 +53,7 @@
   --measure: 46rem;
 
   color: var(--text);
-  background: var(--white);
+  background: var(--paper);
   font-family: var(--font);
   font-size: 100%;
   line-height: 1.65;
@@ -117,6 +123,15 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
 
 :focus-visible {
@@ -248,6 +263,7 @@ textarea {
   cursor: pointer;
   white-space: nowrap;
   touch-action: manipulation;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
 }
 
 .btn:hover {
@@ -415,6 +431,7 @@ textarea {
 }
 
 .tab {
+  min-height: 44px;
   padding: var(--space-2) 0;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -426,6 +443,7 @@ textarea {
   white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
+  transition: color 200ms ease, border-color 200ms ease;
 }
 
 .tab[aria-selected='true'],

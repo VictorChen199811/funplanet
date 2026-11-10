@@ -16,6 +16,28 @@
   text-underline-offset: 0.2em;
 }
 
+:global([data-cosmos]) .row {
+  border-bottom: 1px solid rgb(122 215 240 / 16%);
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+:global([data-cosmos]) .row:hover {
+  background: rgb(122 215 240 / 8%);
+}
+
+:global([data-cosmos]) .row:hover .name {
+  color: #c8f6ff;
+}
+
+:global([data-cosmos]) .row:active {
+  background: rgb(122 215 240 / 14%);
+}
+
+.row:active {
+  background: var(--wash);
+}
+
 .rowEnded {
   composes: row;
   color: var(--gray);
