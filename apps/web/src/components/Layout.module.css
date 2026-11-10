@@ -137,7 +137,7 @@
 .footer {
   background: var(--ink);
   color: var(--white);
-  padding: var(--space-6) var(--space-4) calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-5));
+  padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom));
 }
 
 .footerName {
@@ -192,10 +192,12 @@
   margin-top: var(--space-4);
 }
 
+/* 貼在畫面底部；頁尾在這個區塊外面，捲到底時導覽列會讓出位置，頁尾接在下面 */
 .bottom {
-  position: fixed;
-  inset: auto 0 0;
+  position: sticky;
+  bottom: 0;
   z-index: 5;
+  margin-top: auto;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   height: calc(var(--nav-height) + env(safe-area-inset-bottom));
