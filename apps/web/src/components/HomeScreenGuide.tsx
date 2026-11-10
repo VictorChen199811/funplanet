@@ -83,7 +83,7 @@ export function HomeScreenGuide({ open, member, onLater }: { open: boolean; memb
   const steps = kind === 'android' && promptReady ? null : kind === 'inapp' ? null : STEPS[kind];
 
   return createPortal(
-    <div ref={dialogRef} className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div ref={dialogRef} className={styles.sheet} data-cosmos="" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <h1 id={titleId} className={styles.title}>
         放到主畫面
       </h1>

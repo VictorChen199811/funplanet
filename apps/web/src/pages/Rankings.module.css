@@ -66,19 +66,17 @@
 
 .rung {
   border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
 }
 
 .top {
   composes: rung;
 }
 
-/* 榜首墊金底並向兩側略為外擴，讓數字與名字仍對齊下方各列 */
+/* 榜首用左側金線，名次與名字仍與下方各列對齊 */
 .first {
   composes: top;
-  margin: 0 calc(var(--space-3) * -1);
-  padding: 0 var(--space-3);
-  background: var(--gold-wash);
-  border-bottom-color: var(--gold);
+  border-left-color: var(--gold);
 }
 
 .rung {

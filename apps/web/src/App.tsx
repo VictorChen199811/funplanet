@@ -36,10 +36,11 @@ export function App() {
   const config = useResource<PublicConfig>('/dojo/config');
 
   if (!config.data) {
+    const adminBoot = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
     return (
       <>
         <Watermark />
-        <div className={styles.boot}>
+        <div className={styles.boot} data-cosmos={adminBoot ? undefined : ''}>
           <OrbitingMark className={styles.bootMark} label="FUNPLANET 載入中" />
           {config.error ? <ErrorNote message={config.error} onRetry={config.reload} /> : <p className={styles.bootText}>正在載入賽事</p>}
         </div>

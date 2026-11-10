@@ -66,7 +66,7 @@ function CheckInPass({ member, onClose }: { member: Member; onClose: () => void 
   }, []);
 
   return createPortal(
-    <div className={styles.backdrop} onMouseDown={onClose}>
+    <div className={styles.backdrop} data-cosmos="" onMouseDown={onClose}>
       <div
         ref={dialogRef}
         className={styles.pass}
@@ -119,30 +119,33 @@ export function HomePage() {
 
   return (
     <div className={styles.home}>
-      <div className={`page ${styles.intro}`}>
-        <h1 className={styles.title}>賽事</h1>
-      </div>
-
-      <section className={season ? styles.banner : undefined} aria-label={season?.name ?? '報名說明'}>
+      <section className={styles.banner}>
         <div className={`page ${styles.bannerInner}`}>
           {season && (
-            <h2 className={styles.seasonName}>
-              <span className={styles.star} aria-hidden="true" />
-              {season.name}
-            </h2>
+            <span className={styles.stadium} aria-hidden="true">
+              <span className={styles.stadiumDish} />
+              <span className={styles.stadiumOrbit}>
+                <span className={styles.stadiumDot} />
+              </span>
+              <span className={styles.star} />
+            </span>
           )}
-          {season && <p className={styles.lede}>進行中。</p>}
-          {member ? (
-            <button type="button" className={`btn btn-small ${styles.passButton}`} onClick={() => setPassOpen(true)}>
-              我的報到碼
-            </button>
-          ) : (
-            !memberLoading && (
-              <p className={styles.lede}>
-                登入後即可報名；比賽當天到現場出示報到碼。 <Link to="/account">登入或加入</Link>
-              </p>
-            )
-          )}
+          <div className={styles.seasonCopy} data-orbit={season ? '' : undefined}>
+            <h1 className={styles.title}>賽事</h1>
+            {season && <h2 className={styles.seasonName}>{season.name}</h2>}
+            {season && <p className={styles.lede}>進行中。</p>}
+            {member ? (
+              <button type="button" className={`btn btn-small ${styles.passButton}`} onClick={() => setPassOpen(true)}>
+                我的報到碼
+              </button>
+            ) : (
+              !memberLoading && (
+                <p className={styles.lede}>
+                  登入後即可報名；比賽當天到現場出示報到碼。 <Link to="/account">登入或加入</Link>
+                </p>
+              )
+            )}
+          </div>
         </div>
       </section>
       {member && passOpen && <CheckInPass member={member} onClose={() => setPassOpen(false)} />}

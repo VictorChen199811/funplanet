@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApp } from '../lib/app';
 import { Mark } from './Logo';
@@ -43,6 +44,10 @@ export function Layout() {
   const { member } = useApp();
   const { pathname } = useLocation();
 
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
   const items = NAV.map((item) => (
     <NavLink
       key={item.to}
@@ -55,7 +60,7 @@ export function Layout() {
   ));
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-cosmos="">
       <a className={styles.skip} href="#main">
         跳到主要內容
       </a>
@@ -75,11 +80,16 @@ export function Layout() {
           <p className={styles.who}>{member ? <>已登入：{member.displayName}</> : <Link to="/account">登入或加入</Link>}</p>
         </header>
         <main id="main" className={styles.main}>
-          <div className={styles.mainBar}>
-            <ShopLink className={styles.shopMain} />
+          <div key={pathname} className={styles.enter}>
+            <div className={styles.mainBar}>
+              <ShopLink className={styles.shopMain} />
+            </div>
+            <Outlet />
           </div>
-          <Outlet />
         </main>
+        <nav className={styles.bottom} aria-label="主要導覽">
+          {items}
+        </nav>
       </div>
       <footer className={styles.footer}>
         <p className={styles.footerName}>FUNPLANET</p>
@@ -104,9 +114,6 @@ export function Layout() {
           ))}
         </nav>
       </footer>
-      <nav className={styles.bottom} aria-label="主要導覽">
-        {items}
-      </nav>
     </div>
   );
 }

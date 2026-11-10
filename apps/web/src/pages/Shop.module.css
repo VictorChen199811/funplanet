@@ -53,6 +53,8 @@
 .ticketQr {
   width: 100%;
   aspect-ratio: 1;
+  padding: 6px;
+  background: #fff;
   image-rendering: pixelated;
 }
 
