@@ -19,6 +19,18 @@
   overflow-wrap: anywhere;
 }
 
+.plateHero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.plateHero .plateName {
+  min-width: 0;
+  row-gap: var(--space-2);
+}
+
 .plateTitle,
 .plateEmpty {
   font-size: var(--fs-md);
@@ -59,10 +71,36 @@
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--space-3);
   padding: var(--space-4) 0;
   border-bottom: 1px solid var(--line);
+}
+
+.rowContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+}
+
+.previewAvatar {
+  align-self: start;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.previewAvatar:hover {
+  background: var(--wash);
+}
+
+.previewAvatar:focus-visible {
+  outline: 2px solid var(--ion, var(--ink));
+  outline-offset: 3px;
 }
 
 .got {
@@ -183,6 +221,81 @@
 
 .empty {
   padding: var(--space-5) 0;
+}
+
+.previewDialog {
+  width: min(32rem, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--night-line);
+  color: var(--text);
+  background: var(--night);
+}
+
+.previewDialog::backdrop {
+  background: rgb(2 6 16 / 80%);
+  backdrop-filter: blur(6px);
+}
+
+.previewBody {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.previewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.previewHeader h2 {
+  font-size: var(--fs-lg);
+  color: var(--ink);
+}
+
+.previewHeader button { flex: none; }
+
+.previewStage {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.previewName {
+  max-width: 100%;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.appearanceLabel {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: center;
+}
+
+.previewDesc,
+.previewHint {
+  font-size: var(--fs-sm);
+}
+
+.previewHint { color: var(--gray); }
+
+.previewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
 }
 
 @media (min-width: 640px) {
