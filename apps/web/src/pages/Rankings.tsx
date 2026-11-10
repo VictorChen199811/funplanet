@@ -2,6 +2,7 @@ import type { Member, PlayerRanking, TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
 import { TitleBadge } from '../components/TitleBadge';
@@ -119,7 +120,7 @@ function playerRecords(p: PlayerRanking) {
 function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }) {
   return (
     <span className={styles.name}>
-      {player.name}
+      <Nickname name={player.name} title={player.title} />
       {player.title && <TitleBadge title={player.title} className={styles.title} />}
       {yours && <span className={styles.youMark}>你</span>}
     </span>
@@ -133,7 +134,7 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
         <Rung
           key={p.userId}
           rank={p.rank}
-          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} />}
+          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} />}
           name={<PlayerName player={p} yours={p.userId === mineId} />}
           points={p.points}
           sub={playerSub(p)}

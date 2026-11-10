@@ -108,7 +108,7 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
   const maxEntries = event.formatOptions.maxEntries;
   const full = event.confirmed >= event.capacity;
 
-  if (memberLoading) return null;
+  if (memberLoading) return <Loading label="正在確認登入狀態" />;
 
   if (mine.length > 0) {
     const canBuy = open && mine.length < maxEntries;

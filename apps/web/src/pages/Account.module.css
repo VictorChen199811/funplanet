@@ -165,6 +165,8 @@
   width: min(160px, 52vw);
   height: auto;
   aspect-ratio: 1;
+  padding: 8px;
+  background: #fff;
   image-rendering: pixelated;
 }
 

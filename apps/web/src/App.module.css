@@ -16,6 +16,22 @@
   color: var(--gray);
 }
 
+.boot[data-cosmos] {
+  color: #c5d2e6;
+  background:
+    radial-gradient(ellipse 72% 42% at 100% -8%, rgb(48 78 160 / 42%), transparent 58%),
+    radial-gradient(ellipse 48% 36% at 0% 100%, rgb(16 96 120 / 32%), transparent 54%),
+    #070b16;
+}
+
+.boot[data-cosmos] .bootMark {
+  fill: #e8f1ff;
+}
+
+.boot[data-cosmos] .bootText {
+  color: #9aabc4;
+}
+
 @media (min-width: 640px) {
   .boot {
     padding: 18vh var(--space-5) var(--space-5) max(var(--space-5), 12vw);

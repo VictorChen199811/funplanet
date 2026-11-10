@@ -1,8 +1,11 @@
 import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type TitleBoard, type TitleView } from '@funplanet/shared';
-import { useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
+import { Avatar } from '../components/Avatar';
+import { Nickname } from '../components/Nickname';
+import { titleAppearance } from '../components/titleAppearance';
 import { put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDate } from '../lib/format';
@@ -27,37 +30,45 @@ function TitleRow({
   equipped,
   busy,
   onEquip,
+  member,
+  onPreview,
 }: {
   title: TitleView;
   signedIn: boolean;
   equipped: boolean;
   busy: boolean;
   onEquip: (id: string | null) => void;
+  member: Member | null;
+  onPreview: (title: TitleView) => void;
 }) {
   return (
     <li className={equipped ? styles.worn : title.unlocked ? styles.got : styles.row} data-title-category={title.category}>
-      <div className={styles.rowHead}>
-        <h3 className={styles.name}>
-          <TitleBadge title={title} />
-        </h3>
-        {signedIn && !title.unlocked && (
-          <span className={`${styles.count} num`}>
-            {title.current}
-            <span className={styles.of}> / {title.target}</span>
-          </span>
-        )}
-        {title.unlocked && (
-          <span className={styles.when}>{title.unlockedAt ? `${formatDate(title.unlockedAt)} 取得` : '已取得'}</span>
-        )}
-      </div>
-      <p className={styles.desc}>
-        {title.description}
-        <span className={styles.holders}>{title.holders > 0 ? `${title.holders} 人取得` : '還沒有人取得'}</span>
-      </p>
-      {signedIn && title.target > 1 && <Rail title={title} />}
-      {title.unlocked && (
+      <button type="button" className={styles.previewAvatar} onClick={() => onPreview(title)} aria-label={`預覽「${title.name}」頭像框與暱稱特效`} aria-haspopup="dialog">
+        <Avatar src={member?.avatarUrl ?? null} name={member?.displayName ?? '星'} title={title} size={64} animated={false} />
+      </button>
+      <div className={styles.rowContent}>
+        <div className={styles.rowHead}>
+          <h3 className={styles.name}>
+            <TitleBadge title={title} />
+          </h3>
+          {signedIn && !title.unlocked && (
+            <span className={`${styles.count} num`}>
+              {title.current}
+              <span className={styles.of}> / {title.target}</span>
+            </span>
+          )}
+          {title.unlocked && (
+            <span className={styles.when}>{title.unlockedAt ? `${formatDate(title.unlockedAt)} 取得` : '已取得'}</span>
+          )}
+        </div>
+        <p className={styles.desc}>
+          {title.description}
+          <span className={styles.holders}>{title.holders > 0 ? `${title.holders} 人取得` : '還沒有人取得'}</span>
+        </p>
+        {signedIn && title.target > 1 && <Rail title={title} />}
         <div className={styles.actions}>
-          {equipped ? (
+          <button type="button" className="btn-link" onClick={() => onPreview(title)} aria-haspopup="dialog">預覽外觀</button>
+          {signedIn && title.unlocked && (equipped ? (
             <>
               <span className={styles.wearing}>配戴中</span>
               <button type="button" className="btn-link" disabled={busy} onClick={() => onEquip(null)}>
@@ -68,28 +79,81 @@ function TitleRow({
             <button type="button" className="btn btn-outline btn-small" disabled={busy} onClick={() => onEquip(title.id)}>
               配戴這個稱號
             </button>
-          )}
+          ))}
         </div>
-      )}
+      </div>
     </li>
   );
 }
 
-/** 跟排名上的樣子一樣：名字旁邊掛著配戴的稱號 */
+/** Preview uses exactly the same identity components as the account and ranking. */
+function AppearancePreview({ title, member, equipped, busy, error, onEquip, onClose }: {
+  title: TitleView;
+  member: Member | null;
+  equipped: boolean;
+  busy: boolean;
+  error: string | null;
+  onEquip: (id: string | null) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const labelId = useId();
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      node.close();
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+
+  return (
+    <dialog ref={dialog} className={styles.previewDialog} aria-labelledby={labelId} onClose={(event) => { if (!event.currentTarget.open) onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className={styles.previewBody}>
+        <div className={styles.previewHeader}>
+          <h2 id={labelId}>{title.name}</h2>
+          <button type="button" className="btn-link" onClick={onClose} autoFocus>關閉</button>
+        </div>
+        <div className={styles.previewStage}>
+          <Avatar src={member?.avatarUrl ?? null} name={member?.displayName ?? '星'} title={title} size={132} />
+          <p className={styles.previewName}><Nickname name={member?.displayName ?? '星際選手'} title={title} /></p>
+          <TitleBadge title={title} />
+        </div>
+        <p className={styles.appearanceLabel}>{titleAppearance(title)?.label}</p>
+        <p className={styles.previewDesc}>{title.description}</p>
+        <p className={styles.previewHint}>配戴後，頭像框與暱稱特效會一起顯示在個人頁與排名。</p>
+        {error && <ErrorNote message={error} />}
+        <div className={styles.previewActions}>
+          {!member ? <Link className="btn" to="/account?next=/titles">登入查看解鎖進度</Link> : !title.unlocked ? (
+            <p className="muted">尚未解鎖{title.current !== null && `，目前進度 ${title.current} / ${title.target}`}。</p>
+          ) : equipped ? (
+            <><span role="status">配戴中</span><button type="button" className="btn-link" disabled={busy} onClick={() => onEquip(null)}>取下</button></>
+          ) : <button type="button" className="btn" disabled={busy} onClick={() => onEquip(title.id)}>{busy ? '配戴中…' : '配戴這個稱號'}</button>}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 function Nameplate({ member, board, glint }: { member: Member; board: TitleBoard; glint: boolean }) {
   const got = board.titles.filter((t) => t.unlocked).length;
   return (
     <section className={styles.plate} aria-label="你的稱號">
-      <p className={styles.plateName}>
-        <span>{member.displayName}</span>
-        {member.title ? (
-          <TitleBadge key={member.title.id} title={member.title} glint={glint} className={styles.plateTitle} />
-        ) : (
-          <span className={styles.plateEmpty}>還沒配戴稱號</span>
-        )}
-      </p>
+      <div className={styles.plateHero}>
+        <Avatar src={member.avatarUrl} name={member.displayName} title={member.title} size={80} />
+        <p className={styles.plateName}>
+          <Nickname name={member.displayName} title={member.title} />
+          {member.title ? (
+            <TitleBadge key={member.title.id} title={member.title} glint={glint} className={styles.plateTitle} />
+          ) : (
+            <span className={styles.plateEmpty}>還沒配戴稱號</span>
+          )}
+        </p>
+      </div>
       <p className={styles.plateMeta}>
-        已取得 <span className="num">{got}</span> / <span className="num">{board.titles.length}</span> 個稱號。配戴的稱號會顯示在排名上你的名字旁邊。
+        已取得 <span className="num">{got}</span> / <span className="num">{board.titles.length}</span> 個稱號。配戴時會同步套用專屬頭像框與暱稱特效。
       </p>
     </section>
   );
@@ -108,6 +172,7 @@ export function TitlesPage() {
   const board = useResource<TitleBoard>(`/dojo/titles${member ? `?u=${member.id}` : ''}`);
   const [filter, setFilter] = useState<Filter>('all');
   const [justEquipped, setJustEquipped] = useState(false);
+  const [preview, setPreview] = useState<TitleView | null>(null);
   const equip = useAction((titleId: string | null) => put<Member>('/members/me/title', { titleId }));
   const data = board.data;
   const signedIn = Boolean(data?.signedIn && member);
@@ -150,7 +215,7 @@ export function TitlesPage() {
       {data && member && signedIn && <Nameplate member={member} board={data} glint={justEquipped} />}
       {data && !member && (
         <p className={styles.guest}>
-          <Link to="/account?next=/titles">登入</Link>後可以看到自己的進度，並選一個稱號掛在名字旁。
+          每個稱號都有專屬頭像框與暱稱特效。可以先預覽，<Link to="/account?next=/titles">登入</Link>後查看解鎖進度並配戴。
         </p>
       )}
 
@@ -201,6 +266,8 @@ export function TitlesPage() {
                       equipped={data.equippedId === t.id}
                       busy={equip.pending}
                       onEquip={onEquip}
+                      member={member}
+                      onPreview={setPreview}
                     />
                   ))}
                 </ul>
@@ -209,6 +276,7 @@ export function TitlesPage() {
           })}
         </div>
       )}
+      {preview && <AppearancePreview title={data?.titles.find((title) => title.id === preview.id) ?? preview} member={signedIn ? member : null} equipped={data?.equippedId === preview.id} busy={equip.pending} error={equip.error} onEquip={onEquip} onClose={() => setPreview(null)} />}
     </div>
   );
 }

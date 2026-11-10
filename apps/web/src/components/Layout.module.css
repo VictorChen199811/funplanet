@@ -1,10 +1,154 @@
+:global(body:has([data-cosmos])) {
+  background:
+    radial-gradient(ellipse 72% 42% at 100% -8%, rgb(48 78 160 / 42%), transparent 58%),
+    radial-gradient(ellipse 48% 36% at 0% 100%, rgb(16 96 120 / 32%), transparent 54%),
+    #070b16;
+  color-scheme: dark;
+}
+
+.shell,
+:global([data-cosmos]) {
+  --void: #070b16;
+  --hull: rgb(10 16 32 / 78%);
+  --ion: #7ad7f0;
+  --starlight: #e8f1ff;
+  --dust: #9aabc4;
+  --stellar: #e4c56a;
+  --paper: var(--void);
+  --ink: var(--starlight);
+  --text: #c5d2e6;
+  --white: #0c1426;
+  --night: #080e1c;
+  --night-muted: rgb(232 241 255 / 68%);
+  --night-line: rgb(122 215 240 / 28%);
+  --gray: var(--dust);
+  --line: rgb(122 215 240 / 18%);
+  --wash: rgb(122 215 240 / 8%);
+  --live: #ff5a5a;
+  --gold: var(--stellar);
+  --gold-deep: #f0d48a;
+  --gold-wash: rgb(228 197 106 / 16%);
+  --silver-deep: #d5dee8;
+  --bronze-deep: #e7b08a;
+  --team-deep: #9eb6ff;
+  --team-wash: rgb(158 182 255 / 16%);
+  --attendance-deep: #7ddec0;
+  --attendance-wash: rgb(125 222 192 / 16%);
+  --battle-deep: #d2b8ff;
+  --battle-wash: rgb(210 184 255 / 16%);
+  --night-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23E4C56A' d='M8 0 9.76 6.24 16 8 9.76 9.76 8 16 6.24 9.76 0 8 6.24 6.24Z'/%3E%3C/svg%3E");
+  color: var(--text);
+}
+
 .shell {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
 }
 
+.shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.7;
+  background-image:
+    radial-gradient(1px 1px at 8% 16%, rgb(255 255 255 / 70%) 50%, transparent 52%),
+    radial-gradient(1px 1px at 30% 78%, rgb(255 255 255 / 40%) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 88% 18%, rgb(186 230 255 / 75%) 50%, transparent 52%),
+    radial-gradient(1px 1px at 94% 72%, rgb(255 255 255 / 45%) 50%, transparent 52%),
+    radial-gradient(1px 1px at 4% 48%, rgb(255 255 255 / 35%) 50%, transparent 52%),
+    var(--night-star),
+    var(--night-star);
+  background-repeat: no-repeat;
+  background-size: auto, auto, auto, auto, auto, 6px 6px, 4px 4px;
+  background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 6% 62%, 92% 40%;
+}
+
+:global([data-cosmos]) :global([data-title-category='placing']) {
+  --title-on-solid: #1c1406;
+}
+
+:global([data-cosmos]) a {
+  cursor: pointer;
+}
+
+:global([data-cosmos]) :focus-visible {
+  outline-color: var(--ion);
+}
+
+:global([data-cosmos]) ::selection {
+  background: var(--ion);
+  color: #04141c;
+}
+
+:global([data-cosmos]) :global(.btn) {
+  border-color: #b7f3ff;
+  background: var(--ion);
+  color: #04141c;
+  box-shadow: 0 0 22px rgb(122 215 240 / 24%);
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+
+:global([data-cosmos]) :global(.btn):hover {
+  background: #c8f6ff;
+  border-color: #c8f6ff;
+}
+
+:global([data-cosmos]) :global(.btn):disabled,
+:global([data-cosmos]) :global(.btn[aria-disabled='true']) {
+  border-color: rgb(154 171 196 / 35%);
+  background: rgb(154 171 196 / 16%);
+  color: var(--dust);
+  box-shadow: none;
+}
+
+:global([data-cosmos]) :global(.btn-outline) {
+  background: transparent;
+  color: var(--starlight);
+  border-color: rgb(122 215 240 / 48%);
+  box-shadow: none;
+}
+
+:global([data-cosmos]) :global(.btn-outline):hover {
+  background: rgb(122 215 240 / 12%);
+  color: var(--starlight);
+}
+
+:global([data-cosmos]) :global(.btn-link) {
+  color: var(--ion);
+}
+
+:global([data-cosmos]) :global(.tabs) {
+  border-bottom-color: rgb(122 215 240 / 22%);
+}
+
+:global([data-cosmos]) :global(.tab[aria-selected='true']),
+:global([data-cosmos]) :global(.tab[aria-current='page']) {
+  color: var(--starlight);
+  border-bottom-color: var(--ion);
+}
+
+:global([data-cosmos]) :global(.input),
+:global([data-cosmos]) :global(.select),
+:global([data-cosmos]) :global(.textarea) {
+  background: rgb(8 14 28 / 80%);
+  border-color: rgb(122 215 240 / 22%);
+  border-bottom-color: var(--ion);
+}
+
+:global([data-cosmos]) :global(.input:focus),
+:global([data-cosmos]) :global(.select:focus),
+:global([data-cosmos]) :global(.textarea:focus) {
+  outline-color: var(--ion);
+}
+
 .body {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -16,12 +160,17 @@
   top: -100px;
   z-index: 10;
   padding: var(--space-2) var(--space-3);
-  background: var(--ink);
-  color: var(--white);
+  background: var(--ion);
+  color: #04141c;
 }
 
 .skip:focus {
   top: var(--space-3);
+}
+
+.side :focus-visible,
+.bottom :focus-visible {
+  outline-color: var(--ion);
 }
 
 .side {
@@ -29,8 +178,10 @@
   align-items: center;
   justify-content: space-between;
   padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-2);
-  border-bottom: 1px solid var(--line);
-  background: var(--white);
+  border-bottom: 1px solid var(--night-line);
+  background: var(--hull);
+  color: var(--starlight);
+  backdrop-filter: blur(16px);
 }
 
 .brand {
@@ -39,29 +190,38 @@
   gap: var(--space-2);
   min-width: 0;
   text-decoration: none;
-  color: var(--ink);
+  color: var(--starlight);
 }
 
 .mark {
   width: 40px;
   height: auto;
   flex: none;
+  fill: var(--starlight);
 }
 
 .brandText {
   display: grid;
+  min-width: 0;
   line-height: 1.2;
+}
+
+.brandName,
+.brandSub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .brandName {
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   font-size: var(--fs-sm);
 }
 
 .brandSub {
   font-size: var(--fs-xs);
-  color: var(--text);
+  color: var(--night-muted);
 }
 
 .nav {
@@ -71,11 +231,33 @@
 .who {
   display: none;
   font-size: var(--fs-xs);
-  color: var(--gray);
+  color: var(--night-muted);
+}
+
+.who a {
+  color: var(--starlight);
 }
 
 .main {
   flex: 1;
+  /* 至少滿一屏，換頁或載入時頁尾才不會提早進畫面、把導覽列往上頂 */
+  min-height: calc(100dvh - var(--nav-height));
+  /* 貼底導覽列會蓋住最後一列，留出同等高度才捲得到 */
+  padding-bottom: var(--nav-height);
+}
+
+.enter {
+  animation: enter 280ms ease-out;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 /* 積分商城入口：手機放在頂部列右側，桌機放在主內容右上角 */
@@ -86,14 +268,28 @@
   gap: var(--space-2);
   min-height: 40px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--ink);
+  border: 1px solid rgb(122 215 240 / 45%);
   border-radius: var(--radius);
-  color: var(--ink);
+  color: var(--starlight);
   font-size: var(--fs-xs);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   touch-action: manipulation;
+  cursor: pointer;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+.shopTop {
+  flex: 0 1 auto;
+  max-width: 52%;
+  min-width: 0;
+}
+
+.shopLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .shopTop::before,
@@ -108,16 +304,17 @@
 
 .shopTop:hover,
 .shopMain:hover {
-  background: var(--wash);
+  background: rgb(122 215 240 / 12%);
+  border-color: var(--ion);
 }
 
-.shopHere {
-  background: var(--ink);
-  color: var(--white);
-}
-
-.shopHere:hover {
-  background: var(--text);
+.shopHere,
+.shopHere:hover,
+.shopTop.shopHere,
+.shopTop.shopHere:hover {
+  background: var(--ion);
+  color: #04141c;
+  border-color: var(--ion);
 }
 
 .shopPoints {
@@ -135,14 +332,47 @@
 }
 
 .footer {
-  background: var(--ink);
-  color: var(--white);
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  background: rgb(6 10 20 / 88%);
+  color: var(--starlight);
   padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--night-line);
+}
+
+.footer::before {
+  content: '';
+  position: absolute;
+  top: -88px;
+  right: -72px;
+  width: 168px;
+  height: 168px;
+  border: 1px solid color-mix(in srgb, var(--ion) 42%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.footer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--night-star), var(--night-star);
+  background-repeat: no-repeat;
+  background-size: 7px 7px, 4px 4px;
+  background-position: right 22px top 22px, right 58px top 52px;
+  opacity: 0.75;
+}
+
+.footer > * {
+  position: relative;
+  z-index: 1;
 }
 
 .footerName {
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.14em;
   font-size: var(--fs-sm);
 }
 
@@ -172,10 +402,16 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--white);
+  color: var(--starlight);
   font-size: var(--fs-sm);
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+
+.footerLink:hover {
+  color: var(--ion);
 }
 
 .footerHere {
@@ -185,7 +421,7 @@
 
 .footerLink:focus-visible,
 .footerHere:focus-visible {
-  outline-color: var(--white);
+  outline-color: var(--ion);
 }
 
 .footerNote {
@@ -198,12 +434,14 @@
   bottom: 0;
   z-index: 5;
   margin-top: auto;
+  overflow-anchor: none;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   height: calc(var(--nav-height) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  border-top: 1px solid var(--ink);
-  background: var(--white);
+  border-top: 1px solid var(--night-line);
+  background: rgb(8 12 24 / 92%);
+  backdrop-filter: blur(16px);
 }
 
 .link,
@@ -216,9 +454,16 @@
   min-height: 44px;
   font-weight: 600;
   font-size: var(--fs-xs);
-  color: var(--gray);
+  color: var(--night-muted);
   text-decoration: none;
+  cursor: pointer;
   touch-action: manipulation;
+  transition: color 200ms ease;
+}
+
+.link:hover,
+.link:active {
+  color: var(--starlight);
 }
 
 .link::before,
@@ -232,7 +477,7 @@
 }
 
 .active {
-  color: var(--ink);
+  color: var(--starlight);
 }
 
 /* 所在頁標成標誌上的四角星 */
@@ -264,8 +509,41 @@
     justify-content: flex-start;
     gap: var(--space-7);
     padding: var(--space-6) var(--space-5);
+    overflow: hidden;
     border-bottom: 0;
-    border-right: 1px solid var(--line);
+    border-right: 1px solid var(--night-line);
+  }
+
+  /* 導覽和登入之間的空檔：一截圓弧和三顆星，不蓋住文字 */
+  .side::before {
+    content: '';
+    position: absolute;
+    left: -120px;
+    bottom: 28px;
+    z-index: 0;
+    width: 210px;
+    height: 210px;
+    border: 1px solid color-mix(in srgb, var(--ion) 42%, transparent);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .side::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: var(--night-star), var(--night-star), var(--night-star);
+    background-repeat: no-repeat;
+    background-size: 8px 8px, 4px 4px, 6px 6px;
+    background-position: 24px 58%, 132px 70%, 48px 84%;
+    opacity: 0.75;
+  }
+
+  .side > * {
+    position: relative;
+    z-index: 1;
   }
 
   .brand {
@@ -298,6 +576,11 @@
 
   .shopTop {
     display: none;
+  }
+
+  .main {
+    min-height: 0;
+    padding-bottom: 0;
   }
 
   .mainBar {
