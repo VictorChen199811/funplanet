@@ -2,6 +2,7 @@ import type { EventState, EventSummary, Member } from '@funplanet/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+import { PlanetScene } from '../components/PlanetScene';
 import { EventRow } from '../components/EventRow';
 import { LiveStage } from '../components/LiveCourt';
 import { ErrorNote, Loading } from '../components/marks';
@@ -121,15 +122,7 @@ export function HomePage() {
     <div className={styles.home}>
       <section className={styles.banner}>
         <div className={`page ${styles.bannerInner}`}>
-          {season && (
-            <span className={styles.stadium} aria-hidden="true">
-              <span className={styles.stadiumDish} />
-              <span className={styles.stadiumOrbit}>
-                <span className={styles.stadiumDot} />
-              </span>
-              <span className={styles.star} />
-            </span>
-          )}
+          {season && <PlanetScene />}
           <div className={styles.seasonCopy} data-orbit={season ? '' : undefined}>
             <h1 className={styles.title}>賽事</h1>
             {season && <h2 className={styles.seasonName}>{season.name}</h2>}

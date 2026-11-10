@@ -54,7 +54,7 @@
 }
 
 .seasonCopy[data-orbit] {
-  padding-right: 128px;
+  padding-right: 140px;
 }
 
 .title {
@@ -70,75 +70,6 @@
   font-size: 1.15rem;
   font-weight: 600;
   line-height: 1.35;
-}
-
-.stadium {
-  position: absolute;
-  right: 16px;
-  top: 50%;
-  width: 104px;
-  height: 104px;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.stadium::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 1px dashed rgb(122 215 240 / 42%);
-  border-radius: 50%;
-}
-
-.stadiumDish {
-  position: absolute;
-  inset: 18%;
-  border: 1px solid rgb(232 241 255 / 28%);
-  border-radius: 50%;
-  background: radial-gradient(circle, rgb(122 215 240 / 16%), transparent 68%);
-}
-
-.stadiumOrbit {
-  position: absolute;
-  inset: 4%;
-  animation: stadium-spin 18s linear infinite;
-}
-
-.stadiumOrbit::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--gold);
-  border-radius: 50%;
-  box-shadow: 0 0 16px rgb(228 197 106 / 35%);
-}
-
-.stadiumDot {
-  position: absolute;
-  top: -4px;
-  left: calc(50% - 4px);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 10px var(--gold);
-}
-
-.star {
-  position: absolute;
-  inset: 0;
-  width: 16%;
-  height: 16%;
-  margin: auto;
-  background: var(--gold);
-  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
-  filter: drop-shadow(0 0 6px rgb(228 197 106 / 70%));
-}
-
-@keyframes stadium-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .banner .lede {
@@ -254,13 +185,7 @@
   }
 
   .seasonCopy[data-orbit] {
-    padding-right: 196px;
-  }
-
-  .stadium {
-    width: 156px;
-    height: 156px;
-    right: 24px;
+    padding-right: 272px;
   }
 
   .title {

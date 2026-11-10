@@ -1,0 +1,54 @@
+.scene {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  width: 156px;
+  aspect-ratio: 8 / 7;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.moon,
+.smallMoon {
+  offset-path: path('M 285 140 A 125 48 0 1 1 35 140 A 125 48 0 1 1 285 140');
+  offset-rotate: 0deg;
+  offset-anchor: 0px 0px;
+}
+
+.moon {
+  offset-distance: 16%;
+  animation: orbit 20s linear infinite;
+  animation-delay: -3.2s;
+}
+
+.smallMoon {
+  offset-distance: 64%;
+  animation: orbit 28s linear infinite;
+  animation-delay: -17.92s;
+}
+
+@keyframes orbit {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+
+@media (min-width: 640px) {
+  .scene {
+    width: 258px;
+    right: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moon,
+  .smallMoon {
+    animation: none;
+  }
+}
