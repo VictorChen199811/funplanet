@@ -89,19 +89,19 @@ export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
     "assetBase": "/title-effects/podium-20"
   },
   "champion-1": {
-    "label": "首冠獎座・冠冕亮邊",
+    "label": "初冠單星・新芽桂葉",
     "color": "#e4c56a",
     "ink": "#806016",
     "assetBase": "/title-effects/champion-1"
   },
   "champion-3": {
-    "label": "三星收藏・三重星芒",
+    "label": "三星收藏・延伸桂葉",
     "color": "#e4c56a",
     "ink": "#806016",
     "assetBase": "/title-effects/champion-3"
   },
   "champion-10": {
-    "label": "加冕恆星・多層日冕流光",
+    "label": "恆星加冕・完整桂冠",
     "color": "#e4c56a",
     "ink": "#806016",
     "assetBase": "/title-effects/champion-10"
