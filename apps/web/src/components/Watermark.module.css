@@ -1,0 +1,16 @@
+.watermark {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: min(320px, 64vw);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.mark {
+  width: 100%;
+  height: auto;
+  opacity: 0.08;
+}

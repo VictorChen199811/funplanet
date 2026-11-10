@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { OrbitingMark } from './components/Logo';
+import { Watermark } from './components/Watermark';
 import { ErrorNote, Loading } from './components/marks';
 import { AppProvider } from './lib/app';
 import { applyHomeScreen } from './lib/homeScreen';
@@ -36,15 +37,19 @@ export function App() {
 
   if (!config.data) {
     return (
-      <div className={styles.boot}>
-        <OrbitingMark className={styles.bootMark} label="FUNPLANET 載入中" />
-        {config.error ? <ErrorNote message={config.error} onRetry={config.reload} /> : <p className={styles.bootText}>正在載入賽事</p>}
-      </div>
+      <>
+        <Watermark />
+        <div className={styles.boot}>
+          <OrbitingMark className={styles.bootMark} label="FUNPLANET 載入中" />
+          {config.error ? <ErrorNote message={config.error} onRetry={config.reload} /> : <p className={styles.bootText}>正在載入賽事</p>}
+        </div>
+      </>
     );
   }
 
   return (
     <AppProvider config={config.data}>
+      <Watermark />
       <BrowserRouter>
         <HomeScreenManifest />
         <Routes>

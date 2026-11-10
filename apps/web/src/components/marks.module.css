@@ -34,6 +34,11 @@
   color: var(--ink);
 }
 
+.trackDense {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
 .trackDense .dots {
   display: none;
 }

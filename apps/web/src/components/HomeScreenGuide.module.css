@@ -1,0 +1,119 @@
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--white);
+  padding:
+    calc(var(--space-6) + env(safe-area-inset-top, 0px))
+    var(--space-4)
+    calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+}
+
+.title {
+  font-size: var(--fs-xl);
+  line-height: 1.15;
+  margin-bottom: var(--space-2);
+}
+
+.lede {
+  font-size: var(--fs-md);
+  margin-bottom: var(--space-5);
+}
+
+.pass {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+
+.qr {
+  width: min(160px, 52vw);
+  height: auto;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+}
+
+.passText {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.passHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.passName {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: var(--space-3);
+  max-width: 22em;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.url {
+  margin-bottom: var(--space-5);
+}
+
+.urlText {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.later {
+  min-height: 44px;
+}
+
+.still {
+  max-width: 22em;
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 639px) {
+  .title {
+    font-size: var(--fs-lg);
+  }
+}
