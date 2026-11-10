@@ -2,12 +2,14 @@ import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type N
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { HomeScreenGuide } from '../components/HomeScreenGuide';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
 import { api, del, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMediaQuery } from '../lib/homeScreenInstall';
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import styles from './Account.module.css';
 
@@ -477,6 +479,20 @@ export function AccountPage() {
   const [noticesSeen, setNoticesSeen] = useState(false);
   const pendingNotices = notices.data?.filter((n) => !n.readAt).length ?? 0;
   const unread = noticesSeen ? 0 : pendingNotices;
+  const narrow = useMediaQuery('(max-width: 899px)');
+  const standalone = useMediaQuery('(display-mode: standalone)') || isStandalone();
+  const offerHomeScreen = Boolean(member?.profileComplete) && narrow && !standalone;
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => {
+    if (!offerHomeScreen || !member || next || tab !== 'checkin') return;
+    if (homeScreenDismissed(member.memberNo)) return;
+    setGuideOpen(true);
+  }, [offerHomeScreen, member, next, tab]);
+
+  useEffect(() => {
+    if (!narrow || standalone) setGuideOpen(false);
+  }, [narrow, standalone]);
 
   useEffect(() => {
     if (tab !== 'notices' || noticesSeen || pendingNotices === 0) return;
@@ -603,6 +619,14 @@ export function AccountPage() {
                 </p>
               )}
               <p className={styles.passHint}>比賽當天到櫃台出示報到碼，付款後完成報到。截圖也可以使用。</p>
+              {offerHomeScreen && (
+                <p className={styles.passHint}>
+                  <button type="button" className="btn-link" onClick={() => setGuideOpen(true)}>
+                    放到主畫面
+                  </button>
+                  ，比賽當天打開就是報到碼。
+                </p>
+              )}
             </div>
           </section>
         </div>
@@ -663,6 +687,16 @@ export function AccountPage() {
             <ProfileForm member={member} onSaved={setMember} />
           </div>
         </div>
+      )}
+      {offerHomeScreen && (
+        <HomeScreenGuide
+          open={guideOpen}
+          member={member}
+          onLater={() => {
+            rememberHomeScreenDismissed(member.memberNo);
+            setGuideOpen(false);
+          }}
+        />
       )}
     </div>
   );

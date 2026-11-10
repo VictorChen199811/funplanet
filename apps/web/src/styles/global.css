@@ -68,6 +68,11 @@ body {
   min-height: 100dvh;
 }
 
+/* 浮水印用負層，必須先把根節點收成自己的層疊，才不會沉到頁面白底後面 */
+#root {
+  isolation: isolate;
+}
+
 h1,
 h2,
 h3,

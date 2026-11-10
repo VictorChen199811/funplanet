@@ -30,6 +30,7 @@
   justify-content: space-between;
   padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-2);
   border-bottom: 1px solid var(--line);
+  background: var(--white);
 }
 
 .brand {

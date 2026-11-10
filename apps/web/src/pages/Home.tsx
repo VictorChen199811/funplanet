@@ -1,5 +1,6 @@
-import type { EventState, EventSummary } from '@funplanet/shared';
-import { useMemo, useState } from 'react';
+import type { EventState, EventSummary, Member } from '@funplanet/shared';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { EventRow } from '../components/EventRow';
 import { LiveStage } from '../components/LiveCourt';
@@ -25,9 +26,75 @@ function groupByDay(list: EventSummary[]) {
   return [...groups.entries()];
 }
 
+function CheckInPass({ member, onClose }: { member: Member; onClose: () => void }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const node = dialogRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    node?.querySelector<HTMLElement>('button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !node) return;
+      const items = [...node.querySelectorAll<HTMLElement>('button')];
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, []);
+
+  return createPortal(
+    <div className={styles.backdrop} onMouseDown={onClose}>
+      <div
+        ref={dialogRef}
+        className={styles.pass}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <h2 id={titleId} className={styles.passTitle}>
+          我的報到碼
+        </h2>
+        <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={240} height={240} />
+        <p className={styles.passName}>{member.displayName}</p>
+        <p className="num">選手編號 {member.memberNo}</p>
+        <p className={styles.passHint}>比賽當天到櫃台出示這張碼，截圖也可以使用。</p>
+        <button type="button" className="btn" onClick={onClose}>
+          關閉
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function HomePage() {
-  const { config, member } = useApp();
+  const { config, member, memberLoading } = useApp();
   const [filter, setFilter] = useState('all');
+  const [passOpen, setPassOpen] = useState(false);
   const events = useResource<EventSummary[]>('/dojo/events', { pollMs: 30000 });
   const season = config.seasons.find((s) => s.id === config.currentSeasonId);
 
@@ -36,80 +103,102 @@ export function HomePage() {
     const list = (events.data ?? []).filter((e) => !states || states.includes(e.state));
     const today = dateKey();
     const live = list.filter((e) => e.state === 'running');
+    const showPast = filter === 'all' || filter === 'ended';
     return {
       running: filter === 'ended' ? [] : live,
       upcoming: groupByDay(list.filter((e) => dateKey(e.startsAt) >= today && e.state !== 'finished' && e.state !== 'running')),
-      past: groupByDay(
-        list.filter((e) => dateKey(e.startsAt) < today || e.state === 'finished').sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
-      ),
+      past: showPast
+        ? groupByDay(
+            list.filter((e) => dateKey(e.startsAt) < today || e.state === 'finished').sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
+          )
+        : [],
     };
   }, [events.data, filter]);
 
   const empty = running.length === 0 && upcoming.length === 0 && past.length === 0;
 
   return (
-    <div className="page">
-      <h1 className="page-title">賽事</h1>
-      <p className={styles.lede}>
-        {season ? `${season.name}進行中。` : ''}登入後即可報名；比賽當天到現場出示報到碼。
-        {!member && (
-          <>
-            {' '}
-            <Link to="/account">登入或加入</Link>
-          </>
-        )}
-      </p>
-
-      <div className="tabs" role="tablist" aria-label="依狀態篩選">
-        {FILTERS.map((f) => (
-          <button key={f.id} type="button" role="tab" className="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
-            {f.label}
-          </button>
-        ))}
+    <div className={styles.home}>
+      <div className={`page ${styles.intro}`}>
+        <h1 className={styles.title}>賽事</h1>
       </div>
 
-      {events.loading && !events.data && <Loading label="正在載入賽事" />}
-      {events.error && <ErrorNote message={events.error} onRetry={events.reload} />}
-
-      {running.length > 0 && <LiveStage events={running} />}
-
-      {events.data && empty && (
-        <div className={styles.empty}>
-          <p>目前沒有{filter === 'all' ? '' : FILTERS.find((f) => f.id === filter)?.label}的賽事。</p>
-          {filter !== 'all' && (
-            <button type="button" className="btn-link" onClick={() => setFilter('all')}>
-              查看全部賽事
+      <section className={season ? styles.banner : undefined} aria-label={season?.name ?? '報名說明'}>
+        <div className={`page ${styles.bannerInner}`}>
+          {season && (
+            <h2 className={styles.seasonName}>
+              <span className={styles.star} aria-hidden="true" />
+              {season.name}
+            </h2>
+          )}
+          {season && <p className={styles.lede}>進行中。</p>}
+          {member ? (
+            <button type="button" className={`btn btn-small ${styles.passButton}`} onClick={() => setPassOpen(true)}>
+              我的報到碼
             </button>
+          ) : (
+            !memberLoading && (
+              <p className={styles.lede}>
+                登入後即可報名；比賽當天到現場出示報到碼。 <Link to="/account">登入或加入</Link>
+              </p>
+            )
           )}
         </div>
-      )}
+      </section>
+      {member && passOpen && <CheckInPass member={member} onClose={() => setPassOpen(false)} />}
 
-      {upcoming.map(([day, list]) => (
-        <section key={day} className={styles.day} aria-label={formatDay(list[0]!.startsAt)}>
-          <h2 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h2>
-          <ul>
-            {list.map((e) => (
-              <EventRow key={e.id} event={e} />
-            ))}
-          </ul>
-        </section>
-      ))}
-
-      {past.length > 0 && (
-        <section className={styles.past}>
-          <h2 className={styles.pastTitle}>已結束</h2>
-          {past.map(([day, list]) => (
-            <div key={day} className={styles.day}>
-              <h3 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h3>
-              <ul>
-                {list.map((e) => (
-                  <EventRow key={e.id} event={e} />
-                ))}
-              </ul>
-            </div>
+      <div className={`page ${styles.events}`}>
+        <div className="tabs" role="tablist" aria-label="依狀態篩選">
+          {FILTERS.map((f) => (
+            <button key={f.id} type="button" role="tab" className="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
+              {f.label}
+            </button>
           ))}
-        </section>
-      )}
+        </div>
+
+        {events.loading && !events.data && <Loading label="正在載入賽事" />}
+        {events.error && <ErrorNote message={events.error} onRetry={events.reload} />}
+
+        {running.length > 0 && <LiveStage events={running} />}
+
+        {events.data && empty && (
+          <div className={styles.empty}>
+            <p>目前沒有{filter === 'all' ? '' : FILTERS.find((f) => f.id === filter)?.label}的賽事。</p>
+            {filter !== 'all' && (
+              <button type="button" className="btn-link" onClick={() => setFilter('all')}>
+                查看全部賽事
+              </button>
+            )}
+          </div>
+        )}
+
+        {upcoming.map(([day, list]) => (
+          <section key={day} className={styles.day} aria-label={formatDay(list[0]!.startsAt)}>
+            <h2 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h2>
+            <ul>
+              {list.map((e) => (
+                <EventRow key={e.id} event={e} />
+              ))}
+            </ul>
+          </section>
+        ))}
+
+        {past.length > 0 && (
+          <section className={styles.past}>
+            <h2 className={styles.pastTitle}>已結束</h2>
+            {past.map(([day, list]) => (
+              <div key={day} className={styles.day}>
+                <h3 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h3>
+                <ul>
+                  {list.map((e) => (
+                    <EventRow key={e.id} event={e} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
     </div>
   );
 }
