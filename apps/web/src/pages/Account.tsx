@@ -2,6 +2,7 @@ import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type N
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { Nickname } from '../components/Nickname';
 import { HomeScreenGuide } from '../components/HomeScreenGuide';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
@@ -128,7 +129,7 @@ function AvatarField({ member, onSaved }: { member: Member; onSaved: (m: Member)
       <span className="field-label">頭像</span>
       <span className="field-hint">預設使用 Google 頭像。可以上傳 PNG、JPG 或 WebP，2MB 以內，建議正方形。</span>
       <div className="cluster">
-        <Avatar src={member.avatarUrl} name={member.displayName} size={56} />
+        <Avatar src={member.avatarUrl} name={member.displayName} size={56} title={member.title} />
         <label className="btn btn-outline btn-small">
           {upload.pending ? '上傳中' : '上傳頭像'}
           <input
@@ -606,9 +607,9 @@ export function AccountPage() {
             <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={176} height={176} />
             <div className={styles.passText}>
               <div className={styles.passHead}>
-                <Avatar src={member.avatarUrl} name={member.displayName} size={44} />
+                <Avatar src={member.avatarUrl} name={member.displayName} size={44} title={member.title} />
                 <h2 id="pass-title" className={styles.passName}>
-                  {member.displayName}
+                  <Nickname name={member.displayName} title={member.title} />
                 </h2>
               </div>
               <p className="num">選手編號 {member.memberNo}</p>
@@ -679,7 +680,7 @@ export function AccountPage() {
             <AvatarField member={member} onSaved={setMember} />
             <div className="field">
               <span className="field-label">稱號</span>
-              <span className="field-hint">配戴的稱號會顯示在排名上你的名字旁邊。</span>
+              <span className="field-hint">配戴稱號會同步套用專屬頭像框與暱稱特效，顯示在個人頁與排名。</span>
               <p>
                 {member.title ? <TitleBadge title={member.title} /> : <span className="muted">還沒配戴稱號</span>}　<Link to="/titles">選擇稱號</Link>
               </p>

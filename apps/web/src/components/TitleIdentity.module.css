@@ -1,0 +1,49 @@
+/* Artwork and motion live in the image assets. CSS only places the images. */
+.frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.nickname {
+  display: inline-block;
+  position: relative;
+  max-width: 100%;
+  padding-bottom: .4em;
+  color: var(--identity-ink);
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+:global([data-cosmos]) .nickname {
+  color: var(--identity-color);
+}
+
+.signature {
+  position: absolute;
+  bottom: -.1em;
+  left: 0;
+  width: 100%;
+  height: .6em;
+  pointer-events: none;
+}
+
+.signature img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (forced-colors: active) {
+  .nickname { color: CanvasText !important; }
+  .signature { display: none; }
+}
