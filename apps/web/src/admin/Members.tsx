@@ -135,7 +135,7 @@ function MemberLine({ m, teams, canAdjust, onSaved }: { m: MemberRow; teams: Sta
                 編輯
               </button>
               {canAdjust && (
-                <Link to={`/admin/points?player=${m.id}`} className="btn-link">
+                <Link to={`/admin/points?${new URLSearchParams({ player: String(m.id), name: m.displayName })}`} className="btn-link">
                   積分
                 </Link>
               )}

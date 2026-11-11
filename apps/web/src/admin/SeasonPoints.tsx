@@ -1,5 +1,5 @@
 import type { Season } from '@funplanet/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
@@ -44,11 +44,15 @@ export function SeasonPoints() {
   const seasons = useResource<StaffSeason[]>('/staff/seasons');
   const [params, setParams] = useSearchParams();
   const [seasonId, setSeasonId] = useState(config.currentSeasonId);
-  const [q, setQ] = useState('');
+  const linkedName = params.get('name') ?? '';
+  const [q, setQ] = useState(linkedName);
   const [query, setQuery] = useState('');
   const [delta, setDelta] = useState('1');
   const [reason, setReason] = useState('');
   const [applyToTeam, setApplyToTeam] = useState(true);
+  const adjustRef = useRef<HTMLElement>(null);
+  const deltaRef = useRef<HTMLInputElement>(null);
+  const openedFor = useRef<number | null>(null);
 
   const playerId = Number(params.get('player')) || null;
   const players = useResource<StaffPlayer[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
@@ -73,13 +77,21 @@ export function SeasonPoints() {
     return next;
   });
 
-  const pick = (id: number) => {
-    setParams({ player: String(id) });
+  const pick = (player: StaffPlayer) => {
+    setParams({ player: String(player.id), name: player.displayName });
     setQuery('');
-    setQ('');
+    setQ(player.displayName);
   };
 
   const selected = ledger.data?.user;
+
+  useEffect(() => {
+    if (!selected || openedFor.current === selected.id) return;
+    openedFor.current = selected.id;
+    setQ(selected.displayName);
+    adjustRef.current?.scrollIntoView({ block: 'center' });
+    deltaRef.current?.focus();
+  }, [selected]);
 
   return (
     <div className="page-wide">
@@ -114,12 +126,12 @@ export function SeasonPoints() {
           搜尋
         </button>
       </form>
-      {players.data && players.data.length === 0 && <p className="muted">找不到符合的選手。</p>}
-      {players.data && players.data.length > 0 && (
+      {query && players.data && players.data.length === 0 && <p className="muted">找不到符合的選手。</p>}
+      {query && players.data && players.data.length > 0 && (
         <ul>
           {players.data.map((p) => (
             <li key={p.id}>
-              <button type="button" className="btn-link" onClick={() => pick(p.id)}>
+              <button type="button" className="btn-link" onClick={() => pick(p)}>
                 {p.displayName}
               </button>
               <span className="muted">
@@ -132,11 +144,11 @@ export function SeasonPoints() {
         </ul>
       )}
 
-      {ledger.loading && !ledger.data && <Loading label="正在載入積分" />}
+      {ledger.loading && !ledger.data && <Loading label={linkedName ? `正在載入 ${linkedName} 的積分` : '正在載入積分'} />}
       {ledger.error && <ErrorNote message={ledger.error} onRetry={ledger.reload} />}
 
       {selected && ledger.data && (
-        <section className="section">
+        <section ref={adjustRef} className="section" aria-label={`${selected.displayName} 的積分調整`}>
           <h2 className="section-title">{selected.displayName}</h2>
           <p className="muted">
             {selected.memberNo}
@@ -167,7 +179,7 @@ export function SeasonPoints() {
             <div className="cluster">
               <label className="field">
                 <span className="field-label">增減分數</span>
-                <input className="input num" inputMode="numeric" value={delta} required onChange={(e) => setDelta(e.target.value)} />
+                <input ref={deltaRef} className="input num" inputMode="numeric" value={delta} required onChange={(e) => setDelta(e.target.value)} />
               </label>
               <label className="field" style={{ flex: '1 1 16rem' }}>
                 <span className="field-label">原因</span>
