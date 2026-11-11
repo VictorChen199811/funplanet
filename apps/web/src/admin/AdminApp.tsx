@@ -1,4 +1,6 @@
+import { Appearance } from './Appearance';
 import { AvatarFrames } from './AvatarFrames';
+import { CustomTitles } from './CustomTitles';
 import type { StaffMe, StaffRole } from '@funplanet/shared';
 import { STAFF_ROLE_LABELS } from '@funplanet/shared';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -172,7 +174,7 @@ const NAV: { to: string; label: string; role: StaffRole; end?: boolean }[] = [
   { to: '/admin/missions', label: '任務', role: 'admin' },
   { to: '/admin/products', label: '商城', role: 'admin' },
   { to: '/admin/ledger', label: '點數', role: 'admin' },
-  { to: '/admin/avatar-frames', label: '頭像框', role: 'admin' },
+  { to: '/admin/appearance', label: '外觀', role: 'admin' },
   { to: '/admin/settings', label: '設定', role: 'admin' },
 ];
 
@@ -256,7 +258,13 @@ export default function AdminApp() {
           <Route path="teams" element={<Guard role="staff"><Teams /></Guard>} />
           <Route path="accounts" element={<Guard role="admin"><Accounts /></Guard>} />
           <Route path="points" element={<Guard role="admin"><SeasonPoints /></Guard>} />
-          <Route path="avatar-frames" element={<Guard role="admin"><AvatarFrames /></Guard>} />
+          <Route path="appearance" element={<Guard role="admin"><Appearance /></Guard>}>
+            <Route index element={<Navigate to="frames" replace />} />
+            <Route path="frames" element={<AvatarFrames />} />
+            <Route path="titles" element={<CustomTitles />} />
+          </Route>
+          <Route path="avatar-frames" element={<Navigate to="/admin/appearance/frames" replace />} />
+          <Route path="titles" element={<Navigate to="/admin/appearance/titles" replace />} />
           <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />
           <Route path="redemptions" element={<Guard role="staff"><Redemptions /></Guard>} />
           <Route path="missions" element={<Guard role="admin"><Missions /></Guard>} />

@@ -1,3 +1,20 @@
+.plate {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 1.75em;
+  vertical-align: middle;
+}
+
+.plate img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 14em;
+  object-fit: contain;
+  object-position: left center;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;

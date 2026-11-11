@@ -358,14 +358,32 @@ export type TitleTier = 1 | 2 | 3 | 4;
 /** 戰隊頭像框：1 冠軍金框、2 亞軍銀框、3 季軍銅框 */
 export type TeamFrameRank = 1 | 2 | 3;
 
-export interface TitleRef {
+/** 成就稱號：文字徽章，顏色與樣式由種類、稀有度決定 */
+export interface EarnedTitleRef {
   id: string;
   name: string;
   category: TitleCategory;
   tier: TitleTier;
 }
 
-export interface TitleView extends TitleRef {
+/** 管理員上傳的完整稱號圖 */
+export interface UploadedTitleImage {
+  staticUrl: string;
+  animatedUrl: string | null;
+}
+
+export interface UploadedTitleRef {
+  id: string;
+  image: UploadedTitleImage;
+}
+
+export type TitleRef = EarnedTitleRef | UploadedTitleRef;
+
+export function isUploadedTitle(title: TitleRef): title is UploadedTitleRef {
+  return 'image' in title;
+}
+
+export interface TitleView extends EarnedTitleRef {
   description: string;
   target: number;
   /** 沒登入時為 null */
@@ -385,6 +403,26 @@ export interface TitleBoard {
   signedIn: boolean;
 }
 
+/** 管理員上傳、發送給指定會員的稱號。畫面只顯示圖片。 */
+export interface CustomTitleConfig {
+  id: string;
+  enabled: boolean;
+  staticUrl: string;
+  animatedUrl: string | null;
+  updatedAt: string;
+}
+
+export function customTitleRef(title: Pick<CustomTitleConfig, 'id' | 'staticUrl' | 'animatedUrl'>): UploadedTitleRef {
+  return { id: title.id, image: { staticUrl: title.staticUrl, animatedUrl: title.animatedUrl } };
+}
+
+export interface CustomTitleRecipient {
+  userId: number;
+  memberNo: string;
+  displayName: string;
+  grantedAt: string;
+}
+
 export interface Member {
   avatarFrames: AvatarFrameConfig[];
   id: number;
@@ -401,8 +439,12 @@ export interface Member {
   canChooseTeam: boolean;
   isCaptain: boolean;
   profileComplete: boolean;
-  /** 配戴中、而且目前仍符合條件的稱號 */
+  /** 配戴中、而且目前仍可顯示的稱號 */
   title: TitleRef | null;
+  /** 目前選定的稱號；停用時 title 為 null，這裡仍保留選定 */
+  equippedTitleId: string | null;
+  /** 管理員發送、可自行配戴的稱號 */
+  customTitles: CustomTitleConfig[];
   /** 有套用時，頭像改用本賽季戰隊名次框，稱號與暱稱特效維持不變 */
   teamFrame: boolean;
   /** 所屬戰隊在本賽季的前三名；不是前三名或沒有戰隊時為 null */

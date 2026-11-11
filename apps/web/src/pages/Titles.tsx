@@ -1,4 +1,5 @@
 import { MyAvatarFrames } from '../components/MyAvatarFrames';
+import { MyCustomTitles } from '../components/MyCustomTitles';
 import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type TeamFrameRank, type TitleBoard, type TitleView } from '@funplanet/shared';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
@@ -259,6 +260,7 @@ export function TitlesPage() {
       {data && member && signedIn && (
         <Nameplate member={member} board={data} glint={justEquipped} busy={frame.pending} error={frame.error} onTeamFrame={onTeamFrame} />
       )}
+      {member && <MyCustomTitles member={member} onSaved={(next) => { setMember(next); if (data) board.setData({ ...data, equippedId: next.title?.id ?? null }); }} />}
       {member && <MyAvatarFrames member={member} onSaved={setMember} />}
       {data && !member && (
         <p className={styles.guest}>

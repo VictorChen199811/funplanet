@@ -1,4 +1,5 @@
 import { ownedAvatarFrames } from './avatarFrames.js';
+import { ownedCustomTitles } from './customTitles.js';
 import type { Member, MyTeam } from '@funplanet/shared';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
@@ -63,6 +64,8 @@ export async function toMember(user: MemberUser): Promise<Member> {
     isCaptain: team?.captainUserId === user.id,
     profileComplete: user.profileCompletedAt !== null,
     title: user.equippedTitleId ? ((await equippedTitles([user.id])).get(user.id) ?? null) : null,
+    equippedTitleId: user.equippedTitleId,
+    customTitles: await ownedCustomTitles(user.id),
     teamFrame: user.teamFrame,
     equippedFrameId: user.equippedFrameId,
     avatarFrames: await ownedAvatarFrames(user.id),

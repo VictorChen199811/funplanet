@@ -154,6 +154,6 @@ export function titleAppearance(title?: TitleRef | null) {
   return title && Object.hasOwn(TITLE_APPEARANCES, title.id) ? TITLE_APPEARANCES[title.id] : undefined;
 }
 
-export function appearanceStyle(appearance: TitleAppearance): CSSProperties {
+export function appearanceStyle(appearance: { color: string; ink: string }): CSSProperties {
   return { '--identity-color': appearance.color, '--identity-ink': appearance.ink } as CSSProperties;
 }
