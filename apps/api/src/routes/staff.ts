@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
 import { endSession, endStaffSessions, requireStaff, startSession, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
-import { entries, events, matches, seasons, staffAccounts, teams, users, venues } from '../db/schema.js';
+import { entries, events, matches, oauthAccounts, seasons, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
 import { adjustSeasonPoints, playerSeasonLedger, seasonPointAudit } from '../services/points.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
@@ -577,6 +577,63 @@ staffRouter.post(
 );
 
 /* ---------- 選手與戰隊 ---------- */
+
+const MEMBER_PAGE_SIZE = 40;
+
+staffRouter.get(
+  '/members',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const q = parse(z.object({ q: z.string().trim().max(40).default(''), page: z.coerce.number().int().positive().default(1) }), req.query);
+    const pattern = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    const where = q.q
+      ? or(ilike(users.displayName, pattern), ilike(users.memberNo, pattern), ilike(users.email, pattern), ilike(users.instagram, pattern))
+      : undefined;
+    const [summary] = await db
+      .select({
+        total: sql<number>`count(*)::int`,
+        incomplete: sql<number>`count(*) filter (where ${users.profileCompletedAt} is null)::int`,
+      })
+      .from(users)
+      .where(where);
+    const rows = await db
+      .select({
+        user: users,
+        teamName: teams.name,
+        provider: sql<string | null>`(
+          select ${oauthAccounts.provider} from ${oauthAccounts}
+          where ${oauthAccounts.userId} = ${users.id}
+          order by case when ${oauthAccounts.provider} = 'google' then 0 else 1 end
+          limit 1
+        )`,
+      })
+      .from(users)
+      .leftJoin(teams, eq(users.teamId, teams.id))
+      .where(where)
+      .orderBy(desc(users.id))
+      .limit(MEMBER_PAGE_SIZE)
+      .offset((q.page - 1) * MEMBER_PAGE_SIZE);
+    res.json({
+      total: summary?.total ?? 0,
+      incomplete: summary?.incomplete ?? 0,
+      page: q.page,
+      pageSize: MEMBER_PAGE_SIZE,
+      items: rows.map((r) => ({
+        id: r.user.id,
+        memberNo: r.user.memberNo,
+        displayName: r.user.displayName,
+        email: r.user.email,
+        instagram: r.user.instagram,
+        teamId: r.user.teamId,
+        teamName: r.teamName,
+        pointBalance: r.user.pointBalance,
+        provider: r.provider,
+        profileComplete: r.user.profileCompletedAt !== null,
+        createdAt: r.user.createdAt.toISOString(),
+      })),
+    });
+  }),
+);
 
 staffRouter.get(
   '/players',

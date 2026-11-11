@@ -10,9 +10,9 @@ import { Accounts } from './Accounts';
 import { EventForm } from './EventForm';
 import { ManageEvent } from './ManageEvent';
 import { MatchScore } from './MatchScore';
+import { Members } from './Members';
 import { Missions } from './Missions';
 import { Overview } from './Overview';
-import { Players } from './Players';
 import { PointLedger } from './PointLedger';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
@@ -163,7 +163,7 @@ function Profile() {
 const NAV: { to: string; label: string; role: StaffRole; end?: boolean }[] = [
   { to: '/admin', label: '今日', role: 'referee', end: true },
   { to: '/admin/referee', label: '判分', role: 'referee' },
-  { to: '/admin/players', label: '選手', role: 'staff' },
+  { to: '/admin/members', label: '會員', role: 'staff' },
   { to: '/admin/teams', label: '戰隊', role: 'staff' },
   { to: '/admin/redemptions', label: '兌換', role: 'staff' },
   { to: '/admin/accounts', label: '帳號', role: 'admin' },
@@ -249,7 +249,8 @@ export default function AdminApp() {
           <Route path="events/:id" element={<ManageEvent />} />
           <Route path="events/:id/edit" element={<Guard role="staff"><EventForm /></Guard>} />
           <Route path="events/:id/scan" element={<Guard role="staff"><Scan /></Guard>} />
-          <Route path="players" element={<Guard role="staff"><Players /></Guard>} />
+          <Route path="members" element={<Guard role="staff"><Members /></Guard>} />
+          <Route path="players" element={<Navigate to="/admin/members" replace />} />
           <Route path="teams" element={<Guard role="staff"><Teams /></Guard>} />
           <Route path="accounts" element={<Guard role="admin"><Accounts /></Guard>} />
           <Route path="points" element={<Guard role="admin"><SeasonPoints /></Guard>} />
