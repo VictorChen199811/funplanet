@@ -1,5 +1,5 @@
 import { MISSION_KIND_LABELS, MISSION_KINDS, type MissionKind, type StaffMission } from '@funplanet/shared';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, patch, post } from '../lib/api';
@@ -60,9 +60,16 @@ function period(m: StaffMission): string {
 
 function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | null; onSaved: (m: StaffMission) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);
-  const save = useAction(() =>
-    editing ? patch<StaffMission>(`/staff/missions/${editing.id}`, payload(draft)) : post<StaffMission>('/staff/missions', { kind: draft.kind, ...payload(draft) }),
-  );
+  const [file, setFile] = useState<File | null>(null);
+  const save = useAction(async () => {
+    const saved = editing
+      ? await patch<StaffMission>(`/staff/missions/${editing.id}`, payload(draft))
+      : await post<StaffMission>('/staff/missions', { kind: draft.kind, ...payload(draft) });
+    if (!file) return saved;
+    const body = new FormData();
+    body.append('image', file);
+    return api<StaffMission>(`/staff/missions/${saved.id}/image`, { method: 'POST', body });
+  });
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -110,6 +117,11 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
         <label className="field">
           <span className="field-label">結束時間</span>
           <input className="input" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
+        </label>
+        <label className="field">
+          <span className="field-label">任務圖</span>
+          <input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <span className="field-hint">PNG、JPG 或 WebP，2MB 以內。上傳後顯示在任務左側。{editing?.imageUrl ? '選了新圖會取代舊圖。' : ''}</span>
         </label>
       </div>
       <label className="field" style={{ marginTop: 'var(--space-4)' }}>
@@ -215,6 +227,15 @@ export function Missions() {
   const list = useResource<StaffMission[]>('/staff/missions');
   const [editing, setEditing] = useState<StaffMission | 'new' | null>(null);
   const [showing, setShowing] = useState<StaffMission | null>(null);
+  const [zoomed, setZoomed] = useState<StaffMission | null>(null);
+  const zoomRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = zoomRef.current;
+    if (!dialog) return;
+    if (zoomed && !dialog.open) dialog.showModal();
+    if (!zoomed && dialog.open) dialog.close();
+  }, [zoomed]);
   const toggle = useAction((m: StaffMission) => patch<StaffMission>(`/staff/missions/${m.id}`, { active: !m.active }));
 
   const replace = (m: StaffMission) => {
@@ -272,8 +293,17 @@ export function Missions() {
               {list.data.map((m) => (
                 <tr key={m.id} className={m.active ? undefined : styles.off}>
                   <td data-label="任務">
-                    <strong>{m.title}</strong>
-                    <div className="muted">更新於 {formatDateTime(m.updatedAt)}</div>
+                    <span className={styles.productCell}>
+                      {m.imageUrl && (
+                        <button type="button" className={styles.thumbButton} aria-haspopup="dialog" aria-label={`放大「${m.title}」的圖片`} onClick={() => setZoomed(m)}>
+                          <img className={styles.thumb} src={m.imageUrl} alt="" />
+                        </button>
+                      )}
+                      <span className={styles.nameBlock}>
+                        <strong>{m.title}</strong>
+                        <span className="muted">更新於 {formatDateTime(m.updatedAt)}</span>
+                      </span>
+                    </span>
                   </td>
                   <td data-label="類型">{MISSION_KIND_LABELS[m.kind]}</td>
                   <td data-label="規則">{rule(m)}</td>
@@ -311,6 +341,27 @@ export function Missions() {
           </table>
         </div>
       )}
+
+      <dialog
+        ref={zoomRef}
+        className={styles.viewer}
+        aria-label={zoomed ? `「${zoomed.title}」的圖片` : '任務圖片'}
+        onClose={() => setZoomed(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setZoomed(null);
+        }}
+      >
+        {zoomed?.imageUrl && (
+          <button type="button" className={styles.viewerImage} aria-label="關閉放大圖片" onClick={() => setZoomed(null)}>
+            <img src={zoomed.imageUrl} alt="" />
+          </button>
+        )}
+        <form method="dialog" className={styles.viewerBar}>
+          <button type="submit" className="btn btn-small">
+            關閉
+          </button>
+        </form>
+      </dialog>
     </div>
   );
 }

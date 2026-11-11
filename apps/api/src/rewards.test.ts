@@ -146,6 +146,29 @@ describe('QR 任務', () => {
     expect(results.filter((r) => r.status === 200)).toHaveLength(2);
   });
 
+  it('可以上傳任務圖，商城會帶出圖片網址', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const { id } = await qrMission(admin);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+    await desk.post(`/api/staff/missions/${id}/image`).attach('image', png, { filename: 'a.png', contentType: 'image/png' }).expect(403);
+    await admin
+      .post(`/api/staff/missions/${id}/image`)
+      .attach('image', Buffer.from('GIF89a'), { filename: 'a.gif', contentType: 'image/gif' })
+      .expect(400);
+
+    const uploaded = await admin.post(`/api/staff/missions/${id}/image`).attach('image', png, { filename: 'a.png', contentType: 'image/png' }).expect(200);
+    expect(uploaded.body.imageUrl).toMatch(/^\/uploads\/mission-.+\.png$/);
+
+    const shop = await request(app).get('/api/members/shop').expect(200);
+    expect(shop.body.missions.find((m: { id: number }) => m.id === id).imageUrl).toBe(uploaded.body.imageUrl);
+
+    const replaced = await admin.post(`/api/staff/missions/${id}/image`).attach('image', png, { filename: 'b.jpg', contentType: 'image/jpeg' }).expect(200);
+    expect(replaced.body.imageUrl).toMatch(/^\/uploads\/mission-.+\.jpg$/);
+    expect(replaced.body.imageUrl).not.toBe(uploaded.body.imageUrl);
+  });
+
   it('連續送錯碼會被暫時擋下', async () => {
     const p = await member('阿光');
     for (let i = 0; i < 10; i++) expect((await p.post('/api/members/missions/claim').send({ code: `FPM1.1.bad${i}` })).status).toBe(400);

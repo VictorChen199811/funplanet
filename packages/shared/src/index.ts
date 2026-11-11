@@ -556,6 +556,7 @@ export interface MissionView {
   kind: MissionKind;
   title: string;
   description: string;
+  imageUrl: string | null;
   points: number;
   config: MissionConfig;
   startsAt: string | null;
