@@ -45,6 +45,8 @@ export const seasons = pgTable('seasons', {
   startsAt: ts('starts_at').notNull(),
   endsAt: ts('ends_at').notNull(),
   announcement: text('announcement').notNull().default(''),
+  /** 前台活動頁的公告圖 */
+  posterPath: text('poster_path'),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
   createdAt: createdAt(),

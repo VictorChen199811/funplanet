@@ -50,7 +50,8 @@ const upload = multer({
     destination: env.uploadDir,
     filename: (_req, file, cb) => {
       const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
-      cb(null, `event-${randomToken(9)}${ext}`);
+      const prefix = file.fieldname === 'poster' ? 'poster' : 'event';
+      cb(null, `${prefix}-${randomToken(9)}${ext}`);
     },
   }),
   limits: { fileSize: 2 * 1024 * 1024, files: 12 },
@@ -885,12 +886,17 @@ const seasonSchema = z.object({
   pointsRule: pointsRuleSchema.nullable().default(null),
 });
 
+const seasonView = (row: typeof seasons.$inferSelect) => ({
+  ...toSeason(row),
+  pointsRule: normalizePointsRule(row.pointsRule ?? DEFAULT_POINTS_RULE),
+});
+
 staffRouter.get(
   '/seasons',
   handle(async (req, res) => {
     requireStaff(req, 'staff');
     const rows = await db.select().from(seasons).orderBy(desc(seasons.startsAt));
-    res.json(rows.map((s) => ({ ...toSeason(s), pointsRule: normalizePointsRule(s.pointsRule ?? DEFAULT_POINTS_RULE) })));
+    res.json(rows.map(seasonView));
   }),
 );
 
@@ -901,7 +907,7 @@ staffRouter.post(
     const body = parse(seasonSchema, req.body);
     if (body.endsAt <= body.startsAt) throw badRequest('結束日期需晚於開始日期');
     const [created] = await db.insert(seasons).values(body).returning();
-    res.status(201).json({ ...toSeason(created!), pointsRule: normalizePointsRule(created!.pointsRule) });
+    res.status(201).json(seasonView(created!));
   }),
 );
 
@@ -913,7 +919,46 @@ staffRouter.patch(
     const [updated] = await db.update(seasons).set(body).where(eq(seasons.id, idParam(req))).returning();
     if (!updated) throw notFound('找不到這個賽季');
     if (updated.endsAt <= updated.startsAt) throw badRequest('結束日期需晚於開始日期');
-    res.json({ ...toSeason(updated), pointsRule: normalizePointsRule(updated.pointsRule) });
+    res.json(seasonView(updated));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/poster',
+  (req, _res, next) => {
+    try {
+      requireStaff(req, 'admin');
+      next();
+    } catch (err) {
+      next(err);
+    }
+  },
+  upload.single('poster'),
+  handle(async (req, res) => {
+    const id = idParam(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
+    if (!season) {
+      await unlink(file.path).catch(() => {});
+      throw notFound('找不到這個賽季');
+    }
+    const [updated] = await db.update(seasons).set({ posterPath: file.filename }).where(eq(seasons.id, id)).returning();
+    if (season.posterPath) await unlink(path.join(env.uploadDir, season.posterPath)).catch(() => {});
+    res.json(seasonView(updated!));
+  }),
+);
+
+staffRouter.delete(
+  '/seasons/:id/poster',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const id = idParam(req);
+    const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
+    if (!season) throw notFound('找不到這個賽季');
+    const [updated] = await db.update(seasons).set({ posterPath: null }).where(eq(seasons.id, id)).returning();
+    if (season.posterPath) await unlink(path.join(env.uploadDir, season.posterPath)).catch(() => {});
+    res.json(seasonView(updated!));
   }),
 );
 

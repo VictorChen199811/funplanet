@@ -2,7 +2,7 @@ import type { Season, Venue } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
-import { patch, post, put } from '../lib/api';
+import { api, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { dateKey } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
@@ -24,7 +24,6 @@ interface SeasonForm {
   name: string;
   startsOn: string;
   endsOn: string;
-  announcement: string;
   individual: number;
   team: number;
   bands: BandForm[];
@@ -40,7 +39,6 @@ const toForm = (s: StaffSeason): SeasonForm => ({
   name: s.name,
   startsOn: dateKey(s.startsAt),
   endsOn: dateKey(s.endsAt),
-  announcement: s.announcement,
   individual: s.qualifiers.individual,
   team: s.qualifiers.team,
   bands: s.pointsRule.bands.map((b) => ({ max: b.maxParticipants === null ? '' : String(b.maxParticipants), table: b.table.join(', ') })),
@@ -52,18 +50,80 @@ const parseList = (text: string) =>
     .filter(Boolean)
     .map(Number);
 
-function SeasonEditor({ season, onSaved, onCancel }: { season: StaffSeason | null; onSaved: () => void; onCancel?: () => void }) {
+function PosterField({ season, onChanged }: { season: StaffSeason; onChanged: (next: StaffSeason) => void }) {
+  const upload = useAction((file: File) => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('只接受 PNG、JPG 或 WebP 圖片');
+    if (file.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
+    const body = new FormData();
+    body.append('poster', file);
+    return api<StaffSeason>(`/staff/seasons/${season.id}/poster`, { method: 'POST', body });
+  });
+  const remove = useAction(() => api<StaffSeason>(`/staff/seasons/${season.id}/poster`, { method: 'DELETE' }));
+
+  return (
+    <div className="field">
+      <span className="field-label">活動圖</span>
+      <span className="field-hint">顯示在前台「活動」頁。PNG、JPG 或 WebP，2MB 以內。</span>
+      {season.posterUrl ? (
+        <img className={styles.poster} src={season.posterUrl} alt={`${season.name}的活動圖`} />
+      ) : (
+        <p className="muted">還沒有活動圖。</p>
+      )}
+      <div className="cluster">
+        <label className="btn btn-outline btn-small">
+          {upload.pending ? '上傳中' : season.posterUrl ? '更換圖片' : '上傳圖片'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="visually-hidden"
+            disabled={upload.pending}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              const next = await upload.run(file);
+              if (next) onChanged(next);
+            }}
+          />
+        </label>
+        {season.posterUrl && (
+          <button
+            type="button"
+            className="btn-link"
+            disabled={remove.pending}
+            onClick={async () => {
+              const next = await remove.run();
+              if (next) onChanged(next);
+            }}
+          >
+            移除圖片
+          </button>
+        )}
+      </div>
+      {(upload.error || remove.error) && <ErrorNote message={upload.error ?? remove.error ?? ''} />}
+    </div>
+  );
+}
+
+function SeasonEditor({
+  season,
+  onSaved,
+  onCancel,
+  onPoster,
+}: {
+  season: StaffSeason | null;
+  onSaved: () => void;
+  onCancel?: () => void;
+  onPoster?: (next: StaffSeason) => void;
+}) {
   const [form, setForm] = useState<SeasonForm>(() =>
-    season
-      ? toForm(season)
-      : { name: '', startsOn: '', endsOn: '', announcement: '', individual: 6, team: 4, bands: defaultBands },
+    season ? toForm(season) : { name: '', startsOn: '', endsOn: '', individual: 6, team: 4, bands: defaultBands },
   );
   const save = useAction(() => {
     const body = {
       name: form.name,
       startsAt: new Date(`${form.startsOn}T00:00:00+08:00`).toISOString(),
       endsAt: new Date(`${form.endsOn}T23:59:59+08:00`).toISOString(),
-      announcement: form.announcement,
       qualifiers: { individual: form.individual, team: form.team },
       pointsRule: {
         bands: form.bands.map((b) => ({
@@ -114,11 +174,11 @@ function SeasonEditor({ season, onSaved, onCancel }: { season: StaffSeason | nul
           <input className="input" type="date" value={form.endsOn} required onChange={(e) => setForm({ ...form, endsOn: e.target.value })} />
         </label>
       </div>
-      <label className="field">
-        <span className="field-label">活動公告</span>
-        <span className="field-hint">顯示在前台「活動」頁，可以寫季後賽日期與規則。</span>
-        <textarea className="textarea" rows={4} maxLength={4000} value={form.announcement} onChange={(e) => setForm({ ...form, announcement: e.target.value })} />
-      </label>
+      {season ? (
+        <PosterField season={season} onChanged={(next) => onPoster?.(next)} />
+      ) : (
+        <p className="field-hint">建立賽季後可以上傳活動圖，圖片會顯示在前台「活動」頁。</p>
+      )}
 
       <fieldset className="form-grid">
         <legend className="field-label">季後賽晉級名額（0 表示不開放）</legend>
@@ -276,6 +336,10 @@ export function Settings() {
                 <SeasonEditor
                   season={s}
                   onCancel={() => setEditing(null)}
+                  onPoster={(next) => {
+                    seasons.setData((seasons.data ?? []).map((row) => (row.id === next.id ? next : row)));
+                    setChanged(true);
+                  }}
                   onSaved={() => {
                     setEditing(null);
                     setChanged(true);
