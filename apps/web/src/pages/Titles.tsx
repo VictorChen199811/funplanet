@@ -1,10 +1,12 @@
-import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type TitleBoard, type TitleView } from '@funplanet/shared';
+import { MyAvatarFrames } from '../components/MyAvatarFrames';
+import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type TeamFrameRank, type TitleBoard, type TitleView } from '@funplanet/shared';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
 import { Avatar } from '../components/Avatar';
 import { Nickname } from '../components/Nickname';
+import { wornTeamFrame } from '../components/teamFrames';
 import { titleAppearance } from '../components/titleAppearance';
 import { put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -137,12 +139,22 @@ function AppearancePreview({ title, member, equipped, busy, error, onEquip, onCl
   );
 }
 
-function Nameplate({ member, board, glint }: { member: Member; board: TitleBoard; glint: boolean }) {
+const FRAME_PLACE: Record<TeamFrameRank, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
+
+function Nameplate({ member, board, glint, busy, error, onTeamFrame }: {
+  member: Member;
+  board: TitleBoard;
+  glint: boolean;
+  busy: boolean;
+  error: string | null;
+  onTeamFrame: (teamFrame: boolean) => void;
+}) {
   const got = board.titles.filter((t) => t.unlocked).length;
+  const place = member.teamFrameRank ? FRAME_PLACE[member.teamFrameRank] : null;
   return (
     <section className={styles.plate} aria-label="你的稱號">
       <div className={styles.plateHero}>
-        <Avatar src={member.avatarUrl} name={member.displayName} title={member.title} size={80} />
+        <Avatar src={member.avatarUrl} name={member.displayName} title={member.title} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} size={80} />
         <p className={styles.plateName}>
           <Nickname name={member.displayName} title={member.title} />
           {member.title ? (
@@ -155,6 +167,32 @@ function Nameplate({ member, board, glint }: { member: Member; board: TitleBoard
       <p className={styles.plateMeta}>
         已取得 <span className="num">{got}</span> / <span className="num">{board.titles.length}</span> 個稱號。配戴時會同步套用專屬頭像框與暱稱特效。
       </p>
+      <div className={styles.actions}>
+        {member.equippedFrameId ? (
+          <><span className={styles.wearing}>已選擇自訂頭像框</span><button type="button" className="btn-link" disabled={busy} onClick={() => onTeamFrame(false)}>改回稱號頭像框</button></>
+        ) : member.teamFrame ? (
+          <>
+            <span className={styles.wearing}>戰隊頭像框使用中</span>
+            <button type="button" className="btn-link" disabled={busy} onClick={() => onTeamFrame(false)}>
+              改回稱號頭像框
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-outline btn-small" disabled={busy || !place} onClick={() => onTeamFrame(true)}>
+            套用戰隊頭像框
+          </button>
+        )}
+      </div>
+      <p className={styles.plateHint}>
+        {member.teamFrame && !place
+          ? '本賽季戰隊不是前三名，頭像暫時沿用稱號頭像框。'
+          : place
+            ? `本賽季戰隊是${place}。`
+            : member.team
+              ? '戰隊目前不是本賽季前三名。'
+              : '加入戰隊後才能套用戰隊頭像框。'}
+      </p>
+      {error && <ErrorNote message={error} />}
     </section>
   );
 }
@@ -174,6 +212,7 @@ export function TitlesPage() {
   const [justEquipped, setJustEquipped] = useState(false);
   const [preview, setPreview] = useState<TitleView | null>(null);
   const equip = useAction((titleId: string | null) => put<Member>('/members/me/title', { titleId }));
+  const frame = useAction((teamFrame: boolean) => put<Member>('/members/me/frame', { teamFrame }));
   const data = board.data;
   const signedIn = Boolean(data?.signedIn && member);
 
@@ -183,6 +222,11 @@ export function TitlesPage() {
     setMember(m);
     setJustEquipped(true);
     board.setData({ ...data, equippedId: m.title?.id ?? null });
+  };
+
+  const onTeamFrame = async (teamFrame: boolean) => {
+    const m = await frame.run(teamFrame);
+    if (m) setMember(m);
   };
 
   const shown = (data?.titles ?? []).filter((t) => (filter === 'got' ? t.unlocked : filter === 'todo' ? !t.unlocked : true));
@@ -212,7 +256,10 @@ export function TitlesPage() {
       {board.loading && !data && <Loading label="正在載入稱號" />}
       {board.error && <ErrorNote message={board.error} onRetry={board.reload} />}
 
-      {data && member && signedIn && <Nameplate member={member} board={data} glint={justEquipped} />}
+      {data && member && signedIn && (
+        <Nameplate member={member} board={data} glint={justEquipped} busy={frame.pending} error={frame.error} onTeamFrame={onTeamFrame} />
+      )}
+      {member && <MyAvatarFrames member={member} onSaved={setMember} />}
       {data && !member && (
         <p className={styles.guest}>
           每個稱號都有專屬頭像框與暱稱特效。可以先預覽，<Link to="/account?next=/titles">登入</Link>後查看解鎖進度並配戴。

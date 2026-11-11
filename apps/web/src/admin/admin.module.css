@@ -112,16 +112,113 @@
 
 @media (min-width: 900px) {
   .bar {
+    flex-wrap: nowrap;
     gap: var(--space-2) var(--space-6);
     padding: var(--space-2) var(--space-5);
   }
 
+  .brand,
+  .user {
+    flex: none;
+  }
+
   .nav {
     order: 0;
-    flex-basis: auto;
+    flex: 1 1 auto;
+    min-width: 0;
     margin-inline: 0;
     padding-inline: 0;
     gap: var(--space-5);
+  }
+
+  /* 工作台在桌面用滿版。表單欄數固定，避免 auto-fit 在寬螢幕拆成一排細欄，把賽制、積分這類整段設定擠進一格 */
+  .main :global(.page),
+  .main :global(.page-wide) {
+    max-width: none;
+    width: 100%;
+  }
+
+  .main :global(.form-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .main :global(.form-grid) > * {
+    min-width: 0;
+  }
+
+  .main :global(.form-grid) > :global(fieldset),
+  .main :global(.form-grid) > :global(.check),
+  .main :global(.form-grid) > :global(.cluster),
+  .main :global(.form-grid) > :global(.field):has(:global(.textarea)) {
+    grid-column: 1 / -1;
+  }
+
+  .main :global(.form-grid) > :global(.cluster):not(:has(:global(.btn))),
+  .main :global(fieldset) > :global(.cluster) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .main :global(.input),
+  .main :global(.select),
+  .main :global(.textarea) {
+    min-width: 0;
+  }
+
+  /* fieldset 當 grid 容器時，欄寬會縮成內容寬，整段設定看起來沒排開 */
+  .main :global(fieldset.form-grid) {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: end;
+    gap: var(--space-4) var(--space-5);
+  }
+
+  .main :global(fieldset.form-grid) > :global(legend),
+  .main :global(fieldset.form-grid) > :global(.cluster),
+  .main :global(fieldset.form-grid) > :global(p),
+  .main :global(fieldset.form-grid) > :global(.field-hint),
+  .main :global(fieldset.form-grid) > :global(.check),
+  .main :global(fieldset.form-grid) > :global(.btn-link) {
+    flex: 1 0 100%;
+  }
+
+  .main :global(fieldset.form-grid) > :global(.btn-link) {
+    flex: 0 0 auto;
+  }
+
+  .main :global(fieldset.form-grid) > :global(.field) {
+    flex: 1 1 16rem;
+    max-width: calc(50% - var(--space-3));
+  }
+}
+
+@media (min-width: 1280px) {
+  .main :global(.page),
+  .main :global(.page-wide) {
+    padding-inline: var(--space-6);
+  }
+
+  .main :global(.form-grid) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .main :global(.form-grid) > :global(.cluster) {
+    grid-column: span 2;
+  }
+
+  .main :global(.form-grid) > :global(.cluster):has(:global(.btn)) {
+    grid-column: 1 / -1;
+  }
+
+  .main :global(fieldset.form-grid) > :global(.cluster),
+  .main :global(fieldset.form-grid) > :global(.field-hint),
+  .main :global(fieldset.form-grid) > :global(.check),
+  .main :global(fieldset.form-grid) > :global(p),
+  .main :global(fieldset.form-grid) > :global(.btn-link) {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 
@@ -189,6 +286,46 @@
   height: auto;
   border: 1px solid var(--ink);
   background: var(--wash);
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.pair {
+  display: grid;
+  gap: var(--space-4) var(--space-5);
+  grid-column: 1 / -1;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.prizeList {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  list-style: none;
+}
+
+.prizeList li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(10rem, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.prizeHead {
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.prizeRank {
+  font-weight: 600;
 }
 
 .photoGrid {

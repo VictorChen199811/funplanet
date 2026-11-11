@@ -274,6 +274,61 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
   );
 }
 
+function EventCover({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEventDetail) => void }) {
+  const upload = useAction((file: File) => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('只接受 PNG、JPG 或 WebP 圖片');
+    if (file.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
+    const body = new FormData();
+    body.append('cover', file);
+    return api<StaffEventDetail>(`/staff/events/${e.id}/cover`, { method: 'POST', body });
+  });
+  const remove = useAction(() => api<StaffEventDetail>(`/staff/events/${e.id}/cover`, { method: 'DELETE' }));
+
+  return (
+    <section className="section" aria-labelledby="event-cover">
+      <h2 id="event-cover" className="section-title">
+        頂端圖片
+      </h2>
+      <div className="stack">
+        <p className="field-hint">顯示在這場賽事頁的最上方。PNG、JPG 或 WebP，2MB 以內。</p>
+        {e.coverUrl ? <img className={styles.poster} src={e.coverUrl} alt={`${e.name}的頂端圖片`} /> : <p className="muted">還沒有頂端圖片。</p>}
+        <div className="cluster">
+          <label className="btn btn-outline btn-small">
+            {upload.pending ? '上傳中' : e.coverUrl ? '更換圖片' : '上傳圖片'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="visually-hidden"
+              disabled={upload.pending}
+              onChange={async (ev) => {
+                const file = ev.target.files?.[0];
+                ev.target.value = '';
+                if (!file) return;
+                const next = await upload.run(file);
+                if (next) onChange(next);
+              }}
+            />
+          </label>
+          {e.coverUrl && (
+            <button
+              type="button"
+              className="btn-link"
+              disabled={remove.pending}
+              onClick={async () => {
+                const next = await remove.run();
+                if (next) onChange(next);
+              }}
+            >
+              移除圖片
+            </button>
+          )}
+        </div>
+        {(upload.error || remove.error) && <ErrorNote message={upload.error ?? remove.error ?? ''} />}
+      </div>
+    </section>
+  );
+}
+
 function EventPhotos({ e, canEdit, onChange }: { e: StaffEventDetail; canEdit: boolean; onChange: (d: StaffEventDetail) => void }) {
   const [pendingRemove, setPendingRemove] = useState<number | null>(null);
   const upload = useAction((files: File[]) => {
@@ -416,6 +471,7 @@ export function ManageEvent() {
       </div>
       {exportRoster.error && <ErrorNote message={exportRoster.error} />}
 
+      {staff && <EventCover e={e} onChange={res.setData} />}
       {(staff || e.photos.length > 0) && <EventPhotos e={e} canEdit={staff} onChange={res.setData} />}
 
       <Counts e={e} />

@@ -2,12 +2,12 @@ import type { Member, PlayerRanking, TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
 import { TitleBadge } from '../components/TitleBadge';
 import { useApp } from '../lib/app';
-import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './Rankings.module.css';
 
@@ -16,50 +16,46 @@ function Rung({
   avatar,
   name,
   sub,
-  profile,
   points,
+  href,
   detail,
 }: {
   rank: number;
   avatar: ReactNode;
   name: ReactNode;
   sub: ReactNode;
-  profile?: ReactNode;
   points: number;
-  detail: ReactNode;
+  href?: string;
+  detail?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const body = (
+    <>
+      <span className={`${styles.rank} num`}>{rank}</span>
+      {avatar}
+      <span className={styles.who}>
+        <span className={styles.name}>{name}</span>
+        <span className={styles.sub}>{sub}</span>
+      </span>
+      <span className={`${styles.points} num`}>
+        {points}
+        <span className={styles.unit}>分</span>
+      </span>
+    </>
+  );
   return (
     <li className={rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung}>
-      <button type="button" className={styles.head} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className={`${styles.rank} num`}>{rank}</span>
-        {avatar}
-        <span className={styles.who}>
-          <span className={styles.name}>{name}</span>
-          <span className={styles.sub}>{sub}</span>
-        </span>
-        <span className={`${styles.points} num`}>
-          {points}
-          <span className={styles.unit}>分</span>
-        </span>
-      </button>
-      {profile && <div className={styles.profile}>{profile}</div>}
-      {open && <div className={styles.detail}>{detail}</div>}
-    </li>
-  );
-}
-
-function playerProfile(p: PlayerRanking) {
-  if (!p.instagram && !p.bio) return null;
-  return (
-    <>
-      {p.instagram && (
-        <a className={styles.instagram} href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
-          @{p.instagram}
-        </a>
+      {href ? (
+        <Link to={href} className={styles.head}>
+          {body}
+        </Link>
+      ) : (
+        <button type="button" className={styles.head} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {body}
+        </button>
       )}
-      {p.bio && <p className={styles.bio}>{p.bio}</p>}
-    </>
+      {open && detail && <div className={styles.detail}>{detail}</div>}
+    </li>
   );
 }
 
@@ -82,41 +78,6 @@ function playerSub(p: PlayerRanking) {
   );
 }
 
-function playerRecords(p: PlayerRanking) {
-  return (
-    <table className="table">
-      <caption className="visually-hidden">{p.name} 的賽事紀錄</caption>
-      <thead>
-        <tr>
-          <th scope="col">日期</th>
-          <th scope="col">賽事</th>
-          <th scope="col">名次</th>
-          <th scope="col">積分</th>
-        </tr>
-      </thead>
-      <tbody>
-        {p.records.map((r, i) => (
-          <tr key={r.eventId ? `e-${r.eventId}` : `a-${r.date}-${i}`}>
-            <td className="num">{formatMonthDay(r.date)}</td>
-            <td>{r.eventId ? <Link to={`/events/${r.eventId}`}>{r.eventName}</Link> : r.eventName}</td>
-            <td className="num">
-              {r.eventId ? (
-                <>
-                  {r.rank}
-                  <span className="muted"> / {r.participants}</span>
-                </>
-              ) : (
-                '—'
-              )}
-            </td>
-            <td className="num">{r.points > 0 ? `+${r.points}` : r.points}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }) {
   return (
     <span className={styles.name}>
@@ -134,12 +95,11 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
         <Rung
           key={p.userId}
           rank={p.rank}
-          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} />}
+          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
           name={<PlayerName player={p} yours={p.userId === mineId} />}
           points={p.points}
           sub={playerSub(p)}
-          profile={playerProfile(p)}
-          detail={playerRecords(p)}
+          href={`/players/${p.userId}`}
         />
       ))}
     </ol>
@@ -174,7 +134,7 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
         <Rung
           key={t.teamId}
           rank={t.rank}
-          avatar={<Avatar src={t.logoUrl} name={t.name} size={44} />}
+          avatar={<Avatar src={t.logoUrl} name={t.name} size={44} frame={teamRankFrame(t.rank)} />}
           name={t.name}
           points={t.points}
           sub={`${t.members.length} 位隊員得分`}
@@ -186,7 +146,7 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
                   .sort((a, b) => b.points - a.points)
                   .map((m) => (
                     <li key={m.userId}>
-                      <span>{m.name}</span>
+                      <Link to={`/players/${m.userId}`}>{m.name}</Link>
                       <span className="num">{m.points} 分</span>
                     </li>
                   ))}
@@ -213,10 +173,12 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const needle = query.trim();
   const shownPlayers = players.data?.filter((p) => (needle ? matchesName(p, needle) : true));
   const mine = member ? players.data?.find((p) => p.userId === member.id) : undefined;
+  const season = config.seasons.find((s) => s.id === seasonId);
 
   return (
     <div className="page">
       <h1 className="page-title">排名</h1>
+      {season?.rankingUrl && <img className={styles.banner} src={season.rankingUrl} alt={`${season.name}的排名圖`} />}
       <nav className="tabs" aria-label="排名類型">
         <NavLink to="/rankings" end className="tab">
           個人
@@ -238,7 +200,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
 
       <p className={styles.note}>
         {kind === 'players'
-          ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手查看每場紀錄。'
+          ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
           : '戰隊積分是隊員在賽季中取得的積分總和。點選戰隊查看介紹與隊員得分。'}
       </p>
 

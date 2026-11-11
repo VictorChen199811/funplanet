@@ -1,3 +1,4 @@
+import { listAvatarFrames } from './avatarFrames.js';
 import type { PublicConfig, Season, TeamSummary, Venue } from '@funplanet/shared';
 import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
@@ -21,6 +22,7 @@ export function toSeason(row: typeof seasons.$inferSelect): Season {
     endsAt: row.endsAt.toISOString(),
     announcement: row.announcement,
     posterUrl: logoUrl(row.posterPath),
+    rankingUrl: logoUrl(row.rankingPath),
     qualifiers: { individual: asSlots(row.qualifiers.individual), team: asSlots(row.qualifiers.team) },
   };
 }
@@ -64,6 +66,7 @@ export async function getPublicConfig(): Promise<PublicConfig> {
     currentSeason(),
   ]);
   return {
+    avatarFrames: await listAvatarFrames(),
     venues: venueRows,
     seasons: seasonRows.map(toSeason),
     currentSeasonId: current?.id ?? null,

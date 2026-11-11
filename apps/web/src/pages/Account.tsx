@@ -1,7 +1,9 @@
+import { MyAvatarFrames } from '../components/MyAvatarFrames';
 import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type Notification } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { wornTeamFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
 import { HomeScreenGuide } from '../components/HomeScreenGuide';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
@@ -129,7 +131,7 @@ function AvatarField({ member, onSaved }: { member: Member; onSaved: (m: Member)
       <span className="field-label">頭像</span>
       <span className="field-hint">預設使用 Google 頭像。可以上傳 PNG、JPG 或 WebP，2MB 以內，建議正方形。</span>
       <div className="cluster">
-        <Avatar src={member.avatarUrl} name={member.displayName} size={56} title={member.title} />
+        <Avatar src={member.avatarUrl} name={member.displayName} size={56} title={member.title} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
         <label className="btn btn-outline btn-small">
           {upload.pending ? '上傳中' : '上傳頭像'}
           <input
@@ -607,7 +609,7 @@ export function AccountPage() {
             <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={176} height={176} />
             <div className={styles.passText}>
               <div className={styles.passHead}>
-                <Avatar src={member.avatarUrl} name={member.displayName} size={44} title={member.title} />
+                <Avatar src={member.avatarUrl} name={member.displayName} size={44} title={member.title} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
                 <h2 id="pass-title" className={styles.passName}>
                   <Nickname name={member.displayName} title={member.title} />
                 </h2>
@@ -678,6 +680,7 @@ export function AccountPage() {
         <div className={styles.panel} role="tabpanel" id="account-panel-profile" aria-labelledby="account-tab-profile">
           <div className={styles.stack}>
             <AvatarField member={member} onSaved={setMember} />
+            <MyAvatarFrames member={member} onSaved={setMember} />
             <div className="field">
               <span className="field-label">稱號</span>
               <span className="field-hint">配戴稱號會同步套用專屬頭像框與暱稱特效，顯示在個人頁與排名。</span>

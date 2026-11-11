@@ -1,0 +1,47 @@
+import type { PlayerProfile } from '@funplanet/shared';
+import { Link, useParams } from 'react-router';
+import { Avatar } from '../components/Avatar';
+import { teamRankFrame } from '../components/teamFrames';
+import { Nickname } from '../components/Nickname';
+import { TitleBadge } from '../components/TitleBadge';
+import { ErrorNote, Loading } from '../components/marks';
+import { useResource } from '../lib/hooks';
+import { NotFoundPage } from './NotFound';
+import styles from './Player.module.css';
+
+export function PlayerPage() {
+  const { id } = useParams();
+  const player = useResource<PlayerProfile>(id ? `/dojo/players/${id}` : null);
+  if (player.status === 404) return <NotFoundPage />;
+  if (!player.data) {
+    return <div className="page">{player.error ? <ErrorNote message={player.error} onRetry={player.reload} /> : <Loading label="正在載入簡介" />}</div>;
+  }
+  const p = player.data;
+  return (
+    <div className="page">
+      <Link to="/rankings" className={styles.back}>
+        回到排名
+      </Link>
+      <header className={styles.identity}>
+        <Avatar src={p.avatarUrl} name={p.name} size={96} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
+        <div>
+          <h1 className="page-title">
+            <Nickname name={p.name} title={p.title} />
+          </h1>
+          {p.title && <TitleBadge title={p.title} />}
+          {p.teamName && <p className={styles.team}>{p.teamName}</p>}
+        </div>
+      </header>
+      {p.instagram && (
+        <a className={styles.instagram} href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
+          <span className={styles.igLabel}>Instagram</span>
+          <span className={styles.handle}>@{p.instagram}</span>
+        </a>
+      )}
+      <section className={styles.about}>
+        <h2 className="section-title">自我介紹</h2>
+        {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手還沒有寫簡介。</p>}
+      </section>
+    </div>
+  );
+}

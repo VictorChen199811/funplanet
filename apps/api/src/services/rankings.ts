@@ -1,66 +1,17 @@
-import { aggregatePlayers, aggregateTeams, type EventResult } from '@funplanet/domain';
-import type { Activity, PlayerRanking, TeamRanking } from '@funplanet/shared';
-import { and, eq, inArray, isNotNull, type SQL } from 'drizzle-orm';
+import { wornCustomFrameIds } from './avatarFrames.js';
+import { aggregatePlayers, aggregateTeams } from '@funplanet/domain';
+import type { Activity, PlayerProfile, PlayerRanking, TeamRanking } from '@funplanet/shared';
+import { eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { entries, events, seasonPointAdjustments, seasons, teams, users } from '../db/schema.js';
+import { seasons, teams, users } from '../db/schema.js';
 import { notFound } from '../http.js';
-import { logoUrl, toSeason } from './config.js';
+import { currentSeason, logoUrl, toSeason } from './config.js';
 import { avatarOf } from './members.js';
+import { seasonResults, type RankingFilter } from './seasonResults.js';
+import { wornTeamFrameRanks } from './teamFrames.js';
 import { equippedTitles } from './titles.js';
 
-export interface RankingFilter {
-  seasonId: number;
-  venueId?: string;
-}
-
-async function seasonResults(filter: RankingFilter): Promise<EventResult[]> {
-  const where: SQL[] = [eq(events.seasonId, filter.seasonId), eq(events.state, 'finished'), isNotNull(entries.finalRank)];
-  if (filter.venueId) where.push(eq(events.venueId, filter.venueId));
-  const rows = await db
-    .select({ entry: entries, event: events })
-    .from(entries)
-    .innerJoin(events, eq(entries.eventId, events.id))
-    .where(and(...where));
-
-  const people = new Map<number, Set<number>>();
-  const best = new Map<string, (typeof rows)[number]>();
-  for (const r of rows) {
-    people.set(r.event.id, (people.get(r.event.id) ?? new Set()).add(r.entry.userId));
-    const key = `${r.event.id}:${r.entry.userId}`;
-    const kept = best.get(key);
-    if (!kept || r.entry.finalRank! < kept.entry.finalRank!) best.set(key, r);
-  }
-  const participants = new Map([...people].map(([eventId, ids]) => [eventId, ids.size] as const));
-
-  const eventResults: EventResult[] = [...best.values()].map((r) => ({
-    eventId: r.event.id,
-    eventName: r.event.name,
-    date: r.event.startsAt.toISOString(),
-    venueId: r.event.venueId,
-    participants: participants.get(r.event.id) ?? 0,
-    userId: r.entry.userId,
-    teamId: r.entry.teamId,
-    rank: r.entry.finalRank!,
-    points: r.entry.points ?? 0,
-    kind: 'event',
-  }));
-
-  const adjRows = await db.select().from(seasonPointAdjustments).where(eq(seasonPointAdjustments.seasonId, filter.seasonId));
-  const adjustments: EventResult[] = adjRows.map((a) => ({
-    eventId: null,
-    eventName: '積分調整',
-    date: a.createdAt.toISOString(),
-    venueId: '',
-    participants: 0,
-    userId: a.userId,
-    teamId: a.teamId,
-    rank: 0,
-    points: a.delta,
-    kind: 'adjustment',
-  }));
-
-  return [...eventResults, ...adjustments];
-}
+export type { RankingFilter };
 
 export async function playerRankings(filter: RankingFilter): Promise<PlayerRanking[]> {
   const totals = aggregatePlayers(await seasonResults(filter));
@@ -79,7 +30,8 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
     .leftJoin(teams, eq(users.teamId, teams.id))
     .where(inArray(users.id, totals.map((t) => t.userId)));
   const byId = new Map(people.map((p) => [p.id, p] as const));
-  const titles = await equippedTitles(totals.map((t) => t.userId));
+  const userIds = totals.map((t) => t.userId);
+  const [titles, frames, customFrames] = await Promise.all([equippedTitles(userIds), wornTeamFrameRanks(userIds, filter.seasonId), wornCustomFrameIds(userIds)]);
   return totals.map((t) => {
     const person = byId.get(t.userId);
     return {
@@ -89,6 +41,8 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
       avatarUrl: person ? avatarOf(person) : null,
       teamName: person?.teamName ?? null,
       title: titles.get(t.userId) ?? null,
+      teamFrameRank: frames.get(t.userId) ?? null,
+      equippedFrameId: customFrames.get(t.userId) ?? null,
       instagram: person?.instagram ?? '',
       bio: person?.bio ?? '',
       points: t.points,
@@ -106,6 +60,40 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
       })),
     };
   });
+}
+
+export async function playerProfile(userId: number): Promise<PlayerProfile> {
+  const [person] = await db
+    .select({
+      id: users.id,
+      name: users.displayName,
+      avatarUrl: users.avatarUrl,
+      avatarPath: users.avatarPath,
+      instagram: users.instagram,
+      bio: users.bio,
+      teamName: teams.name,
+    })
+    .from(users)
+    .leftJoin(teams, eq(users.teamId, teams.id))
+    .where(eq(users.id, userId));
+  if (!person) throw notFound('找不到這位選手');
+  const season = await currentSeason();
+  const [titles, frames, customFrames] = await Promise.all([
+    equippedTitles([userId]),
+    season ? wornTeamFrameRanks([userId], season.id) : Promise.resolve(new Map()),
+    wornCustomFrameIds([userId]),
+  ]);
+  return {
+    id: person.id,
+    name: person.name,
+    avatarUrl: avatarOf(person),
+    bio: person.bio,
+    instagram: person.instagram,
+    teamName: person.teamName,
+    title: titles.get(userId) ?? null,
+    teamFrameRank: frames.get(userId) ?? null,
+    equippedFrameId: customFrames.get(userId) ?? null,
+  };
 }
 
 export async function teamRankings(filter: RankingFilter): Promise<TeamRanking[]> {

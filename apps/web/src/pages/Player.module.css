@@ -1,0 +1,55 @@
+.back {
+  display: inline-block;
+  margin-bottom: var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--gray);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.identity :global(.page-title) {
+  margin-bottom: var(--space-1);
+}
+
+.team {
+  margin-top: var(--space-2);
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.instagram {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.about {
+  margin-top: var(--space-5);
+}
+
+.about :global(.section-title) {
+  margin-bottom: var(--space-2);
+}
+
+.igLabel {
+  color: var(--gray);
+}
+
+.handle {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.bio {
+  max-width: 34em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
