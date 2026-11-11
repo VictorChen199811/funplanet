@@ -1,9 +1,11 @@
+import { ownedAvatarFrames } from './avatarFrames.js';
 import type { Member, MyTeam } from '@funplanet/shared';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, oauthAccounts, teams, users } from '../db/schema.js';
 import type { MemberUser } from '../auth/session.js';
-import { logoUrl, toTeamSummary } from './config.js';
+import { currentSeason, logoUrl, toTeamSummary } from './config.js';
+import { availableTeamFrameRank } from './teamFrames.js';
 import { equippedTitles } from './titles.js';
 
 export function formatMemberNo(id: number): string {
@@ -46,6 +48,7 @@ export async function teamRoster(user: MemberUser): Promise<MyTeam | null> {
 
 export async function toMember(user: MemberUser): Promise<Member> {
   const team = user.teamId ? (await db.select().from(teams).where(eq(teams.id, user.teamId)))[0] ?? null : null;
+  const season = await currentSeason();
   return {
     id: user.id,
     memberNo: user.memberNo,
@@ -60,6 +63,10 @@ export async function toMember(user: MemberUser): Promise<Member> {
     isCaptain: team?.captainUserId === user.id,
     profileComplete: user.profileCompletedAt !== null,
     title: user.equippedTitleId ? ((await equippedTitles([user.id])).get(user.id) ?? null) : null,
+    teamFrame: user.teamFrame,
+    equippedFrameId: user.equippedFrameId,
+    avatarFrames: await ownedAvatarFrames(user.id),
+    teamFrameRank: await availableTeamFrameRank(user.id, season?.id ?? null),
     pointBalance: user.pointBalance,
   };
 }

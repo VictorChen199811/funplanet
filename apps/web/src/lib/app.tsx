@@ -1,5 +1,6 @@
+import { useAvatarFrames } from '../components/avatarFrameConfig';
 import type { Member, PublicConfig } from '@funplanet/shared';
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useResource } from './hooks';
 
 interface AppState {
@@ -15,6 +16,8 @@ const AppContext = createContext<AppState | null>(null);
 export function AppProvider({ config, children }: { config: PublicConfig; children: ReactNode }) {
   const me = useResource<Member | null>('/members/me');
   const member = me.data ?? null;
+  const { update } = useAvatarFrames();
+  useEffect(() => { member?.avatarFrames.forEach(update); }, [member, update]);
   const setData = me.setData;
   const setMember = useCallback((m: Member | null) => setData(m), [setData]);
 

@@ -444,6 +444,10 @@ describe('賽季積分', () => {
     await player.patch('/api/members/me').send({ displayName: '阿光', instagram: 'aguang', bio: '新手' }).expect(200);
     const withProfile = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
     expect(withProfile.body[0]).toMatchObject({ instagram: 'aguang', bio: '新手' });
+    const profile = await request(app).get(`/api/dojo/players/${me.body.id}`).expect(200);
+    expect(profile.body).toMatchObject({ id: me.body.id, name: '阿光', instagram: 'aguang', bio: '新手', teamName: null });
+    expect(profile.body).not.toHaveProperty('email');
+    await request(app).get('/api/dojo/players/999999').expect(404);
   });
 });
 
@@ -470,6 +474,56 @@ describe('選手戰隊', () => {
     expect(cleared.body.team).toBeNull();
     expect(cleared.body.canChooseTeam).toBe(false);
     await player.put('/api/members/me/team').send({ teamId: blue!.id }).expect(403);
+  });
+
+  it('本賽季前三名戰隊可以套用戰隊頭像框，稱號維持不變', async () => {
+    const [gold, silver, none] = await db.insert(teams).values([{ name: '金隊' }, { name: '銀隊' }, { name: '無分隊' }]).returning();
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '頭像框賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const leader = await member('金隊選手');
+    const runner = await member('銀隊選手');
+    const bench = await member('無分選手');
+    const outsider = await member('路人');
+    const lead = await leader.put('/api/members/me/team').send({ teamId: gold!.id }).expect(200);
+    await runner.put('/api/members/me/team').send({ teamId: silver!.id }).expect(200);
+    await bench.put('/api/members/me/team').send({ teamId: none!.id }).expect(200);
+    expect(lead.body).toMatchObject({ teamFrame: false, teamFrameRank: null });
+
+    const admin = await staff('admin');
+    const adjust = (userId: number, delta: number) =>
+      admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId, delta, reason: '補登', applyToTeam: true }).expect(201);
+    await adjust(lead.body.id, 10);
+    const runnerMe = await runner.get('/api/members/me').expect(200);
+    await adjust(runnerMe.body.id, 4);
+
+    const ready = await leader.get('/api/members/me').expect(200);
+    expect(ready.body.teamFrameRank).toBe(1);
+    expect((await runner.get('/api/members/me')).body.teamFrameRank).toBe(2);
+    expect((await bench.get('/api/members/me')).body.teamFrameRank).toBeNull();
+
+    await outsider.put('/api/members/me/frame').send({ teamFrame: true }).expect(400);
+    await bench.put('/api/members/me/frame').send({ teamFrame: true }).expect(400);
+
+    const titled = await leader.put('/api/members/me/title').send({ titleId: 'team-points-5' }).expect(200);
+    const worn = await leader.put('/api/members/me/frame').send({ teamFrame: true }).expect(200);
+    expect(worn.body).toMatchObject({
+      teamFrame: true,
+      teamFrameRank: 1,
+      title: titled.body.title,
+    });
+
+    const profile = await request(app).get(`/api/dojo/players/${lead.body.id}`).expect(200);
+    expect(profile.body.teamFrameRank).toBe(1);
+    expect((await request(app).get(`/api/dojo/players/${runnerMe.body.id}`)).body.teamFrameRank).toBeNull();
+    const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
+    expect(ranking.body.find((row: { userId: number }) => row.userId === lead.body.id).teamFrameRank).toBe(1);
+    expect(ranking.body.find((row: { userId: number }) => row.userId === runnerMe.body.id).teamFrameRank).toBeNull();
+
+    const removed = await leader.put('/api/members/me/frame').send({ teamFrame: false }).expect(200);
+    expect(removed.body).toMatchObject({ teamFrame: false, teamFrameRank: 1, title: titled.body.title });
+    expect((await request(app).get(`/api/dojo/players/${lead.body.id}`)).body.teamFrameRank).toBeNull();
   });
 
   it('工作人員可以翻會員清單，裁判不行', async () => {
@@ -519,6 +573,31 @@ describe('選手戰隊', () => {
       .attach('logo', Buffer.from('not-an-image'), { filename: 'mark.png', contentType: 'image/png' })
       .expect(403);
     await mate.patch('/api/members/captain/team').send({ description: '不行' }).expect(403);
+  });
+
+  it('管理介面的戰隊人數會跟著加入與換隊更新', async () => {
+    const [red, blue] = await db.insert(teams).values([{ name: '紅隊' }, { name: '藍隊' }]).returning();
+    const admin = await staff('admin');
+    const counts = async () => {
+      const list = await admin.get('/api/staff/teams').expect(200);
+      expect(list.headers['cache-control']).toBe('private, no-store');
+      return Object.fromEntries((list.body as { name: string; members: number }[]).map((t) => [t.name, t.members]));
+    };
+
+    expect(await counts()).toMatchObject({ 紅隊: 0, 藍隊: 0 });
+
+    const player = await member('新人');
+    const joined = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const mate = await member('隊友');
+    await mate.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    expect(await counts()).toMatchObject({ 紅隊: 2, 藍隊: 0 });
+
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: joined.body.id }).expect(200);
+    const listed = await admin.get('/api/staff/teams').expect(200);
+    expect(listed.body.find((t: { id: number }) => t.id === red!.id)).toMatchObject({ members: 2, captainName: '新人' });
+
+    await admin.patch(`/api/staff/players/${joined.body.id}`).send({ teamId: blue!.id }).expect(200);
+    expect(await counts()).toMatchObject({ 紅隊: 1, 藍隊: 1 });
   });
 
   it('只有管理員能改戰隊名稱，工作人員仍可停用', async () => {
@@ -667,5 +746,77 @@ describe('賽季活動圖', () => {
     expect(removed.body.posterUrl).toBeNull();
     const after = await request(app).get(`/api/dojo/activities?season=${created.body.id}`).expect(200);
     expect(after.body.season.posterUrl).toBeNull();
+  });
+});
+
+describe('頁首圖片', () => {
+  it('賽事與排名的最上方可以上傳並移除', async () => {
+    const eventId = await openEvent(8);
+    const admin = await staff('admin');
+    expect((await request(app).get(`/api/dojo/events/${eventId}`)).body.coverUrl).toBeNull();
+
+    await staff('ref1').then((ref) =>
+      ref.post(`/api/staff/events/${eventId}/cover`).attach('cover', PNG, { filename: 'a.png', contentType: 'image/png' }).expect(403),
+    );
+    const rejected = await admin
+      .post(`/api/staff/events/${eventId}/cover`)
+      .attach('cover', Buffer.from('GIF89a'), { filename: 'a.gif', contentType: 'image/gif' });
+    expect(rejected.status).toBe(400);
+
+    const uploaded = await admin
+      .post(`/api/staff/events/${eventId}/cover`)
+      .attach('cover', PNG, { filename: 'a.png', contentType: 'image/png' })
+      .expect(200);
+    expect(uploaded.body.coverUrl).toMatch(/^\/uploads\/cover-.+\.png$/);
+    expect((await request(app).get(`/api/dojo/events/${eventId}`)).body.coverUrl).toBe(uploaded.body.coverUrl);
+
+    const removed = await admin.delete(`/api/staff/events/${eventId}/cover`).expect(200);
+    expect(removed.body.coverUrl).toBeNull();
+
+    const created = await admin
+      .post('/api/staff/seasons')
+      .send({
+        name: '排名圖賽季',
+        startsAt: new Date(Date.now() - 86400000).toISOString(),
+        endsAt: new Date(Date.now() + 86400000).toISOString(),
+        announcement: '',
+        qualifiers: { individual: 0, team: 0 },
+        pointsRule: null,
+      })
+      .expect(201);
+    expect(created.body.rankingUrl).toBeNull();
+    await staff('ref1').then((ref) =>
+      ref.post(`/api/staff/seasons/${created.body.id}/ranking`).attach('ranking', PNG, { filename: 'a.png', contentType: 'image/png' }).expect(403),
+    );
+
+    const ranking = await admin
+      .post(`/api/staff/seasons/${created.body.id}/ranking`)
+      .attach('ranking', PNG, { filename: 'a.png', contentType: 'image/png' })
+      .expect(200);
+    expect(ranking.body.rankingUrl).toMatch(/^\/uploads\/ranking-.+\.png$/);
+    expect(ranking.body.posterUrl).toBeNull();
+    const config = await request(app).get('/api/dojo/config').expect(200);
+    expect(config.body.seasons.find((s: { id: number }) => s.id === created.body.id).rankingUrl).toBe(ranking.body.rankingUrl);
+
+    const cleared = await admin.delete(`/api/staff/seasons/${created.body.id}/ranking`).expect(200);
+    expect(cleared.body.rankingUrl).toBeNull();
+  });
+});
+
+describe('獎項', () => {
+  it('以清單保存，賽事頁逐項顯示', async () => {
+    const eventId = await openEvent(8);
+    const admin = await staff('admin');
+    const prizes = [{ name: '鮫鯊狂鱗' }, { name: '貼紙' }];
+    const saved = await admin.patch(`/api/staff/events/${eventId}`).send({ prizes }).expect(200);
+    expect(saved.body.prizes).toEqual(prizes);
+    const pub = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(pub.body.prizes).toEqual(prizes);
+
+    const missing = await admin.patch(`/api/staff/events/${eventId}`).send({ prizes: [{ name: '' }] });
+    expect(missing.status).toBe(400);
+
+    const cleared = await admin.patch(`/api/staff/events/${eventId}`).send({ prizes: [] }).expect(200);
+    expect(cleared.body.prizes).toEqual([]);
   });
 });

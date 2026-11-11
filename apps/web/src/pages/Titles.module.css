@@ -46,6 +46,16 @@
   font-size: var(--fs-sm);
 }
 
+.plateHint {
+  max-width: 34em;
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.plate .actions {
+  margin-top: 0;
+}
+
 .guest {
   margin-bottom: var(--space-6);
 }

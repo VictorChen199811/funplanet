@@ -5,6 +5,15 @@
   color: var(--gray);
 }
 
+.cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--space-4);
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+
 .head {
   display: grid;
   gap: var(--space-3);
@@ -232,6 +241,36 @@
 .subTitle {
   font-size: var(--fs-sm);
   margin: var(--space-4) 0 var(--space-1);
+}
+
+.prizes {
+  list-style: none;
+  margin-top: var(--space-3);
+  border: 1px solid var(--line);
+}
+
+.prizeHead,
+.prize {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-3);
+}
+
+.prizeHead {
+  background: var(--wash);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+
+.prize + .prize,
+.prizeHead + .prize {
+  border-top: 1px solid var(--line);
+}
+
+.prizeLabel {
+  font-weight: 600;
 }
 
 .pre {

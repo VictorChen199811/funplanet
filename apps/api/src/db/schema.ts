@@ -1,6 +1,7 @@
 import type {
   EntryStatus,
   EventFormat,
+  EventPrize,
   EventState,
   FinishType,
   FormatOptions,
@@ -47,6 +48,8 @@ export const seasons = pgTable('seasons', {
   announcement: text('announcement').notNull().default(''),
   /** 前台活動頁的公告圖 */
   posterPath: text('poster_path'),
+  /** 前台排名頁最上方的圖片，個人與戰隊排名共用 */
+  rankingPath: text('ranking_path'),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
   createdAt: createdAt(),
@@ -80,6 +83,9 @@ export const users = pgTable('users', {
   teamChosenAt: ts('team_chosen_at'),
   /** 對應 @funplanet/domain 的 TITLES；顯示前會再確認仍符合條件 */
   equippedTitleId: text('equipped_title_id'),
+  /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
+  teamFrame: boolean('team_frame').notNull().default(false),
+  equippedFrameId: text('equipped_frame_id'),
   /** 積分商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
   pointBalance: integer('point_balance').notNull().default(0),
   profileCompletedAt: ts('profile_completed_at'),
@@ -141,13 +147,15 @@ export const events = pgTable(
       .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 }),
     capacity: integer('capacity').notNull().default(32),
     entryFee: integer('entry_fee').notNull().default(0),
-    prizes: text('prizes').notNull().default(''),
+    prizes: jsonb('prizes').$type<EventPrize[]>().notNull().default([]),
     description: text('description').notNull().default(''),
     registrationOpensAt: ts('registration_opens_at'),
     registrationClosesAt: ts('registration_closes_at'),
     publicRoster: boolean('public_roster').notNull().default(true),
     rosterBuiltAt: ts('roster_built_at'),
     finalizedAt: ts('finalized_at'),
+    /** 前台這場賽事頁最上方的圖片 */
+    coverPath: text('cover_path'),
     createdAt: createdAt(),
   },
   (t) => [index('events_starts_idx').on(t.startsAt)],
@@ -401,3 +409,20 @@ export const notifications = pgTable(
   },
   (t) => [index('notifications_user_idx').on(t.userId, sql`${t.createdAt} desc`)],
 );
+
+/** Built-in overrides and administrator-created frames. */
+export const avatarFrames = pgTable('avatar_frames', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  enabled: boolean('enabled').notNull().default(true),
+  staticPath: text('static_path'),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userAvatarFrames = pgTable('user_avatar_frames', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  frameId: text('frame_id').notNull().references(() => avatarFrames.id, { onDelete: 'cascade' }),
+  grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.frameId] }), index('user_avatar_frames_frame_idx').on(t.frameId)]);

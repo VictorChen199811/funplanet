@@ -1,4 +1,4 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, type EventBoard, type EventDetail, type EventPhoto, type MyEntry } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, FORMAT_LABELS, prizePlace, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
@@ -288,6 +288,23 @@ function ActivityPhotos({ name, photos }: { name: string; photos: EventPhoto[] }
   );
 }
 
+function PrizeList({ prizes }: { prizes: EventPrize[] }) {
+  return (
+    <ul className={styles.prizes}>
+      <li className={styles.prizeHead}>
+        <span>獎項</span>
+        <span>獎品</span>
+      </li>
+      {prizes.map((prize, index) => (
+        <li key={`${prize.name}-${index}`} className={styles.prize}>
+          <span className={styles.prizeLabel}>{prizePlace(index)}</span>
+          <span>{prize.name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function EventPage() {
   const { id } = useParams();
   const { config } = useApp();
@@ -312,6 +329,7 @@ export function EventPage() {
       <Link to="/" className={styles.back}>
         所有賽事
       </Link>
+      {e.coverUrl && <img className={styles.cover} src={e.coverUrl} alt={`${e.name}的公告圖`} />}
       <header className={styles.head}>
         <p className={styles.when}>
           <span className={`${styles.time} num`}>{formatTime(e.startsAt)}</span>
@@ -375,16 +393,19 @@ export function EventPage() {
         </section>
       )}
 
+      {e.prizes.length > 0 && (
+        <section className="section" aria-labelledby="prizes-title">
+          <h2 id="prizes-title" className="section-title">
+            獎項
+          </h2>
+          <PrizeList prizes={e.prizes} />
+        </section>
+      )}
+
       <div className={styles.columns}>
         <section className="section">
           <h2 className="section-title">賽制</h2>
           <p>{formatRule(e)}</p>
-          {e.prizes && (
-            <>
-              <h3 className={styles.subTitle}>獎品</h3>
-              <p className={styles.pre}>{e.prizes}</p>
-            </>
-          )}
           {e.description && (
             <>
               <h3 className={styles.subTitle}>說明</h3>

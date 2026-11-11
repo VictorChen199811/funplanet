@@ -1,0 +1,58 @@
+import type { EventResult } from '@funplanet/domain';
+import { and, eq, isNotNull, type SQL } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import { entries, events, seasonPointAdjustments } from '../db/schema.js';
+
+export interface RankingFilter {
+  seasonId: number;
+  venueId?: string;
+}
+
+export async function seasonResults(filter: RankingFilter): Promise<EventResult[]> {
+  const where: SQL[] = [eq(events.seasonId, filter.seasonId), eq(events.state, 'finished'), isNotNull(entries.finalRank)];
+  if (filter.venueId) where.push(eq(events.venueId, filter.venueId));
+  const rows = await db
+    .select({ entry: entries, event: events })
+    .from(entries)
+    .innerJoin(events, eq(entries.eventId, events.id))
+    .where(and(...where));
+
+  const people = new Map<number, Set<number>>();
+  const best = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    people.set(r.event.id, (people.get(r.event.id) ?? new Set()).add(r.entry.userId));
+    const key = `${r.event.id}:${r.entry.userId}`;
+    const kept = best.get(key);
+    if (!kept || r.entry.finalRank! < kept.entry.finalRank!) best.set(key, r);
+  }
+  const participants = new Map([...people].map(([eventId, ids]) => [eventId, ids.size] as const));
+
+  const eventResults: EventResult[] = [...best.values()].map((r) => ({
+    eventId: r.event.id,
+    eventName: r.event.name,
+    date: r.event.startsAt.toISOString(),
+    venueId: r.event.venueId,
+    participants: participants.get(r.event.id) ?? 0,
+    userId: r.entry.userId,
+    teamId: r.entry.teamId,
+    rank: r.entry.finalRank!,
+    points: r.entry.points ?? 0,
+    kind: 'event',
+  }));
+
+  const adjRows = await db.select().from(seasonPointAdjustments).where(eq(seasonPointAdjustments.seasonId, filter.seasonId));
+  const adjustments: EventResult[] = adjRows.map((a) => ({
+    eventId: null,
+    eventName: '積分調整',
+    date: a.createdAt.toISOString(),
+    venueId: '',
+    participants: 0,
+    userId: a.userId,
+    teamId: a.teamId,
+    rank: 0,
+    points: a.delta,
+    kind: 'adjustment',
+  }));
+
+  return [...eventResults, ...adjustments];
+}

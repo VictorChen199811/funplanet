@@ -1,11 +1,16 @@
-import { EVENT_FORMATS, FORMAT_LABELS, type EventFormat, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
+import { EVENT_FORMATS, FORMAT_LABELS, prizePlace, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
-import { patch, post } from '../lib/api';
+import { api, patch, post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { fromLocalInput, toLocalInput } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import styles from './admin.module.css';
+
+interface PrizeDraft {
+  name: string;
+}
 
 interface FormState {
   name: string;
@@ -19,9 +24,11 @@ interface FormState {
   registrationOpensAt: string;
   registrationClosesAt: string;
   publicRoster: boolean;
-  prizes: string;
+  prizes: PrizeDraft[];
   description: string;
 }
+
+const emptyPrize = (): PrizeDraft => ({ name: '' });
 
 function blank(venueId: string, seasonId: number | null): FormState {
   return {
@@ -36,7 +43,7 @@ function blank(venueId: string, seasonId: number | null): FormState {
     registrationOpensAt: '',
     registrationClosesAt: '',
     publicRoster: true,
-    prizes: '',
+    prizes: [emptyPrize()],
     description: '',
   };
 }
@@ -54,13 +61,32 @@ function fromEvent(e: StaffEventDetail): FormState {
     registrationOpensAt: toLocalInput(e.registrationOpensAt),
     registrationClosesAt: toLocalInput(e.registrationClosesAt),
     publicRoster: e.publicRoster,
-    prizes: e.prizes,
+    prizes: e.prizes.length > 0 ? e.prizes.map(toDraft) : [emptyPrize()],
     description: e.description,
   };
 }
 
+function toDraft(prize: EventPrize): PrizeDraft {
+  return { name: prize.name };
+}
+
+function toPrizes(rows: PrizeDraft[]): EventPrize[] {
+  let end = rows.length;
+  while (end > 0 && !rows[end - 1]!.name.trim()) end -= 1;
+  const kept = rows.slice(0, end);
+  const missing = kept.findIndex((row) => !row.name.trim());
+  if (missing >= 0) throw new Error(`請填寫${prizePlace(missing)}的獎品`);
+  return kept.map((row) => ({ name: row.name.trim() }));
+}
+
 function optionalNumber(value: string): number | null {
   return value === '' ? null : Number(value);
+}
+
+function imageError(file: File): string | null {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return '只接受 PNG、JPG 或 WebP 圖片';
+  if (file.size > 2 * 1024 * 1024) return '圖片不可超過 2MB';
+  return null;
 }
 
 export function EventForm() {
@@ -69,24 +95,52 @@ export function EventForm() {
   const navigate = useNavigate();
   const existing = useResource<StaffEventDetail>(id ? `/staff/events/${id}` : null);
   const [form, setForm] = useState<FormState | null>(id ? null : blank(config.venues[0]?.id ?? '', config.currentSeasonId));
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [removeCover, setRemoveCover] = useState(false);
 
   useEffect(() => {
     if (existing.data && !form) setForm(fromEvent(existing.data));
   }, [existing.data, form]);
 
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(coverFile);
+    setCoverPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [coverFile]);
+
   const save = useAction(async (f: FormState) => {
     const body = {
       ...f,
+      prizes: toPrizes(f.prizes),
       startsAt: fromLocalInput(f.startsAt),
       registrationOpensAt: fromLocalInput(f.registrationOpensAt),
       registrationClosesAt: fromLocalInput(f.registrationClosesAt),
     };
-    if (id) {
-      const locked = existing.data && existing.data.state === 'running';
+    const eventId = id ?? (createdId !== null ? String(createdId) : null);
+    let saved: StaffEventDetail;
+    if (eventId) {
+      const locked = existing.data?.state === 'running';
       const { format, formatOptions, ...rest } = body;
-      return patch<StaffEventDetail>(`/staff/events/${id}`, locked ? rest : { ...rest, format, formatOptions });
+      saved = await patch<StaffEventDetail>(`/staff/events/${eventId}`, locked ? rest : { ...rest, format, formatOptions });
+    } else {
+      saved = await post<StaffEventDetail>('/staff/events', body);
+      setCreatedId(saved.id);
     }
-    return post<StaffEventDetail>('/staff/events', body);
+    if (coverFile) {
+      const data = new FormData();
+      data.append('cover', coverFile);
+      saved = await api<StaffEventDetail>(`/staff/events/${saved.id}/cover`, { method: 'POST', body: data });
+    } else if (removeCover && existing.data?.coverUrl) {
+      saved = await api<StaffEventDetail>(`/staff/events/${saved.id}/cover`, { method: 'DELETE' });
+    }
+    return saved;
   });
 
   if (id && !form) return <div className="page">{existing.error ? <ErrorNote message={existing.error} /> : <Loading />}</div>;
@@ -102,6 +156,8 @@ export function EventForm() {
   }
 
   const formatLocked = existing.data?.state === 'running';
+  const savedAlready = id !== undefined || createdId !== null;
+  const shownCover = coverPreview ?? (removeCover ? null : (existing.data?.coverUrl ?? null));
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm({ ...form, [key]: value });
   const setOpt = <K extends keyof FormatOptions>(key: K, value: FormatOptions[K]) => setForm({ ...form, formatOptions: { ...form.formatOptions, [key]: value } });
   const thirdForced = (form.formatOptions.placings ?? 0) >= 3;
@@ -121,6 +177,50 @@ export function EventForm() {
           <span className="field-label">賽事名稱</span>
           <input className="input" value={form.name} maxLength={40} required onChange={(e) => set('name', e.target.value)} />
         </label>
+        <div className="field">
+          <span className="field-label">頂端圖片</span>
+          <span className="field-hint">顯示在這場賽事頁的最上方。PNG、JPG 或 WebP，2MB 以內。儲存時會一起上傳。</span>
+          {shownCover ? <img className={styles.poster} src={shownCover} alt="頂端圖片預覽" /> : <p className="muted">還沒有頂端圖片。</p>}
+          <div className="cluster">
+            <label className="btn btn-outline btn-small">
+              {shownCover ? '更換圖片' : '選擇圖片'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="visually-hidden"
+                disabled={save.pending}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  const problem = imageError(file);
+                  if (problem) {
+                    setCoverError(problem);
+                    return;
+                  }
+                  setCoverError(null);
+                  setRemoveCover(false);
+                  setCoverFile(file);
+                }}
+              />
+            </label>
+            {shownCover && (
+              <button
+                type="button"
+                className="btn-link"
+                disabled={save.pending}
+                onClick={() => {
+                  setCoverFile(null);
+                  setRemoveCover(true);
+                  setCoverError(null);
+                }}
+              >
+                移除圖片
+              </button>
+            )}
+          </div>
+          {coverError && <p className="field-hint">{coverError}</p>}
+        </div>
         <label className="field">
           <span className="field-label">賽季</span>
           <select className="select" value={form.seasonId ?? ''} onChange={(e) => set('seasonId', e.target.value ? Number(e.target.value) : null)}>
@@ -284,20 +384,60 @@ export function EventForm() {
           <input type="checkbox" checked={form.publicRoster} onChange={(e) => set('publicRoster', e.target.checked)} />
           公開報名名單
         </label>
-        <label className="field">
-          <span className="field-label">獎品</span>
-          <textarea className="textarea" rows={3} maxLength={2000} value={form.prizes} onChange={(e) => set('prizes', e.target.value)} />
-        </label>
+        <div className={`field ${styles.wide}`}>
+          <span className="field-label">獎項</span>
+          <span className="field-hint">前四名為冠軍、亞軍、季軍、殿軍，之後為第五名、第六名。刪掉中間一列後，後面的名次會往前補。</span>
+          <ul className={styles.prizeList}>
+            <li className={styles.prizeHead}>
+              <span>獎項</span>
+              <span>獎品</span>
+              <span />
+            </li>
+            {form.prizes.map((prize, index) => (
+              <li key={index}>
+                <span className={styles.prizeRank}>{prizePlace(index)}</span>
+                <label className="field">
+                  <input
+                    className="input"
+                    value={prize.name}
+                    maxLength={80}
+                    placeholder="新品陀螺"
+                    aria-label={`${prizePlace(index)}的獎品`}
+                    onChange={(e) =>
+                      set(
+                        'prizes',
+                        form.prizes.map((row, i) => (i === index ? { name: e.target.value } : row)),
+                      )
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-link"
+                  onClick={() => set('prizes', form.prizes.filter((_, i) => i !== index))}
+                >
+                  刪除
+                </button>
+              </li>
+            ))}
+          </ul>
+          {form.prizes.length < 20 && (
+            <button type="button" className="btn-link" onClick={() => set('prizes', [...form.prizes, emptyPrize()])}>
+              加一個獎項
+            </button>
+          )}
+        </div>
         <label className="field">
           <span className="field-label">說明</span>
           <textarea className="textarea" rows={4} maxLength={2000} value={form.description} onChange={(e) => set('description', e.target.value)} />
         </label>
         <div className="cluster">
           <button type="submit" className="btn" disabled={save.pending}>
-            {id ? '儲存變更' : '建立賽事'}
+            {savedAlready ? '儲存變更' : '建立賽事'}
           </button>
-          <Link to={id ? `/admin/events/${id}` : '/admin'}>不儲存離開</Link>
+          <Link to={id ? `/admin/events/${id}` : createdId !== null ? `/admin/events/${createdId}` : '/admin'}>不儲存離開</Link>
         </div>
+        {createdId !== null && save.error && <p className="field-hint">賽事已建立，這次圖片沒有上傳。可以再選一次後按儲存變更。</p>}
         {save.error && <ErrorNote message={save.error} />}
       </form>
     </div>

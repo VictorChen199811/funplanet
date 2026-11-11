@@ -1,3 +1,12 @@
+.banner {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: var(--space-3) 0 var(--space-5);
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -99,6 +108,7 @@
   font: inherit;
   color: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -167,27 +177,6 @@
   font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--gray);
-}
-
-.profile {
-  display: grid;
-  justify-items: start;
-  gap: 2px;
-  margin-top: calc(var(--space-2) * -1);
-  padding: 0 0 var(--space-3) var(--name-indent);
-  font-size: var(--fs-xs);
-}
-
-.instagram {
-  color: var(--text);
-  text-underline-offset: 0.2em;
-}
-
-.bio {
-  max-width: 34em;
-  color: var(--gray);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
 }
 
 .detail {

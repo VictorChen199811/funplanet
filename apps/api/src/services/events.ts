@@ -152,11 +152,12 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
   return {
     ...summary,
     description: event.description,
-    prizes: event.prizes,
+    prizes: event.prizes.flatMap((prize) => (prize.name ? [{ name: prize.name }] : [])),
     formatOptions: event.formatOptions,
     publicRoster: event.publicRoster,
     roster,
     photos,
+    coverUrl: logoUrl(event.coverPath),
     myEntries: mine.map(({ entry }) => ({
       id: entry.id,
       life: entry.life,

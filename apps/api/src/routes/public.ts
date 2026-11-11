@@ -4,7 +4,7 @@ import { badRequest, handle, idParam, parse } from '../http.js';
 import { currentSeason, getPublicConfig } from '../services/config.js';
 import { getEventDetail, listEvents } from '../services/events.js';
 import { getBoard } from '../services/matches.js';
-import { playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
+import { playerProfile, playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
 import { titleBoard } from '../services/titles.js';
 
 const filterSchema = z.object({
@@ -53,6 +53,13 @@ publicRouter.get(
   '/events/:id/board',
   handle(async (req, res) => {
     res.json(await getBoard(idParam(req)));
+  }),
+);
+
+publicRouter.get(
+  '/players/:id',
+  handle(async (req, res) => {
+    res.json(await playerProfile(idParam(req)));
   }),
 );
 

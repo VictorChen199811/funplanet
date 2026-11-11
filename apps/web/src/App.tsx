@@ -1,3 +1,4 @@
+import { AvatarFrameProvider } from './components/avatarFrameConfig';
 import type { PublicConfig } from '@funplanet/shared';
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
@@ -16,6 +17,7 @@ import { HomePage } from './pages/Home';
 import { PrivacyPage, TermsPage } from './pages/Legal';
 import { NotFoundPage } from './pages/NotFound';
 import { RankingsPage } from './pages/Rankings';
+import { PlayerPage } from './pages/Player';
 import { ShopPage } from './pages/Shop';
 import { ShopClaimPage } from './pages/ShopClaim';
 import { TitlesPage } from './pages/Titles';
@@ -49,6 +51,7 @@ export function App() {
   }
 
   return (
+    <AvatarFrameProvider frames={config.data.avatarFrames}>
     <AppProvider config={config.data}>
       <Watermark />
       <BrowserRouter>
@@ -68,6 +71,7 @@ export function App() {
             <Route path="events/:id" element={<EventPage />} />
             <Route path="activities" element={<ActivitiesPage />} />
             <Route path="rankings" element={<RankingsPage kind="players" />} />
+            <Route path="players/:id" element={<PlayerPage />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
             <Route path="titles" element={<TitlesPage />} />
             <Route path="shop" element={<ShopPage />} />
@@ -81,5 +85,6 @@ export function App() {
         </Routes>
       </BrowserRouter>
     </AppProvider>
+    </AvatarFrameProvider>
   );
 }
