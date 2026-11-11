@@ -81,7 +81,7 @@ export const users = pgTable('users', {
   teamId: integer('team_id').references(() => teams.id),
   /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
   teamChosenAt: ts('team_chosen_at'),
-  /** 對應 @funplanet/domain 的 TITLES；顯示前會再確認仍符合條件 */
+  /** 成就稱號或管理員發送的稱號；顯示前會再確認仍可配戴 */
   equippedTitleId: text('equipped_title_id'),
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
   teamFrame: boolean('team_frame').notNull().default(false),
@@ -426,3 +426,19 @@ export const userAvatarFrames = pgTable('user_avatar_frames', {
   grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
   grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.userId, t.frameId] }), index('user_avatar_frames_frame_idx').on(t.frameId)]);
+
+/** Administrator-created titles granted to specific members. */
+export const customTitles = pgTable('custom_titles', {
+  id: text('id').primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  staticPath: text('static_path').notNull(),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userCustomTitles = pgTable('user_custom_titles', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  titleId: text('title_id').notNull().references(() => customTitles.id, { onDelete: 'cascade' }),
+  grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.titleId] }), index('user_custom_titles_title_idx').on(t.titleId)]);

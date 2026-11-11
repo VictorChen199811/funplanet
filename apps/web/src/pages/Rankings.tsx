@@ -80,11 +80,11 @@ function playerSub(p: PlayerRanking) {
 
 function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }) {
   return (
-    <span className={styles.name}>
+    <>
       <Nickname name={player.name} title={player.title} />
       {player.title && <TitleBadge title={player.title} className={styles.title} />}
       {yours && <span className={styles.youMark}>你</span>}
-    </span>
+    </>
   );
 }
 

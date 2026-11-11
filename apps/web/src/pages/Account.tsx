@@ -1,4 +1,5 @@
 import { MyAvatarFrames } from '../components/MyAvatarFrames';
+import { MyCustomTitles } from '../components/MyCustomTitles';
 import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type Notification } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -680,10 +681,11 @@ export function AccountPage() {
         <div className={styles.panel} role="tabpanel" id="account-panel-profile" aria-labelledby="account-tab-profile">
           <div className={styles.stack}>
             <AvatarField member={member} onSaved={setMember} />
+            <MyCustomTitles member={member} onSaved={setMember} />
             <MyAvatarFrames member={member} onSaved={setMember} />
             <div className="field">
               <span className="field-label">稱號</span>
-              <span className="field-hint">配戴稱號會同步套用專屬頭像框與暱稱特效，顯示在個人頁與排名。</span>
+              <span className="field-hint">成就稱號會一併套用專屬頭像框與暱稱特效。管理員發送的稱號顯示上傳的圖片，頭像框與暱稱特效維持不變。</span>
               <p>
                 {member.title ? <TitleBadge title={member.title} /> : <span className="muted">還沒配戴稱號</span>}　<Link to="/titles">選擇稱號</Link>
               </p>

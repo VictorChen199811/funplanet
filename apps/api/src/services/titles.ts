@@ -13,6 +13,7 @@ import { and, count, countDistinct, eq, inArray, isNotNull } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
 import { badRequest } from '../http.js';
+import { equipGrantedTitle, wornCustomTitleRefs } from './customTitles.js';
 import type { NotificationInput } from './notify.js';
 
 /** 從已結算的賽事整理稱號判定需要的資料；跨賽季累計 */
@@ -193,7 +194,7 @@ export async function titleBoard(userId: number | null): Promise<TitleBoard> {
   };
 }
 
-/** 選手配戴中、而且目前仍持有的稱號；已卸任的職務稱號略過不顯示 */
+/** 選手配戴中、而且目前仍可顯示的稱號；已卸任的職務稱號與停用的管理員稱號略過 */
 export async function equippedTitles(userIds: number[]): Promise<Map<number, TitleRef>> {
   const shown = new Map<number, TitleRef>();
   if (userIds.length === 0) return shown;
@@ -202,17 +203,23 @@ export async function equippedTitles(userIds: number[]): Promise<Map<number, Tit
     .from(users)
     .where(and(inArray(users.id, userIds), isNotNull(users.equippedTitleId)));
   if (wearing.length === 0) return shown;
-  const held = await heldTitles(wearing.map((w) => w.id));
-  for (const w of wearing) {
-    const def = findTitle(w.titleId!);
-    if (def && held.get(w.id)!.has(def.id)) shown.set(w.id, titleRef(def));
+  const builtin = wearing.filter((row) => findTitle(row.titleId!));
+  const custom = wearing.filter((row) => !findTitle(row.titleId!));
+  const [held, granted] = await Promise.all([
+    heldTitles(builtin.map((row) => row.id)),
+    wornCustomTitleRefs(custom.map((row) => ({ userId: row.id, titleId: row.titleId! }))),
+  ]);
+  for (const row of builtin) {
+    const def = findTitle(row.titleId!);
+    if (def && held.get(row.id)!.has(def.id)) shown.set(row.id, titleRef(def));
   }
+  for (const [userId, title] of granted) shown.set(userId, title);
   return shown;
 }
 
 export async function equipTitle(userId: number, titleId: string | null) {
+  if (titleId !== null && !findTitle(titleId)) return equipGrantedTitle(userId, titleId);
   if (titleId !== null) {
-    if (!findTitle(titleId)) throw badRequest('找不到這個稱號');
     await grantTitles(db, [userId]);
     if (!(await heldTitles([userId])).get(userId)!.has(titleId)) throw badRequest('還沒取得這個稱號');
   }

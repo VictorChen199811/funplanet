@@ -30,15 +30,12 @@
   color: var(--ink);
 }
 
-/* 配戴的稱號，樣子和稱號頁的名牌一致 */
+/* 配戴的稱號，和名字同一條中線。圖片稱號沒有文字基線，不能再用底線對齊。 */
 .title {
-  margin-left: var(--space-2);
   font-size: var(--fs-xs);
-  vertical-align: 0.1em;
 }
 
 .youMark {
-  margin-left: var(--space-2);
   font-size: var(--fs-xs);
   font-weight: 600;
 }
@@ -134,9 +131,23 @@
 }
 
 .name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
   font-weight: 600;
   color: var(--ink);
   font-size: var(--fs-md);
+}
+
+/* 飾帶的內距不算進這一行，否則稱號會沉到名字下方；留白改放在名字列底部 */
+.name [data-nickname-title] {
+  margin-bottom: -0.4em;
+}
+
+.name:has([data-nickname-title]) {
+  padding-bottom: 0.55em;
 }
 
 .top .name {

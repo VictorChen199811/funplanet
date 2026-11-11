@@ -167,7 +167,7 @@ membersRouter.put(
   '/me/title',
   handle(async (req, res) => {
     const member = requireMember(req);
-    const body = parse(z.object({ titleId: z.string().max(40).nullable() }), req.body);
+    const body = parse(z.object({ titleId: z.string().max(80).nullable() }), req.body);
     res.json(await toMember(await equipTitle(member.id, body.titleId)));
   }),
 );

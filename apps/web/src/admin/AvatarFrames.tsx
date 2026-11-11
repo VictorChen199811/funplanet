@@ -106,8 +106,7 @@ export function AvatarFrames() {
     update(frame);
     setNotice(`${frame.name}：${message}`);
   };
-  return <div className="page">
-    <h1 className="page-title">頭像框</h1>
+  return <>
     <p className="page-lede">維護稱號、戰隊與自訂頭像框。自訂框可發送給指定會員，由會員自行配戴。</p>
     <AvatarFramePrompt />
     <p role="status" className={notice ? 'notice' : undefined}>{notice}</p>
@@ -131,5 +130,5 @@ export function AvatarFrames() {
         </div>
       </li>)}</ul>
     </section>)}
-  </div>;
+  </>;
 }

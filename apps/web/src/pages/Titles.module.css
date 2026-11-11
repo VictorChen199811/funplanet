@@ -10,13 +10,23 @@
 .plateName {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   column-gap: var(--space-3);
   font-size: var(--fs-xl);
   font-weight: 600;
   line-height: 1.25;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+/* 飾帶用內距留白，不能算進這一行的對齊高度，否則稱號會沉到名字下方 */
+.plateName [data-nickname-title] {
+  margin-bottom: -0.4em;
+}
+
+.plateHero:has([data-nickname-title]) {
+  margin-bottom: 0.55em;
+  font-size: var(--fs-xl);
 }
 
 .plateHero {
@@ -313,7 +323,8 @@
     padding: var(--space-5) 0;
   }
 
-  .plateName {
+  .plateName,
+  .plateHero:has([data-nickname-title]) {
     font-size: var(--fs-2xl);
   }
 

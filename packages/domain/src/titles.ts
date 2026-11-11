@@ -1,4 +1,4 @@
-import type { FinishType, TitleCategory, TitleRef, TitleTier } from '@funplanet/shared';
+import type { EarnedTitleRef, FinishType, TitleCategory, TitleTier } from '@funplanet/shared';
 
 /** 成就類稱號只計實際參賽達這個人數、且已結算的賽事；戰隊貢獻不受限 */
 export const MIN_VALID_PARTICIPANTS = 8;
@@ -55,7 +55,7 @@ export function findTitle(id: string): TitleDef | undefined {
   return TITLES.find((t) => t.id === id);
 }
 
-export function titleRef(def: TitleDef): TitleRef {
+export function titleRef(def: TitleDef): EarnedTitleRef {
   return { id: def.id, name: def.name, category: def.category, tier: def.tier };
 }
 

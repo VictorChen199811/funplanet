@@ -120,6 +120,20 @@
       "when": 1793920000000,
       "tag": "0016_custom_avatar_frames",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793930000000,
+      "tag": "0017_custom_titles",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793940000000,
+      "tag": "0018_title_image_only",
+      "breakpoints": true
     }
   ]
 }
