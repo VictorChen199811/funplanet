@@ -629,3 +629,43 @@ describe('活動圖', () => {
     expect(detail.body.photos).toHaveLength(12);
   });
 });
+
+describe('賽季活動圖', () => {
+  const seasonBody = {
+    name: '公告賽季',
+    startsAt: new Date(Date.now() - 86400000).toISOString(),
+    endsAt: new Date(Date.now() + 86400000).toISOString(),
+    announcement: '舊的文字公告',
+    qualifiers: { individual: 4, team: 2 },
+    pointsRule: null,
+  };
+
+  it('管理員可上傳與移除，活動頁顯示圖片', async () => {
+    const admin = await staff('admin');
+    const created = await admin.post('/api/staff/seasons').send(seasonBody).expect(201);
+    expect(created.body.posterUrl).toBeNull();
+
+    await staff('ref1')
+      .then((ref) => ref.post(`/api/staff/seasons/${created.body.id}/poster`).attach('poster', PNG, { filename: 'a.png', contentType: 'image/png' }))
+      .then((res) => expect(res.status).toBe(403));
+
+    const rejected = await admin
+      .post(`/api/staff/seasons/${created.body.id}/poster`)
+      .attach('poster', Buffer.from('GIF89a'), { filename: 'a.gif', contentType: 'image/gif' });
+    expect(rejected.status).toBe(400);
+
+    const uploaded = await admin
+      .post(`/api/staff/seasons/${created.body.id}/poster`)
+      .attach('poster', PNG, { filename: 'a.png', contentType: 'image/png' })
+      .expect(200);
+    expect(uploaded.body.posterUrl).toMatch(/^\/uploads\/poster-.+\.png$/);
+
+    const pub = await request(app).get(`/api/dojo/activities?season=${created.body.id}`).expect(200);
+    expect(pub.body.season.posterUrl).toBe(uploaded.body.posterUrl);
+
+    const removed = await admin.delete(`/api/staff/seasons/${created.body.id}/poster`).expect(200);
+    expect(removed.body.posterUrl).toBeNull();
+    const after = await request(app).get(`/api/dojo/activities?season=${created.body.id}`).expect(200);
+    expect(after.body.season.posterUrl).toBeNull();
+  });
+});

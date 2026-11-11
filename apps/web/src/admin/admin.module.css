@@ -184,6 +184,13 @@
   margin-top: var(--space-4);
 }
 
+.poster {
+  width: min(100%, 18rem);
+  height: auto;
+  border: 1px solid var(--ink);
+  background: var(--wash);
+}
+
 .photoGrid {
   display: flex;
   gap: var(--space-3);

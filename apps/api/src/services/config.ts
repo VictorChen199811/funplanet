@@ -20,6 +20,7 @@ export function toSeason(row: typeof seasons.$inferSelect): Season {
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),
     announcement: row.announcement,
+    posterUrl: logoUrl(row.posterPath),
     qualifiers: { individual: asSlots(row.qualifiers.individual), team: asSlots(row.qualifiers.team) },
   };
 }

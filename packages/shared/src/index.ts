@@ -70,6 +70,8 @@ export interface Season {
   startsAt: string;
   endsAt: string;
   announcement: string;
+  /** 活動頁公告圖；沒上傳時為 null */
+  posterUrl: string | null;
   qualifiers: SeasonQualifiers;
 }
 
