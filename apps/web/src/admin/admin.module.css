@@ -135,6 +135,17 @@
   margin: var(--space-4) 0;
 }
 
+.search {
+  flex: 1 1 16rem;
+  min-width: min(100%, 16rem);
+}
+
+@media (max-width: 639px) {
+  .search {
+    flex-basis: 100%;
+  }
+}
+
 .counts {
   display: flex;
   flex-wrap: wrap;
@@ -163,6 +174,14 @@
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
   justify-content: flex-end;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-4);
 }
 
 .photoGrid {

@@ -472,6 +472,29 @@ describe('選手戰隊', () => {
     await player.put('/api/members/me/team').send({ teamId: blue!.id }).expect(403);
   });
 
+  it('工作人員可以翻會員清單，裁判不行', async () => {
+    await member('阿光');
+    const fresh = request.agent(app);
+    await fresh.post('/api/members/dev-login').send({ name: '還沒填' }).expect(200);
+    const admin = await staff('admin');
+    const list = await admin.get('/api/staff/members').expect(200);
+    expect(list.body.total).toBe(2);
+    expect(list.body.incomplete).toBe(1);
+    expect(list.body.pageSize).toBe(40);
+    expect(list.body.items.map((m: { displayName: string }) => m.displayName)).toEqual(['還沒填', '阿光']);
+    expect(list.body.items[0]).toMatchObject({ provider: 'dev', profileComplete: false, pointBalance: 0, instagram: '' });
+
+    const found = await admin.get('/api/staff/members').query({ q: '阿光' }).expect(200);
+    expect(found.body.total).toBe(1);
+    expect(found.body.items[0].memberNo).toMatch(/^FP\d{5}$/);
+
+    const page2 = await admin.get('/api/staff/members').query({ page: 2 }).expect(200);
+    expect(page2.body.total).toBe(2);
+    expect(page2.body.items).toEqual([]);
+
+    await staff('ref1').then((ref) => ref.get('/api/staff/members').expect(403));
+  });
+
   it('隊員看得到自己戰隊的圖像與名單，只有隊長能換圖像', async () => {
     const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
     const captain = await member('隊長');
