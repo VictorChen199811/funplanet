@@ -29,20 +29,25 @@ import {
 
 mkdirSync(env.uploadDir, { recursive: true });
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: env.uploadDir,
-    filename: (_req, file, cb) => {
-      const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
-      cb(null, `product-${randomToken(9)}${ext}`);
+function imageUpload(prefix: string) {
+  return multer({
+    storage: multer.diskStorage({
+      destination: env.uploadDir,
+      filename: (_req, file, cb) => {
+        const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
+        cb(null, `${prefix}-${randomToken(9)}${ext}`);
+      },
+    }),
+    limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+    fileFilter: (_req, file, cb) => {
+      if (['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) cb(null, true);
+      else cb(badRequest('只接受 PNG、JPG 或 WebP 圖片'));
     },
-  }),
-  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
-  fileFilter: (_req, file, cb) => {
-    if (['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) cb(null, true);
-    else cb(badRequest('只接受 PNG、JPG 或 WebP 圖片'));
-  },
-});
+  });
+}
+
+const upload = imageUpload('product');
+const missionImage = imageUpload('mission');
 
 /** 上傳前先確認權限，沒權限的請求不會寫入檔案 */
 const adminOnly: RequestHandler = (req, _res, next) => {
@@ -150,6 +155,24 @@ staffRewardsRouter.post(
     const staff = requireStaff(req, 'admin');
     const m = await rotateMissionQr(staff.id, idParam(req));
     res.json({ url: missionUrl(m) });
+  }),
+);
+
+staffRewardsRouter.post(
+  '/missions/:id/image',
+  adminOnly,
+  missionImage.single('image'),
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const { before } = await updateMission(staff.id, id, { imagePath: file.filename }).catch(async (err) => {
+      await unlink(file.path).catch(() => {});
+      throw err;
+    });
+    if (before.imagePath) await unlink(path.join(env.uploadDir, before.imagePath)).catch(() => {});
+    res.json((await listStaffMissions()).find((m) => m.id === id));
   }),
 );
 

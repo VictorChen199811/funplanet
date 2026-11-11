@@ -7,7 +7,7 @@ import {
   type ShopOverview,
   type ShopProductView,
 } from '@funplanet/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
@@ -142,6 +142,63 @@ function PendingTicket({ redemption, busy, onCancel }: { redemption: Redemption;
   );
 }
 
+function MissionList({ missions }: { missions: MissionView[] }) {
+  const [zoomed, setZoomed] = useState<MissionView | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (zoomed && !dialog.open) dialog.showModal();
+    if (!zoomed && dialog.open) dialog.close();
+  }, [zoomed]);
+
+  return (
+    <>
+      <ul className={styles.missions}>
+        {missions.map((m) => (
+          <li key={m.id} className={m.imageUrl ? `${styles.mission} ${styles.missionWithImage}` : styles.mission}>
+            {m.imageUrl && (
+              <button type="button" className={styles.missionImage} aria-haspopup="dialog" aria-label={`放大「${m.title}」的圖片`} onClick={() => setZoomed(m)}>
+                <img src={m.imageUrl} alt="" loading="lazy" />
+              </button>
+            )}
+            <div className={styles.missionCopy}>
+              <div className={styles.missionHead}>
+                <h3 className={styles.missionName}>{m.title}</h3>
+                <span className={`${styles.missionPoints} num`}>+{m.points}</span>
+              </div>
+              <p className={styles.missionRule}>{missionRule(m)}</p>
+              {m.description && <p className={styles.missionDesc}>{m.description}</p>}
+              {missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <dialog
+        ref={dialogRef}
+        className={styles.viewer}
+        aria-label={zoomed ? `「${zoomed.title}」的圖片` : '任務圖片'}
+        onClose={() => setZoomed(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setZoomed(null);
+        }}
+      >
+        {zoomed?.imageUrl && (
+          <button type="button" className={styles.viewerImage} aria-label="關閉放大圖片" onClick={() => setZoomed(null)}>
+            <img src={zoomed.imageUrl} alt="" />
+          </button>
+        )}
+        <form method="dialog" className={styles.viewerBar}>
+          <button type="submit" className="btn btn-small">
+            關閉
+          </button>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 function Ledger() {
   const ledger = useResource<PointLedgerEntry[]>('/members/points/ledger');
   if (ledger.loading && !ledger.data) return <Loading label="正在載入點數明細" />;
@@ -272,19 +329,7 @@ export function ShopPage() {
           <h2 id="shop-missions" className="section-title">
             賺點數
           </h2>
-          <ul className={styles.missions}>
-            {data.missions.map((m) => (
-              <li key={m.id} className={styles.mission}>
-                <div className={styles.missionHead}>
-                  <h3 className={styles.missionName}>{m.title}</h3>
-                  <span className={`${styles.missionPoints} num`}>+{m.points}</span>
-                </div>
-                <p className={styles.missionRule}>{missionRule(m)}</p>
-                {m.description && <p className={styles.missionDesc}>{m.description}</p>}
-                {missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
-              </li>
-            ))}
-          </ul>
+          <MissionList missions={data.missions} />
         </section>
       )}
 

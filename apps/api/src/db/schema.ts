@@ -312,6 +312,7 @@ export const missions = pgTable('missions', {
   kind: text('kind').$type<MissionKind>().notNull(),
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
+  imagePath: text('image_path'),
   points: integer('points').notNull(),
   config: jsonb('config').$type<MissionConfig>().notNull().default({ weeklyCap: null }),
   startsAt: ts('starts_at'),

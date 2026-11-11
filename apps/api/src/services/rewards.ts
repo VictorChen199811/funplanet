@@ -155,6 +155,7 @@ function toMissionView(m: MissionRow): MissionView {
     kind: m.kind,
     title: m.title,
     description: m.description,
+    imageUrl: logoUrl(m.imagePath),
     points: m.points,
     config: normalizeMissionConfig(m.kind, m.config),
     startsAt: m.startsAt?.toISOString() ?? null,
@@ -221,7 +222,7 @@ export async function createMission(staffId: number, input: MissionInput) {
 }
 
 /** 任務類型建立後不能改，避免已發出的點數對不上原本的規則 */
-export async function updateMission(staffId: number, id: number, input: Partial<Omit<MissionInput, 'kind'>>) {
+export async function updateMission(staffId: number, id: number, input: Partial<Omit<MissionInput, 'kind'>> & { imagePath?: string | null }) {
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(missions).where(eq(missions.id, id)).for('update');
     if (!before) throw notFound('找不到這個任務');
@@ -242,7 +243,7 @@ export async function updateMission(staffId: number, id: number, input: Partial<
       summary: `修改任務「${row!.title}」`,
       payload: { before: { ...toMissionView(before), active: before.active }, after: { ...toMissionView(row!), active: row!.active } },
     });
-    return row!;
+    return { before, after: row! };
   });
 }
 

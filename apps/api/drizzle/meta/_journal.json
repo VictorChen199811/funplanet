@@ -134,6 +134,13 @@
       "when": 1793940000000,
       "tag": "0018_title_image_only",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793950000000,
+      "tag": "0019_mission_image",
+      "breakpoints": true
     }
   ]
 }
