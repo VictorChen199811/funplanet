@@ -700,12 +700,14 @@ staffRouter.get(
     const rows = await db
       .select({
         team: teams,
-        members: sql<number>`(select count(*) from ${users} where ${users.teamId} = ${teams.id})::int`,
-        captainName: sql<string | null>`(select ${users.displayName} from ${users} where ${users.id} = ${teams.captainUserId})`,
+        members: sql<number>`count(${users.id})::int`,
+        captainName: sql<string | null>`max(${users.displayName}) filter (where ${users.id} = ${teams.captainUserId})`,
       })
       .from(teams)
+      .leftJoin(users, eq(users.teamId, teams.id))
+      .groupBy(teams.id)
       .orderBy(desc(teams.active), asc(teams.name));
-    res.json(
+    res.set('cache-control', 'private, no-store').json(
       rows.map((r) => ({
         id: r.team.id,
         name: r.team.name,

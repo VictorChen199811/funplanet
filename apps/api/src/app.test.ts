@@ -521,6 +521,31 @@ describe('選手戰隊', () => {
     await mate.patch('/api/members/captain/team').send({ description: '不行' }).expect(403);
   });
 
+  it('管理介面的戰隊人數會跟著加入與換隊更新', async () => {
+    const [red, blue] = await db.insert(teams).values([{ name: '紅隊' }, { name: '藍隊' }]).returning();
+    const admin = await staff('admin');
+    const counts = async () => {
+      const list = await admin.get('/api/staff/teams').expect(200);
+      expect(list.headers['cache-control']).toBe('private, no-store');
+      return Object.fromEntries((list.body as { name: string; members: number }[]).map((t) => [t.name, t.members]));
+    };
+
+    expect(await counts()).toMatchObject({ 紅隊: 0, 藍隊: 0 });
+
+    const player = await member('新人');
+    const joined = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const mate = await member('隊友');
+    await mate.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    expect(await counts()).toMatchObject({ 紅隊: 2, 藍隊: 0 });
+
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: joined.body.id }).expect(200);
+    const listed = await admin.get('/api/staff/teams').expect(200);
+    expect(listed.body.find((t: { id: number }) => t.id === red!.id)).toMatchObject({ members: 2, captainName: '新人' });
+
+    await admin.patch(`/api/staff/players/${joined.body.id}`).send({ teamId: blue!.id }).expect(200);
+    expect(await counts()).toMatchObject({ 紅隊: 1, 藍隊: 1 });
+  });
+
   it('只有管理員能改戰隊名稱，工作人員仍可停用', async () => {
     const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
     await db.insert(staffAccounts).values({
