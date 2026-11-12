@@ -1,4 +1,5 @@
 import { wornCustomFrameIds } from './avatarFrames.js';
+import { wornRankingBars } from './rankingBars.js';
 import { aggregatePlayers, aggregateTeams } from '@funplanet/domain';
 import type { Activity, PlayerProfile, PlayerRanking, TeamRanking } from '@funplanet/shared';
 import { eq, inArray } from 'drizzle-orm';
@@ -31,7 +32,12 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
     .where(inArray(users.id, totals.map((t) => t.userId)));
   const byId = new Map(people.map((p) => [p.id, p] as const));
   const userIds = totals.map((t) => t.userId);
-  const [titles, frames, customFrames] = await Promise.all([equippedTitles(userIds), wornTeamFrameRanks(userIds, filter.seasonId), wornCustomFrameIds(userIds)]);
+  const [titles, frames, customFrames, bars] = await Promise.all([
+    equippedTitles(userIds),
+    wornTeamFrameRanks(userIds, filter.seasonId),
+    wornCustomFrameIds(userIds),
+    wornRankingBars(userIds),
+  ]);
   return totals.map((t) => {
     const person = byId.get(t.userId);
     return {
@@ -43,6 +49,7 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
       title: titles.get(t.userId) ?? null,
       teamFrameRank: frames.get(t.userId) ?? null,
       equippedFrameId: customFrames.get(t.userId) ?? null,
+      rankingBar: bars.get(t.userId) ?? null,
       instagram: person?.instagram ?? '',
       bio: person?.bio ?? '',
       points: t.points,

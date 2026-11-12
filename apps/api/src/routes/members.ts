@@ -1,4 +1,5 @@
 import { equipAvatarFrame } from '../services/avatarFrames.js';
+import { equipRankingBar } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -176,6 +177,12 @@ membersRouter.put('/me/avatar-frame', handle(async (req, res) => {
   const member = requireMember(req);
   const { frameId } = parse(z.object({ frameId: z.string().max(80).nullable() }).strict(), req.body);
   res.json(await toMember(await equipAvatarFrame(member.id, frameId)));
+}));
+
+membersRouter.put('/me/ranking-bar', handle(async (req, res) => {
+  const member = requireMember(req);
+  const { barId } = parse(z.object({ barId: z.string().max(80).nullable() }).strict(), req.body);
+  res.json(await toMember(await equipRankingBar(member.id, barId)));
 }));
 
 membersRouter.put(

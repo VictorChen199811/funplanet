@@ -86,6 +86,8 @@ export const users = pgTable('users', {
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
   teamFrame: boolean('team_frame').notNull().default(false),
   equippedFrameId: text('equipped_frame_id'),
+  /** 配戴中的排名條；停用或收回後排名不再顯示 */
+  equippedRankingBarId: text('equipped_ranking_bar_id'),
   /** 積分商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
   pointBalance: integer('point_balance').notNull().default(0),
   profileCompletedAt: ts('profile_completed_at'),
@@ -436,6 +438,22 @@ export const customTitles = pgTable('custom_titles', {
   animatedPath: text('animated_path'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** 管理員上傳的排名條，蓋在個人排名整列上 */
+export const rankingBars = pgTable('ranking_bars', {
+  id: text('id').primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  staticPath: text('static_path').notNull(),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userRankingBars = pgTable('user_ranking_bars', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  barId: text('bar_id').notNull().references(() => rankingBars.id, { onDelete: 'cascade' }),
+  grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.barId] }), index('user_ranking_bars_bar_idx').on(t.barId)]);
 
 export const userCustomTitles = pgTable('user_custom_titles', {
   userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

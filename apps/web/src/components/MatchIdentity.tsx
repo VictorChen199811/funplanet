@@ -1,0 +1,26 @@
+import type { MatchPlayer } from '@funplanet/shared';
+import { Avatar } from './Avatar';
+import { TitleBadge } from './TitleBadge';
+import { teamRankFrame } from './teamFrames';
+import styles from './MatchIdentity.module.css';
+
+/** Compact identity that stays within the existing match row. */
+export function MatchIdentity({ player, hideBar = false, avatar = 24 }: { player: MatchPlayer | null; hideBar?: boolean; avatar?: number }) {
+  if (!player) return <span className={styles.name}>待定</span>;
+  const bar = hideBar ? null : player.rankingBar;
+  return (
+    <span className={styles.identity}>
+      {bar && <picture className={styles.bar} aria-hidden="true">
+        {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
+        <img src={bar.animatedUrl ?? bar.staticUrl} alt="" onError={(event) => {
+          if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
+        }} />
+      </picture>}
+      <Avatar src={player.avatarUrl ?? null} name={player.name} size={avatar} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
+      <span className={styles.text}>
+        <span className={styles.name} title={player.name}>{player.name}</span>
+        {player.title && <TitleBadge title={player.title} className={styles.title} />}
+      </span>
+    </span>
+  );
+}

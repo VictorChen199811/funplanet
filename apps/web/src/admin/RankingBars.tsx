@@ -1,0 +1,139 @@
+import { RankingBarRecipients } from './RankingBarRecipients';
+import { RankingBarPrompt } from './RankingBarPrompt';
+import type { RankingBarConfig, RankingBarImage } from '@funplanet/shared';
+import { useEffect, useState } from 'react';
+import { ErrorNote, Loading } from '../components/marks';
+import { patch, post, put } from '../lib/api';
+import { useAction, useResource } from '../lib/hooks';
+import frameStyles from './AvatarFrames.module.css';
+import styles from './RankingBars.module.css';
+
+function useFileUrl(file: File | null) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) { setUrl(null); return; }
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [file]);
+  return url;
+}
+
+function Preview({ bar }: { bar: RankingBarImage | null }) {
+  return (
+    <div className={styles.preview} aria-hidden="true">
+      {bar && <img className={styles.previewImage} src={bar.animatedUrl ?? bar.staticUrl} alt="" />}
+      <span className={styles.previewRank}>1</span>
+      <span className={styles.previewFace}>選</span>
+      <span>
+        <strong>星際選手</strong>
+        <small>戰隊名</small>
+      </span>
+      <span className={styles.previewPoints}>6 分</span>
+    </div>
+  );
+}
+
+function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }) {
+  const [image, setImage] = useState<File | null>(null);
+  const imageUrl = useFileUrl(image);
+  const create = useAction(async () => {
+    if (!image) throw new Error('請上傳排名條圖片');
+    if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
+    const body = new FormData();
+    body.append('image', image);
+    onCreated(await post<RankingBarConfig>('/staff/ranking-bars', body));
+  });
+  return (
+    <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void create.run(); }}>
+      <h2>新增排名條</h2>
+      <Preview bar={imageUrl ? { staticUrl: imageUrl, animatedUrl: null } : null} />
+      <fieldset className={frameStyles.fields} disabled={create.pending}>
+        <label className="field">
+          <span className="field-label">排名條圖片</span>
+          <input type="file" accept="image/png,image/webp,image/gif" required onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
+        </label>
+        <p className="field-hint">圖片會鋪滿個人排名的整列。請上傳橫向透明 PNG、WebP 或 GIF，寬度要大於高度，最多 2MB。GIF 會自動產生減少動態效果時使用的靜態圖。</p>
+        <div><button type="submit" className="btn" disabled={!image}>{create.pending ? '建立中…' : '建立排名條'}</button></div>
+      </fieldset>
+      {create.error && <ErrorNote message={create.error} />}
+    </form>
+  );
+}
+
+function Editor({ bar, onUpdate }: { bar: RankingBarConfig; onUpdate: (bar: RankingBarConfig, message: string) => void }) {
+  const [image, setImage] = useState<File | null>(null);
+  const imageUrl = useFileUrl(image);
+  const preview = imageUrl ? { staticUrl: imageUrl, animatedUrl: null } : bar;
+  const action = useAction(async (kind: 'assets' | 'toggle') => {
+    const base = `/staff/ranking-bars/${bar.id}`;
+    let result: RankingBarConfig;
+    if (kind === 'assets') {
+      if (!image) throw new Error('請先選擇排名條圖片');
+      if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
+      const body = new FormData();
+      body.append('image', image);
+      result = await put<RankingBarConfig>(`${base}/assets`, body);
+    } else {
+      result = await patch<RankingBarConfig>(base, { enabled: !bar.enabled });
+    }
+    onUpdate(result, kind === 'assets' ? '圖片已更新' : result.enabled ? '排名條已啟用' : '排名條已停用');
+  });
+  return (
+    <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
+      <Preview bar={preview} />
+      <p className="field-hint">預覽不受啟用狀態影響。實際排名列會保持名字、頭像與分數在圖片上方。</p>
+      <fieldset disabled={action.pending} className={frameStyles.fields}>
+        <label className="field">
+          <span className="field-label">更換排名條圖片</span>
+          <input type="file" accept="image/png,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
+        </label>
+        <p className="field-hint">橫向 PNG、WebP 或 GIF，寬度要大於高度，檔案不超過 2MB。GIF 會保留動畫，系統會自動產生減少動態效果時使用的靜態圖。</p>
+        <div className={frameStyles.actions}>
+          <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
+          <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用排名條' : '啟用排名條'}</button>
+        </div>
+      </fieldset>
+      <p className="field-hint">停用後暫時無法配戴，已發送資格仍保留。已配戴者的排名列會暫時恢復原本樣子。</p>
+      {action.error && <ErrorNote message={action.error} />}
+    </form>
+  );
+}
+
+export function RankingBars() {
+  const resource = useResource<RankingBarConfig[]>('/staff/ranking-bars');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [creating, setCreating] = useState(false);
+  if (!resource.data) return resource.error ? <ErrorNote message={resource.error} onRetry={resource.reload} /> : <Loading />;
+  const onUpdate = (bar: RankingBarConfig, message: string) => {
+    resource.setData(resource.data!.some((row) => row.id === bar.id) ? resource.data!.map((row) => row.id === bar.id ? bar : row) : [bar, ...resource.data!]);
+    setNotice(message);
+  };
+  return (
+    <>
+      <p className="page-lede">上傳排名條圖片，發送給指定會員。會員配戴後，個人排名的整列會鋪上這張效果。</p>
+      <RankingBarPrompt />
+      <p role="status" className={notice ? 'notice' : undefined}>{notice}</p>
+      <div className={frameStyles.actions}><button className="btn" type="button" onClick={() => setCreating(!creating)}>{creating ? '取消新增' : '新增排名條'}</button></div>
+      {creating && <CreateBar onCreated={(bar) => { onUpdate(bar, '已建立，請選擇會員發送'); setCreating(false); setSelected(bar.id); }} />}
+      <section className="section">
+        <h2 className="section-title">排名條</h2>
+        {!resource.data.length && <p className="muted">尚未建立排名條。</p>}
+        <ul className={frameStyles.list}>{resource.data.map((bar) => <li key={bar.id} className={frameStyles.item}>
+          <button type="button" className={frameStyles.row} aria-expanded={selected === bar.id} aria-controls={`bar-editor-${bar.id}`} onClick={() => { setSelected(selected === bar.id ? null : bar.id); setNotice(''); }}>
+            <img className={styles.thumb} src={bar.staticUrl} alt="" />
+            <span className={`${frameStyles.status} ${styles.status}`}>{bar.enabled ? '啟用中' : '已停用'}</span>
+            <span>{selected === bar.id ? '收合' : '編輯'}</span>
+          </button>
+          <div id={`bar-editor-${bar.id}`} hidden={selected !== bar.id}>
+            {selected === bar.id && <>
+              <Editor key={`${bar.id}-${bar.updatedAt}`} bar={bar} onUpdate={onUpdate} />
+              <RankingBarRecipients bar={bar} />
+            </>}
+          </div>
+        </li>)}</ul>
+      </section>
+    </>
+  );
+}

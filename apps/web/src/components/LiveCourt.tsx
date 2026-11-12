@@ -1,3 +1,4 @@
+import { MatchIdentity } from './MatchIdentity';
 import { FORMAT_LABELS, matchLabel, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { formatTime } from '../lib/format';
@@ -10,12 +11,12 @@ function Bout({ match }: { match: MatchView }) {
   return (
     <span className={styles.bout}>
       <span className={styles.side}>
-        <span className={styles.player}>{match.player1?.name ?? '待定'}</span>
+        <span className={styles.player}><MatchIdentity player={match.player1} /></span>
         <span className={`${styles.score} num`}>{match.player1 ? match.score1 : '–'}</span>
       </span>
       <span className={styles.pivot} aria-hidden="true" />
       <span className={styles.sideRight}>
-        <span className={styles.player}>{match.player2?.name ?? '待定'}</span>
+        <span className={styles.player}><MatchIdentity player={match.player2} /></span>
         <span className={`${styles.score} num`}>{match.player2 ? match.score2 : '–'}</span>
       </span>
     </span>

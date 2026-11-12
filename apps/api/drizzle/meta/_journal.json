@@ -141,6 +141,13 @@
       "when": 1793950000000,
       "tag": "0019_mission_image",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793960000000,
+      "tag": "0020_ranking_bars",
+      "breakpoints": true
     }
   ]
 }

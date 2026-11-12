@@ -365,7 +365,7 @@ export function EventPage() {
       <EntryPanel event={e} onChange={event.setData} />
 
       {(e.state === 'running' || e.state === 'finished') && (
-        <section className="section" aria-labelledby="board-title">
+        <section className={`section ${styles.board}`} aria-labelledby="board-title">
           <div className={styles.boardHead}>
             <h2 id="board-title" className="section-title">
               {e.state === 'running' ? '即時賽程' : '賽程結果'}
