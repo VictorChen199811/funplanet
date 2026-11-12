@@ -257,6 +257,11 @@ export interface MatchView {
 }
 
 export interface MatchPlayer {
+  avatarUrl?: string | null;
+  title?: TitleRef | null;
+  teamFrameRank?: TeamFrameRank | null;
+  equippedFrameId?: string | null;
+  rankingBar?: RankingBarImage | null;
   entryId: number;
   name: string;
   teamName: string | null;
@@ -302,6 +307,8 @@ export interface PlayerRanking {
   /** 有套用、而且戰隊在所查賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 配戴中、且仍啟用的排名條；沒有時整列維持原本樣子 */
+  rankingBar: RankingBarImage | null;
   instagram: string;
   bio: string;
   points: number;
@@ -423,6 +430,25 @@ export interface CustomTitleRecipient {
   grantedAt: string;
 }
 
+/** 蓋在個人排名整列上的上傳效果 */
+export interface RankingBarImage {
+  staticUrl: string;
+  animatedUrl: string | null;
+}
+
+export interface RankingBarConfig extends RankingBarImage {
+  id: string;
+  enabled: boolean;
+  updatedAt: string;
+}
+
+export interface RankingBarRecipient {
+  userId: number;
+  memberNo: string;
+  displayName: string;
+  grantedAt: string;
+}
+
 export interface Member {
   avatarFrames: AvatarFrameConfig[];
   id: number;
@@ -445,6 +471,10 @@ export interface Member {
   equippedTitleId: string | null;
   /** 管理員發送、可自行配戴的稱號 */
   customTitles: CustomTitleConfig[];
+  /** 目前選定的排名條；停用時排名不顯示，這裡仍保留選定 */
+  equippedRankingBarId: string | null;
+  /** 管理員發送、可自行配戴的排名條 */
+  rankingBars: RankingBarConfig[];
   /** 有套用時，頭像改用本賽季戰隊名次框，稱號與暱稱特效維持不變 */
   teamFrame: boolean;
   /** 所屬戰隊在本賽季的前三名；不是前三名或沒有戰隊時為 null */

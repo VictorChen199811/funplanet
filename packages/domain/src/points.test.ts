@@ -94,4 +94,13 @@ describe('戰隊排名', () => {
     ]);
     expect(rows[0]).toMatchObject({ teamId: 10, points: 7 });
   });
+
+  it('扣回後總分為 0 的戰隊不列入排名', () => {
+    const rows = aggregateTeams([
+      result(1, 1, 5, 10),
+      { ...result(1, 0, -5, 10, 0), eventId: null, kind: 'adjustment' },
+      result(2, 2, 3, 20),
+    ]);
+    expect(rows).toEqual([{ teamId: 20, points: 3, rank: 1, members: [{ userId: 2, points: 3 }] }]);
+  });
 });

@@ -1,8 +1,9 @@
-import type { Member, PlayerRanking, TeamRanking } from '@funplanet/shared';
+import type { Member, PlayerRanking, RankingBarImage, TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { teamRankFrame } from '../components/teamFrames';
+import { teamRankingBar } from '../components/teamRankingBars';
 import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
@@ -10,6 +11,21 @@ import { TitleBadge } from '../components/TitleBadge';
 import { useApp } from '../lib/app';
 import { useResource } from '../lib/hooks';
 import styles from './Rankings.module.css';
+
+function RankingBarEffect({ bar }: { bar: RankingBarImage }) {
+  return (
+    <picture className={styles.effect} aria-hidden="true">
+      {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
+      <img
+        src={bar.animatedUrl ?? bar.staticUrl}
+        alt=""
+        onError={(event) => {
+          if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
+        }}
+      />
+    </picture>
+  );
+}
 
 function Rung({
   rank,
@@ -19,6 +35,8 @@ function Rung({
   points,
   href,
   detail,
+  bar,
+  className = '',
 }: {
   rank: number;
   avatar: ReactNode;
@@ -27,10 +45,13 @@ function Rung({
   points: number;
   href?: string;
   detail?: ReactNode;
+  bar?: RankingBarImage | null;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const body = (
     <>
+      {bar && <RankingBarEffect bar={bar} />}
       <span className={`${styles.rank} num`}>{rank}</span>
       {avatar}
       <span className={styles.who}>
@@ -44,7 +65,7 @@ function Rung({
     </>
   );
   return (
-    <li className={rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung}>
+    <li className={`${rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung} ${className}`}>
       {href ? (
         <Link to={href} className={styles.head}>
           {body}
@@ -100,6 +121,7 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
           points={p.points}
           sub={playerSub(p)}
           href={`/players/${p.userId}`}
+          bar={p.rankingBar}
         />
       ))}
     </ol>
@@ -138,6 +160,8 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
           name={t.name}
           points={t.points}
           sub={`${t.members.length} 位隊員得分`}
+          bar={teamRankingBar(t.rank)}
+          className={teamRankingBar(t.rank) ? styles.teamPodium : undefined}
           detail={
             <>
               {t.description && <p className={styles.teamIntro}>{t.description}</p>}

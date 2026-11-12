@@ -94,6 +94,7 @@
 }
 
 .head {
+  position: relative;
   display: grid;
   grid-template-columns: var(--rank-col) var(--avatar-col) minmax(0, 1fr) auto;
   gap: var(--col-gap);
@@ -107,6 +108,39 @@
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+}
+
+.effect {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.effect img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.head > :not(.effect) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 預留上下桂冠的空間；6:1 姓名條在窄螢幕只裁切左右。 */
+.teamPodium .head {
+  min-height: 144px;
+  padding-block: 48px;
+}
+
+.teamPodium .effect img {
+  object-position: center;
+}
+
+.teamPodium .name {
+  overflow-wrap: anywhere;
 }
 
 .head:hover .name {

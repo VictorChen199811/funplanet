@@ -1,3 +1,4 @@
+import { MatchIdentity } from './MatchIdentity';
 import { bracketLabel, placementRange, type EventBoard, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
@@ -7,10 +8,28 @@ export function roundLabel(matchCount: number, round: number): string {
   return names[matchCount] ?? `第 ${round} 輪`;
 }
 
+function RowBar({ player }: { player: MatchView['player1'] }) {
+  const bar = player?.rankingBar;
+  if (!bar) return null;
+  return (
+    <picture className={styles.rowBar} aria-hidden="true">
+      {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
+      <img
+        src={bar.animatedUrl ?? bar.staticUrl}
+        alt=""
+        onError={(event) => {
+          if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
+        }}
+      />
+    </picture>
+  );
+}
+
 function Side({ player, score, won, done }: { player: MatchView['player1']; score: number; won: boolean; done: boolean }) {
   return (
     <span className={won ? styles.winner : done ? styles.loser : styles.side}>
-      <span className={styles.player}>{player ? player.name : '待定'}</span>
+      <RowBar player={player} />
+      <MatchIdentity player={player} hideBar avatar={36} />
       <span className={`${styles.score} num`}>{player ? score : ''}</span>
     </span>
   );
@@ -23,7 +42,8 @@ export function MatchCard({ match, href, final = false }: { match: MatchView; hr
     <>
       {match.isBye ? (
         <span className={styles.winner}>
-          <span className={styles.player}>{match.player1?.name ?? '待定'}</span>
+          <RowBar player={match.player1} />
+          <MatchIdentity player={match.player1} hideBar avatar={36} />
           <span className={styles.bye}>輪空晉級</span>
         </span>
       ) : (

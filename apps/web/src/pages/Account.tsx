@@ -1,5 +1,6 @@
 import { MyAvatarFrames } from '../components/MyAvatarFrames';
 import { MyCustomTitles } from '../components/MyCustomTitles';
+import { MyRankingBars } from '../components/MyRankingBars';
 import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type Notification } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -682,6 +683,7 @@ export function AccountPage() {
           <div className={styles.stack}>
             <AvatarField member={member} onSaved={setMember} />
             <MyCustomTitles member={member} onSaved={setMember} />
+            <MyRankingBars member={member} onSaved={setMember} />
             <MyAvatarFrames member={member} onSaved={setMember} />
             <div className="field">
               <span className="field-label">稱號</span>

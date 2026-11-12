@@ -141,6 +141,20 @@
       "when": 1793950000000,
       "tag": "0019_mission_image",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793960000000,
+      "tag": "0020_ranking_bars",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793970000000,
+      "tag": "0021_season_point_clawback",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,8 @@
+import { wornCustomFrameIds } from './avatarFrames.js';
+import { wornRankingBars } from './rankingBars.js';
+import { wornTeamFrameRanks } from './teamFrames.js';
+import { currentSeason } from './config.js';
+import { avatarOf } from './members.js';
 import {
   buildRoster,
   canCorrectMatch,
@@ -40,7 +45,7 @@ import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { entriesByIds, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 import { eventGrantNotices, grantEventMissions } from './rewards.js';
-import { grantTitles, titleNotices } from './titles.js';
+import { equippedTitles, grantTitles, titleNotices } from './titles.js';
 
 type MatchRow = typeof matches.$inferSelect;
 type EventRow = typeof events.$inferSelect;
@@ -285,11 +290,28 @@ async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
     entriesByIds([...new Set(entryIds)]),
     staffNames(rows.flatMap((m) => [m.lockedByStaffId, m.judgedByStaffId])),
   ]);
+  const userIds = [...new Set(people.map((p) => p.userId))];
+  const season = userIds.length ? await currentSeason() : null;
+  const [avatars, titles, frames, customFrames, bars] = await Promise.all([
+    userIds.length ? db.select({ id: users.id, avatarUrl: users.avatarUrl, avatarPath: users.avatarPath }).from(users).where(inArray(users.id, userIds)) : [],
+    equippedTitles(userIds),
+    season ? wornTeamFrameRanks(userIds, season.id) : new Map(),
+    wornCustomFrameIds(userIds),
+    wornRankingBars(userIds),
+  ]);
+  const avatarById = new Map(avatars.map((person) => [person.id, avatarOf(person)]));
   const byId = new Map(people.map((p) => [p.id, p] as const));
   const player = (id: number | null) => {
     if (id === null) return null;
     const p = byId.get(id);
-    return p ? { entryId: id, name: p.name, teamName: p.teamName } : null;
+    return p ? {
+      entryId: id, name: p.name, teamName: p.teamName,
+      avatarUrl: avatarById.get(p.userId) ?? null,
+      title: titles.get(p.userId) ?? null,
+      teamFrameRank: frames.get(p.userId) ?? null,
+      equippedFrameId: customFrames.get(p.userId) ?? null,
+      rankingBar: bars.get(p.userId) ?? null,
+    } : null;
   };
   return rows.map((m) => ({
     id: m.id,
