@@ -340,6 +340,8 @@ export interface TeamRanking {
   venueId: string | null;
   description: string;
   points: number;
+  /** 直接加減的戰隊積分，已經包含在 points 裡 */
+  adjusted: number;
   members: { userId: number; name: string; points: number }[];
 }
 

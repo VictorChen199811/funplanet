@@ -82,8 +82,8 @@ describe('戰隊排名', () => {
   it('依報名時所屬戰隊累計，未加入戰隊不計', () => {
     const rows = aggregateTeams([result(1, 1, 5, 10), result(2, 2, 3, 10), result(3, 3, 2, 20), result(4, 4, 1, null)]);
     expect(rows).toEqual([
-      { teamId: 10, points: 8, rank: 1, members: [{ userId: 1, points: 5 }, { userId: 2, points: 3 }] },
-      { teamId: 20, points: 2, rank: 2, members: [{ userId: 3, points: 2 }] },
+      { teamId: 10, points: 8, adjusted: 0, rank: 1, members: [{ userId: 1, points: 5 }, { userId: 2, points: 3 }] },
+      { teamId: 20, points: 2, adjusted: 0, rank: 2, members: [{ userId: 3, points: 2 }] },
     ]);
   });
 
@@ -101,6 +101,13 @@ describe('戰隊排名', () => {
       { ...result(1, 0, -5, 10, 0), eventId: null, kind: 'adjustment' },
       result(2, 2, 3, 20),
     ]);
-    expect(rows).toEqual([{ teamId: 20, points: 3, rank: 1, members: [{ userId: 2, points: 3 }] }]);
+    expect(rows).toEqual([{ teamId: 20, points: 3, adjusted: 0, rank: 1, members: [{ userId: 2, points: 3 }] }]);
+  });
+
+  it('直接調整只計入戰隊總分，不計入隊員，也不計入個人排名', () => {
+    const bonus = { ...result(0, 0, 4, 10, 0), eventId: null, eventName: '戰隊積分調整', kind: 'team' as const };
+    const teams = aggregateTeams([result(1, 1, 5, 10), bonus]);
+    expect(teams[0]).toMatchObject({ teamId: 10, points: 9, adjusted: 4, members: [{ userId: 1, points: 5 }] });
+    expect(aggregatePlayers([result(1, 1, 5, 10), bonus])).toMatchObject([{ userId: 1, points: 5 }]);
   });
 });

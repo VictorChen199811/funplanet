@@ -21,7 +21,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -520,6 +520,46 @@ describe('賽季積分', () => {
 
     expect((await request(app).get(`/api/dojo/rankings?season=${season!.id}`)).body).toEqual([]);
     expect((await request(app).get(`/api/dojo/teams?season=${season!.id}`)).body).toEqual([]);
+  });
+
+  it('戰隊積分可以單獨加減，不計入個人', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const admin = await staff('admin');
+    const seasonId = (
+      await admin
+        .post('/api/staff/seasons')
+        .send({
+          name: '戰隊分賽季',
+          startsAt: new Date(Date.now() - 86400000).toISOString(),
+          endsAt: new Date(Date.now() + 86400000).toISOString(),
+          announcement: '',
+          qualifiers: { individual: 0, team: 0 },
+          pointsRule: { bands: [{ maxParticipants: null, table: [3] }] },
+        })
+        .expect(201)
+    ).body.id as number;
+    const player = await member('阿光');
+    const me = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    await admin.post(`/api/staff/seasons/${seasonId}/points`).send({ userId: me.body.id, delta: 2, reason: '個人', applyToTeam: false }).expect(201);
+
+    const send = (delta: number) => admin.post(`/api/staff/seasons/${seasonId}/team-points`).send({ teamId: red!.id, delta, reason: '戰隊加分' });
+    const up = await send(4);
+    expect(up.status).toBe(201);
+    expect(up.body).toMatchObject({ memberPoints: 0, adjusted: 4, total: 4 });
+
+    const players = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
+    expect(players.body[0]).toMatchObject({ points: 2 });
+    const board = await request(app).get(`/api/dojo/teams?season=${seasonId}`).expect(200);
+    expect(board.body[0]).toMatchObject({ name: '紅隊', points: 4, adjusted: 4, members: [] });
+
+    expect((await send(-1)).body.total).toBe(3);
+    const over = await send(-10);
+    expect(over.status).toBe(400);
+    expect(over.body.error).toBe('戰隊積分不足，目前只有 3 分');
+    expect((await request(app).get(`/api/dojo/rankings?season=${seasonId}`)).body[0].points).toBe(2);
+
+    const logs = await admin.get(`/api/staff/seasons/${seasonId}/audit-logs`).expect(200);
+    expect(logs.body.some((r: { summary: string }) => r.summary.includes('戰隊加分'))).toBe(true);
   });
 });
 

@@ -39,6 +39,144 @@ function signed(n: number) {
   return n > 0 ? `+${n}` : String(n);
 }
 
+interface StaffTeamOption {
+  id: number;
+  name: string;
+  active: boolean;
+}
+
+interface TeamLedger {
+  team: { id: number; name: string };
+  memberPoints: number;
+  adjusted: number;
+  total: number;
+  adjustments: { id: number; delta: number; reason: string; staffName: string; createdAt: string }[];
+}
+
+function TeamPoints({ seasonId, onAdjusted }: { seasonId: number | null; onAdjusted: () => void }) {
+  const teams = useResource<StaffTeamOption[]>('/staff/teams');
+  const [teamId, setTeamId] = useState<number | null>(null);
+  const [delta, setDelta] = useState('');
+  const [reason, setReason] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  const ledger = useResource<TeamLedger>(seasonId && teamId ? `/staff/seasons/${seasonId}/teams/${teamId}/points` : null);
+  const save = useAction(async () => {
+    if (!seasonId || !teamId) return;
+    const next = await post<TeamLedger>(`/staff/seasons/${seasonId}/team-points`, { teamId, delta: Number(delta), reason });
+    ledger.setData(next);
+    setReason('');
+    onAdjusted();
+    return next;
+  });
+  const options = (teams.data ?? []).filter((t) => t.active || t.id === teamId);
+
+  return (
+    <section className="section" aria-label="戰隊積分">
+      <h2 className="section-title">戰隊積分</h2>
+      <p>直接加減這支戰隊的賽季積分，不會改到任何選手的個人積分。</p>
+      <label className="field" style={{ maxWidth: '16rem' }}>
+        <span className="field-label">戰隊</span>
+        <select
+          className="select"
+          value={teamId ?? ''}
+          onChange={(e) => {
+            setTeamId(e.target.value ? Number(e.target.value) : null);
+            setDone(null);
+            setDelta('');
+            setReason('');
+          }}
+        >
+          <option value="">選擇戰隊</option>
+          {options.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+              {t.active ? '' : '（已停用）'}
+            </option>
+          ))}
+        </select>
+      </label>
+      {ledger.loading && !ledger.data && <Loading label="正在載入戰隊積分" />}
+      {ledger.error && <ErrorNote message={ledger.error} onRetry={ledger.reload} />}
+      {ledger.data && (
+        <>
+          <div className={styles.counts}>
+            <div className={styles.count}>
+              <span className={`${styles.countValue} num`}>{ledger.data.total}</span>
+              <span className={styles.countLabel}>目前積分</span>
+            </div>
+            <div className={styles.count}>
+              <span className={`${styles.countValue} num`}>{ledger.data.memberPoints}</span>
+              <span className={styles.countLabel}>隊員得分</span>
+            </div>
+            <div className={styles.count}>
+              <span className={`${styles.countValue} num`}>{signed(ledger.data.adjusted)}</span>
+              <span className={styles.countLabel}>手動調整</span>
+            </div>
+          </div>
+          <form
+            className="form-grid"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const amount = Number(delta);
+              const next = await save.run();
+              if (next) {
+                setDone(`${next.team.name} 已${amount > 0 ? '加' : '扣'} ${Math.abs(amount)} 分，目前 ${next.total} 分。`);
+                setDelta('');
+              }
+            }}
+          >
+            <div className="cluster">
+              <label className="field">
+                <span className="field-label">增減分數</span>
+                <input className="input num" inputMode="text" value={delta} required placeholder="例如 3 或 -5" onChange={(e) => setDelta(e.target.value)} />
+              </label>
+              <label className="field" style={{ flex: '1 1 16rem' }}>
+                <span className="field-label">原因</span>
+                <input className="input" value={reason} maxLength={200} required onChange={(e) => setReason(e.target.value)} />
+              </label>
+            </div>
+            <p className="field-hint">正數加分，負數扣分。不能扣到 0 以下，每一次都會留下紀錄。</p>
+            <button type="submit" className="btn" disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}>
+              {Number(delta) < 0 ? '扣回積分' : '寫入調整'}
+            </button>
+            {save.error && <ErrorNote message={save.error} />}
+            {done && <p className="notice">{done}</p>}
+          </form>
+          {ledger.data.adjustments.length > 0 && (
+            <div className="table-scroll table-stack" style={{ marginTop: 'var(--space-5)' }}>
+              <table className="table">
+                <caption className="section-title">這支戰隊的調整</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">時間</th>
+                    <th scope="col">分數</th>
+                    <th scope="col">原因</th>
+                    <th scope="col">操作者</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ledger.data.adjustments.map((r) => (
+                    <tr key={r.id}>
+                      <td className="num" data-label="時間">
+                        {formatDate(r.createdAt)} {formatTime(r.createdAt)}
+                      </td>
+                      <td className="num" data-label="分數">
+                        {signed(r.delta)}
+                      </td>
+                      <td data-label="原因">{r.reason}</td>
+                      <td data-label="操作者">{r.staffName}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function SeasonPoints() {
   const { config } = useApp();
   const seasons = useResource<StaffSeason[]>('/staff/seasons');
@@ -122,7 +260,7 @@ export function SeasonPoints() {
   return (
     <div className="page-wide">
       <h1 className="page-title">積分</h1>
-      <p className="page-lede">賽事結束會依人數檔自動給分。這裡用來補發、扣回或更正，每一次都會寫進稽核紀錄。</p>
+      <p className="page-lede">賽事結束會依人數檔自動給分。個人積分可以補發、扣回或更正；戰隊積分可以另外加減，不會改到選手自己的分數。</p>
 
       {(seasons.data?.length ?? 0) > 1 && (
         <label className="field" style={{ maxWidth: '16rem' }}>
@@ -323,6 +461,8 @@ export function SeasonPoints() {
           )}
         </section>
       )}
+
+      <TeamPoints seasonId={seasonId} onAdjusted={() => void audit.reload()} />
 
       <section className="section">
         <h2 className="section-title">稽核紀錄</h2>

@@ -94,7 +94,8 @@ export interface EventResult {
   teamId: number | null;
   rank: number;
   points: number;
-  kind?: 'event' | 'adjustment';
+  /** team 只計入戰隊總分，不計入個人，也不算進隊員明細 */
+  kind?: 'event' | 'adjustment' | 'team';
 }
 
 export interface PlayerTotal {
@@ -111,6 +112,7 @@ export interface PlayerTotal {
 export function aggregatePlayers(results: readonly EventResult[]): PlayerTotal[] {
   const totals = new Map<number, PlayerTotal>();
   for (const r of results) {
+    if (r.kind === 'team') continue;
     const t = totals.get(r.userId) ?? { userId: r.userId, points: 0, champions: 0, runnersUp: 0, thirds: 0, records: [], rank: 0 };
     t.points += r.points;
     if (r.kind !== 'adjustment') {
@@ -134,23 +136,27 @@ export function aggregatePlayers(results: readonly EventResult[]): PlayerTotal[]
 export interface TeamTotal {
   teamId: number;
   points: number;
+  /** 直接加減的戰隊積分，已經包含在 points 裡 */
+  adjusted: number;
   members: { userId: number; points: number }[];
   rank: number;
 }
 
 export function aggregateTeams(results: readonly EventResult[]): TeamTotal[] {
-  const totals = new Map<number, { points: number; members: Map<number, number> }>();
+  const totals = new Map<number, { points: number; adjusted: number; members: Map<number, number> }>();
   for (const r of results) {
     if (r.teamId === null || r.points === 0) continue;
-    const t = totals.get(r.teamId) ?? { points: 0, members: new Map<number, number>() };
+    const t = totals.get(r.teamId) ?? { points: 0, adjusted: 0, members: new Map<number, number>() };
     t.points += r.points;
-    t.members.set(r.userId, (t.members.get(r.userId) ?? 0) + r.points);
+    if (r.kind === 'team') t.adjusted += r.points;
+    else t.members.set(r.userId, (t.members.get(r.userId) ?? 0) + r.points);
     totals.set(r.teamId, t);
   }
   const rows: TeamTotal[] = [...totals.entries()]
     .map(([teamId, t]) => ({
       teamId,
       points: t.points,
+      adjusted: t.adjusted,
       members: [...t.members.entries()]
         .map(([userId, points]) => ({ userId, points }))
         .filter((m) => m.points !== 0)
