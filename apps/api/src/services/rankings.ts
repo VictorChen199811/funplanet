@@ -108,7 +108,10 @@ export async function teamRankings(filter: RankingFilter): Promise<TeamRanking[]
   if (totals.length === 0) return [];
   const teamRows = await db.select().from(teams).where(inArray(teams.id, totals.map((t) => t.teamId)));
   const memberIds = totals.flatMap((t) => t.members.map((m) => m.userId));
-  const people = await db.select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, memberIds));
+  const people =
+    memberIds.length === 0
+      ? []
+      : await db.select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, memberIds));
   const teamById = new Map(teamRows.map((t) => [t.id, t] as const));
   const nameById = new Map(people.map((p) => [p.id, p.name] as const));
   return totals.map((t) => {
@@ -121,6 +124,7 @@ export async function teamRankings(filter: RankingFilter): Promise<TeamRanking[]
       venueId: team?.venueId ?? null,
       description: team?.description ?? '',
       points: t.points,
+      adjusted: t.adjusted,
       members: t.members.map((m) => ({ userId: m.userId, name: nameById.get(m.userId) ?? '', points: m.points })),
     };
   });

@@ -298,6 +298,27 @@ export const seasonPointAdjustments = pgTable(
   ],
 );
 
+/** 只計入戰隊排名，不計入任何選手的個人積分 */
+export const teamPointAdjustments = pgTable(
+  'team_point_adjustments',
+  {
+    id: serial('id').primaryKey(),
+    seasonId: integer('season_id')
+      .notNull()
+      .references(() => seasons.id, { onDelete: 'cascade' }),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    delta: integer('delta').notNull(),
+    reason: text('reason').notNull(),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('team_point_adj_season_idx').on(t.seasonId), index('team_point_adj_team_idx').on(t.teamId)],
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {

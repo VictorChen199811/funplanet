@@ -12,7 +12,7 @@ import { endSession, endStaffSessions, requireStaff, startSession, type StaffUse
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
-import { adjustSeasonPoints, playerSeasonLedger, seasonPointAudit } from '../services/points.js';
+import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, siteVenue, toSeason } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
@@ -1072,6 +1072,31 @@ staffRouter.post(
     );
     await adjustSeasonPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
     res.status(201).json(await playerSeasonLedger(idParam(req), body.userId));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/teams/:teamId/points',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await teamSeasonLedger(idParam(req), idParam(req, 'teamId')));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/team-points',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const body = parse(
+      z.object({
+        teamId: z.number().int().positive(),
+        delta: z.number().int().min(-100).max(100).refine((v) => v !== 0, '增減不能是 0'),
+        reason: z.string().trim().min(1).max(200),
+      }),
+      req.body,
+    );
+    await adjustTeamPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
+    res.status(201).json(await teamSeasonLedger(idParam(req), body.teamId));
   }),
 );
 

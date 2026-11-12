@@ -1,17 +1,17 @@
 import type { EventResult } from '@funplanet/domain';
 import { and, eq, isNotNull, type SQL } from 'drizzle-orm';
-import { db } from '../db/client.js';
-import { entries, events, seasonPointAdjustments } from '../db/schema.js';
+import { db, type Executor } from '../db/client.js';
+import { entries, events, seasonPointAdjustments, teamPointAdjustments } from '../db/schema.js';
 
 export interface RankingFilter {
   seasonId: number;
   venueId?: string;
 }
 
-export async function seasonResults(filter: RankingFilter): Promise<EventResult[]> {
+export async function seasonResults(filter: RankingFilter, ex: Executor = db): Promise<EventResult[]> {
   const where: SQL[] = [eq(events.seasonId, filter.seasonId), eq(events.state, 'finished'), isNotNull(entries.finalRank)];
   if (filter.venueId) where.push(eq(events.venueId, filter.venueId));
-  const rows = await db
+  const rows = await ex
     .select({ entry: entries, event: events })
     .from(entries)
     .innerJoin(events, eq(entries.eventId, events.id))
@@ -40,7 +40,7 @@ export async function seasonResults(filter: RankingFilter): Promise<EventResult[
     kind: 'event',
   }));
 
-  const adjRows = await db.select().from(seasonPointAdjustments).where(eq(seasonPointAdjustments.seasonId, filter.seasonId));
+  const adjRows = await ex.select().from(seasonPointAdjustments).where(eq(seasonPointAdjustments.seasonId, filter.seasonId));
   const adjustments: EventResult[] = adjRows.map((a) => ({
     eventId: null,
     eventName: '積分調整',
@@ -54,5 +54,22 @@ export async function seasonResults(filter: RankingFilter): Promise<EventResult[
     kind: 'adjustment',
   }));
 
-  return [...eventResults, ...adjustments];
+  const teamRows = await ex
+    .select()
+    .from(teamPointAdjustments)
+    .where(eq(teamPointAdjustments.seasonId, filter.seasonId));
+  const teamAdjustments: EventResult[] = teamRows.map((a) => ({
+    eventId: null,
+    eventName: '戰隊積分調整',
+    date: a.createdAt.toISOString(),
+    venueId: '',
+    participants: 0,
+    userId: 0,
+    teamId: a.teamId,
+    rank: 0,
+    points: a.delta,
+    kind: 'team',
+  }));
+
+  return [...eventResults, ...adjustments, ...teamAdjustments];
 }
