@@ -282,6 +282,8 @@ export const seasonPointAdjustments = pgTable(
       .notNull()
       .references(() => users.id),
     teamId: integer('team_id').references(() => teams.id),
+    /** 有值表示這筆是扣回該場賽事積分，同一場只能扣回一次 */
+    eventId: integer('event_id').references(() => events.id, { onDelete: 'set null' }),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
     createdByStaffId: integer('created_by_staff_id')
@@ -289,7 +291,11 @@ export const seasonPointAdjustments = pgTable(
       .references(() => staffAccounts.id),
     createdAt: createdAt(),
   },
-  (t) => [index('season_point_adj_season_idx').on(t.seasonId), index('season_point_adj_user_idx').on(t.userId)],
+  (t) => [
+    index('season_point_adj_season_idx').on(t.seasonId),
+    index('season_point_adj_user_idx').on(t.userId),
+    index('season_point_adj_event_idx').on(t.eventId),
+  ],
 );
 
 export const auditLogs = pgTable(

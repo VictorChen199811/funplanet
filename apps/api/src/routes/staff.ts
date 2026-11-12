@@ -1066,6 +1066,7 @@ staffRouter.post(
         delta: z.number().int().min(-100).max(100),
         reason: z.string().trim().min(1).max(200),
         applyToTeam: z.boolean().default(true),
+        eventId: z.number().int().positive().optional(),
       }),
       req.body,
     );

@@ -449,6 +449,78 @@ describe('賽季積分', () => {
     expect(profile.body).not.toHaveProperty('email');
     await request(app).get('/api/dojo/players/999999').expect(404);
   });
+
+  it('負數可以扣回，但不能扣到 0 以下', async () => {
+    const admin = await staff('admin');
+    const seasonId = (
+      await admin
+        .post('/api/staff/seasons')
+        .send({
+          name: '扣回賽季',
+          startsAt: new Date(Date.now() - 86400000).toISOString(),
+          endsAt: new Date(Date.now() + 86400000).toISOString(),
+          announcement: '',
+          qualifiers: { individual: 0, team: 0 },
+          pointsRule: { bands: [{ maxParticipants: null, table: [3] }] },
+        })
+        .expect(201)
+    ).body.id as number;
+    const player = await member('阿光');
+    const me = await player.get('/api/members/me').expect(200);
+    const send = (delta: number) =>
+      admin.post(`/api/staff/seasons/${seasonId}/points`).send({ userId: me.body.id, delta, reason: '更正', applyToTeam: false });
+
+    const empty = await send(-1);
+    expect(empty.status).toBe(400);
+    expect(empty.body.error).toBe('積分不足，目前只有 0 分');
+
+    expect((await send(5)).body.total).toBe(5);
+    expect((await send(-2)).body).toMatchObject({ total: 3, adjusted: 3 });
+    const over = await send(-4);
+    expect(over.status).toBe(400);
+    expect(over.body.error).toBe('積分不足，目前只有 3 分');
+
+    const board = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
+    expect(board.body[0].points).toBe(3);
+  });
+
+  it('可以扣回某一場的積分，同一場不能再扣，並從當時的戰隊收回', async () => {
+    const [red, blue] = await db.insert(teams).values([{ name: '紅隊' }, { name: '藍隊' }]).returning();
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '扣回賽', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const player = await member('阿光');
+    const me = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const eventId = await openEvent(8, 4, { seasonId: season!.id, state: 'finished', name: '週末賽', finalizedAt: new Date() });
+    await db.insert(entries).values({ eventId, userId: me.body.id, teamId: red!.id, status: 'confirmed', finalRank: 1, points: 3 });
+    const admin = await staff('admin');
+    await admin.patch(`/api/staff/players/${me.body.id}`).send({ teamId: blue!.id }).expect(200);
+
+    const back = await admin.post(`/api/staff/seasons/${season!.id}/points`).send({
+      userId: me.body.id,
+      delta: -3,
+      reason: '扣回「週末賽」積分',
+      applyToTeam: true,
+      eventId,
+    });
+    expect(back.status).toBe(201);
+    expect(back.body).toMatchObject({ total: 0, eventPoints: 3, adjusted: -3 });
+    expect(back.body.events[0]).toMatchObject({ eventId, points: 3, clawed: true, teamId: red!.id });
+
+    const again = await admin.post(`/api/staff/seasons/${season!.id}/points`).send({
+      userId: me.body.id,
+      delta: -3,
+      reason: '再扣一次',
+      applyToTeam: true,
+      eventId,
+    });
+    expect(again.status).toBe(400);
+    expect(again.body.error).toBe('這場積分已經扣回');
+
+    expect((await request(app).get(`/api/dojo/rankings?season=${season!.id}`)).body).toEqual([]);
+    expect((await request(app).get(`/api/dojo/teams?season=${season!.id}`)).body).toEqual([]);
+  });
 });
 
 describe('選手戰隊', () => {

@@ -151,9 +151,13 @@ export function aggregateTeams(results: readonly EventResult[]): TeamTotal[] {
     .map(([teamId, t]) => ({
       teamId,
       points: t.points,
-      members: [...t.members.entries()].map(([userId, points]) => ({ userId, points })).sort((a, b) => b.points - a.points),
+      members: [...t.members.entries()]
+        .map(([userId, points]) => ({ userId, points }))
+        .filter((m) => m.points !== 0)
+        .sort((a, b) => b.points - a.points),
       rank: 0,
     }))
+    .filter((t) => t.points > 0)
     .sort((a, b) => b.points - a.points);
   assignTiedRanks(rows, (a, b) => a.points === b.points);
   return rows;

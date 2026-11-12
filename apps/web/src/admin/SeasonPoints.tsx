@@ -24,7 +24,7 @@ interface Ledger {
   eventPoints: number;
   adjusted: number;
   total: number;
-  events: { eventId: number; eventName: string; date: string; rank: number | null; points: number }[];
+  events: { eventId: number; eventName: string; date: string; rank: number | null; points: number; teamId: number | null; clawed: boolean }[];
   adjustments: { id: number; delta: number; reason: string; teamName: string | null; staffName: string; createdAt: string }[];
 }
 
@@ -47,9 +47,11 @@ export function SeasonPoints() {
   const linkedName = params.get('name') ?? '';
   const [q, setQ] = useState(linkedName);
   const [query, setQuery] = useState('');
-  const [delta, setDelta] = useState('1');
+  const [delta, setDelta] = useState('');
   const [reason, setReason] = useState('');
   const [applyToTeam, setApplyToTeam] = useState(true);
+  const [done, setDone] = useState<string | null>(null);
+  const [clawEvent, setClawEvent] = useState<number | null>(null);
   const adjustRef = useRef<HTMLElement>(null);
   const deltaRef = useRef<HTMLInputElement>(null);
   const openedFor = useRef<number | null>(null);
@@ -73,7 +75,29 @@ export function SeasonPoints() {
     });
     ledger.setData(next);
     setReason('');
+    setClawEvent(null);
     void audit.reload();
+    return next;
+  });
+
+  const noted = (amount: number, next: Ledger) => {
+    setDone(`${next.user.displayName} 已${amount > 0 ? '加' : '扣'} ${Math.abs(amount)} 分，目前 ${next.total} 分。`);
+    setDelta('');
+  };
+
+  const claw = useAction(async (event: Ledger['events'][number]) => {
+    if (!seasonId || !playerId) return;
+    const next = await post<Ledger>(`/staff/seasons/${seasonId}/points`, {
+      userId: playerId,
+      delta: -event.points,
+      reason: `扣回「${event.eventName}」積分`,
+      applyToTeam: event.teamId !== null,
+      eventId: event.eventId,
+    });
+    ledger.setData(next);
+    setClawEvent(null);
+    void audit.reload();
+    noted(-event.points, next);
     return next;
   });
 
@@ -89,6 +113,8 @@ export function SeasonPoints() {
     if (!selected || openedFor.current === selected.id) return;
     openedFor.current = selected.id;
     setQ(selected.displayName);
+    setDone(null);
+    setClawEvent(null);
     adjustRef.current?.scrollIntoView({ block: 'center' });
     deltaRef.current?.focus();
   }, [selected]);
@@ -173,27 +199,39 @@ export function SeasonPoints() {
             className="form-grid"
             onSubmit={async (e) => {
               e.preventDefault();
-              await save.run();
+              const amount = Number(delta);
+              const next = await save.run();
+              if (next) noted(amount, next);
             }}
           >
             <div className="cluster">
               <label className="field">
                 <span className="field-label">增減分數</span>
-                <input ref={deltaRef} className="input num" inputMode="numeric" value={delta} required onChange={(e) => setDelta(e.target.value)} />
+                <input
+                  ref={deltaRef}
+                  className="input num"
+                  inputMode="text"
+                  value={delta}
+                  required
+                  placeholder="例如 3 或 -5"
+                  onChange={(e) => setDelta(e.target.value)}
+                />
               </label>
               <label className="field" style={{ flex: '1 1 16rem' }}>
                 <span className="field-label">原因</span>
                 <input className="input" value={reason} maxLength={200} required placeholder="例如：64 人賽季軍漏給分" onChange={(e) => setReason(e.target.value)} />
               </label>
             </div>
+            <p className="field-hint">正數補發，負數扣回。不能扣到 0 以下，每一次都會留下紀錄。</p>
             <label className="check">
               <input type="checkbox" checked={applyToTeam} disabled={!selected.teamId} onChange={(e) => setApplyToTeam(e.target.checked)} />
               {selected.teamName ? `同步計入 ${selected.teamName}` : '這位選手目前沒有戰隊，只計個人'}
             </label>
-            <button type="submit" className="btn" disabled={save.pending || Number(delta) === 0 || !reason.trim()}>
-              寫入調整
+            <button type="submit" className="btn" disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}>
+              {Number(delta) < 0 ? '扣回積分' : '寫入調整'}
             </button>
             {save.error && <ErrorNote message={save.error} />}
+            {done && <p className="notice">{done}</p>}
           </form>
 
           {ledger.data.events.length > 0 && (
@@ -206,23 +244,52 @@ export function SeasonPoints() {
                     <th scope="col">賽事</th>
                     <th scope="col">名次</th>
                     <th scope="col">積分</th>
+                    <th scope="col">
+                      <span className="visually-hidden">操作</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ledger.data.events.map((r) => (
-                    <tr key={r.eventId}>
-                      <td className="num">{formatDate(r.date)}</td>
-                      <td>
+                  {ledger.data.events.map((r, index) => (
+                    <tr key={`${r.eventId}-${index}`}>
+                      <td className="num" data-label="日期">
+                        {formatDate(r.date)}
+                      </td>
+                      <td data-label="賽事">
                         <Link to={`/admin/events/${r.eventId}`}>{r.eventName}</Link>
                       </td>
-                      <td className="num">{r.rank ?? '—'}</td>
-                      <td className="num">{r.points}</td>
+                      <td className="num" data-label="名次">
+                        {r.rank ?? '—'}
+                      </td>
+                      <td className="num" data-label="積分">
+                        {r.points}
+                      </td>
+                      <td data-label="操作">
+                        {r.points > 0 &&
+                          (r.clawed ? (
+                            <span className="muted">已扣回</span>
+                          ) : clawEvent === r.eventId ? (
+                            <span className={styles.rowActions}>
+                              <button type="button" className="btn btn-outline btn-small" disabled={claw.pending} onClick={() => void claw.run(r)}>
+                                確定扣回 {r.points} 分
+                              </button>
+                              <button type="button" className="btn-link" disabled={claw.pending} onClick={() => setClawEvent(null)}>
+                                取消
+                              </button>
+                            </span>
+                          ) : (
+                            <button type="button" className="btn-link" onClick={() => setClawEvent(r.eventId)}>
+                              扣回
+                            </button>
+                          ))}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+          {claw.error && <ErrorNote message={claw.error} />}
 
           {ledger.data.adjustments.length > 0 && (
             <div className="table-scroll table-stack" style={{ marginTop: 'var(--space-5)' }}>
