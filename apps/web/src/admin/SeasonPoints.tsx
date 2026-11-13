@@ -38,13 +38,6 @@ interface AuditRow {
   createdAt: string;
 }
 
-interface AuditPage {
-  items: AuditRow[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
-
 function scopeLabel(row: AuditRow) {
   if (row.scope === 'team') return '戰隊';
   if (row.scope === 'person-and-team') return row.teamName ? `個人，同步計入${row.teamName}` : '個人，同步計入戰隊';
@@ -223,27 +216,17 @@ export function SeasonPoints() {
   const [applyToTeam, setApplyToTeam] = useState(true);
   const [done, setDone] = useState<string | null>(null);
   const [clawEvent, setClawEvent] = useState<number | null>(null);
-  const [auditPage, setAuditPage] = useState(1);
   const deltaRef = useRef<HTMLInputElement>(null);
   const openedFor = useRef<number | null>(null);
 
   const playerId = Number(params.get('player')) || null;
   const players = useResource<StaffPlayer[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
   const ledger = useResource<Ledger>(seasonId && playerId ? `/staff/seasons/${seasonId}/points/${playerId}` : null);
-  const audit = useResource<AuditPage>(seasonId ? `/staff/seasons/${seasonId}/audit-logs?page=${auditPage}` : null);
+  const audit = useResource<AuditRow[]>(seasonId ? `/staff/seasons/${seasonId}/audit-logs` : null);
 
   useEffect(() => {
     if (!seasonId && seasons.data?.[0]) setSeasonId(seasons.data[0].id);
   }, [seasonId, seasons.data]);
-
-  useEffect(() => {
-    setAuditPage(1);
-  }, [seasonId]);
-
-  const refreshAudit = () => {
-    if (auditPage === 1) void audit.reload();
-    else setAuditPage(1);
-  };
 
   const save = useAction(async () => {
     if (!seasonId || !playerId) return;
@@ -256,7 +239,7 @@ export function SeasonPoints() {
     ledger.setData(next);
     setReason('');
     setClawEvent(null);
-    refreshAudit();
+    void audit.reload();
     return next;
   });
 
@@ -276,7 +259,7 @@ export function SeasonPoints() {
     });
     ledger.setData(next);
     setClawEvent(null);
-    refreshAudit();
+    void audit.reload();
     noted(-event.points, next);
     return next;
   });
@@ -539,16 +522,16 @@ export function SeasonPoints() {
         )}
       </FormDialog>
 
-      <TeamPoints seasonId={seasonId} onAdjusted={refreshAudit} />
+      <TeamPoints seasonId={seasonId} onAdjusted={() => void audit.reload()} />
 
       <section className="section">
         <h2 className="section-title">稽核紀錄</h2>
         {audit.loading && !audit.data && <Loading />}
         {audit.error && <ErrorNote message={audit.error} onRetry={audit.reload} />}
-        {audit.data && audit.data.items.length === 0 && <p className="muted">這個賽季還沒有手動調整。</p>}
-        {audit.data && audit.data.items.length > 0 && (
+        {audit.data && audit.data.length === 0 && <p className="muted">這個賽季還沒有手動調整。</p>}
+        {audit.data && audit.data.length > 0 && (
           <ol className={styles.audit}>
-            {audit.data.items.map((r) => (
+            {audit.data.map((r) => (
               <li key={r.id}>
                 <div>
                   <strong>{scopeLabel(r)}</strong>
@@ -560,25 +543,6 @@ export function SeasonPoints() {
               </li>
             ))}
           </ol>
-        )}
-        {audit.data && audit.data.total > audit.data.pageSize && (
-          <div className={styles.pager}>
-            <button type="button" className="btn btn-outline btn-small" disabled={auditPage <= 1} onClick={() => setAuditPage((n) => Math.max(1, n - 1))}>
-              上一頁
-            </button>
-            <p className="muted">
-              第 {(audit.data.page - 1) * audit.data.pageSize + 1}–{(audit.data.page - 1) * audit.data.pageSize + audit.data.items.length} 筆，共{' '}
-              {audit.data.total.toLocaleString('zh-TW')} 筆
-            </p>
-            <button
-              type="button"
-              className="btn btn-outline btn-small"
-              disabled={auditPage >= Math.ceil(audit.data.total / audit.data.pageSize)}
-              onClick={() => setAuditPage((n) => n + 1)}
-            >
-              下一頁
-            </button>
-          </div>
         )}
       </section>
     </div>
