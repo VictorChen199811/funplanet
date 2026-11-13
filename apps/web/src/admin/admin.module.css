@@ -266,6 +266,14 @@
   color: var(--gray);
 }
 
+.audit {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .rowActions {
   display: flex;
   flex-wrap: wrap;
