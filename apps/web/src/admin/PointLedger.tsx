@@ -217,17 +217,18 @@ export function PointLedger() {
   const [filter, setFilter] = useState<Filter>(draft);
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
-  const list = useResource<LedgerPage>(`${ledgerPath(filter, page)}&v=${version}`);
+  const list = useResource<LedgerPage | StaffLedgerEntry[]>(`${ledgerPath(filter, page)}&v=${version}`);
   const reset = (f: Filter) => {
     setFilter(f);
     setPage(1);
     setVersion((v) => v + 1);
   };
   const data = list.data;
-  const rows = data?.items ?? [];
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const from = data && rows.length > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
-  const to = data ? from + rows.length - 1 : 0;
+  const pageData = data && !Array.isArray(data) ? data : null;
+  const rows = Array.isArray(data) ? data : (data?.items ?? []);
+  const pages = pageData ? Math.max(1, Math.ceil(pageData.total / pageData.pageSize)) : 1;
+  const from = pageData && rows.length > 0 ? (pageData.page - 1) * pageData.pageSize + 1 : 0;
+  const to = pageData ? from + rows.length - 1 : 0;
 
   return (
     <>
@@ -322,13 +323,13 @@ export function PointLedger() {
             </table>
           </div>
         )}
-        {data && data.total > data.pageSize && (
+        {pageData && pageData.total > pageData.pageSize && (
           <div className={styles.pager}>
             <button type="button" className="btn btn-outline btn-small" disabled={page <= 1} onClick={() => setPage((n) => Math.max(1, n - 1))}>
               上一頁
             </button>
             <p className="muted">
-              第 {from}–{to} 筆，共 {data.total.toLocaleString('zh-TW')} 筆
+              第 {from}–{to} 筆，共 {pageData.total.toLocaleString('zh-TW')} 筆
             </p>
             <button type="button" className="btn btn-outline btn-small" disabled={page >= pages} onClick={() => setPage((n) => n + 1)}>
               下一頁
