@@ -24,7 +24,8 @@ import { Shop, ShopAdminOnly, ShopIndex } from './Shop';
 import { RefereeList } from './RefereeList';
 import { Scan } from './Scan';
 import { SeasonPoints } from './SeasonPoints';
-import { Settings } from './Settings';
+import { SeasonSettings, Settings, VenueSettings } from './Settings';
+import { SiteNoticeSettings } from './SiteNotice';
 import { StaffContext, useStaff } from './staff';
 import { Teams } from './Teams';
 import styles from './admin.module.css';
@@ -266,7 +267,12 @@ export default function AdminApp() {
           </Route>
           <Route path="avatar-frames" element={<Navigate to="/admin/appearance/frames" replace />} />
           <Route path="titles" element={<Navigate to="/admin/appearance/titles" replace />} />
-          <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />
+          <Route path="settings" element={<Guard role="admin"><Settings /></Guard>}>
+            <Route index element={<Navigate to="notice" replace />} />
+            <Route path="notice" element={<SiteNoticeSettings />} />
+            <Route path="seasons" element={<SeasonSettings />} />
+            <Route path="venues" element={<VenueSettings />} />
+          </Route>
           <Route path="shop" element={<Guard role="staff"><Shop /></Guard>}>
             <Route index element={<ShopIndex />} />
             <Route path="products" element={<Products />} />

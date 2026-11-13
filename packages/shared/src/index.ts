@@ -108,12 +108,27 @@ export interface MyTeam {
   members: TeamMate[];
 }
 
+/** 選手進站時看到的懸浮公告。沒有在顯示時，公開設定裡是 null。 */
+export interface SiteNotice {
+  title: string;
+  body: string;
+  imageUrl: string | null;
+  /** 內容或圖片一改就變，用來判斷要不要再顯示一次 */
+  updatedAt: string;
+}
+
+export interface StaffSiteNotice extends SiteNotice {
+  active: boolean;
+}
+
 export interface PublicConfig {
   avatarFrames: AvatarFrameConfig[];
   venues: Venue[];
   seasons: Season[];
   currentSeasonId: number | null;
   teams: TeamSummary[];
+  /** 進站公告。未開啟，或標題、內文、圖片都空著時為 null */
+  notice: SiteNotice | null;
   googleEnabled: boolean;
   devLoginEnabled: boolean;
   pushPublicKey: string | null;
