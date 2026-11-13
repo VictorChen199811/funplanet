@@ -167,6 +167,12 @@ export async function adjustSeasonPoints(input: {
     const total = await seasonPointTotal(tx, input.seasonId, input.userId);
     if (total + input.delta < 0) throw badRequest(`積分不足，目前只有 ${total} 分`);
 
+    let teamName: string | null = null;
+    if (teamId !== null) {
+      const [team] = await tx.select({ name: teams.name }).from(teams).where(eq(teams.id, teamId));
+      teamName = team?.name ?? null;
+    }
+
     const [row] = await tx
       .insert(seasonPointAdjustments)
       .values({
@@ -191,7 +197,9 @@ export async function adjustSeasonPoints(input: {
         displayName: user.displayName,
         delta: input.delta,
         reason,
+        scope: teamId === null ? 'person' : 'person-and-team',
         teamId,
+        teamName,
         eventId,
         adjustmentId: row!.id,
       },
@@ -203,6 +211,24 @@ export async function adjustSeasonPoints(input: {
   });
   await sendPush(pushes);
   return row;
+}
+
+function payloadObject(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function payloadTeamId(payload: Record<string, unknown>) {
+  return typeof payload.teamId === 'number' ? payload.teamId : null;
+}
+
+function payloadTeamName(payload: Record<string, unknown>) {
+  return typeof payload.teamName === 'string' && payload.teamName.trim() ? payload.teamName : null;
+}
+
+/** 個人調整看有沒有同時計入戰隊；戰隊調整一律只動戰隊 */
+function pointAuditScope(action: string, payload: Record<string, unknown>) {
+  if (action === 'season.team-points.adjust') return 'team' as const;
+  return payloadTeamId(payload) === null ? ('person' as const) : ('person-and-team' as const);
 }
 
 export async function seasonPointAudit(seasonId: number, limit = 50) {
@@ -228,14 +254,37 @@ export async function seasonPointAudit(seasonId: number, limit = 50) {
     )
     .orderBy(desc(auditLogs.createdAt))
     .limit(limit);
-  return rows.map((r) => ({
-    id: r.id,
-    action: r.action,
-    summary: r.summary,
-    payload: r.payload,
-    staffName: r.staffName,
-    createdAt: r.createdAt.toISOString(),
-  }));
+
+  const parsed = rows.map((row) => ({ row, payload: payloadObject(row.payload) }));
+  const missingTeamIds = [
+    ...new Set(
+      parsed.flatMap(({ payload }) => {
+        const teamId = payloadTeamId(payload);
+        return teamId !== null && !payloadTeamName(payload) ? [teamId] : [];
+      }),
+    ),
+  ];
+  const teamNames = new Map<number, string>();
+  if (missingTeamIds.length > 0) {
+    const found = await db.select({ id: teams.id, name: teams.name }).from(teams).where(inArray(teams.id, missingTeamIds));
+    for (const team of found) teamNames.set(team.id, team.name);
+  }
+
+  return parsed.map(({ row, payload }) => {
+    const teamId = payloadTeamId(payload);
+    const scope = pointAuditScope(row.action, payload);
+    const teamName = payloadTeamName(payload) ?? (teamId === null ? null : (teamNames.get(teamId) ?? null));
+    return {
+      id: row.id,
+      action: row.action,
+      scope,
+      teamName: scope === 'person' ? null : teamName,
+      summary: row.summary,
+      payload: row.payload,
+      staffName: row.staffName,
+      createdAt: row.createdAt.toISOString(),
+    };
+  });
 }
 
 export async function teamSeasonLedger(seasonId: number, teamId: number) {
@@ -309,7 +358,7 @@ export async function adjustTeamPoints(input: { seasonId: number; teamId: number
       entityType: 'season',
       entityId: String(input.seasonId),
       summary: `${team.name} ${input.delta > 0 ? '+' : ''}${input.delta} 分：${reason}`,
-      payload: { teamId: team.id, teamName: team.name, delta: input.delta, reason, adjustmentId: row!.id },
+      payload: { scope: 'team', teamId: team.id, teamName: team.name, delta: input.delta, reason, adjustmentId: row!.id },
     });
   });
 }

@@ -30,9 +30,17 @@ interface Ledger {
 
 interface AuditRow {
   id: number;
+  scope: 'person' | 'team' | 'person-and-team';
+  teamName: string | null;
   summary: string;
   staffName: string;
   createdAt: string;
+}
+
+function scopeLabel(row: AuditRow) {
+  if (row.scope === 'team') return '戰隊';
+  if (row.scope === 'person-and-team') return row.teamName ? `個人，同步計入${row.teamName}` : '個人，同步計入戰隊';
+  return '個人';
 }
 
 function signed(n: number) {
@@ -470,10 +478,13 @@ export function SeasonPoints() {
         {audit.error && <ErrorNote message={audit.error} onRetry={audit.reload} />}
         {audit.data && audit.data.length === 0 && <p className="muted">這個賽季還沒有手動調整。</p>}
         {audit.data && audit.data.length > 0 && (
-          <ol className={styles.counts} style={{ display: 'grid', gap: 'var(--space-3)' }}>
+          <ol className={styles.audit}>
             {audit.data.map((r) => (
               <li key={r.id}>
-                <strong>{r.summary}</strong>
+                <div>
+                  <strong>{scopeLabel(r)}</strong>
+                  <span>　{r.summary}</span>
+                </div>
                 <div className="muted">
                   {r.staffName}　{formatDate(r.createdAt)} {formatTime(r.createdAt)}
                 </div>
