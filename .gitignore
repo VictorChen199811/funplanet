@@ -1,9 +1,44 @@
+# 依賴
 node_modules
+.pnpm-store
+
+# 建置產物（Vite / vite-plugin-pwa）
 dist
+dist-ssr
+dev-dist
+*.tsbuildinfo
+.vite
+
+# 環境變數（.env.example 要進版控）
 .env
-.env.local
+.env.*
+!.env.example
+
+# 上傳檔（賽事照片、戰隊標誌）
 apps/api/uploads
-*.log
-.DS_Store
+
+# 測試
 coverage
+.vitest
+
+# 日誌
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# 作業系統
+.DS_Store
+Thumbs.db
+
+# 編輯器
+.idea
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+
+# 本機輸出產物
 output
