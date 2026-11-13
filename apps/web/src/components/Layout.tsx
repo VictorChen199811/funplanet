@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApp } from '../lib/app';
+import { EntranceNotice } from './EntranceNotice';
 import { Mark } from './Logo';
 import styles from './Layout.module.css';
 
@@ -114,6 +115,7 @@ export function Layout() {
           ))}
         </nav>
       </footer>
+      <EntranceNotice />
     </div>
   );
 }

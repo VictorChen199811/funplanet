@@ -10,11 +10,11 @@ import { z } from 'zod';
 import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
 import { endSession, endStaffSessions, requireStaff, startSession, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
-import { entries, events, matches, oauthAccounts, seasons, staffAccounts, teams, users, venues } from '../db/schema.js';
+import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
-import { listVenues, siteVenue, toSeason } from '../services/config.js';
+import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
 import {
   applyPromotions,
@@ -50,7 +50,7 @@ const upload = multer({
     destination: env.uploadDir,
     filename: (_req, file, cb) => {
       const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
-      const prefix = ['poster', 'cover', 'ranking'].includes(file.fieldname) ? file.fieldname : 'event';
+      const prefix = ['poster', 'cover', 'ranking', 'notice'].includes(file.fieldname) ? file.fieldname : 'event';
       cb(null, `${prefix}-${randomToken(9)}${ext}`);
     },
   }),
@@ -914,6 +914,67 @@ const pointsRuleSchema = z
     const finite = maxes.filter((m): m is number => m !== null);
     return nulls <= 1 && new Set(finite).size === finite.length;
   }, '每一檔的人數上限不能重複，最多只能有一檔「以上」');
+
+const noticeSchema = z.object({
+  active: z.boolean(),
+  title: z.string().trim().max(40, '標題最多 40 字'),
+  body: z.string().trim().max(600, '內文最多 600 字'),
+});
+
+staffRouter.get(
+  '/notice',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(toStaffNotice(await readSiteNotice()));
+  }),
+);
+
+staffRouter.patch(
+  '/notice',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const body = parse(noticeSchema, req.body);
+    const [updated] = await db.update(siteNotice).set({ ...body, updatedAt: new Date() }).where(eq(siteNotice.id, 1)).returning();
+    const row = updated ?? (await db.insert(siteNotice).values({ id: 1, ...body }).returning())[0]!;
+    res.json(toStaffNotice(row));
+  }),
+);
+
+staffRouter.post(
+  '/notice/image',
+  (req, _res, next) => {
+    try {
+      requireStaff(req, 'admin');
+      next();
+    } catch (err) {
+      next(err);
+    }
+  },
+  upload.single('notice'),
+  handle(async (req, res) => {
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const current = await readSiteNotice();
+    const [updated] = await db
+      .update(siteNotice)
+      .set({ imagePath: file.filename, updatedAt: new Date() })
+      .where(eq(siteNotice.id, 1))
+      .returning();
+    if (current.imagePath) await unlink(path.join(env.uploadDir, current.imagePath)).catch(() => {});
+    res.json(toStaffNotice(updated!));
+  }),
+);
+
+staffRouter.delete(
+  '/notice/image',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const current = await readSiteNotice();
+    const [updated] = await db.update(siteNotice).set({ imagePath: null, updatedAt: new Date() }).where(eq(siteNotice.id, 1)).returning();
+    if (current.imagePath) await unlink(path.join(env.uploadDir, current.imagePath)).catch(() => {});
+    res.json(toStaffNotice(updated!));
+  }),
+);
 
 const seasonSchema = z.object({
   name: z.string().trim().min(1).max(30),

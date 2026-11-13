@@ -33,6 +33,16 @@ import {
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
+/** 前台進站時的一則懸浮公告。整站只有這一列。 */
+export const siteNotice = pgTable('site_notice', {
+  id: integer('id').primaryKey().default(1),
+  active: boolean('active').notNull().default(false),
+  title: text('title').notNull().default(''),
+  body: text('body').notNull().default(''),
+  imagePath: text('image_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const venues = pgTable('venues', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

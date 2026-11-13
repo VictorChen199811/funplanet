@@ -21,7 +21,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate site_notice, point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -930,5 +930,35 @@ describe('獎項', () => {
 
     const cleared = await admin.patch(`/api/staff/events/${eventId}`).send({ prizes: [] }).expect(200);
     expect(cleared.body.prizes).toEqual([]);
+  });
+});
+
+describe('公告', () => {
+  it('關閉或空白時前台不出現；開啟後進站拿得到，換圖會更新版本', async () => {
+    const admin = await staff('admin');
+    const hidden = await request(app).get('/api/dojo/config').expect(200);
+    expect(hidden.body.notice).toBeNull();
+
+    await staff('ref1').then((ref) => ref.patch('/api/staff/notice').send({ active: true, title: '週六加開', body: '晚場 7 點' }).expect(403));
+
+    const empty = await admin.patch('/api/staff/notice').send({ active: true, title: '  ', body: '' }).expect(200);
+    expect(empty.body.active).toBe(true);
+    expect((await request(app).get('/api/dojo/config')).body.notice).toBeNull();
+
+    const saved = await admin.patch('/api/staff/notice').send({ active: true, title: '週六加開', body: '晚場 7 點' }).expect(200);
+    expect(saved.body).toMatchObject({ active: true, title: '週六加開', body: '晚場 7 點', imageUrl: null });
+    const shown = await request(app).get('/api/dojo/config').expect(200);
+    expect(shown.body.notice).toMatchObject({ title: '週六加開', body: '晚場 7 點', imageUrl: null, updatedAt: saved.body.updatedAt });
+
+    const uploaded = await admin.post('/api/staff/notice/image').attach('notice', PNG, { filename: 'a.png', contentType: 'image/png' }).expect(200);
+    expect(uploaded.body.imageUrl).toMatch(/^\/uploads\/notice-.+\.png$/);
+    expect(uploaded.body.updatedAt).not.toBe(saved.body.updatedAt);
+    expect((await request(app).get('/api/dojo/config')).body.notice.imageUrl).toBe(uploaded.body.imageUrl);
+
+    const cleared = await admin.delete('/api/staff/notice/image').expect(200);
+    expect(cleared.body.imageUrl).toBeNull();
+
+    await admin.patch('/api/staff/notice').send({ active: false, title: '週六加開', body: '晚場 7 點' }).expect(200);
+    expect((await request(app).get('/api/dojo/config')).body.notice).toBeNull();
   });
 });
