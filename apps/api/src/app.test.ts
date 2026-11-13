@@ -443,11 +443,11 @@ describe('賽季積分', () => {
     expect(board.body[0].points).toBe(3);
     expect(board.body[0].records.some((r: { eventId: number | null }) => r.eventId === null)).toBe(true);
 
-    await player.patch('/api/members/me').send({ displayName: '阿光', instagram: 'aguang', bio: '新手' }).expect(200);
+    await player.patch('/api/members/me').send({ displayName: '阿光', instagram: 'aguang', lineCommunity: '陀螺同好會', bio: '新手' }).expect(200);
     const withProfile = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
     expect(withProfile.body[0]).toMatchObject({ instagram: 'aguang', bio: '新手' });
     const profile = await request(app).get(`/api/dojo/players/${me.body.id}`).expect(200);
-    expect(profile.body).toMatchObject({ id: me.body.id, name: '阿光', instagram: 'aguang', bio: '新手', teamName: null });
+    expect(profile.body).toMatchObject({ id: me.body.id, name: '阿光', instagram: 'aguang', lineCommunity: '陀螺同好會', bio: '新手', teamName: null });
     expect(profile.body).not.toHaveProperty('email');
     await request(app).get('/api/dojo/players/999999').expect(404);
   });

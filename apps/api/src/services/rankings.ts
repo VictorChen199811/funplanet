@@ -77,6 +77,7 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
       avatarUrl: users.avatarUrl,
       avatarPath: users.avatarPath,
       instagram: users.instagram,
+      lineCommunity: users.lineCommunity,
       bio: users.bio,
       teamName: teams.name,
     })
@@ -96,6 +97,7 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
     avatarUrl: avatarOf(person),
     bio: person.bio,
     instagram: person.instagram,
+    lineCommunity: person.lineCommunity,
     teamName: person.teamName,
     title: titles.get(userId) ?? null,
     teamFrameRank: frames.get(userId) ?? null,

@@ -88,6 +88,8 @@ export const users = pgTable('users', {
   avatarPath: text('avatar_path'),
   bio: text('bio').notNull().default(''),
   instagram: text('instagram').notNull().default(''),
+  /** 選手填寫的 LINE 社群名稱，顯示在個人簡介 */
+  lineCommunity: text('line_community').notNull().default(''),
   teamId: integer('team_id').references(() => teams.id),
   /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
   teamChosenAt: ts('team_chosen_at'),

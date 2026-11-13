@@ -60,6 +60,7 @@ export async function toMember(user: MemberUser): Promise<Member> {
     customAvatar: user.avatarPath !== null,
     bio: user.bio,
     instagram: user.instagram,
+    lineCommunity: user.lineCommunity,
     team: team ? toTeamSummary(team) : null,
     canChooseTeam: user.teamId === null && user.teamChosenAt === null,
     isCaptain: team?.captainUserId === user.id,

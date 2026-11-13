@@ -70,7 +70,7 @@ function SignIn() {
 }
 
 function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
-  const [form, setForm] = useState({ displayName: member.displayName, bio: member.bio, instagram: member.instagram });
+  const [form, setForm] = useState({ displayName: member.displayName, bio: member.bio, instagram: member.instagram, lineCommunity: member.lineCommunity });
   const save = useAction(() => patch<Member>('/members/me', form));
   const [saved, setSaved] = useState(false);
 
@@ -102,6 +102,11 @@ function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member)
           placeholder="不含 @"
           onChange={(e) => setForm({ ...form, instagram: e.target.value.replace(/^@/, '') })}
         />
+      </label>
+      <label className="field">
+        <span className="field-label">LINE 社群名稱</span>
+        <span className="field-hint">會顯示在選手簡介，最多 40 字。</span>
+        <input className="input" value={form.lineCommunity} maxLength={40} onChange={(e) => setForm({ ...form, lineCommunity: e.target.value })} />
       </label>
       <label className="field">
         <span className="field-label">自我介紹</span>
@@ -463,6 +468,7 @@ const TABS = [
   { id: 'notices', label: '通知' },
   { id: 'team', label: '戰隊' },
   { id: 'profile', label: '資料' },
+  { id: 'style', label: '裝飾' },
 ] as const;
 
 type AccountTab = (typeof TABS)[number]['id'];
@@ -682,6 +688,14 @@ export function AccountPage() {
         <div className={styles.panel} role="tabpanel" id="account-panel-profile" aria-labelledby="account-tab-profile">
           <div className={styles.stack}>
             <AvatarField member={member} onSaved={setMember} />
+            <ProfileForm member={member} onSaved={setMember} />
+          </div>
+        </div>
+      )}
+
+      {tab === 'style' && (
+        <div className={styles.panel} role="tabpanel" id="account-panel-style" aria-labelledby="account-tab-style">
+          <div className={styles.stack}>
             <MyCustomTitles member={member} onSaved={setMember} />
             <MyRankingBars member={member} onSaved={setMember} />
             <MyAvatarFrames member={member} onSaved={setMember} />
@@ -692,7 +706,6 @@ export function AccountPage() {
                 {member.title ? <TitleBadge title={member.title} /> : <span className="muted">還沒配戴稱號</span>}　<Link to="/titles">選擇稱號</Link>
               </p>
             </div>
-            <ProfileForm member={member} onSaved={setMember} />
           </div>
         </div>
       )}
