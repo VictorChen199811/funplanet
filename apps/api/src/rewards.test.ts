@@ -256,6 +256,41 @@ describe('兌換', () => {
 });
 
 describe('帳本稽核', () => {
+  it('會員與後台帳本跨頁不遺漏紀錄，且總數維持會員與搜尋篩選', async () => {
+    const admin = await staff('admin');
+    const player = await member('翻頁選手');
+    const other = await member('另一位選手');
+    const playerId = (await player.get('/api/members/me').expect(200)).body.id;
+    const otherId = (await other.get('/api/members/me').expect(200)).body.id;
+    for (let i = 1; i <= 41; i++) {
+      await admin.post('/api/staff/points/adjust').send({ userId: playerId, delta: 1, reason: `翻頁 ${i}` }).expect(201);
+    }
+    await admin.post('/api/staff/points/adjust').send({ userId: otherId, delta: 1, reason: '其他會員' }).expect(201);
+
+    const memberPages = [];
+    for (let page = 1; page <= 3; page++) {
+      const result = await player.get('/api/members/points/ledger').query({ page }).expect(200);
+      expect(result.body).toMatchObject({ total: 41, page, pageSize: 20 });
+      expect(result.body.items).toHaveLength(page === 3 ? 1 : 20);
+      memberPages.push(...result.body.items);
+    }
+    expect(new Set(memberPages.map((row) => row.id)).size).toBe(41);
+    expect(memberPages[0].reason).toBe('翻頁 41');
+    expect(memberPages[40].reason).toBe('翻頁 1');
+
+    const first = await admin.get('/api/staff/points/ledger').query({ q: '翻頁選手' }).expect(200);
+    const second = await admin.get('/api/staff/points/ledger').query({ q: '翻頁選手', page: 2 }).expect(200);
+    expect(first.body).toMatchObject({ total: 41, page: 1, pageSize: 40 });
+    expect(first.body.items).toHaveLength(40);
+    expect(second.body).toMatchObject({ total: 41, page: 2, pageSize: 40 });
+    expect(second.body.items).toEqual([expect.objectContaining({ userId: playerId, reason: '翻頁 1' })]);
+    expect(new Set([...first.body.items, ...second.body.items].map((row) => row.id)).size).toBe(41);
+    const beyond = await player.get('/api/members/points/ledger').query({ page: 4 }).expect(200);
+    expect(beyond.body).toMatchObject({ total: 41, items: [] });
+    await player.get('/api/members/points/ledger').query({ page: 0 }).expect(400);
+    await admin.get('/api/staff/points/ledger').query({ page: -1 }).expect(400);
+  });
+
   it('帳本不能修改或刪除；驗證能找出被改過的餘額', async () => {
     const admin = await staff('admin');
     const { url } = await qrMission(admin);
@@ -275,8 +310,9 @@ describe('帳本稽核', () => {
     expect(bad.body.problems[0].userId).toBe(me.body.id);
 
     const ledger = await admin.get('/api/staff/points/ledger').query({ q: '阿光' }).expect(200);
-    expect(ledger.body).toHaveLength(1);
-    expect(ledger.body[0]).toMatchObject({ source: 'mission', missionTitle: '來店打卡', delta: 5 });
+    expect(ledger.body.items).toHaveLength(1);
+    expect(ledger.body).toMatchObject({ total: 1, page: 1 });
+    expect(ledger.body.items[0]).toMatchObject({ source: 'mission', missionTitle: '來店打卡', delta: 5 });
   });
 
   it('會員與權限不足的工作人員不能使用後台點數功能', async () => {

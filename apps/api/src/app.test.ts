@@ -434,9 +434,10 @@ describe('賽季積分', () => {
     expect(adj.body.adjusted).toBe(3);
 
     const logs = await admin.get(`/api/staff/seasons/${seasonId}/audit-logs`).expect(200);
-    expect(logs.body[0].summary).toContain('季軍漏給分');
-    expect(logs.body[0].staffName).toBe('站長');
-    expect(logs.body[0]).toMatchObject({ scope: 'person', teamName: null });
+    expect(logs.body.items[0].summary).toContain('季軍漏給分');
+    expect(logs.body.items[0].staffName).toBe('站長');
+    expect(logs.body.items[0]).toMatchObject({ scope: 'person', teamName: null });
+    expect(logs.body).toMatchObject({ page: 1, total: 1 });
 
     const board = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
     expect(board.body[0].points).toBe(3);
@@ -523,7 +524,7 @@ describe('賽季積分', () => {
     expect((await request(app).get(`/api/dojo/teams?season=${season!.id}`)).body).toEqual([]);
 
     const logs = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).expect(200);
-    expect(logs.body[0]).toMatchObject({ scope: 'person-and-team', teamName: '紅隊' });
+    expect(logs.body.items[0]).toMatchObject({ scope: 'person-and-team', teamName: '紅隊' });
   });
 
   it('戰隊積分可以單獨加減，不計入個人', async () => {
@@ -563,8 +564,8 @@ describe('賽季積分', () => {
     expect((await request(app).get(`/api/dojo/rankings?season=${seasonId}`)).body[0].points).toBe(2);
 
     const logs = await admin.get(`/api/staff/seasons/${seasonId}/audit-logs`).expect(200);
-    expect(logs.body.find((r: { summary: string }) => r.summary.includes('戰隊加分'))).toMatchObject({ scope: 'team', teamName: '紅隊' });
-    expect(logs.body.find((r: { summary: string }) => r.summary.includes('：個人'))).toMatchObject({ scope: 'person', teamName: null });
+    expect(logs.body.items.find((r: { summary: string }) => r.summary.includes('戰隊加分'))).toMatchObject({ scope: 'team', teamName: '紅隊' });
+    expect(logs.body.items.find((r: { summary: string }) => r.summary.includes('：個人'))).toMatchObject({ scope: 'person', teamName: null });
   });
 
   it('舊稽核紀錄沒有對象欄位時，仍能看出是個人、同步戰隊或戰隊', async () => {
@@ -603,10 +604,37 @@ describe('賽季積分', () => {
 
     const admin = await staff('admin');
     const logs = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).expect(200);
-    const bySummary = (text: string) => logs.body.find((r: { summary: string }) => r.summary === text);
+    const bySummary = (text: string) => logs.body.items.find((r: { summary: string }) => r.summary === text);
     expect(bySummary('阿光 +3 分：只給個人')).toMatchObject({ scope: 'person', teamName: null });
     expect(bySummary('阿光 +2 分：人也算戰隊')).toMatchObject({ scope: 'person-and-team', teamName: '紅隊' });
     expect(bySummary('紅隊 +4 分：只給戰隊')).toMatchObject({ scope: 'team', teamName: '紅隊' });
+  });
+
+  it('稽核紀錄可以翻到更早的調整', async () => {
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '翻頁賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const [adminRow] = await db.select({ id: staffAccounts.id }).from(staffAccounts).where(eq(staffAccounts.username, 'admin'));
+    const now = Date.now();
+    await db.insert(auditLogs).values(
+      Array.from({ length: 21 }, (_, i) => ({
+        staffId: adminRow!.id,
+        action: 'season.points.adjust' as const,
+        entityType: 'season',
+        entityId: String(season!.id),
+        summary: `第 ${i + 1} 筆`,
+        payload: { teamId: null },
+        createdAt: new Date(now + i * 1000),
+      })),
+    );
+    const admin = await staff('admin');
+    const first = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).expect(200);
+    expect(first.body).toMatchObject({ total: 21, page: 1, pageSize: 20 });
+    expect(first.body.items).toHaveLength(20);
+    expect(first.body.items[0].summary).toBe('第 21 筆');
+    const second = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).query({ page: 2 }).expect(200);
+    expect(second.body.items).toEqual([expect.objectContaining({ summary: '第 1 筆', scope: 'person' })]);
   });
 });
 

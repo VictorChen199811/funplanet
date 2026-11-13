@@ -1165,7 +1165,8 @@ staffRouter.get(
   '/seasons/:id/audit-logs',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    res.json(await seasonPointAudit(idParam(req)));
+    const q = parse(z.object({ page: z.coerce.number().int().positive().default(1) }), req.query);
+    res.json(await seasonPointAudit(idParam(req), q.page));
   }),
 );
 

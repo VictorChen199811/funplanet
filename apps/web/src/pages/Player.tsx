@@ -42,7 +42,7 @@ export function PlayerPage() {
       )}
       <section className={styles.about}>
         <h2 className="section-title">自我介紹</h2>
-        {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手還沒有寫簡介。</p>}
+        {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手什麼都沒有留下。</p>}
       </section>
     </div>
   );

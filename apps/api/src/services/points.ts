@@ -231,9 +231,22 @@ function pointAuditScope(action: string, payload: Record<string, unknown>) {
   return payloadTeamId(payload) === null ? ('person' as const) : ('person-and-team' as const);
 }
 
-export async function seasonPointAudit(seasonId: number, limit = 50) {
+export const AUDIT_PAGE_SIZE = 20;
+
+export async function seasonPointAudit(seasonId: number, page = 1) {
   const [season] = await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId));
   if (!season) throw notFound('找不到這個賽季');
+  const where = and(
+    eq(auditLogs.entityType, 'season'),
+    eq(auditLogs.entityId, String(seasonId)),
+    inArray(auditLogs.action, ['season.points.adjust', 'season.team-points.adjust']),
+  );
+  const [counted] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(auditLogs)
+    .innerJoin(staffAccounts, eq(auditLogs.staffId, staffAccounts.id))
+    .where(where);
+  const total = counted?.total ?? 0;
   const rows = await db
     .select({
       id: auditLogs.id,
@@ -245,15 +258,10 @@ export async function seasonPointAudit(seasonId: number, limit = 50) {
     })
     .from(auditLogs)
     .innerJoin(staffAccounts, eq(auditLogs.staffId, staffAccounts.id))
-    .where(
-      and(
-        eq(auditLogs.entityType, 'season'),
-        eq(auditLogs.entityId, String(seasonId)),
-        inArray(auditLogs.action, ['season.points.adjust', 'season.team-points.adjust']),
-      ),
-    )
-    .orderBy(desc(auditLogs.createdAt))
-    .limit(limit);
+    .where(where)
+    .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+    .limit(AUDIT_PAGE_SIZE)
+    .offset((page - 1) * AUDIT_PAGE_SIZE);
 
   const parsed = rows.map((row) => ({ row, payload: payloadObject(row.payload) }));
   const missingTeamIds = [
@@ -270,21 +278,26 @@ export async function seasonPointAudit(seasonId: number, limit = 50) {
     for (const team of found) teamNames.set(team.id, team.name);
   }
 
-  return parsed.map(({ row, payload }) => {
-    const teamId = payloadTeamId(payload);
-    const scope = pointAuditScope(row.action, payload);
-    const teamName = payloadTeamName(payload) ?? (teamId === null ? null : (teamNames.get(teamId) ?? null));
-    return {
-      id: row.id,
-      action: row.action,
-      scope,
-      teamName: scope === 'person' ? null : teamName,
-      summary: row.summary,
-      payload: row.payload,
-      staffName: row.staffName,
-      createdAt: row.createdAt.toISOString(),
-    };
-  });
+  return {
+    items: parsed.map(({ row, payload }) => {
+      const teamId = payloadTeamId(payload);
+      const scope = pointAuditScope(row.action, payload);
+      const teamName = payloadTeamName(payload) ?? (teamId === null ? null : (teamNames.get(teamId) ?? null));
+      return {
+        id: row.id,
+        action: row.action,
+        scope,
+        teamName: scope === 'person' ? null : teamName,
+        summary: row.summary,
+        payload: row.payload,
+        staffName: row.staffName,
+        createdAt: row.createdAt.toISOString(),
+      };
+    }),
+    total,
+    page,
+    pageSize: AUDIT_PAGE_SIZE,
+  };
 }
 
 export async function teamSeasonLedger(seasonId: number, teamId: number) {
