@@ -93,14 +93,25 @@
   --name-indent: calc(var(--rank-col) + var(--avatar-col) + var(--col-gap) * 2);
 }
 
-.head {
+/* 排名條蓋住整面名牌，帳號跟名字在同一張面上 */
+.plate {
   position: relative;
   display: grid;
   grid-template-columns: var(--rank-col) var(--avatar-col) minmax(0, 1fr) auto;
-  gap: var(--col-gap);
+  column-gap: var(--col-gap);
+  row-gap: var(--space-1);
   align-items: center;
-  width: 100%;
   padding: var(--space-3) 0;
+}
+
+.head {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 0;
   background: none;
   border: 0;
   font: inherit;
@@ -124,13 +135,8 @@
   object-fit: cover;
 }
 
-.head > :not(.effect) {
-  position: relative;
-  z-index: 1;
-}
-
 /* 預留上下桂冠的空間；6:1 姓名條在窄螢幕只裁切左右。 */
-.teamPodium .head {
+.teamPodium .plate {
   min-height: 144px;
   padding-block: 48px;
 }
@@ -194,6 +200,35 @@
   column-gap: var(--space-3);
   font-size: var(--fs-xs);
   color: var(--gray);
+}
+
+.instagram {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  grid-column: 3;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  max-width: 100%;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  text-decoration: none;
+}
+
+.instagram span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.igIcon {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .gold {
