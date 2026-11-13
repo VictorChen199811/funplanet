@@ -6,7 +6,7 @@
 .name small, .status small { display: block; color: var(--gray); font-size: var(--fs-xs); font-weight: 400; }
 .status { font-size: var(--fs-sm); }
 .preview { display: inline-flex; position: relative; flex-shrink: 0; align-items: center; justify-content: center; }
-.face { display: grid; place-items: center; width: 70%; height: 70%; background: var(--paper); border-radius: 50%; color: var(--team-deep); font-weight: 600; }
+.face { display: grid; place-items: center; width: 60%; height: 60%; background: var(--paper); border-radius: 50%; color: var(--team-deep); font-weight: 600; }
 .editor { padding: 16px 24px 24px; display: grid; gap: 16px; background: var(--wash); }
 .previews { display: flex; flex-wrap: wrap; gap: 32px; }
 .previews figure { text-align: center; font-size: var(--fs-xs); }
