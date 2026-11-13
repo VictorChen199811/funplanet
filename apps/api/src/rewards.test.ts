@@ -283,11 +283,31 @@ describe('帳本稽核', () => {
     const p = await member('阿光');
     await p.get('/api/staff/points/ledger').expect(401);
     await p.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(401);
+    await p.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(401);
     const desk = await staff('desk');
     await desk.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(403);
     await desk.post('/api/staff/missions').send({ kind: 'qr_scan', title: 'x', points: 1 }).expect(403);
-    await desk.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(403);
     await desk.get('/api/staff/redemptions').expect(200);
+  });
+
+  it('櫃台可以上架、修改與下架商品', async () => {
+    await db.insert(staffAccounts).values({
+      username: 'ref',
+      displayName: '裁判',
+      role: 'referee',
+      passwordHash: await hashPassword(PASSWORD),
+      mustChangePassword: false,
+    });
+    const ref = await staff('ref');
+    await ref.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(403);
+
+    const desk = await staff('desk');
+    const created = await desk.post('/api/staff/products').send({ name: '飲料券', description: '現場兌換', cost: 8, stock: 12, active: true }).expect(201);
+    expect(created.body).toMatchObject({ name: '飲料券', cost: 8, stock: 12, active: true });
+    const updated = await desk.patch(`/api/staff/products/${created.body.id}`).send({ active: false, cost: 6 }).expect(200);
+    expect(updated.body).toMatchObject({ active: false, cost: 6 });
+    const list = await desk.get('/api/staff/products').expect(200);
+    expect(list.body.find((p: { id: number }) => p.id === created.body.id)).toMatchObject({ name: '飲料券', active: false });
   });
 
   it('手動調點不能扣到負數，並寫入 audit log', async () => {

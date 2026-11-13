@@ -50,14 +50,19 @@ const upload = imageUpload('product');
 const missionImage = imageUpload('mission');
 
 /** 上傳前先確認權限，沒權限的請求不會寫入檔案 */
-const adminOnly: RequestHandler = (req, _res, next) => {
-  try {
-    requireStaff(req, 'admin');
-    next();
-  } catch (err) {
-    next(err);
-  }
-};
+function requireRole(minimum: 'staff' | 'admin'): RequestHandler {
+  return (req, _res, next) => {
+    try {
+      requireStaff(req, minimum);
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+const adminOnly = requireRole('admin');
+const staffOnly = requireRole('staff');
 
 export const staffRewardsRouter = Router();
 
@@ -191,7 +196,7 @@ const productSchema = z.object({
 staffRewardsRouter.get(
   '/products',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     res.json(await listStaffProducts());
   }),
 );
@@ -199,7 +204,7 @@ staffRewardsRouter.get(
 staffRewardsRouter.post(
   '/products',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const row = await createProduct(staff.id, parse(productSchema, req.body));
     res.status(201).json((await listStaffProducts()).find((p) => p.id === row.id));
   }),
@@ -208,7 +213,7 @@ staffRewardsRouter.post(
 staffRewardsRouter.patch(
   '/products/:id',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const id = idParam(req);
     const raw = (req.body ?? {}) as Record<string, unknown>;
     const body = parse(productSchema.partial(), req.body);
@@ -220,10 +225,10 @@ staffRewardsRouter.patch(
 
 staffRewardsRouter.post(
   '/products/:id/image',
-  adminOnly,
+  staffOnly,
   upload.single('image'),
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const id = idParam(req);
     const file = req.file;
     if (!file) throw badRequest('請選擇圖片');
