@@ -121,10 +121,9 @@ export function Products() {
   };
 
   return (
-    <div className="page-wide">
-      <h1 className="page-title">商城</h1>
+    <>
       <p className="page-lede">
-        上架的商品會出現在選手的積分商城。選手兌換後到櫃台出示領取碼，在<Link to="/admin/redemptions">兌換</Link>頁掃碼交付。
+        上架的商品會出現在選手的積分商城。選手兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
       </p>
 
       {editing === null && (
@@ -211,6 +210,6 @@ export function Products() {
           </table>
         </div>
       )}
-    </div>
+    </>
   );
 }

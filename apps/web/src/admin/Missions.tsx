@@ -247,7 +247,7 @@ export function Missions() {
     <div className="page-wide">
       <h1 className="page-title">任務</h1>
       <p className="page-lede">
-        選手完成任務會拿到點數，可以在積分商城兌換商品。每次發點都記在<Link to="/admin/ledger">點數稽核</Link>裡。
+        選手完成任務會拿到點數，可以在積分商城兌換商品。每次發點都記在<Link to="/admin/shop/ledger">點數</Link>裡。
       </p>
 
       {editing === null && (

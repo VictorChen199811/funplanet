@@ -214,8 +214,7 @@ export function PointLedger() {
   };
 
   return (
-    <div className="page-wide">
-      <h1 className="page-title">點數稽核</h1>
+    <>
       <p className="page-lede">所有點數的取得、兌換、退點與手動調整，依時間由新到舊。</p>
 
       <Verify />
@@ -314,6 +313,6 @@ export function PointLedger() {
         )}
         {loadMore.error && <ErrorNote message={loadMore.error} />}
       </section>
-    </div>
+    </>
   );
 }

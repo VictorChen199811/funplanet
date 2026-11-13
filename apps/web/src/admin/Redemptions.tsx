@@ -75,8 +75,7 @@ export function Redemptions() {
   );
 
   return (
-    <div className="page-wide">
-      <h1 className="page-title">兌換</h1>
+    <>
       <p className="page-lede">選手兌換時已經扣點。掃描選手在積分商城出示的領取碼，確認後交付商品。</p>
 
       <div className={scan.result} aria-live="assertive">
@@ -194,6 +193,6 @@ export function Redemptions() {
           </div>
         )}
       </section>
-    </div>
+    </>
   );
 }
