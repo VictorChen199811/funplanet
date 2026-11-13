@@ -633,7 +633,7 @@ staffRouter.get(
     const q = parse(z.object({ q: z.string().trim().max(40).default(''), page: z.coerce.number().int().positive().default(1) }), req.query);
     const pattern = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
     const where = q.q
-      ? or(ilike(users.displayName, pattern), ilike(users.memberNo, pattern), ilike(users.email, pattern), ilike(users.instagram, pattern))
+      ? or(ilike(users.displayName, pattern), ilike(users.memberNo, pattern), ilike(users.email, pattern), ilike(users.instagram, pattern), ilike(users.lineCommunity, pattern))
       : undefined;
     const [summary] = await db
       .select({
@@ -670,6 +670,7 @@ staffRouter.get(
         displayName: r.user.displayName,
         email: r.user.email,
         instagram: r.user.instagram,
+        lineCommunity: r.user.lineCommunity,
         teamId: r.user.teamId,
         teamName: r.teamName,
         pointBalance: r.user.pointBalance,

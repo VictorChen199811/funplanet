@@ -107,6 +107,7 @@ const profileSchema = z.object({
     .max(30)
     .regex(/^[A-Za-z0-9._]*$/, 'Instagram 帳號只能包含英數、底線與句點')
     .default(''),
+  lineCommunity: z.string().trim().max(40, 'LINE 社群名稱最多 40 字').default(''),
 });
 
 membersRouter.patch(

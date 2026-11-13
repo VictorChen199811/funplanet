@@ -340,6 +340,7 @@ export interface PlayerProfile {
   avatarUrl: string | null;
   bio: string;
   instagram: string;
+  lineCommunity: string;
   teamName: string | null;
   title: TitleRef | null;
   /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
@@ -477,6 +478,8 @@ export interface Member {
   customAvatar: boolean;
   bio: string;
   instagram: string;
+  /** 選手自行填寫的 LINE 社群名稱 */
+  lineCommunity: string;
   team: TeamSummary | null;
   /** 還沒有戰隊、也還沒自行選過，才能自己選一次 */
   canChooseTeam: boolean;

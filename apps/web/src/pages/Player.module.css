@@ -63,6 +63,11 @@
   text-underline-offset: 0.2em;
 }
 
+.lineCommunity {
+  margin-top: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
 .bio {
   max-width: 34em;
   white-space: pre-line;
