@@ -24,11 +24,17 @@
 
 .instagram {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   color: var(--text);
   font-size: var(--fs-sm);
   text-decoration: none;
+}
+
+.igIcon {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .about {

@@ -1,6 +1,7 @@
 import type { PlayerProfile } from '@funplanet/shared';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
 import { TitleBadge } from '../components/TitleBadge';
@@ -34,6 +35,7 @@ export function PlayerPage() {
       </header>
       {p.instagram && (
         <a className={styles.instagram} href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
+          <InstagramMark className={styles.igIcon} />
           <span className={styles.igLabel}>Instagram</span>
           <span className={styles.handle}>@{p.instagram}</span>
         </a>

@@ -2,6 +2,7 @@ import type { Member, PlayerRanking, RankingBarImage, TeamRanking } from '@funpl
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { teamRankingBar } from '../components/teamRankingBars';
 import { Nickname } from '../components/Nickname';
@@ -11,6 +12,21 @@ import { TitleBadge } from '../components/TitleBadge';
 import { useApp } from '../lib/app';
 import { useResource } from '../lib/hooks';
 import styles from './Rankings.module.css';
+
+function InstagramLink({ handle }: { handle: string }) {
+  return (
+    <a
+      className={styles.instagram}
+      href={`https://www.instagram.com/${encodeURIComponent(handle)}/`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Instagram @${handle}`}
+    >
+      <InstagramMark className={styles.igIcon} />
+      <span>@{handle}</span>
+    </a>
+  );
+}
 
 function RankingBarEffect({ bar }: { bar: RankingBarImage }) {
   return (
@@ -36,6 +52,7 @@ function Rung({
   href,
   detail,
   bar,
+  foot,
   className = '',
 }: {
   rank: number;
@@ -46,17 +63,17 @@ function Rung({
   href?: string;
   detail?: ReactNode;
   bar?: RankingBarImage | null;
+  foot?: ReactNode;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const body = (
     <>
-      {bar && <RankingBarEffect bar={bar} />}
       <span className={`${styles.rank} num`}>{rank}</span>
       {avatar}
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
-        <span className={styles.sub}>{sub}</span>
+        {sub && <span className={styles.sub}>{sub}</span>}
       </span>
       <span className={`${styles.points} num`}>
         {points}
@@ -66,15 +83,19 @@ function Rung({
   );
   return (
     <li className={`${rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung} ${className}`}>
-      {href ? (
-        <Link to={href} className={styles.head}>
-          {body}
-        </Link>
-      ) : (
-        <button type="button" className={styles.head} aria-expanded={open} onClick={() => setOpen(!open)}>
-          {body}
-        </button>
-      )}
+      <div className={styles.plate}>
+        {bar && <RankingBarEffect bar={bar} />}
+        {href ? (
+          <Link to={href} className={styles.head}>
+            {body}
+          </Link>
+        ) : (
+          <button type="button" className={styles.head} aria-expanded={open} onClick={() => setOpen(!open)}>
+            {body}
+          </button>
+        )}
+        {foot}
+      </div>
       {open && detail && <div className={styles.detail}>{detail}</div>}
     </li>
   );
@@ -122,6 +143,7 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
           sub={playerSub(p)}
           href={`/players/${p.userId}`}
           bar={p.rankingBar}
+          foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
         />
       ))}
     </ol>
