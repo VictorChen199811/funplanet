@@ -12,6 +12,15 @@
   margin-bottom: var(--space-5);
 }
 
+/* 96px 頭像的框會往外各長 32px。頁面留白只有 16px，補上差額，手機上才不會被螢幕切掉。 */
+.identity:has(:global(picture)) {
+  --frame-out: calc((96px / 0.6 - 96px) / 2);
+  gap: calc(var(--frame-out) + var(--space-1));
+  margin-top: calc(var(--frame-out) - var(--space-4));
+  margin-inline-start: calc(var(--frame-out) - var(--space-4) + var(--space-1));
+  margin-bottom: calc(var(--frame-out) + var(--space-2));
+}
+
 .identity :global(.page-title) {
   margin-bottom: var(--space-1);
 }
