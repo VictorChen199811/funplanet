@@ -275,8 +275,9 @@ describe('帳本稽核', () => {
     expect(bad.body.problems[0].userId).toBe(me.body.id);
 
     const ledger = await admin.get('/api/staff/points/ledger').query({ q: '阿光' }).expect(200);
-    expect(ledger.body).toHaveLength(1);
-    expect(ledger.body[0]).toMatchObject({ source: 'mission', missionTitle: '來店打卡', delta: 5 });
+    expect(ledger.body.items).toHaveLength(1);
+    expect(ledger.body).toMatchObject({ total: 1, page: 1 });
+    expect(ledger.body.items[0]).toMatchObject({ source: 'mission', missionTitle: '來店打卡', delta: 5 });
   });
 
   it('會員與權限不足的工作人員不能使用後台點數功能', async () => {

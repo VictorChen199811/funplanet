@@ -585,12 +585,30 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
   };
 }
 
-export async function memberLedger(userId: number, limit = 50): Promise<PointLedgerEntry[]> {
-  const rows = await db.select().from(pointLedger).where(eq(pointLedger.userId, userId)).orderBy(desc(pointLedger.id)).limit(limit);
-  return rows.map((r) => ({ id: r.id, delta: r.delta, balanceAfter: r.balanceAfter, source: r.source, reason: r.reason, createdAt: r.createdAt.toISOString() }));
+const MEMBER_LEDGER_PAGE_SIZE = 20;
+
+export async function memberLedger(userId: number, page = 1) {
+  const where = eq(pointLedger.userId, userId);
+  const [counted] = await db.select({ total: sql<number>`count(*)::int` }).from(pointLedger).where(where);
+  const total = counted?.total ?? 0;
+  const rows = await db
+    .select()
+    .from(pointLedger)
+    .where(where)
+    .orderBy(desc(pointLedger.id))
+    .limit(MEMBER_LEDGER_PAGE_SIZE)
+    .offset((page - 1) * MEMBER_LEDGER_PAGE_SIZE);
+  return {
+    items: rows.map((r) => ({ id: r.id, delta: r.delta, balanceAfter: r.balanceAfter, source: r.source, reason: r.reason, createdAt: r.createdAt.toISOString() })),
+    total,
+    page,
+    pageSize: MEMBER_LEDGER_PAGE_SIZE,
+  };
 }
 
 /* ---------- 後台稽核 ---------- */
+
+export const LEDGER_PAGE_SIZE = 40;
 
 export interface LedgerFilter {
   q?: string;
@@ -599,24 +617,37 @@ export interface LedgerFilter {
   missionId?: number;
   from?: Date;
   to?: Date;
-  before?: number;
-  limit?: number;
+  page?: number;
 }
 
 const ledgerStaff = alias(staffAccounts, 'ledger_staff');
 
-export async function staffLedger(f: LedgerFilter): Promise<StaffLedgerEntry[]> {
+function ledgerWhere(f: LedgerFilter) {
   const where: SQL[] = [];
   if (f.userId) where.push(eq(pointLedger.userId, f.userId));
   if (f.source) where.push(eq(pointLedger.source, f.source));
   if (f.missionId) where.push(eq(pointLedger.missionId, f.missionId));
   if (f.from) where.push(gte(pointLedger.createdAt, f.from));
   if (f.to) where.push(lt(pointLedger.createdAt, f.to));
-  if (f.before) where.push(lt(pointLedger.id, f.before));
   if (f.q) {
     const like = `%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     where.push(or(ilike(users.displayName, like), ilike(users.memberNo, like))!);
   }
+  return where.length > 0 ? and(...where) : undefined;
+}
+
+export async function staffLedger(f: LedgerFilter) {
+  const page = f.page ?? 1;
+  const where = ledgerWhere(f);
+  const [counted] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(pointLedger)
+    .innerJoin(users, eq(pointLedger.userId, users.id))
+    .leftJoin(missions, eq(pointLedger.missionId, missions.id))
+    .leftJoin(events, eq(pointLedger.eventId, events.id))
+    .leftJoin(ledgerStaff, eq(pointLedger.staffId, ledgerStaff.id))
+    .where(where);
+  const total = counted?.total ?? 0;
   const rows = await db
     .select({
       l: pointLedger,
@@ -631,28 +662,34 @@ export async function staffLedger(f: LedgerFilter): Promise<StaffLedgerEntry[]> 
     .leftJoin(missions, eq(pointLedger.missionId, missions.id))
     .leftJoin(events, eq(pointLedger.eventId, events.id))
     .leftJoin(ledgerStaff, eq(pointLedger.staffId, ledgerStaff.id))
-    .where(and(...where))
+    .where(where)
     .orderBy(desc(pointLedger.id))
-    .limit(Math.min(f.limit ?? 100, 500));
-  return rows.map(({ l, ...x }) => ({
-    id: l.id,
-    delta: l.delta,
-    balanceAfter: l.balanceAfter,
-    source: l.source,
-    reason: l.reason,
-    createdAt: l.createdAt.toISOString(),
-    userId: l.userId,
-    memberNo: x.memberNo,
-    userName: x.userName,
-    missionId: l.missionId,
-    missionTitle: x.missionTitle,
-    eventId: l.eventId,
-    eventName: x.eventName,
-    redemptionId: l.redemptionId,
-    staffName: x.staffName,
-    refKey: l.refKey,
-    hash: l.hash,
-  }));
+    .limit(LEDGER_PAGE_SIZE)
+    .offset((page - 1) * LEDGER_PAGE_SIZE);
+  return {
+    items: rows.map(({ l, ...x }) => ({
+      id: l.id,
+      delta: l.delta,
+      balanceAfter: l.balanceAfter,
+      source: l.source,
+      reason: l.reason,
+      createdAt: l.createdAt.toISOString(),
+      userId: l.userId,
+      memberNo: x.memberNo,
+      userName: x.userName,
+      missionId: l.missionId,
+      missionTitle: x.missionTitle,
+      eventId: l.eventId,
+      eventName: x.eventName,
+      redemptionId: l.redemptionId,
+      staffName: x.staffName,
+      refKey: l.refKey,
+      hash: l.hash,
+    })),
+    total,
+    page,
+    pageSize: LEDGER_PAGE_SIZE,
+  };
 }
 
 export async function adjustPoints(input: { staffId: number; userId: number; delta: number; reason: string }) {

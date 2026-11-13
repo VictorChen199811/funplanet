@@ -401,7 +401,8 @@ membersRouter.get(
   '/points/ledger',
   handle(async (req, res) => {
     const member = requireMember(req);
-    res.json(await memberLedger(member.id));
+    const q = parse(z.object({ page: z.coerce.number().int().positive().default(1) }), req.query);
+    res.json(await memberLedger(member.id, q.page));
   }),
 );
 
