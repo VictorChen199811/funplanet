@@ -16,7 +16,7 @@ export async function seedDemoData(options: { reset?: boolean } = {}): Promise<b
   if (env.isProduction && !env.demo) throw new Error('正式環境不可執行種子資料');
   if (options.reset) {
     await db.execute(
-      sql`truncate point_ledger, redemptions, products, missions, audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+      sql`truncate point_ledger, redemptions, products, missions, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
     );
   }
   const [{ count }] = (await db.execute<{ count: number }>(sql`select count(*)::int as count from venues`)).rows as [{ count: number }];
@@ -165,7 +165,14 @@ export async function seedDemoData(options: { reset?: boolean } = {}): Promise<b
 
   await createEvent({ name: '新手友誼賽', venueId: 'home', startsAt: atTaipei(1, '19:30'), capacity: 24, entryFee: 150 });
   await createEvent({ name: '六人循環賽', venueId: 'home', startsAt: atTaipei(0, '20:00'), capacity: 6, format: 'round_robin' });
-  await createEvent({ name: '週末公開賽', venueId: 'home', startsAt: atTaipei(3, '14:00'), capacity: 32, entryFee: 300, prizes: '前三名各選一顆新品陀螺' });
+  await createEvent({
+    name: '週末公開賽',
+    venueId: 'home',
+    startsAt: atTaipei(3, '14:00'),
+    capacity: 32,
+    entryFee: 300,
+    prizes: [{ name: '新品陀螺' }, { name: '新品陀螺' }, { name: '新品陀螺' }],
+  });
 
   return true;
 }

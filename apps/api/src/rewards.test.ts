@@ -23,7 +23,7 @@ afterAll(async () => {
 beforeEach(async () => {
   resetClaimFailures();
   await db.execute(
-    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -146,6 +146,29 @@ describe('QR 任務', () => {
     expect(results.filter((r) => r.status === 200)).toHaveLength(2);
   });
 
+  it('可以上傳任務圖，商城會帶出圖片網址', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const { id } = await qrMission(admin);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+    await desk.post(`/api/staff/missions/${id}/image`).attach('image', png, { filename: 'a.png', contentType: 'image/png' }).expect(403);
+    await admin
+      .post(`/api/staff/missions/${id}/image`)
+      .attach('image', Buffer.from('GIF89a'), { filename: 'a.gif', contentType: 'image/gif' })
+      .expect(400);
+
+    const uploaded = await admin.post(`/api/staff/missions/${id}/image`).attach('image', png, { filename: 'a.png', contentType: 'image/png' }).expect(200);
+    expect(uploaded.body.imageUrl).toMatch(/^\/uploads\/mission-.+\.png$/);
+
+    const shop = await request(app).get('/api/members/shop').expect(200);
+    expect(shop.body.missions.find((m: { id: number }) => m.id === id).imageUrl).toBe(uploaded.body.imageUrl);
+
+    const replaced = await admin.post(`/api/staff/missions/${id}/image`).attach('image', png, { filename: 'b.jpg', contentType: 'image/jpeg' }).expect(200);
+    expect(replaced.body.imageUrl).toMatch(/^\/uploads\/mission-.+\.jpg$/);
+    expect(replaced.body.imageUrl).not.toBe(uploaded.body.imageUrl);
+  });
+
   it('連續送錯碼會被暫時擋下', async () => {
     const p = await member('阿光');
     for (let i = 0; i < 10; i++) expect((await p.post('/api/members/missions/claim').send({ code: `FPM1.1.bad${i}` })).status).toBe(400);
@@ -260,11 +283,31 @@ describe('帳本稽核', () => {
     const p = await member('阿光');
     await p.get('/api/staff/points/ledger').expect(401);
     await p.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(401);
+    await p.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(401);
     const desk = await staff('desk');
     await desk.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(403);
     await desk.post('/api/staff/missions').send({ kind: 'qr_scan', title: 'x', points: 1 }).expect(403);
-    await desk.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(403);
     await desk.get('/api/staff/redemptions').expect(200);
+  });
+
+  it('櫃台可以上架、修改與下架商品', async () => {
+    await db.insert(staffAccounts).values({
+      username: 'ref',
+      displayName: '裁判',
+      role: 'referee',
+      passwordHash: await hashPassword(PASSWORD),
+      mustChangePassword: false,
+    });
+    const ref = await staff('ref');
+    await ref.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(403);
+
+    const desk = await staff('desk');
+    const created = await desk.post('/api/staff/products').send({ name: '飲料券', description: '現場兌換', cost: 8, stock: 12, active: true }).expect(201);
+    expect(created.body).toMatchObject({ name: '飲料券', cost: 8, stock: 12, active: true });
+    const updated = await desk.patch(`/api/staff/products/${created.body.id}`).send({ active: false, cost: 6 }).expect(200);
+    expect(updated.body).toMatchObject({ active: false, cost: 6 });
+    const list = await desk.get('/api/staff/products').expect(200);
+    expect(list.body.find((p: { id: number }) => p.id === created.body.id)).toMatchObject({ name: '飲料券', active: false });
   });
 
   it('手動調點不能扣到負數，並寫入 audit log', async () => {

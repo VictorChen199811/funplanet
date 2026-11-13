@@ -1,0 +1,41 @@
+.preview {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 16px 20px;
+  background: var(--paper);
+}
+
+.sample {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.previewPlate {
+  height: 48px;
+}
+
+.previewPlate img {
+  max-width: 280px;
+}
+
+.entry {
+  min-width: 0;
+}
+
+.thumb {
+  height: 40px;
+}
+
+.thumb img {
+  max-width: 220px;
+}
+
+.status {
+  margin-left: auto;
+}

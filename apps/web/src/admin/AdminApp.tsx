@@ -1,3 +1,7 @@
+import { Appearance } from './Appearance';
+import { RankingBars } from './RankingBars';
+import { AvatarFrames } from './AvatarFrames';
+import { CustomTitles } from './CustomTitles';
 import type { StaffMe, StaffRole } from '@funplanet/shared';
 import { STAFF_ROLE_LABELS } from '@funplanet/shared';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -16,6 +20,7 @@ import { Overview } from './Overview';
 import { PointLedger } from './PointLedger';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
+import { Shop, ShopAdminOnly, ShopIndex } from './Shop';
 import { RefereeList } from './RefereeList';
 import { Scan } from './Scan';
 import { SeasonPoints } from './SeasonPoints';
@@ -165,12 +170,11 @@ const NAV: { to: string; label: string; role: StaffRole; end?: boolean }[] = [
   { to: '/admin/referee', label: '判分', role: 'referee' },
   { to: '/admin/members', label: '會員', role: 'staff' },
   { to: '/admin/teams', label: '戰隊', role: 'staff' },
-  { to: '/admin/redemptions', label: '兌換', role: 'staff' },
+  { to: '/admin/shop', label: '商城', role: 'staff' },
   { to: '/admin/accounts', label: '帳號', role: 'admin' },
   { to: '/admin/points', label: '積分', role: 'admin' },
   { to: '/admin/missions', label: '任務', role: 'admin' },
-  { to: '/admin/products', label: '商城', role: 'admin' },
-  { to: '/admin/ledger', label: '點數', role: 'admin' },
+  { to: '/admin/appearance', label: '外觀', role: 'admin' },
   { to: '/admin/settings', label: '設定', role: 'admin' },
 ];
 
@@ -254,11 +258,25 @@ export default function AdminApp() {
           <Route path="teams" element={<Guard role="staff"><Teams /></Guard>} />
           <Route path="accounts" element={<Guard role="admin"><Accounts /></Guard>} />
           <Route path="points" element={<Guard role="admin"><SeasonPoints /></Guard>} />
+          <Route path="appearance" element={<Guard role="admin"><Appearance /></Guard>}>
+            <Route index element={<Navigate to="frames" replace />} />
+            <Route path="frames" element={<AvatarFrames />} />
+            <Route path="titles" element={<CustomTitles />} />
+            <Route path="bars" element={<RankingBars />} />
+          </Route>
+          <Route path="avatar-frames" element={<Navigate to="/admin/appearance/frames" replace />} />
+          <Route path="titles" element={<Navigate to="/admin/appearance/titles" replace />} />
           <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />
-          <Route path="redemptions" element={<Guard role="staff"><Redemptions /></Guard>} />
+          <Route path="shop" element={<Guard role="staff"><Shop /></Guard>}>
+            <Route index element={<ShopIndex />} />
+            <Route path="products" element={<Products />} />
+            <Route path="redemptions" element={<Redemptions />} />
+            <Route path="ledger" element={<ShopAdminOnly><PointLedger /></ShopAdminOnly>} />
+          </Route>
+          <Route path="redemptions" element={<Navigate to="/admin/shop/redemptions" replace />} />
+          <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />
+          <Route path="ledger" element={<Navigate to="/admin/shop/ledger" replace />} />
           <Route path="missions" element={<Guard role="admin"><Missions /></Guard>} />
-          <Route path="products" element={<Guard role="admin"><Products /></Guard>} />
-          <Route path="ledger" element={<Guard role="admin"><PointLedger /></Guard>} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </Shell>

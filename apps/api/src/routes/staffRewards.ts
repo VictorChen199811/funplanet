@@ -29,30 +29,40 @@ import {
 
 mkdirSync(env.uploadDir, { recursive: true });
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: env.uploadDir,
-    filename: (_req, file, cb) => {
-      const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
-      cb(null, `product-${randomToken(9)}${ext}`);
+function imageUpload(prefix: string) {
+  return multer({
+    storage: multer.diskStorage({
+      destination: env.uploadDir,
+      filename: (_req, file, cb) => {
+        const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
+        cb(null, `${prefix}-${randomToken(9)}${ext}`);
+      },
+    }),
+    limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+    fileFilter: (_req, file, cb) => {
+      if (['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) cb(null, true);
+      else cb(badRequest('只接受 PNG、JPG 或 WebP 圖片'));
     },
-  }),
-  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
-  fileFilter: (_req, file, cb) => {
-    if (['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)) cb(null, true);
-    else cb(badRequest('只接受 PNG、JPG 或 WebP 圖片'));
-  },
-});
+  });
+}
+
+const upload = imageUpload('product');
+const missionImage = imageUpload('mission');
 
 /** 上傳前先確認權限，沒權限的請求不會寫入檔案 */
-const adminOnly: RequestHandler = (req, _res, next) => {
-  try {
-    requireStaff(req, 'admin');
-    next();
-  } catch (err) {
-    next(err);
-  }
-};
+function requireRole(minimum: 'staff' | 'admin'): RequestHandler {
+  return (req, _res, next) => {
+    try {
+      requireStaff(req, minimum);
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+const adminOnly = requireRole('admin');
+const staffOnly = requireRole('staff');
 
 export const staffRewardsRouter = Router();
 
@@ -153,6 +163,24 @@ staffRewardsRouter.post(
   }),
 );
 
+staffRewardsRouter.post(
+  '/missions/:id/image',
+  adminOnly,
+  missionImage.single('image'),
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const { before } = await updateMission(staff.id, id, { imagePath: file.filename }).catch(async (err) => {
+      await unlink(file.path).catch(() => {});
+      throw err;
+    });
+    if (before.imagePath) await unlink(path.join(env.uploadDir, before.imagePath)).catch(() => {});
+    res.json((await listStaffMissions()).find((m) => m.id === id));
+  }),
+);
+
 /* ---------- 商品 ---------- */
 
 const productSchema = z.object({
@@ -168,7 +196,7 @@ const productSchema = z.object({
 staffRewardsRouter.get(
   '/products',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     res.json(await listStaffProducts());
   }),
 );
@@ -176,7 +204,7 @@ staffRewardsRouter.get(
 staffRewardsRouter.post(
   '/products',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const row = await createProduct(staff.id, parse(productSchema, req.body));
     res.status(201).json((await listStaffProducts()).find((p) => p.id === row.id));
   }),
@@ -185,7 +213,7 @@ staffRewardsRouter.post(
 staffRewardsRouter.patch(
   '/products/:id',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const id = idParam(req);
     const raw = (req.body ?? {}) as Record<string, unknown>;
     const body = parse(productSchema.partial(), req.body);
@@ -197,10 +225,10 @@ staffRewardsRouter.patch(
 
 staffRewardsRouter.post(
   '/products/:id/image',
-  adminOnly,
+  staffOnly,
   upload.single('image'),
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const id = idParam(req);
     const file = req.file;
     if (!file) throw badRequest('請選擇圖片');

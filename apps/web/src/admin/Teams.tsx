@@ -80,7 +80,7 @@ function TeamRow({ t, canRename, onSaved }: { t: StaffTeam; canRename: boolean; 
 export function Teams() {
   const { can } = useStaff();
   const canRename = can('admin');
-  const teams = useResource<StaffTeam[]>('/staff/teams');
+  const teams = useResource<StaffTeam[]>('/staff/teams', { pollMs: 5000 });
   const [form, setForm] = useState({ name: '' });
   const create = useAction(() => post('/staff/teams', { name: form.name, venueId: null }));
 

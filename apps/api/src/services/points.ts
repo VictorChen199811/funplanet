@@ -1,10 +1,49 @@
-import { and, desc, eq } from 'drizzle-orm';
-import { db } from '../db/client.js';
-import { auditLogs, entries, events, seasonPointAdjustments, seasons, staffAccounts, teams, users } from '../db/schema.js';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { db, type Executor } from '../db/client.js';
+import { auditLogs, entries, events, seasonPointAdjustments, seasons, staffAccounts, teamPointAdjustments, teams, users } from '../db/schema.js';
+import { seasonResults } from './seasonResults.js';
 import { badRequest, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { createNotifications, sendPush } from './notify.js';
 import { grantTitles, titleNotices } from './titles.js';
+
+/** 這位選手在這個賽季的積分：賽事得分加上手動調整 */
+async function seasonPointTotal(ex: Executor, seasonId: number, userId: number) {
+  const eventRows = await ex
+    .select({ points: entries.points })
+    .from(entries)
+    .innerJoin(events, eq(entries.eventId, events.id))
+    .where(and(eq(entries.userId, userId), eq(events.seasonId, seasonId), eq(events.state, 'finished')));
+  const [adjusted] = await ex
+    .select({ sum: sql<number>`coalesce(sum(${seasonPointAdjustments.delta}), 0)::int` })
+    .from(seasonPointAdjustments)
+    .where(and(eq(seasonPointAdjustments.seasonId, seasonId), eq(seasonPointAdjustments.userId, userId)));
+  return eventRows.reduce((sum, r) => sum + (r.points ?? 0), 0) + (adjusted?.sum ?? 0);
+}
+
+/** 排名實際計入的那一筆：買命時只取最好的名次 */
+async function countedEventPoints(ex: Executor, seasonId: number, userId: number, eventId: number) {
+  const rows = await ex
+    .select({
+      id: entries.id,
+      rank: entries.finalRank,
+      points: entries.points,
+      teamId: entries.teamId,
+      eventName: events.name,
+      seasonId: events.seasonId,
+      state: events.state,
+    })
+    .from(entries)
+    .innerJoin(events, eq(entries.eventId, events.id))
+    .where(and(eq(entries.userId, userId), eq(entries.eventId, eventId)));
+  const row = rows[0];
+  if (!row || row.seasonId !== seasonId || row.state !== 'finished') return null;
+  const scored = rows
+    .filter((r) => r.rank !== null)
+    .sort((a, b) => a.rank! - b.rank! || a.id - b.id)[0];
+  if (!scored) return null;
+  return { points: scored.points ?? 0, teamId: scored.teamId, eventName: row.eventName };
+}
 
 export async function playerSeasonLedger(seasonId: number, userId: number) {
   const [season] = await db.select().from(seasons).where(eq(seasons.id, seasonId));
@@ -23,6 +62,7 @@ export async function playerSeasonLedger(seasonId: number, userId: number) {
       date: events.startsAt,
       rank: entries.finalRank,
       points: entries.points,
+      teamId: entries.teamId,
     })
     .from(entries)
     .innerJoin(events, eq(entries.eventId, events.id))
@@ -34,6 +74,7 @@ export async function playerSeasonLedger(seasonId: number, userId: number) {
       delta: seasonPointAdjustments.delta,
       reason: seasonPointAdjustments.reason,
       teamId: seasonPointAdjustments.teamId,
+      eventId: seasonPointAdjustments.eventId,
       teamName: teams.name,
       staffName: staffAccounts.displayName,
       createdAt: seasonPointAdjustments.createdAt,
@@ -46,6 +87,7 @@ export async function playerSeasonLedger(seasonId: number, userId: number) {
 
   const eventPoints = eventRows.reduce((sum, r) => sum + (r.points ?? 0), 0);
   const adjusted = adjustments.reduce((sum, r) => sum + r.delta, 0);
+  const clawedEvents = new Set(adjustments.flatMap((r) => (r.eventId === null ? [] : [r.eventId])));
 
   return {
     user: {
@@ -65,6 +107,8 @@ export async function playerSeasonLedger(seasonId: number, userId: number) {
         date: r.date.toISOString(),
         rank: r.rank,
         points: r.points ?? 0,
+        teamId: r.teamId,
+        clawed: clawedEvents.has(r.eventId),
       }))
       .sort((a, b) => b.date.localeCompare(a.date)),
     adjustments: adjustments.map((r) => ({
@@ -85,6 +129,7 @@ export async function adjustSeasonPoints(input: {
   reason: string;
   applyToTeam: boolean;
   staffId: number;
+  eventId?: number;
 }) {
   const reason = input.reason.trim();
   if (input.delta === 0) throw badRequest('增減不能是 0');
@@ -93,16 +138,42 @@ export async function adjustSeasonPoints(input: {
   const { row, pushes } = await db.transaction(async (tx) => {
     const [season] = await tx.select().from(seasons).where(eq(seasons.id, input.seasonId));
     if (!season) throw notFound('找不到這個賽季');
-    const [user] = await tx.select().from(users).where(eq(users.id, input.userId));
+    const [user] = await tx.select().from(users).where(eq(users.id, input.userId)).for('update');
     if (!user) throw notFound('找不到這位選手');
 
-    const teamId = input.applyToTeam ? user.teamId : null;
+    let teamId = input.applyToTeam ? user.teamId : null;
+    let eventId: number | null = null;
+    if (input.eventId) {
+      const awarded = await countedEventPoints(tx, input.seasonId, input.userId, input.eventId);
+      if (!awarded) throw notFound('找不到這場賽事的積分');
+      if (awarded.points <= 0) throw badRequest('這場沒有可扣回的積分');
+      if (input.delta !== -awarded.points) throw badRequest('扣回的分數要等於這場取得的積分');
+      const [prior] = await tx
+        .select({ id: seasonPointAdjustments.id })
+        .from(seasonPointAdjustments)
+        .where(
+          and(
+            eq(seasonPointAdjustments.seasonId, input.seasonId),
+            eq(seasonPointAdjustments.userId, input.userId),
+            eq(seasonPointAdjustments.eventId, input.eventId),
+          ),
+        )
+        .limit(1);
+      if (prior) throw badRequest('這場積分已經扣回');
+      eventId = input.eventId;
+      teamId = input.applyToTeam ? awarded.teamId : null;
+    }
+
+    const total = await seasonPointTotal(tx, input.seasonId, input.userId);
+    if (total + input.delta < 0) throw badRequest(`積分不足，目前只有 ${total} 分`);
+
     const [row] = await tx
       .insert(seasonPointAdjustments)
       .values({
         seasonId: input.seasonId,
         userId: input.userId,
         teamId,
+        eventId,
         delta: input.delta,
         reason,
         createdByStaffId: input.staffId,
@@ -121,6 +192,7 @@ export async function adjustSeasonPoints(input: {
         delta: input.delta,
         reason,
         teamId,
+        eventId,
         adjustmentId: row!.id,
       },
     });
@@ -147,7 +219,13 @@ export async function seasonPointAudit(seasonId: number, limit = 50) {
     })
     .from(auditLogs)
     .innerJoin(staffAccounts, eq(auditLogs.staffId, staffAccounts.id))
-    .where(and(eq(auditLogs.entityType, 'season'), eq(auditLogs.entityId, String(seasonId)), eq(auditLogs.action, 'season.points.adjust')))
+    .where(
+      and(
+        eq(auditLogs.entityType, 'season'),
+        eq(auditLogs.entityId, String(seasonId)),
+        inArray(auditLogs.action, ['season.points.adjust', 'season.team-points.adjust']),
+      ),
+    )
     .orderBy(desc(auditLogs.createdAt))
     .limit(limit);
   return rows.map((r) => ({
@@ -158,4 +236,80 @@ export async function seasonPointAudit(seasonId: number, limit = 50) {
     staffName: r.staffName,
     createdAt: r.createdAt.toISOString(),
   }));
+}
+
+export async function teamSeasonLedger(seasonId: number, teamId: number) {
+  const [season] = await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId));
+  if (!season) throw notFound('找不到這個賽季');
+  const [team] = await db.select().from(teams).where(eq(teams.id, teamId));
+  if (!team) throw notFound('找不到這支戰隊');
+
+  const results = (await seasonResults({ seasonId })).filter((r) => r.teamId === teamId);
+  const memberPoints = results.filter((r) => r.kind !== 'team').reduce((sum, r) => sum + r.points, 0);
+  const adjustments = await db
+    .select({
+      id: teamPointAdjustments.id,
+      delta: teamPointAdjustments.delta,
+      reason: teamPointAdjustments.reason,
+      staffName: staffAccounts.displayName,
+      createdAt: teamPointAdjustments.createdAt,
+    })
+    .from(teamPointAdjustments)
+    .innerJoin(staffAccounts, eq(teamPointAdjustments.createdByStaffId, staffAccounts.id))
+    .where(and(eq(teamPointAdjustments.seasonId, seasonId), eq(teamPointAdjustments.teamId, teamId)))
+    .orderBy(desc(teamPointAdjustments.createdAt));
+  const adjusted = adjustments.reduce((sum, r) => sum + r.delta, 0);
+
+  return {
+    team: { id: team.id, name: team.name },
+    memberPoints,
+    adjusted,
+    total: memberPoints + adjusted,
+    adjustments: adjustments.map((r) => ({
+      id: r.id,
+      delta: r.delta,
+      reason: r.reason,
+      staffName: r.staffName,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** 只改戰隊排名，不改任何選手的個人積分 */
+export async function adjustTeamPoints(input: { seasonId: number; teamId: number; delta: number; reason: string; staffId: number }) {
+  const reason = input.reason.trim();
+  if (input.delta === 0) throw badRequest('增減不能是 0');
+  if (!reason) throw badRequest('請填寫調整原因');
+
+  await db.transaction(async (tx) => {
+    const [season] = await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, input.seasonId));
+    if (!season) throw notFound('找不到這個賽季');
+    const [team] = await tx.select().from(teams).where(eq(teams.id, input.teamId)).for('update');
+    if (!team) throw notFound('找不到這支戰隊');
+
+    const total = (await seasonResults({ seasonId: input.seasonId }, tx))
+      .filter((r) => r.teamId === input.teamId)
+      .reduce((sum, r) => sum + r.points, 0);
+    if (total + input.delta < 0) throw badRequest(`戰隊積分不足，目前只有 ${total} 分`);
+
+    const [row] = await tx
+      .insert(teamPointAdjustments)
+      .values({
+        seasonId: input.seasonId,
+        teamId: input.teamId,
+        delta: input.delta,
+        reason,
+        createdByStaffId: input.staffId,
+      })
+      .returning();
+
+    await writeAudit(tx, {
+      staffId: input.staffId,
+      action: 'season.team-points.adjust',
+      entityType: 'season',
+      entityId: String(input.seasonId),
+      summary: `${team.name} ${input.delta > 0 ? '+' : ''}${input.delta} 分：${reason}`,
+      payload: { teamId: team.id, teamName: team.name, delta: input.delta, reason, adjustmentId: row!.id },
+    });
+  });
 }

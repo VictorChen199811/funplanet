@@ -1,6 +1,7 @@
 import type {
   EntryStatus,
   EventFormat,
+  EventPrize,
   EventState,
   FinishType,
   FormatOptions,
@@ -45,6 +46,10 @@ export const seasons = pgTable('seasons', {
   startsAt: ts('starts_at').notNull(),
   endsAt: ts('ends_at').notNull(),
   announcement: text('announcement').notNull().default(''),
+  /** 前台活動頁的公告圖 */
+  posterPath: text('poster_path'),
+  /** 前台排名頁最上方的圖片，個人與戰隊排名共用 */
+  rankingPath: text('ranking_path'),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
   createdAt: createdAt(),
@@ -76,8 +81,13 @@ export const users = pgTable('users', {
   teamId: integer('team_id').references(() => teams.id),
   /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
   teamChosenAt: ts('team_chosen_at'),
-  /** 對應 @funplanet/domain 的 TITLES；顯示前會再確認仍符合條件 */
+  /** 成就稱號或管理員發送的稱號；顯示前會再確認仍可配戴 */
   equippedTitleId: text('equipped_title_id'),
+  /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
+  teamFrame: boolean('team_frame').notNull().default(false),
+  equippedFrameId: text('equipped_frame_id'),
+  /** 配戴中的排名條；停用或收回後排名不再顯示 */
+  equippedRankingBarId: text('equipped_ranking_bar_id'),
   /** 積分商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
   pointBalance: integer('point_balance').notNull().default(0),
   profileCompletedAt: ts('profile_completed_at'),
@@ -139,13 +149,15 @@ export const events = pgTable(
       .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 }),
     capacity: integer('capacity').notNull().default(32),
     entryFee: integer('entry_fee').notNull().default(0),
-    prizes: text('prizes').notNull().default(''),
+    prizes: jsonb('prizes').$type<EventPrize[]>().notNull().default([]),
     description: text('description').notNull().default(''),
     registrationOpensAt: ts('registration_opens_at'),
     registrationClosesAt: ts('registration_closes_at'),
     publicRoster: boolean('public_roster').notNull().default(true),
     rosterBuiltAt: ts('roster_built_at'),
     finalizedAt: ts('finalized_at'),
+    /** 前台這場賽事頁最上方的圖片 */
+    coverPath: text('cover_path'),
     createdAt: createdAt(),
   },
   (t) => [index('events_starts_idx').on(t.startsAt)],
@@ -270,6 +282,8 @@ export const seasonPointAdjustments = pgTable(
       .notNull()
       .references(() => users.id),
     teamId: integer('team_id').references(() => teams.id),
+    /** 有值表示這筆是扣回該場賽事積分，同一場只能扣回一次 */
+    eventId: integer('event_id').references(() => events.id, { onDelete: 'set null' }),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
     createdByStaffId: integer('created_by_staff_id')
@@ -277,7 +291,32 @@ export const seasonPointAdjustments = pgTable(
       .references(() => staffAccounts.id),
     createdAt: createdAt(),
   },
-  (t) => [index('season_point_adj_season_idx').on(t.seasonId), index('season_point_adj_user_idx').on(t.userId)],
+  (t) => [
+    index('season_point_adj_season_idx').on(t.seasonId),
+    index('season_point_adj_user_idx').on(t.userId),
+    index('season_point_adj_event_idx').on(t.eventId),
+  ],
+);
+
+/** 只計入戰隊排名，不計入任何選手的個人積分 */
+export const teamPointAdjustments = pgTable(
+  'team_point_adjustments',
+  {
+    id: serial('id').primaryKey(),
+    seasonId: integer('season_id')
+      .notNull()
+      .references(() => seasons.id, { onDelete: 'cascade' }),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    delta: integer('delta').notNull(),
+    reason: text('reason').notNull(),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('team_point_adj_season_idx').on(t.seasonId), index('team_point_adj_team_idx').on(t.teamId)],
 );
 
 export const auditLogs = pgTable(
@@ -302,6 +341,7 @@ export const missions = pgTable('missions', {
   kind: text('kind').$type<MissionKind>().notNull(),
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
+  imagePath: text('image_path'),
   points: integer('points').notNull(),
   config: jsonb('config').$type<MissionConfig>().notNull().default({ weeklyCap: null }),
   startsAt: ts('starts_at'),
@@ -399,3 +439,52 @@ export const notifications = pgTable(
   },
   (t) => [index('notifications_user_idx').on(t.userId, sql`${t.createdAt} desc`)],
 );
+
+/** Built-in overrides and administrator-created frames. */
+export const avatarFrames = pgTable('avatar_frames', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  enabled: boolean('enabled').notNull().default(true),
+  staticPath: text('static_path'),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userAvatarFrames = pgTable('user_avatar_frames', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  frameId: text('frame_id').notNull().references(() => avatarFrames.id, { onDelete: 'cascade' }),
+  grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.frameId] }), index('user_avatar_frames_frame_idx').on(t.frameId)]);
+
+/** Administrator-created titles granted to specific members. */
+export const customTitles = pgTable('custom_titles', {
+  id: text('id').primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  staticPath: text('static_path').notNull(),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 管理員上傳的排名條，蓋在個人排名整列上 */
+export const rankingBars = pgTable('ranking_bars', {
+  id: text('id').primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  staticPath: text('static_path').notNull(),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userRankingBars = pgTable('user_ranking_bars', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  barId: text('bar_id').notNull().references(() => rankingBars.id, { onDelete: 'cascade' }),
+  grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.barId] }), index('user_ranking_bars_bar_idx').on(t.barId)]);
+
+export const userCustomTitles = pgTable('user_custom_titles', {
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  titleId: text('title_id').notNull().references(() => customTitles.id, { onDelete: 'cascade' }),
+  grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.titleId] }), index('user_custom_titles_title_idx').on(t.titleId)]);

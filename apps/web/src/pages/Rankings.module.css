@@ -1,3 +1,12 @@
+.banner {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: var(--space-3) 0 var(--space-5);
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -21,15 +30,12 @@
   color: var(--ink);
 }
 
-/* 配戴的稱號，樣子和稱號頁的名牌一致 */
+/* 配戴的稱號，和名字同一條中線。圖片稱號沒有文字基線，不能再用底線對齊。 */
 .title {
-  margin-left: var(--space-2);
   font-size: var(--fs-xs);
-  vertical-align: 0.1em;
 }
 
 .youMark {
-  margin-left: var(--space-2);
   font-size: var(--fs-xs);
   font-weight: 600;
 }
@@ -88,6 +94,7 @@
 }
 
 .head {
+  position: relative;
   display: grid;
   grid-template-columns: var(--rank-col) var(--avatar-col) minmax(0, 1fr) auto;
   gap: var(--col-gap);
@@ -99,7 +106,41 @@
   font: inherit;
   color: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.effect {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.effect img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.head > :not(.effect) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 預留上下桂冠的空間；6:1 姓名條在窄螢幕只裁切左右。 */
+.teamPodium .head {
+  min-height: 144px;
+  padding-block: 48px;
+}
+
+.teamPodium .effect img {
+  object-position: center;
+}
+
+.teamPodium .name {
+  overflow-wrap: anywhere;
 }
 
 .head:hover .name {
@@ -124,9 +165,23 @@
 }
 
 .name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
   font-weight: 600;
   color: var(--ink);
   font-size: var(--fs-md);
+}
+
+/* 飾帶的內距不算進這一行，否則稱號會沉到名字下方；留白改放在名字列底部 */
+.name [data-nickname-title] {
+  margin-bottom: -0.4em;
+}
+
+.name:has([data-nickname-title]) {
+  padding-bottom: 0.55em;
 }
 
 .top .name {
@@ -167,27 +222,6 @@
   font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--gray);
-}
-
-.profile {
-  display: grid;
-  justify-items: start;
-  gap: 2px;
-  margin-top: calc(var(--space-2) * -1);
-  padding: 0 0 var(--space-3) var(--name-indent);
-  font-size: var(--fs-xs);
-}
-
-.instagram {
-  color: var(--text);
-  text-underline-offset: 0.2em;
-}
-
-.bio {
-  max-width: 34em;
-  color: var(--gray);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
 }
 
 .detail {

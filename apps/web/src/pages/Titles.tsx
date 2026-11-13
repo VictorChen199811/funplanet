@@ -1,10 +1,13 @@
-import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type TitleBoard, type TitleView } from '@funplanet/shared';
+import { MyAvatarFrames } from '../components/MyAvatarFrames';
+import { MyCustomTitles } from '../components/MyCustomTitles';
+import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type RankingBarConfig, type TeamFrameRank, type TitleBoard, type TitleCategory, type TitleView } from '@funplanet/shared';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
 import { Avatar } from '../components/Avatar';
 import { Nickname } from '../components/Nickname';
+import { wornTeamFrame } from '../components/teamFrames';
 import { titleAppearance } from '../components/titleAppearance';
 import { put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -28,6 +31,7 @@ function TitleRow({
   title,
   signedIn,
   equipped,
+  replacing,
   busy,
   onEquip,
   member,
@@ -36,6 +40,7 @@ function TitleRow({
   title: TitleView;
   signedIn: boolean;
   equipped: boolean;
+  replacing: boolean;
   busy: boolean;
   onEquip: (id: string | null) => void;
   member: Member | null;
@@ -77,7 +82,7 @@ function TitleRow({
             </>
           ) : (
             <button type="button" className="btn btn-outline btn-small" disabled={busy} onClick={() => onEquip(title.id)}>
-              配戴這個稱號
+              {busy ? '更換中…' : replacing ? '換成這個稱號' : '配戴這個稱號'}
             </button>
           ))}
         </div>
@@ -87,10 +92,11 @@ function TitleRow({
 }
 
 /** Preview uses exactly the same identity components as the account and ranking. */
-function AppearancePreview({ title, member, equipped, busy, error, onEquip, onClose }: {
+function AppearancePreview({ title, member, equipped, replacing, busy, error, onEquip, onClose }: {
   title: TitleView;
   member: Member | null;
   equipped: boolean;
+  replacing: boolean;
   busy: boolean;
   error: string | null;
   onEquip: (id: string | null) => void;
@@ -130,31 +136,126 @@ function AppearancePreview({ title, member, equipped, busy, error, onEquip, onCl
             <p className="muted">尚未解鎖{title.current !== null && `，目前進度 ${title.current} / ${title.target}`}。</p>
           ) : equipped ? (
             <><span role="status">配戴中</span><button type="button" className="btn-link" disabled={busy} onClick={() => onEquip(null)}>取下</button></>
-          ) : <button type="button" className="btn" disabled={busy} onClick={() => onEquip(title.id)}>{busy ? '配戴中…' : '配戴這個稱號'}</button>}
+          ) : <button type="button" className="btn" disabled={busy} onClick={() => onEquip(title.id)}>{busy ? '更換中…' : replacing ? '換成這個稱號' : '配戴這個稱號'}</button>}
         </div>
       </div>
     </dialog>
   );
 }
 
-function Nameplate({ member, board, glint }: { member: Member; board: TitleBoard; glint: boolean }) {
+const FRAME_PLACE: Record<TeamFrameRank, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
+
+function NameOnBar({ member, bar, glint = false }: { member: Member; bar: RankingBarConfig | null; glint?: boolean }) {
+  return (
+    <>
+      {bar && (
+        <picture className={styles.barEffect} aria-hidden="true">
+          {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
+          <img src={bar.animatedUrl ?? bar.staticUrl} alt="" />
+        </picture>
+      )}
+      <Avatar src={member.avatarUrl} name={member.displayName} title={member.title} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} size={44} />
+      <span className={styles.plateName}>
+        <Nickname name={member.displayName} title={member.title} />
+        {member.title ? <TitleBadge key={member.title.id} title={member.title} glint={glint} className={styles.plateTitle} /> : <span className={styles.plateEmpty}>還沒配戴稱號</span>}
+      </span>
+    </>
+  );
+}
+
+function RankingBars({ member, bars, equippedId, busy, glint, onChange }: {
+  member: Member;
+  bars: RankingBarConfig[];
+  equippedId: string | null;
+  busy: boolean;
+  glint: boolean;
+  onChange: (barId: string | null) => void;
+}) {
+  if (!bars.length) return null;
+  return (
+    <div className={styles.bars}>
+      <span className={styles.barsLabel} id="ranking-bars-label">姓名條</span>
+      <div className={styles.barChoices} role="group" aria-labelledby="ranking-bars-label">
+        {bars.map((bar) => {
+          const worn = equippedId === bar.id;
+          return (
+            <button
+              key={bar.id}
+              type="button"
+              className={worn ? styles.barPreviewOn : styles.barPreview}
+              aria-pressed={worn}
+              disabled={busy || !bar.enabled}
+              onClick={() => onChange(worn ? null : bar.id)}
+            >
+              <NameOnBar member={member} bar={bar.enabled ? bar : null} glint={glint && worn} />
+              <span className={styles.barState}>{worn ? '配戴中' : bar.enabled ? '換上' : '暫停'}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className={styles.barsHint}>這是個人排名整列的樣子。點一列換上，再點一次取下。</p>
+    </div>
+  );
+}
+
+function Nameplate({ member, board, glint, busy, barBusy, error, onTeamFrame, onBar }: {
+  member: Member;
+  board: TitleBoard;
+  glint: boolean;
+  busy: boolean;
+  barBusy: boolean;
+  error: string | null;
+  onTeamFrame: (teamFrame: boolean) => void;
+  onBar: (barId: string | null) => void;
+}) {
   const got = board.titles.filter((t) => t.unlocked).length;
+  const place = member.teamFrameRank ? FRAME_PLACE[member.teamFrameRank] : null;
   return (
     <section className={styles.plate} aria-label="你的稱號">
-      <div className={styles.plateHero}>
-        <Avatar src={member.avatarUrl} name={member.displayName} title={member.title} size={80} />
-        <p className={styles.plateName}>
-          <Nickname name={member.displayName} title={member.title} />
-          {member.title ? (
-            <TitleBadge key={member.title.id} title={member.title} glint={glint} className={styles.plateTitle} />
-          ) : (
-            <span className={styles.plateEmpty}>還沒配戴稱號</span>
-          )}
-        </p>
-      </div>
+      {member.rankingBars.length ? (
+        <RankingBars member={member} bars={member.rankingBars} equippedId={member.equippedRankingBarId} busy={barBusy} glint={glint} onChange={onBar} />
+      ) : (
+        <div className={styles.plateHero}>
+          <Avatar src={member.avatarUrl} name={member.displayName} title={member.title} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} size={80} />
+          <p className={styles.plateName}>
+            <Nickname name={member.displayName} title={member.title} />
+            {member.title ? (
+              <TitleBadge key={member.title.id} title={member.title} glint={glint} className={styles.plateTitle} />
+            ) : (
+              <span className={styles.plateEmpty}>還沒配戴稱號</span>
+            )}
+          </p>
+        </div>
+      )}
       <p className={styles.plateMeta}>
-        已取得 <span className="num">{got}</span> / <span className="num">{board.titles.length}</span> 個稱號。配戴時會同步套用專屬頭像框與暱稱特效。
+        已取得 <span className="num">{got}</span> / <span className="num">{board.titles.length}</span> 個稱號。點另一個已取得的稱號就會換上。配戴時會同步套用專屬頭像框與暱稱特效。
       </p>
+      <div className={styles.actions}>
+        {member.equippedFrameId ? (
+          <><span className={styles.wearing}>已選擇自訂頭像框</span><button type="button" className="btn-link" disabled={busy} onClick={() => onTeamFrame(false)}>改回稱號頭像框</button></>
+        ) : member.teamFrame ? (
+          <>
+            <span className={styles.wearing}>戰隊頭像框使用中</span>
+            <button type="button" className="btn-link" disabled={busy} onClick={() => onTeamFrame(false)}>
+              改回稱號頭像框
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-outline btn-small" disabled={busy || !place} onClick={() => onTeamFrame(true)}>
+            套用戰隊頭像框
+          </button>
+        )}
+      </div>
+      <p className={styles.plateHint}>
+        {member.teamFrame && !place
+          ? '本賽季戰隊不是前三名，頭像暫時沿用稱號頭像框。'
+          : place
+            ? `本賽季戰隊是${place}。`
+            : member.team
+              ? '戰隊目前不是本賽季前三名。'
+              : '加入戰隊後才能套用戰隊頭像框。'}
+      </p>
+      {error && <ErrorNote message={error} />}
     </section>
   );
 }
@@ -167,15 +268,35 @@ const FILTERS = [
 
 type Filter = (typeof FILTERS)[number]['id'];
 
+function isCategory(value: string | null): value is TitleCategory {
+  return TITLE_CATEGORIES.includes(value as TitleCategory);
+}
+
+function moveSelection(event: KeyboardEvent<HTMLDivElement>, ids: readonly string[], current: string, choose: (id: string) => void) {
+  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+  if (!step) return;
+  event.preventDefault();
+  const index = ids.indexOf(current);
+  const next = ids[(index + step + ids.length) % ids.length]!;
+  choose(next);
+  document.getElementById(next)?.focus();
+}
+
 export function TitlesPage() {
   const { member, setMember } = useApp();
   const board = useResource<TitleBoard>(`/dojo/titles${member ? `?u=${member.id}` : ''}`);
+  const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<Filter>('all');
   const [justEquipped, setJustEquipped] = useState(false);
   const [preview, setPreview] = useState<TitleView | null>(null);
   const equip = useAction((titleId: string | null) => put<Member>('/members/me/title', { titleId }));
+  const frame = useAction((teamFrame: boolean) => put<Member>('/members/me/frame', { teamFrame }));
+  const bars = useAction((barId: string | null) => put<Member>('/members/me/ranking-bar', { barId }));
   const data = board.data;
   const signedIn = Boolean(data?.signedIn && member);
+  const requested = params.get('category');
+  const wornCategory = data?.titles.find((title) => title.id === data.equippedId)?.category;
+  const category: TitleCategory = isCategory(requested) ? requested : wornCategory ?? 'team';
 
   const onEquip = async (titleId: string | null) => {
     const m = await equip.run(titleId);
@@ -185,22 +306,30 @@ export function TitlesPage() {
     board.setData({ ...data, equippedId: m.title?.id ?? null });
   };
 
-  const shown = (data?.titles ?? []).filter((t) => (filter === 'got' ? t.unlocked : filter === 'todo' ? !t.unlocked : true));
-  const counts: Record<Filter, number> = {
-    all: data?.titles.length ?? 0,
-    got: data?.titles.filter((t) => t.unlocked).length ?? 0,
-    todo: data?.titles.filter((t) => !t.unlocked).length ?? 0,
+  const onTeamFrame = async (teamFrame: boolean) => {
+    const m = await frame.run(teamFrame);
+    if (m) setMember(m);
   };
 
-  const onFilterKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = FILTERS.findIndex((f) => f.id === filter);
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    const next = FILTERS[(index + step + FILTERS.length) % FILTERS.length]!;
-    setFilter(next.id);
-    document.getElementById(`title-filter-${next.id}`)?.focus();
+  const onBar = async (barId: string | null) => {
+    const m = await bars.run(barId);
+    if (m) setMember(m);
   };
+
+  const setCategory = (next: TitleCategory) => {
+    const query = new URLSearchParams(params);
+    query.set('category', next);
+    setParams(query, { replace: true });
+  };
+
+  const shown = (data?.titles ?? []).filter((title) => (filter === 'got' ? title.unlocked : filter === 'todo' ? !title.unlocked : true));
+  const rows = shown.filter((title) => title.category === category);
+  const counts: Record<Filter, number> = {
+    all: data?.titles.filter((title) => title.category === category).length ?? 0,
+    got: data?.titles.filter((title) => title.category === category && title.unlocked).length ?? 0,
+    todo: data?.titles.filter((title) => title.category === category && !title.unlocked).length ?? 0,
+  };
+  const replacing = Boolean(data?.equippedId);
 
   return (
     <div className="page">
@@ -212,71 +341,88 @@ export function TitlesPage() {
       {board.loading && !data && <Loading label="正在載入稱號" />}
       {board.error && <ErrorNote message={board.error} onRetry={board.reload} />}
 
-      {data && member && signedIn && <Nameplate member={member} board={data} glint={justEquipped} />}
+      {data && member && signedIn && (
+        <Nameplate member={member} board={data} glint={justEquipped} busy={frame.pending} barBusy={bars.pending} error={frame.error ?? bars.error} onTeamFrame={onTeamFrame} onBar={onBar} />
+      )}
+      {member && <MyCustomTitles member={member} onSaved={(next) => { setMember(next); if (data) board.setData({ ...data, equippedId: next.title?.id ?? null }); }} />}
+      {member && <MyAvatarFrames member={member} onSaved={setMember} />}
       {data && !member && (
         <p className={styles.guest}>
           每個稱號都有專屬頭像框與暱稱特效。可以先預覽，<Link to="/account?next=/titles">登入</Link>後查看解鎖進度並配戴。
         </p>
       )}
 
-      {data && signedIn && (
-        <div className="tabs" role="tablist" aria-label="篩選稱號" onKeyDown={onFilterKey}>
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              id={`title-filter-${f.id}`}
-              type="button"
-              role="tab"
-              className="tab"
-              aria-selected={filter === f.id}
-              aria-controls="title-list"
-              tabIndex={filter === f.id ? 0 : -1}
-              onClick={() => setFilter(f.id)}
-            >
-              {f.label}
-              <span className={`${styles.tabCount} num`}>{counts[f.id]}</span>
-            </button>
-          ))}
-        </div>
+      {data && (
+        <>
+          {signedIn && (
+            <div className={styles.status} role="radiogroup" aria-label="這個分類的取得狀態" onKeyDown={(event) => moveSelection(event, FILTERS.map((item) => `title-filter-${item.id}`), `title-filter-${filter}`, (id) => setFilter(id.replace('title-filter-', '') as Filter))}>
+              {FILTERS.map((item) => (
+                <button
+                  key={item.id}
+                  id={`title-filter-${item.id}`}
+                  type="button"
+                  role="radio"
+                  className={styles.statusOption}
+                  aria-checked={filter === item.id}
+                  tabIndex={filter === item.id ? 0 : -1}
+                  onClick={() => setFilter(item.id)}
+                >
+                  {item.label}
+                  <span className={`${styles.tabCount} num`}>{counts[item.id]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={`tabs ${styles.categories}`} role="tablist" aria-label="稱號分類" onKeyDown={(event) => moveSelection(event, TITLE_CATEGORIES.map((item) => `title-category-${item}`), `title-category-${category}`, (id) => setCategory(id.replace('title-category-', '') as TitleCategory))}>
+            {TITLE_CATEGORIES.map((item) => (
+              <button
+                key={item}
+                id={`title-category-${item}`}
+                type="button"
+                role="tab"
+                data-title-category={item}
+                className={`tab ${styles.category}`}
+                aria-selected={category === item}
+                aria-controls="title-list"
+                tabIndex={category === item ? 0 : -1}
+                onClick={() => setCategory(item)}
+              >
+                {TITLE_CATEGORY_LABELS[item]}
+                <span className={`${styles.tabCount} num`}>{shown.filter((title) => title.category === item).length}</span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
       {equip.error && <ErrorNote message={equip.error} />}
 
       {data && (
-        <div id="title-list" role={signedIn ? 'tabpanel' : undefined} className={styles.groups}>
-          {shown.length === 0 && (
+        <div id="title-list" role="tabpanel" aria-labelledby={`title-category-${category}`}>
+          {rows.length === 0 ? (
             <p className={styles.empty}>
-              {filter === 'got' ? '還沒有取得稱號。完成第一場有效賽事，就會拿到「初次著陸」。' : '全部都取得了。'}
+              {filter === 'got' ? `「${TITLE_CATEGORY_LABELS[category]}」還沒有取得的稱號。` : filter === 'todo' ? `「${TITLE_CATEGORY_LABELS[category]}」都取得了。` : '這個分類還沒有稱號。'}
             </p>
+          ) : (
+            <ul className={styles.list}>
+              {rows.map((title) => (
+                <TitleRow
+                  key={title.id}
+                  title={title}
+                  signedIn={signedIn}
+                  equipped={data.equippedId === title.id}
+                  replacing={replacing && data.equippedId !== title.id}
+                  busy={equip.pending}
+                  onEquip={onEquip}
+                  member={member}
+                  onPreview={setPreview}
+                />
+              ))}
+            </ul>
           )}
-          {TITLE_CATEGORIES.map((category) => {
-            const rows = shown.filter((t) => t.category === category);
-            if (rows.length === 0) return null;
-            return (
-              <section key={category} className={styles.group} aria-labelledby={`titles-${category}`}>
-                <h2 id={`titles-${category}`} className={styles.groupTitle}>
-                  {TITLE_CATEGORY_LABELS[category]}
-                </h2>
-                <ul className={styles.list}>
-                  {rows.map((t) => (
-                    <TitleRow
-                      key={t.id}
-                      title={t}
-                      signedIn={signedIn}
-                      equipped={data.equippedId === t.id}
-                      busy={equip.pending}
-                      onEquip={onEquip}
-                      member={member}
-                      onPreview={setPreview}
-                    />
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
         </div>
       )}
-      {preview && <AppearancePreview title={data?.titles.find((title) => title.id === preview.id) ?? preview} member={signedIn ? member : null} equipped={data?.equippedId === preview.id} busy={equip.pending} error={equip.error} onEquip={onEquip} onClose={() => setPreview(null)} />}
+      {preview && <AppearancePreview title={data?.titles.find((title) => title.id === preview.id) ?? preview} member={signedIn ? member : null} equipped={data?.equippedId === preview.id} replacing={replacing && data?.equippedId !== preview.id} busy={equip.pending} error={equip.error} onEquip={onEquip} onClose={() => setPreview(null)} />}
     </div>
   );
 }

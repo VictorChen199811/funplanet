@@ -1,3 +1,5 @@
+import { equipAvatarFrame } from '../services/avatarFrames.js';
+import { equipRankingBar } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +21,7 @@ import { cancelEntry, register } from '../services/entries.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
 import { cancelRedemption, claimQrMission, memberLedger, memberRedemption, redeem, shopOverview } from '../services/rewards.js';
+import { setTeamFrame } from '../services/teamFrames.js';
 import { equipTitle } from '../services/titles.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
@@ -165,8 +168,29 @@ membersRouter.put(
   '/me/title',
   handle(async (req, res) => {
     const member = requireMember(req);
-    const body = parse(z.object({ titleId: z.string().max(40).nullable() }), req.body);
+    const body = parse(z.object({ titleId: z.string().max(80).nullable() }), req.body);
     res.json(await toMember(await equipTitle(member.id, body.titleId)));
+  }),
+);
+
+membersRouter.put('/me/avatar-frame', handle(async (req, res) => {
+  const member = requireMember(req);
+  const { frameId } = parse(z.object({ frameId: z.string().max(80).nullable() }).strict(), req.body);
+  res.json(await toMember(await equipAvatarFrame(member.id, frameId)));
+}));
+
+membersRouter.put('/me/ranking-bar', handle(async (req, res) => {
+  const member = requireMember(req);
+  const { barId } = parse(z.object({ barId: z.string().max(80).nullable() }).strict(), req.body);
+  res.json(await toMember(await equipRankingBar(member.id, barId)));
+}));
+
+membersRouter.put(
+  '/me/frame',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ teamFrame: z.boolean() }), req.body);
+    res.json(await toMember(await setTeamFrame(member.id, body.teamFrame)));
   }),
 );
 

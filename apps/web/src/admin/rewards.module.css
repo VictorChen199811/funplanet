@@ -49,6 +49,10 @@
   gap: var(--space-3);
 }
 
+.nameBlock {
+  display: grid;
+}
+
 .thumb {
   width: 44px;
   height: 44px;
@@ -56,6 +60,50 @@
   object-fit: cover;
   background: var(--wash);
   border: 1px solid var(--line);
+}
+
+.thumbButton {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  line-height: 0;
+}
+
+.viewer {
+  width: min(calc(100% - 2rem), 40rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--ink);
+  background: var(--white);
+}
+
+.viewer::backdrop {
+  background: rgb(0 0 0 / 0.72);
+}
+
+.viewerImage {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--wash);
+  cursor: zoom-out;
+  line-height: 0;
+}
+
+.viewerImage img {
+  width: 100%;
+  max-height: calc(100dvh - 8rem);
+  object-fit: contain;
+}
+
+.viewerBar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-3);
 }
 
 .inlineForm {

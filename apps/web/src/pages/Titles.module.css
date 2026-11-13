@@ -10,13 +10,23 @@
 .plateName {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   column-gap: var(--space-3);
   font-size: var(--fs-xl);
   font-weight: 600;
   line-height: 1.25;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+/* 飾帶用內距留白，不能算進這一行的對齊高度，否則稱號會沉到名字下方 */
+.plateName [data-nickname-title] {
+  margin-bottom: -0.4em;
+}
+
+.plateHero:has([data-nickname-title]) {
+  margin-bottom: 0.55em;
+  font-size: var(--fs-xl);
 }
 
 .plateHero {
@@ -46,6 +56,16 @@
   font-size: var(--fs-sm);
 }
 
+.plateHint {
+  max-width: 34em;
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.plate .actions {
+  margin-top: 0;
+}
+
 .guest {
   margin-bottom: var(--space-6);
 }
@@ -53,6 +73,130 @@
 .tabCount {
   margin-left: 0.4em;
   font-weight: 400;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.statusOption {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gray);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.statusOption[aria-checked='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.categories {
+  margin-top: 0;
+}
+
+.categories :global(.tab[aria-selected='true']) {
+  color: var(--title-deep);
+  border-bottom-color: var(--title-star);
+}
+
+:global([data-cosmos]) .categories :global(.tab[aria-selected='true']) {
+  color: var(--title-deep);
+  border-bottom-color: var(--title-star);
+}
+
+.category::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.45rem;
+  background: var(--title-star);
+  vertical-align: 0.05em;
+}
+
+.bars {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.barsLabel {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.barsHint {
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.barChoices {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.barPreview,
+.barPreviewOn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 82px;
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #080e1c;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.barPreviewOn {
+  border-color: var(--ion, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--ion, var(--ink));
+}
+
+.barEffect {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.barEffect img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.barPreview > :not(.barEffect),
+.barPreviewOn > :not(.barEffect) {
+  position: relative;
+  z-index: 1;
+}
+
+.barPreview .plateName,
+.barPreviewOn .plateName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+}
+
+.barState {
+  flex: none;
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }
 
 .groups {
@@ -303,7 +447,8 @@
     padding: var(--space-5) 0;
   }
 
-  .plateName {
+  .plateName,
+  .plateHero:has([data-nickname-title]) {
     font-size: var(--fs-2xl);
   }
 

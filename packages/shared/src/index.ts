@@ -1,3 +1,5 @@
+import type { AvatarFrameConfig } from './avatarFrames.js';
+export * from './avatarFrames.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
@@ -70,6 +72,10 @@ export interface Season {
   startsAt: string;
   endsAt: string;
   announcement: string;
+  /** 活動頁公告圖；沒上傳時為 null */
+  posterUrl: string | null;
+  /** 排名頁最上方的圖片，個人與戰隊排名共用；沒上傳時為 null */
+  rankingUrl: string | null;
   qualifiers: SeasonQualifiers;
 }
 
@@ -103,6 +109,7 @@ export interface MyTeam {
 }
 
 export interface PublicConfig {
+  avatarFrames: AvatarFrameConfig[];
   venues: Venue[];
   seasons: Season[];
   currentSeasonId: number | null;
@@ -184,15 +191,35 @@ export interface EventPhoto {
   url: string;
 }
 
+/** 賽事頁的一個獎品。名次由清單順序決定，第一筆是冠軍 */
+export interface EventPrize {
+  name: string;
+}
+
+const PRIZE_PLACES = ['冠軍', '亞軍', '季軍', '殿軍'] as const;
+const PRIZE_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
+
+/** 第 index 筆獎項的名次。0 起算：冠軍、亞軍、季軍、殿軍，其後為第五名、第六名 */
+export function prizePlace(index: number): string {
+  if (index < PRIZE_PLACES.length) return PRIZE_PLACES[index]!;
+  const place = index + 1;
+  const tens = Math.floor(place / 10);
+  const ones = place % 10;
+  const words = tens === 0 ? PRIZE_DIGITS[ones]! : `${tens === 1 ? '' : PRIZE_DIGITS[tens]}十${ones === 0 ? '' : PRIZE_DIGITS[ones]}`;
+  return `第${words}名`;
+}
+
 export interface EventDetail extends EventSummary {
   description: string;
-  prizes: string;
+  prizes: EventPrize[];
   formatOptions: FormatOptions;
   publicRoster: boolean;
   roster: RosterEntry[];
   /** 自己在這場的報名，依報名先後；買命時會有多筆 */
   myEntries: MyEntry[];
   photos: EventPhoto[];
+  /** 賽事頁最上方的圖片；沒上傳時為 null */
+  coverUrl: string | null;
 }
 
 export interface RosterEntry {
@@ -230,6 +257,11 @@ export interface MatchView {
 }
 
 export interface MatchPlayer {
+  avatarUrl?: string | null;
+  title?: TitleRef | null;
+  teamFrameRank?: TeamFrameRank | null;
+  equippedFrameId?: string | null;
+  rankingBar?: RankingBarImage | null;
   entryId: number;
   name: string;
   teamName: string | null;
@@ -272,6 +304,11 @@ export interface PlayerRanking {
   avatarUrl: string | null;
   teamName: string | null;
   title: TitleRef | null;
+  /** 有套用、而且戰隊在所查賽季是前三名時才有值 */
+  teamFrameRank: TeamFrameRank | null;
+  equippedFrameId: string | null;
+  /** 配戴中、且仍啟用的排名條；沒有時整列維持原本樣子 */
+  rankingBar: RankingBarImage | null;
   instagram: string;
   bio: string;
   points: number;
@@ -279,6 +316,20 @@ export interface PlayerRanking {
   runnersUp: number;
   thirds: number;
   records: RankingRecord[];
+}
+
+/** 公開的個人簡介，不含信箱、點數與報到資訊 */
+export interface PlayerProfile {
+  id: number;
+  name: string;
+  avatarUrl: string | null;
+  bio: string;
+  instagram: string;
+  teamName: string | null;
+  title: TitleRef | null;
+  /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
+  teamFrameRank: TeamFrameRank | null;
+  equippedFrameId: string | null;
 }
 
 export interface TeamRanking {
@@ -289,6 +340,8 @@ export interface TeamRanking {
   venueId: string | null;
   description: string;
   points: number;
+  /** 直接加減的戰隊積分，已經包含在 points 裡 */
+  adjusted: number;
   members: { userId: number; name: string; points: number }[];
 }
 
@@ -311,14 +364,35 @@ export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
 /** 稀有度，1 最常見、4 最難取得；決定稱號在畫面上的份量 */
 export type TitleTier = 1 | 2 | 3 | 4;
 
-export interface TitleRef {
+/** 戰隊頭像框：1 冠軍金框、2 亞軍銀框、3 季軍銅框 */
+export type TeamFrameRank = 1 | 2 | 3;
+
+/** 成就稱號：文字徽章，顏色與樣式由種類、稀有度決定 */
+export interface EarnedTitleRef {
   id: string;
   name: string;
   category: TitleCategory;
   tier: TitleTier;
 }
 
-export interface TitleView extends TitleRef {
+/** 管理員上傳的完整稱號圖 */
+export interface UploadedTitleImage {
+  staticUrl: string;
+  animatedUrl: string | null;
+}
+
+export interface UploadedTitleRef {
+  id: string;
+  image: UploadedTitleImage;
+}
+
+export type TitleRef = EarnedTitleRef | UploadedTitleRef;
+
+export function isUploadedTitle(title: TitleRef): title is UploadedTitleRef {
+  return 'image' in title;
+}
+
+export interface TitleView extends EarnedTitleRef {
   description: string;
   target: number;
   /** 沒登入時為 null */
@@ -338,7 +412,47 @@ export interface TitleBoard {
   signedIn: boolean;
 }
 
+/** 管理員上傳、發送給指定會員的稱號。畫面只顯示圖片。 */
+export interface CustomTitleConfig {
+  id: string;
+  enabled: boolean;
+  staticUrl: string;
+  animatedUrl: string | null;
+  updatedAt: string;
+}
+
+export function customTitleRef(title: Pick<CustomTitleConfig, 'id' | 'staticUrl' | 'animatedUrl'>): UploadedTitleRef {
+  return { id: title.id, image: { staticUrl: title.staticUrl, animatedUrl: title.animatedUrl } };
+}
+
+export interface CustomTitleRecipient {
+  userId: number;
+  memberNo: string;
+  displayName: string;
+  grantedAt: string;
+}
+
+/** 蓋在個人排名整列上的上傳效果 */
+export interface RankingBarImage {
+  staticUrl: string;
+  animatedUrl: string | null;
+}
+
+export interface RankingBarConfig extends RankingBarImage {
+  id: string;
+  enabled: boolean;
+  updatedAt: string;
+}
+
+export interface RankingBarRecipient {
+  userId: number;
+  memberNo: string;
+  displayName: string;
+  grantedAt: string;
+}
+
 export interface Member {
+  avatarFrames: AvatarFrameConfig[];
   id: number;
   memberNo: string;
   displayName: string;
@@ -353,8 +467,21 @@ export interface Member {
   canChooseTeam: boolean;
   isCaptain: boolean;
   profileComplete: boolean;
-  /** 配戴中、而且目前仍符合條件的稱號 */
+  /** 配戴中、而且目前仍可顯示的稱號 */
   title: TitleRef | null;
+  /** 目前選定的稱號；停用時 title 為 null，這裡仍保留選定 */
+  equippedTitleId: string | null;
+  /** 管理員發送、可自行配戴的稱號 */
+  customTitles: CustomTitleConfig[];
+  /** 目前選定的排名條；停用時排名不顯示，這裡仍保留選定 */
+  equippedRankingBarId: string | null;
+  /** 管理員發送、可自行配戴的排名條 */
+  rankingBars: RankingBarConfig[];
+  /** 有套用時，頭像改用本賽季戰隊名次框，稱號與暱稱特效維持不變 */
+  teamFrame: boolean;
+  /** 所屬戰隊在本賽季的前三名；不是前三名或沒有戰隊時為 null */
+  teamFrameRank: TeamFrameRank | null;
+  equippedFrameId: string | null;
   /** 積分商城可用點數 */
   pointBalance: number;
 }
@@ -461,6 +588,7 @@ export interface MissionView {
   kind: MissionKind;
   title: string;
   description: string;
+  imageUrl: string | null;
   points: number;
   config: MissionConfig;
   startsAt: string | null;

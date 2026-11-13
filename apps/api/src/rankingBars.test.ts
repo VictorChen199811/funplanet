@@ -1,0 +1,96 @@
+import { unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { sql } from 'drizzle-orm';
+import sharp from 'sharp';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from './app.js';
+import { hashPassword } from './auth/crypto.js';
+import { db, pool } from './db/client.js';
+import { runMigrations } from './db/migrations.js';
+import { seasons, staffAccounts } from './db/schema.js';
+import { env } from './env.js';
+
+const app = createApp();
+const password = 'bar-test-password';
+let png: Buffer;
+let portrait: Buffer;
+let gif: Buffer;
+const saved: string[] = [];
+
+beforeAll(async () => {
+  await runMigrations(db);
+  png = await sharp({ create: { width: 640, height: 96, channels: 4, background: { r: 29, g: 78, b: 137, alpha: 0.8 } } }).png().toBuffer();
+  portrait = await sharp({ create: { width: 80, height: 240, channels: 4, background: 'red' } }).png().toBuffer();
+  gif = await sharp({ create: { width: 320, height: 80, channels: 4, background: { r: 228, g: 197, b: 106, alpha: 1 } } }).gif().toBuffer();
+});
+beforeEach(async () => {
+  await db.execute(sql`truncate ranking_bars, audit_logs, sessions, staff_accounts restart identity cascade`);
+  await db.insert(staffAccounts).values(await Promise.all((['admin', 'staff'] as const).map(async (role) => ({ username: role, displayName: role, role, passwordHash: await hashPassword(password), mustChangePassword: false }))));
+});
+afterEach(async () => {
+  await Promise.all(saved.splice(0).map((file) => unlink(file).catch(() => {})));
+});
+afterAll(async () => {
+  await db.execute(sql`truncate ranking_bars cascade`);
+  await pool.end();
+});
+
+async function login(role = 'admin') {
+  const agent = request.agent(app);
+  await agent.post('/api/staff/auth/login').send({ username: role, password }).expect(200);
+  return agent;
+}
+const base = '/api/staff/ranking-bars';
+function remember(body: { staticUrl?: string | null; animatedUrl?: string | null }) {
+  saved.push(...[body.staticUrl, body.animatedUrl].filter((url): url is string => Boolean(url)).map((url) => path.join(env.uploadDir, path.basename(url))));
+}
+async function player(name: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/members/dev-login').send({ name }).expect(200);
+  const { body } = await agent.get('/api/members/me').expect(200);
+  return { agent, id: body.id as number };
+}
+
+describe('排名條', () => {
+  it('只有管理員可以上傳橫向圖片，發送後由會員配戴，並鋪在排名整列上', async () => {
+    await request(app).post(base).attach('image', png, 'bar.png').expect(401);
+    const desk = await login('staff');
+    await desk.post(base).attach('image', png, 'bar.png').expect(403);
+    const admin = await login();
+    await admin.post(base).attach('image', portrait, 'tall.png').expect(400);
+
+    const created = await admin.post(base).attach('image', gif, 'bar.gif').expect(201);
+    remember(created.body);
+    expect(created.body.staticUrl).toMatch(/\.png$/);
+    expect(created.body.animatedUrl).toMatch(/\.gif$/);
+
+    const receiver = await player('排名條收件人');
+    const other = await player('排名條外人');
+    const recipients = `${base}/${created.body.id}/recipients`;
+    await other.agent.put('/api/members/me/ranking-bar').send({ barId: created.body.id }).expect(400);
+    await admin.put(`${recipients}/${receiver.id}`).expect(200);
+    expect((await receiver.agent.get('/api/members/me')).body.equippedRankingBarId).toBeNull();
+
+    const worn = await receiver.agent.put('/api/members/me/ranking-bar').send({ barId: created.body.id }).expect(200);
+    expect(worn.body.equippedRankingBarId).toBe(created.body.id);
+    expect(worn.body.rankingBars).toHaveLength(1);
+
+    const [season] = await db.insert(seasons).values({ name: '排名條測試', startsAt: new Date(Date.now() - 10000), endsAt: new Date(Date.now() + 86400000) }).returning();
+    await admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId: receiver.id, delta: 6, reason: '測試', applyToTeam: false }).expect(201);
+    const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
+    expect(ranking.body.find((row: { userId: number }) => row.userId === receiver.id).rankingBar).toEqual({
+      staticUrl: created.body.staticUrl,
+      animatedUrl: created.body.animatedUrl,
+    });
+
+    await admin.patch(`${base}/${created.body.id}`).send({ enabled: false }).expect(200);
+    const hidden = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
+    expect(hidden.body.find((row: { userId: number }) => row.userId === receiver.id).rankingBar).toBeNull();
+
+    await admin.delete(`${recipients}/${receiver.id}`).expect(200);
+    const me = await receiver.agent.get('/api/members/me').expect(200);
+    expect(me.body.rankingBars).toEqual([]);
+    expect(me.body.equippedRankingBarId).toBeNull();
+  });
+});

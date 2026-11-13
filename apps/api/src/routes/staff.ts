@@ -12,7 +12,7 @@ import { endSession, endStaffSessions, requireStaff, startSession, type StaffUse
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
-import { adjustSeasonPoints, playerSeasonLedger, seasonPointAudit } from '../services/points.js';
+import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, siteVenue, toSeason } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
@@ -50,7 +50,8 @@ const upload = multer({
     destination: env.uploadDir,
     filename: (_req, file, cb) => {
       const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[file.mimetype] ?? '';
-      cb(null, `event-${randomToken(9)}${ext}`);
+      const prefix = ['poster', 'cover', 'ranking'].includes(file.fieldname) ? file.fieldname : 'event';
+      cb(null, `${prefix}-${randomToken(9)}${ext}`);
     },
   }),
   limits: { fileSize: 2 * 1024 * 1024, files: 12 },
@@ -189,7 +190,14 @@ const eventSchema = z.object({
     .transform((v) => new Date(v)),
   capacity: z.number().int().min(2).max(256),
   entryFee: z.number().int().min(0).max(100000),
-  prizes: z.string().max(2000).default(''),
+  prizes: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, '請填寫獎品').max(80),
+      }),
+    )
+    .max(20, '最多 20 個獎項')
+    .optional(),
   description: z.string().max(2000).default(''),
   format: z.enum(EVENT_FORMATS),
   formatOptions: formatOptionsSchema,
@@ -223,6 +231,7 @@ staffRouter.post(
       .insert(events)
       .values({
         ...body,
+        prizes: body.prizes ?? [],
         venueId: site.id,
         registrationOpensAt: body.registrationOpensAt ?? null,
         registrationClosesAt: body.registrationClosesAt ?? null,
@@ -292,6 +301,43 @@ staffRouter.delete(
     const id = idParam(req);
     const filename = await deleteEventPhoto(id, idParam(req, 'photoId'));
     await unlink(path.join(env.uploadDir, filename)).catch(() => {});
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/cover',
+  (req, _res, next) => {
+    try {
+      requireStaff(req, 'staff');
+      next();
+    } catch (err) {
+      next(err);
+    }
+  },
+  upload.single('cover'),
+  handle(async (req, res) => {
+    const id = idParam(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const event = await getEventRow(id).catch(async (err) => {
+      await unlink(file.path).catch(() => {});
+      throw err;
+    });
+    await db.update(events).set({ coverPath: file.filename }).where(eq(events.id, id));
+    if (event.coverPath) await unlink(path.join(env.uploadDir, event.coverPath)).catch(() => {});
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.delete(
+  '/events/:id/cover',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const id = idParam(req);
+    const event = await getEventRow(id);
+    await db.update(events).set({ coverPath: null }).where(eq(events.id, id));
+    if (event.coverPath) await unlink(path.join(env.uploadDir, event.coverPath)).catch(() => {});
     res.json(await getStaffEventDetail(id));
   }),
 );
@@ -699,12 +745,14 @@ staffRouter.get(
     const rows = await db
       .select({
         team: teams,
-        members: sql<number>`(select count(*) from ${users} where ${users.teamId} = ${teams.id})::int`,
-        captainName: sql<string | null>`(select ${users.displayName} from ${users} where ${users.id} = ${teams.captainUserId})`,
+        members: sql<number>`count(${users.id})::int`,
+        captainName: sql<string | null>`max(${users.displayName}) filter (where ${users.id} = ${teams.captainUserId})`,
       })
       .from(teams)
+      .leftJoin(users, eq(users.teamId, teams.id))
+      .groupBy(teams.id)
       .orderBy(desc(teams.active), asc(teams.name));
-    res.json(
+    res.set('cache-control', 'private, no-store').json(
       rows.map((r) => ({
         id: r.team.id,
         name: r.team.name,
@@ -885,12 +933,17 @@ const seasonSchema = z.object({
   pointsRule: pointsRuleSchema.nullable().default(null),
 });
 
+const seasonView = (row: typeof seasons.$inferSelect) => ({
+  ...toSeason(row),
+  pointsRule: normalizePointsRule(row.pointsRule ?? DEFAULT_POINTS_RULE),
+});
+
 staffRouter.get(
   '/seasons',
   handle(async (req, res) => {
     requireStaff(req, 'staff');
     const rows = await db.select().from(seasons).orderBy(desc(seasons.startsAt));
-    res.json(rows.map((s) => ({ ...toSeason(s), pointsRule: normalizePointsRule(s.pointsRule ?? DEFAULT_POINTS_RULE) })));
+    res.json(rows.map(seasonView));
   }),
 );
 
@@ -901,7 +954,7 @@ staffRouter.post(
     const body = parse(seasonSchema, req.body);
     if (body.endsAt <= body.startsAt) throw badRequest('結束日期需晚於開始日期');
     const [created] = await db.insert(seasons).values(body).returning();
-    res.status(201).json({ ...toSeason(created!), pointsRule: normalizePointsRule(created!.pointsRule) });
+    res.status(201).json(seasonView(created!));
   }),
 );
 
@@ -913,7 +966,85 @@ staffRouter.patch(
     const [updated] = await db.update(seasons).set(body).where(eq(seasons.id, idParam(req))).returning();
     if (!updated) throw notFound('找不到這個賽季');
     if (updated.endsAt <= updated.startsAt) throw badRequest('結束日期需晚於開始日期');
-    res.json({ ...toSeason(updated), pointsRule: normalizePointsRule(updated.pointsRule) });
+    res.json(seasonView(updated));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/poster',
+  (req, _res, next) => {
+    try {
+      requireStaff(req, 'admin');
+      next();
+    } catch (err) {
+      next(err);
+    }
+  },
+  upload.single('poster'),
+  handle(async (req, res) => {
+    const id = idParam(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
+    if (!season) {
+      await unlink(file.path).catch(() => {});
+      throw notFound('找不到這個賽季');
+    }
+    const [updated] = await db.update(seasons).set({ posterPath: file.filename }).where(eq(seasons.id, id)).returning();
+    if (season.posterPath) await unlink(path.join(env.uploadDir, season.posterPath)).catch(() => {});
+    res.json(seasonView(updated!));
+  }),
+);
+
+staffRouter.delete(
+  '/seasons/:id/poster',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const id = idParam(req);
+    const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
+    if (!season) throw notFound('找不到這個賽季');
+    const [updated] = await db.update(seasons).set({ posterPath: null }).where(eq(seasons.id, id)).returning();
+    if (season.posterPath) await unlink(path.join(env.uploadDir, season.posterPath)).catch(() => {});
+    res.json(seasonView(updated!));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/ranking',
+  (req, _res, next) => {
+    try {
+      requireStaff(req, 'admin');
+      next();
+    } catch (err) {
+      next(err);
+    }
+  },
+  upload.single('ranking'),
+  handle(async (req, res) => {
+    const id = idParam(req);
+    const file = req.file;
+    if (!file) throw badRequest('請選擇圖片');
+    const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
+    if (!season) {
+      await unlink(file.path).catch(() => {});
+      throw notFound('找不到這個賽季');
+    }
+    const [updated] = await db.update(seasons).set({ rankingPath: file.filename }).where(eq(seasons.id, id)).returning();
+    if (season.rankingPath) await unlink(path.join(env.uploadDir, season.rankingPath)).catch(() => {});
+    res.json(seasonView(updated!));
+  }),
+);
+
+staffRouter.delete(
+  '/seasons/:id/ranking',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const id = idParam(req);
+    const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
+    if (!season) throw notFound('找不到這個賽季');
+    const [updated] = await db.update(seasons).set({ rankingPath: null }).where(eq(seasons.id, id)).returning();
+    if (season.rankingPath) await unlink(path.join(env.uploadDir, season.rankingPath)).catch(() => {});
+    res.json(seasonView(updated!));
   }),
 );
 
@@ -935,11 +1066,37 @@ staffRouter.post(
         delta: z.number().int().min(-100).max(100),
         reason: z.string().trim().min(1).max(200),
         applyToTeam: z.boolean().default(true),
+        eventId: z.number().int().positive().optional(),
       }),
       req.body,
     );
     await adjustSeasonPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
     res.status(201).json(await playerSeasonLedger(idParam(req), body.userId));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/teams/:teamId/points',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await teamSeasonLedger(idParam(req), idParam(req, 'teamId')));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/team-points',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const body = parse(
+      z.object({
+        teamId: z.number().int().positive(),
+        delta: z.number().int().min(-100).max(100).refine((v) => v !== 0, '增減不能是 0'),
+        reason: z.string().trim().min(1).max(200),
+      }),
+      req.body,
+    );
+    await adjustTeamPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
+    res.status(201).json(await teamSeasonLedger(idParam(req), body.teamId));
   }),
 );
 
