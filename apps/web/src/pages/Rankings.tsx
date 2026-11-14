@@ -238,12 +238,15 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const players = useResource<PlayerRanking[]>(kind === 'players' ? path : null);
   const teams = useResource<TeamRanking[]>(kind === 'teams' ? path : null);
   const res = kind === 'players' ? players : teams;
-  const count = kind === 'players' ? players.data?.length : teams.data?.length;
+  const count = kind === 'players' ? new Set(players.data?.map((p) => p.userId)).size : teams.data?.length;
   const needle = query.trim();
   const shownPlayers = players.data?.filter((p) => (needle ? matchesName(p, needle) : true));
   const featured = shownPlayers?.find((p) => p.rank === 0);
   const rankedPlayers = shownPlayers?.filter((p) => p.rank > 0);
-  const mine = member ? players.data?.find((p) => p.userId === member.id) : undefined;
+  const mine = member
+    ? players.data?.find((p) => p.userId === member.id && p.rank > 0) ?? players.data?.find((p) => p.userId === member.id)
+    : undefined;
+  const shownCount = new Set(shownPlayers?.map((p) => p.userId)).size;
   const season = config.seasons.find((s) => s.id === seasonId);
 
   return (
@@ -281,14 +284,14 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       {kind === 'players' && players.data && players.data.length > 0 && <Yours member={member} loading={memberLoading} row={mine} />}
       {needle && shownPlayers && (
         <p className={styles.resultNote} aria-live="polite">
-          {shownPlayers.length > 0 ? `${shownPlayers.length} 位選手` : `找不到「${needle}」`}
+          {shownPlayers.length > 0 ? `${shownCount} 位選手` : `找不到「${needle}」`}
         </p>
       )}
       {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人取得積分。</p>}
       {kind === 'players' && featured && (
         <section className={styles.featured} aria-labelledby="featured-player-title">
           <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>
-          <p className={styles.featuredNote}>本賽季指定展示選手。保留實際積分，不影響正式排名與晉級資格。</p>
+          <p className={styles.featuredNote}>本賽季指定展示選手，同時參與下方正式排名，依實際積分計算名次與晉級資格。</p>
           <FeaturedPlayer player={featured} mineId={member?.id} />
         </section>
       )}
