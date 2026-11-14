@@ -53,6 +53,9 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
     ...(decorations.data?.bars ?? []).map((f, i) => ({ value: `rankingBarId:${f.id}`, label: `排名條 ${i + 1}`, ...f })),
   ];
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);
+  const [productType, setProductType] = useState<'physical' | 'decoration'>(draft.decoration ? 'decoration' : 'physical');
+  const selectedDecoration = choices.find((choice) => choice.value === draft.decoration);
+  const decorationReady = productType === 'physical' || Boolean(selectedDecoration?.enabled);
   const [file, setFile] = useState<File | null>(null);
   const save = useAction(async () => {
     const saved = editing ? await patch<StaffProduct>(`/staff/products/${editing.id}`, payload(draft)) : await post<StaffProduct>('/staff/products', payload(draft));
@@ -64,6 +67,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!decorationReady) return;
     const p = await save.run();
     if (p) onSaved(p);
   };
@@ -71,18 +75,38 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   return (
     <form className={styles.panel} onSubmit={submit}>
       <h2 className="section-title">{editing ? `編輯「${editing.name}」` : '上架新商品'}</h2>
-      {decorations.error && <ErrorNote message={decorations.error} onRetry={decorations.reload} />}
       <div className="form-grid">
         <label className="field">
-          <span className="field-label">兌換內容</span>
-          <select className="input" value={draft.decoration} onChange={(e) => set({ decoration: e.target.value, ...(!e.target.value && draft.decoration ? { active: false } : {}) })}>
-            <option value="">一般商品（移除裝飾積分兌換）</option>
-            {draft.decoration && !choices.some((c) => c.value === draft.decoration) && <option value={draft.decoration}>目前綁定的裝飾</option>}
-            {choices.map((c) => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? '（已停用）' : ''}</option>)}
+          <span className="field-label">商品類型</span>
+          <select className="input" value={productType} onChange={(e) => {
+            const next = e.target.value as 'physical' | 'decoration';
+            setProductType(next);
+            if (next === 'physical') set({ decoration: '', ...(editing && draft.decoration ? { active: false } : {}) });
+          }}>
+            <option value="physical">實體商品</option>
+            <option value="decoration">裝飾</option>
           </select>
-          <span className="field-hint">裝飾兌換後立即取得並套用。刪除裝飾前，請先下架商品並移除此綁定，再儲存。</span>
-          {choices.find((c) => c.value === draft.decoration)?.staticUrl && <img src={choices.find((c) => c.value === draft.decoration)!.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
+          <span className="field-hint">{productType === 'physical' ? '兌換後到櫃台出示領取碼，由工作人員交付商品。' : '兌換後立即取得並套用裝飾，無須到櫃台領取。'}</span>
+          {editing && (editing.avatarFrameId || editing.customTitleId || editing.rankingBarId) && (
+            <span className="field-hint">改為實體商品並儲存，會移除裝飾兌換綁定並下架商品。</span>
+          )}
         </label>
+        {productType === 'decoration' && (
+          <div className="field">
+            <label className="field-label" htmlFor="product-decoration">兌換裝飾</label>
+            {decorations.loading && <Loading label="正在載入裝飾" />}
+            {decorations.error && <ErrorNote message={decorations.error} onRetry={decorations.reload} />}
+            <select id="product-decoration" className="input" value={draft.decoration} required disabled={decorations.loading || Boolean(decorations.error)} onChange={(e) => set({ decoration: e.target.value })}>
+              <option value="">請選擇裝飾</option>
+              {draft.decoration && !selectedDecoration && <option value={draft.decoration} disabled>目前綁定的裝飾（無法使用）</option>}
+              {choices.map((c) => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? '（已停用）' : ''}</option>)}
+            </select>
+            {!decorations.loading && !decorations.error && !choices.some((c) => c.enabled) && (
+              <span className="field-hint">目前沒有可兌換的裝飾，請先到「外觀」新增或啟用自訂頭像框、稱號或排名條，再<button type="button" className="btn-link" onClick={() => void decorations.reload()}>重新載入</button>。</span>
+            )}
+            {selectedDecoration?.staticUrl && <img src={selectedDecoration.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
+          </div>
+        )}
         <label className="field">
           <span className="field-label">商品名稱</span>
           <input className="input" value={draft.name} maxLength={40} required onChange={(e) => set({ name: e.target.value })} />
@@ -120,7 +144,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
         上架（選手看得到、可以兌換）
       </label>
       <div className="cluster" style={{ marginTop: 'var(--space-4)' }}>
-        <button type="submit" className="btn" disabled={save.pending}>
+        <button type="submit" className="btn" disabled={save.pending || !decorationReady}>
           {editing ? '儲存' : '新增商品'}
         </button>
         <button type="button" className="btn-link" onClick={onCancel}>
@@ -145,7 +169,7 @@ export function Products() {
   return (
     <>
       <p className="page-lede">
-        上架的商品會出現在選手的積分商城。裝飾兌換後立即套用；一般商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
+        上架的商品會出現在選手的積分商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
       </p>
 
       {editing === null && (
