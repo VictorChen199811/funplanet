@@ -3,7 +3,7 @@ import { RankingBarPrompt } from './RankingBarPrompt';
 import type { RankingBarConfig, RankingBarImage } from '@funplanet/shared';
 import { useEffect, useState } from 'react';
 import { ErrorNote, Loading } from '../components/marks';
-import { patch, post, put } from '../lib/api';
+import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import frameStyles from './AvatarFrames.module.css';
 import styles from './RankingBars.module.css';
@@ -61,12 +61,18 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
   );
 }
 
-function Editor({ bar, onUpdate }: { bar: RankingBarConfig; onUpdate: (bar: RankingBarConfig, message: string) => void }) {
+function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: (bar: RankingBarConfig, message: string) => void; onDelete: () => void }) {
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
   const preview = imageUrl ? { staticUrl: imageUrl, animatedUrl: null } : bar;
-  const action = useAction(async (kind: 'assets' | 'toggle') => {
+  const action = useAction(async (kind: 'delete' | 'assets' | 'toggle') => {
     const base = `/staff/ranking-bars/${bar.id}`;
+    if (kind === 'delete') {
+      if (!window.confirm('確定要刪除此排名條嗎？刪除後無法復原，已發送給會員的此排名條及配戴設定也會一併移除。')) return;
+      await del(base);
+      onDelete();
+      return;
+    }
     let result: RankingBarConfig;
     if (kind === 'assets') {
       if (!image) throw new Error('請先選擇排名條圖片');
@@ -92,6 +98,7 @@ function Editor({ bar, onUpdate }: { bar: RankingBarConfig; onUpdate: (bar: Rank
         <div className={frameStyles.actions}>
           <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
           <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用排名條' : '啟用排名條'}</button>
+        <button className="btn btn-outline" type="button" onClick={() => void action.run('delete')}>刪除排名條</button>
         </div>
       </fieldset>
       <p className="field-hint">停用後暫時無法配戴，已發送資格仍保留。已配戴者的排名列會暫時恢復原本樣子。</p>
@@ -128,7 +135,11 @@ export function RankingBars() {
           </button>
           <div id={`bar-editor-${bar.id}`} hidden={selected !== bar.id}>
             {selected === bar.id && <>
-              <Editor key={`${bar.id}-${bar.updatedAt}`} bar={bar} onUpdate={onUpdate} />
+              <Editor key={`${bar.id}-${bar.updatedAt}`} bar={bar} onUpdate={onUpdate} onDelete={() => {
+                resource.setData(resource.data!.filter((row) => row.id !== bar.id));
+                setSelected(null);
+                setNotice('排名條已刪除');
+              }} />
               <RankingBarRecipients bar={bar} />
             </>}
           </div>

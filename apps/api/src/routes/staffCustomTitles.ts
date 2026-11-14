@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
 import { badRequest, handle, parse } from '../http.js';
-import { createCustomTitle, customTitleRecipients, getCustomTitle, grantCustomTitle, listCustomTitles, updateCustomTitle } from '../services/customTitles.js';
+import { deleteCustomTitle, createCustomTitle, customTitleRecipients, getCustomTitle, grantCustomTitle, listCustomTitles, updateCustomTitle } from '../services/customTitles.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 8 } });
 const patchSchema = z.object({ enabled: z.boolean() }).strict();
@@ -91,3 +91,9 @@ for (const method of ['put', 'delete'] as const) {
     res.json(await customTitleRecipients(String(req.params.id)));
   }));
 }
+
+staffCustomTitlesRouter.delete('/custom-titles/:id', handle(async (req, res) => {
+  const before = await deleteCustomTitle(requireStaff(req, 'admin').id, String(req.params.id));
+  await cleanup([before.staticPath, before.animatedPath]);
+  res.json({ ok: true });
+}));

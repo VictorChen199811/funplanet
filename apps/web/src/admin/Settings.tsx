@@ -7,6 +7,7 @@ import { useApp } from '../lib/app';
 import { dateKey } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './admin.module.css';
+import { RankZeroSetting } from './RankZeroSetting';
 
 const TABS = [
   { to: 'notice', label: '公告' },
@@ -225,6 +226,8 @@ function SeasonEditor({
       ) : (
         <p className="field-hint">建立賽季後可以上傳活動圖與排名圖。</p>
       )}
+
+      {season && <RankZeroSetting key={season.id} seasonId={season.id} />}
 
       <fieldset className="form-grid">
         <legend className="field-label">季後賽晉級名額（0 表示不開放）</legend>

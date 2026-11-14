@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { RankingBarConfig, RankingBarImage, RankingBarRecipient } from '@funplanet/shared';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { rankingBars, userRankingBars, users } from '../db/schema.js';
+import { products, rankingBars, userRankingBars, users } from '../db/schema.js';
 import { badRequest, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 
@@ -113,4 +113,19 @@ export async function wornRankingBars(userIds: number[]) {
     .where(inArray(users.id, userIds));
   for (const row of rows) shown.set(row.userId, toImage(row.bar));
   return shown;
+}
+
+/** 鎖定裝飾，與發送及配戴操作序列化；交易成功後才清除圖片。 */
+export async function deleteRankingBar(staffId: number, id: string) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(rankingBars).where(eq(rankingBars.id, id)).for('update');
+    if (!before) throw notFound('找不到排名條');
+    const [product] = await tx.select({ id: products.id }).from(products).where(eq(products.rankingBarId, id)).limit(1);
+    if (product) throw badRequest('此裝飾正在使用中，請先移除積分兌換');
+    await tx.update(users).set({ equippedRankingBarId: null }).where(eq(users.equippedRankingBarId, id));
+    await tx.delete(rankingBars).where(eq(rankingBars.id, id));
+    await writeAudit(tx, { staffId, action: 'ranking-bar.delete', entityType: 'ranking-bar', entityId: id,
+      summary: '刪除排名條', payload: { before } });
+    return before;
+  });
 }

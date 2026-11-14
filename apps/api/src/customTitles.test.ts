@@ -220,3 +220,26 @@ describe('發送與配戴', () => {
     } finally { grantAudit.mockRestore(); }
   });
 });
+
+ it('刪除稱號會收回會員持有、清除配戴及圖片，且不可再次操作', async () => {
+    const admin = await login();
+    const { body: decoration } = await admin.post(base).attach('image', gif, 'decoration.gif').expect(201);
+    remember(decoration);
+    const receiver = await player('刪除稱號測試');
+    const target = `${base}/${decoration.id}`;
+    await request(app).delete(target).expect(401);
+    await (await login('staff')).delete(target).expect(403);
+    await admin.put(`${target}/recipients/${receiver.id}`).expect(200);
+    await receiver.agent.put('/api/members/me/title').send({ titleId: decoration.id }).expect(200);
+    await admin.delete(target).expect(200);
+    expect((await admin.get(base).expect(200)).body.some((row: { id: string }) => row.id === decoration.id)).toBe(false);
+    const me = (await receiver.agent.get('/api/members/me').expect(200)).body;
+    expect(me.equippedTitleId).toBeNull();
+    expect(me.customTitles.some((row: { id: string }) => row.id === decoration.id)).toBe(false);
+    await admin.delete(target).expect(404);
+    await admin.put(`${target}/recipients/${receiver.id}`).expect(404);
+    await receiver.agent.put('/api/members/me/title').send({ titleId: decoration.id }).expect(400);
+    for (const url of [decoration.staticUrl, decoration.animatedUrl].filter(Boolean)) {
+      await expect(readFile(path.join(env.uploadDir, path.basename(url)))).rejects.toThrow();
+    }
+ });

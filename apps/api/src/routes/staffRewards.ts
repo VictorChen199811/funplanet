@@ -1,3 +1,6 @@
+import { listAvatarFrames } from '../services/avatarFrames.js';
+import { listCustomTitles } from '../services/customTitles.js';
+import { listRankingBars } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -183,7 +186,17 @@ staffRewardsRouter.post(
 
 /* ---------- 商品 ---------- */
 
+staffRewardsRouter.get('/product-decorations', handle(async (req, res) => {
+  requireStaff(req, 'staff');
+  const [frames, titles, bars] = await Promise.all([listAvatarFrames(), listCustomTitles(), listRankingBars()]);
+  res.json({ frames: frames.filter((frame) => frame.kind === 'custom'), titles, bars });
+}));
+
 const productSchema = z.object({
+  avatarFrameId: z.string().trim().min(1).max(200).nullable().default(null),
+  customTitleId: z.string().trim().min(1).max(200).nullable().default(null),
+  rankingBarId: z.string().trim().min(1).max(200).nullable().default(null),
+
   name: z.string().trim().min(1, '請填寫商品名稱').max(40, '商品名稱最多 40 字'),
   description: z.string().trim().max(500, '說明最多 500 字').default(''),
   cost: z.number().int().min(1, '所需點數至少 1').max(1000000),

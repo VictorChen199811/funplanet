@@ -256,6 +256,10 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分。'}
       </p>
 
+      {kind === 'players' && players.data?.some((p) => p.rank === 0) && (
+        <p className={styles.note}>第 0 名為本賽季指定的置頂玩家；其他選手保留積分排名，季後賽資格仍依實際積分排名計算。</p>
+      )}
+
       {!seasonId && <p className="muted">賽季還沒開始。</p>}
       {res.loading && !res.data && <Loading label="正在載入排名" />}
       {res.error && <ErrorNote message={res.error} onRetry={res.reload} />}

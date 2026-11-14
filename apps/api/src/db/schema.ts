@@ -18,7 +18,9 @@ import type {
 import type { PointsRule } from '@funplanet/domain';
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -60,6 +62,7 @@ export const seasons = pgTable('seasons', {
   posterPath: text('poster_path'),
   /** 前台排名頁最上方的圖片，個人與戰隊排名共用 */
   rankingPath: text('ranking_path'),
+  rankZeroUserId: integer('rank_zero_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
   createdAt: createdAt(),
@@ -369,6 +372,9 @@ export const missions = pgTable('missions', {
 });
 
 export const products = pgTable('products', {
+  avatarFrameId: text('avatar_frame_id').references(() => avatarFrames.id, { onDelete: 'restrict' }),
+  customTitleId: text('custom_title_id').references(() => customTitles.id, { onDelete: 'restrict' }),
+  rankingBarId: text('ranking_bar_id').references(() => rankingBars.id, { onDelete: 'restrict' }),
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
@@ -381,7 +387,7 @@ export const products = pgTable('products', {
   sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+}, (t) => [check('products_one_decoration', sql`num_nonnulls(${t.avatarFrameId}, ${t.customTitleId}, ${t.rankingBarId}) <= 1`)]);
 
 export const redemptions = pgTable(
   'redemptions',

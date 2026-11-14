@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
 import { badRequest, handle, parse } from '../http.js';
-import { getAvatarFrame, listAvatarFrames, updateAvatarFrame, createAvatarFrame, avatarFrameRecipients, grantAvatarFrame } from '../services/avatarFrames.js';
+import { deleteAvatarFrame, getAvatarFrame, listAvatarFrames, updateAvatarFrame, createAvatarFrame, avatarFrameRecipients, grantAvatarFrame } from '../services/avatarFrames.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 1 } });
 export const staffAvatarFramesRouter = Router();
@@ -90,3 +90,9 @@ for (const method of ['put', 'delete'] as const) {
     res.json(await avatarFrameRecipients(String(req.params.id)));
   }));
 }
+
+staffAvatarFramesRouter.delete('/avatar-frames/:id', handle(async (req, res) => {
+  const before = await deleteAvatarFrame(requireStaff(req, 'admin').id, String(req.params.id));
+  await cleanup([before.staticPath, before.animatedPath]);
+  res.json({ ok: true });
+}));

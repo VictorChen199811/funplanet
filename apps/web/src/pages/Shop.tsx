@@ -65,6 +65,7 @@ function ProductCard({
         <p className={styles.cost}>
           <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點
         </p>
+        {(product.avatarFrameId || product.customTitleId || product.rankingBarId) && <p className={styles.productMeta}>裝飾兌換後立即套用，無須到櫃台領取。</p>}
         {product.description && <p className={styles.productDesc}>{product.description}</p>}
         <p className={styles.productMeta}>
           {product.stock === null ? '不限量' : product.stock > 0 ? `剩 ${product.stock} 個` : '已兌換完'}
@@ -269,7 +270,7 @@ export function ShopPage() {
     setNotice(null);
     const r = await redeem.run(productId);
     if (!r) return false;
-    setNotice(`已兌換「${r.productName}」。請到櫃台出示下方的領取碼。`);
+    setNotice(r.status === 'fulfilled' ? `已兌換「${r.productName}」，裝飾已立即套用。` : `已兌換「${r.productName}」。請到櫃台出示下方的領取碼。`);
     await refresh();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return true;
