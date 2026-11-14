@@ -31,6 +31,17 @@ function missionWindow(m: MissionView): string | null {
   return null;
 }
 
+const PRODUCT_FILTERS = [
+  { value: 'all', label: '全部' },
+  { value: 'physical', label: '實體商品' },
+  { value: 'decoration', label: '裝飾' },
+] as const;
+type ProductFilter = (typeof PRODUCT_FILTERS)[number]['value'];
+
+function productType(product: ShopProductView): Exclude<ProductFilter, 'all'> {
+  return product.avatarFrameId || product.customTitleId || product.rankingBarId ? 'decoration' : 'physical';
+}
+
 /** 為什麼不能兌換；null 表示可以 */
 function blocked(p: ShopProductView, balance: number, signedIn: boolean): string | null {
   if (!signedIn) return null;
@@ -55,17 +66,21 @@ function ProductCard({
 }) {
   const [confirming, setConfirming] = useState(false);
   const reason = blocked(product, balance, signedIn);
+  const decoration = productType(product) === 'decoration';
   return (
     <li className={styles.product}>
       <div className={styles.productImage}>
         {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <span className={styles.productBlank} aria-hidden="true" />}
       </div>
       <div className={styles.productBody}>
-        <h3 className={styles.productName}>{product.name}</h3>
+        <div className={styles.productHeading}>
+          <span className={styles.productType}>{decoration ? '裝飾' : '實體商品'}</span>
+          <h3 className={styles.productName}>{product.name}</h3>
+        </div>
         <p className={styles.cost}>
           <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點
         </p>
-        {(product.avatarFrameId || product.customTitleId || product.rankingBarId) && <p className={styles.productMeta}>裝飾兌換後立即套用，無須到櫃台領取。</p>}
+        <p className={styles.productMeta}>{decoration ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。'}</p>
         {product.description && <p className={styles.productDesc}>{product.description}</p>}
         <p className={styles.productMeta}>
           {product.stock === null ? '不限量' : product.stock > 0 ? `剩 ${product.stock} 個` : '已兌換完'}
@@ -258,7 +273,9 @@ export function ShopPage() {
   const cancel = useAction((id: number) => post<Redemption>(`/members/redemptions/${id}/cancel`));
   const [notice, setNotice] = useState<string | null>(null);
   const [ledgerKey, setLedgerKey] = useState(0);
+  const [productFilter, setProductFilter] = useState<ProductFilter>('all');
   const data = shop.data;
+  const visibleProducts = (data?.products ?? []).filter((p) => productFilter === 'all' || productType(p) === productFilter);
   const signedIn = Boolean(member && data?.signedIn);
 
   const refresh = async () => {
@@ -290,7 +307,7 @@ export function ShopPage() {
   return (
     <div className="page">
       <h1 className="page-title">積分商城</h1>
-      <p className="page-lede">參加比賽、完成任務就能累積點數，換成店內的商品。點數和賽季排名積分分開計算。</p>
+      <p className="page-lede">參加比賽、完成任務就能累積點數，兌換實體商品或個人裝飾。點數和賽季排名積分分開計算。</p>
 
       {(shop.loading || memberLoading) && !data && <Loading label="正在載入商城" />}
       {shop.error && <ErrorNote message={shop.error} onRetry={shop.reload} />}
@@ -340,15 +357,25 @@ export function ShopPage() {
           <h2 id="shop-products" className="section-title">
             可兌換商品
           </h2>
-          {data.products.length === 0 ? (
-            <p className="muted">目前沒有上架的商品，之後再來看看。</p>
-          ) : (
-            <ul className={styles.products}>
-              {data.products.map((p) => (
-                <ProductCard key={p.id} product={p} balance={data.balance} signedIn={signedIn} busy={redeem.pending} onRedeem={onRedeem} />
-              ))}
-            </ul>
-          )}
+          <div className={styles.productFilters} role="group" aria-label="商品分類">
+            {PRODUCT_FILTERS.map((filter) => (
+              <button key={filter.value} type="button" className={`btn btn-small${productFilter === filter.value ? '' : ' btn-outline'}`}
+                aria-pressed={productFilter === filter.value} aria-controls="shop-product-results" onClick={() => setProductFilter(filter.value)}>
+                {filter.label}（{data.products.filter((p) => filter.value === 'all' || productType(p) === filter.value).length}）
+              </button>
+            ))}
+          </div>
+          <div id="shop-product-results">
+            {visibleProducts.length === 0 ? (
+              <p className="muted" role="status">{productFilter === 'all' ? '目前沒有上架的商品，之後再來看看。' : `目前沒有上架的${productFilter === 'physical' ? '實體商品' : '裝飾'}，之後再來看看。`}</p>
+            ) : (
+              <ul className={styles.products}>
+                {visibleProducts.map((p) => (
+                  <ProductCard key={p.id} product={p} balance={data.balance} signedIn={signedIn} busy={redeem.pending} onRedeem={onRedeem} />
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       )}
 
