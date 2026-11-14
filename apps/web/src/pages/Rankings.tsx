@@ -242,7 +242,6 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const needle = query.trim();
   const shownPlayers = players.data?.filter((p) => (needle ? matchesName(p, needle) : true));
   const featured = shownPlayers?.find((p) => p.rank === 0);
-  const rankedPlayers = shownPlayers?.filter((p) => p.rank > 0);
   const mine = member
     ? players.data?.find((p) => p.userId === member.id && p.rank > 0) ?? players.data?.find((p) => p.userId === member.id)
     : undefined;
@@ -291,14 +290,14 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       {kind === 'players' && featured && (
         <section className={styles.featured} aria-labelledby="featured-player-title">
           <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>
-          <p className={styles.featuredNote}>本賽季指定展示選手，同時參與下方正式排名，依實際積分計算名次與晉級資格。</p>
+          <p className={styles.featuredNote}>本賽季指定展示選手，同時列於排行榜最前方的第 0 名；保留實際積分，不參與個人正式排名與個人晉級資格。</p>
           <FeaturedPlayer player={featured} mineId={member?.id} />
         </section>
       )}
-      {kind === 'players' && rankedPlayers && rankedPlayers.length > 0 && (
+      {kind === 'players' && shownPlayers && shownPlayers.length > 0 && (
         <section aria-labelledby="official-ranking-title" className={styles.officialRanking}>
-          <h2 id="official-ranking-title" className="section-title">正式排名</h2>
-          <PlayerLadder rows={rankedPlayers} mineId={member?.id} />
+          <h2 id="official-ranking-title" className="section-title">排行榜</h2>
+          <PlayerLadder rows={shownPlayers} mineId={member?.id} />
         </section>
       )}
       {kind === 'teams' && teams.data && <TeamLadder rows={teams.data} />}

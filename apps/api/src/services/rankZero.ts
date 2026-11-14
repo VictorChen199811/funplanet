@@ -1,6 +1,6 @@
 import { aggregatePlayers, type EventResult, type PlayerTotal } from '@funplanet/domain';
 
-/** Add a display-only copy; every player keeps their earned place in the official ranking. */
+/** Featured players keep their scores for display but do not participate in individual rankings. */
 export function displayPlayerTotals(results: readonly EventResult[], userId: number | null): PlayerTotal[] {
   const totals = aggregatePlayers(results);
   if (userId === null) return totals;
@@ -14,5 +14,5 @@ export function displayPlayerTotals(results: readonly EventResult[], userId: num
     thirds: records.filter((row) => row.kind !== 'adjustment' && row.rank === 3).length,
     records,
   };
-  return [zero, ...totals];
+  return [zero, ...aggregatePlayers(results.filter((row) => row.userId !== userId))];
 }

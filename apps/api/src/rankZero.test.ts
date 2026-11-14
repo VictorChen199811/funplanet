@@ -23,7 +23,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-it('管理員可按賽季指定、替換及取消第 0 名，不改變實際名次或晉級資格', async () => {
+it('管理員可按賽季指定、替換及取消第 0 名，展示選手不參與個人排名與晉級，其他選手重新排名', async () => {
   const staff = await db.insert(staffAccounts).values(await Promise.all((['admin', 'staff'] as const).map(async (role) => ({
     username: `${prefix}-${role}`, displayName: role, role,
     passwordHash: await hashPassword(password), mustChangePassword: false,
@@ -51,13 +51,13 @@ it('管理員可按賽季指定、替換及取消第 0 名，不改變實際名�
   await admin.put('/api/staff/seasons/2147483647/rank-zero').send({ userId: null }).expect(404);
   await admin.put(base).send({ userId: people[1]!.id }).expect(200);
   expect((await desk.get(base).expect(200)).body.player.id).toBe(people[1]!.id);
-  expect(await rankings()).toEqual([{ ...original[1], rank: 0 }, ...original]);
+  expect(await rankings()).toEqual([{ ...original[1], rank: 0 }, original[0]]);
   expect(await activity()).toEqual(qualified);
   expect(await rankings(rows[1]!.id)).toEqual([]);
-  // Featuring the leader must retain first place in the official ranking.
+  // Excluding the leader promotes the next player to first place and the qualifying slot.
   await admin.put(base).send({ userId: people[0]!.id }).expect(200);
-  expect(await rankings()).toEqual([{ ...original[0], rank: 0 }, ...original]);
-  expect(await activity()).toEqual(qualified);
+  expect(await rankings()).toEqual([{ ...original[0], rank: 0 }, { ...original[1], rank: 1 }]);
+  expect(await activity()).toEqual([{ ...original[1], rank: 1 }]);
   await admin.put(base).send({ userId: people[2]!.id }).expect(200);
   const noPoints = await rankings();
   expect(noPoints[0]).toMatchObject({ userId: people[2]!.id, rank: 0, points: 0, records: [] });
