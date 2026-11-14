@@ -82,7 +82,7 @@ function Rung({
     </>
   );
   return (
-    <li className={`${rank === 1 ? styles.first : rank <= 3 ? styles.top : styles.rung} ${className}`}>
+    <li className={`${rank === 1 ? styles.first : rank >= 1 && rank <= 3 ? styles.top : styles.rung} ${className}`}>
       <div className={styles.plate}>
         {bar && <RankingBarEffect bar={bar} />}
         {href ? (
@@ -130,6 +130,23 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
   );
 }
 
+function FeaturedPlayer({ player, mineId }: { player: PlayerRanking; mineId?: number }) {
+  return (
+    <div className={styles.featuredPlayer}>
+      {player.rankingBar && <RankingBarEffect bar={player.rankingBar} />}
+      <Link to={`/players/${player.userId}`} className={styles.featuredLink}>
+        <Avatar src={player.avatarUrl} name={player.name} size={44} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
+        <span className={styles.who}>
+          <span className={styles.name}><PlayerName player={player} yours={player.userId === mineId} /></span>
+          <span className={styles.sub}>{playerSub(player)}</span>
+        </span>
+        <span className={styles.featuredPoints}><span>實際積分</span><strong className="num">{player.points}<small> 分</small></strong></span>
+      </Link>
+      {player.instagram && <InstagramLink handle={player.instagram} />}
+    </div>
+  );
+}
+
 function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mineId?: number; className?: string }) {
   return (
     <ol className={className ?? styles.ladder}>
@@ -158,15 +175,15 @@ function matchesName(player: PlayerRanking, query: string): boolean {
 function Yours({ member, loading, row }: { member: Member | null; loading: boolean; row: PlayerRanking | undefined }) {
   if (loading) return null;
   return (
-    <section className={styles.mine} aria-label="你的排名">
-      <h2 className={styles.mineTitle}>你的排名</h2>
+    <section className={styles.mine} aria-label={row?.rank === 0 ? '你的特別展示' : '你的排名'}>
+      <h2 className={styles.mineTitle}>{row?.rank === 0 ? '你的特別展示' : '你的排名'}</h2>
       {!member && (
         <p>
           登入後可以查看自己的排名。<Link to="/account">登入</Link>
         </p>
       )}
       {member && !row && <p>這個賽季還沒有你的積分。</p>}
-      {member && row && <PlayerLadder rows={[row]} mineId={member.id} />}
+      {member && row && (row.rank === 0 ? <FeaturedPlayer player={row} mineId={member.id} /> : <PlayerLadder rows={[row]} mineId={member.id} />)}
     </section>
   );
 }
@@ -224,6 +241,8 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const count = kind === 'players' ? players.data?.length : teams.data?.length;
   const needle = query.trim();
   const shownPlayers = players.data?.filter((p) => (needle ? matchesName(p, needle) : true));
+  const featured = shownPlayers?.find((p) => p.rank === 0);
+  const rankedPlayers = shownPlayers?.filter((p) => p.rank > 0);
   const mine = member ? players.data?.find((p) => p.userId === member.id) : undefined;
   const season = config.seasons.find((s) => s.id === seasonId);
 
@@ -256,10 +275,6 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分。'}
       </p>
 
-      {kind === 'players' && players.data?.some((p) => p.rank === 0) && (
-        <p className={styles.note}>第 0 名為本賽季指定的置頂玩家；其他選手保留積分排名，季後賽資格仍依實際積分排名計算。</p>
-      )}
-
       {!seasonId && <p className="muted">賽季還沒開始。</p>}
       {res.loading && !res.data && <Loading label="正在載入排名" />}
       {res.error && <ErrorNote message={res.error} onRetry={res.reload} />}
@@ -270,7 +285,19 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
         </p>
       )}
       {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人取得積分。</p>}
-      {kind === 'players' && shownPlayers && shownPlayers.length > 0 && <PlayerLadder rows={shownPlayers} mineId={member?.id} />}
+      {kind === 'players' && featured && (
+        <section className={styles.featured} aria-labelledby="featured-player-title">
+          <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>
+          <p className={styles.featuredNote}>本賽季指定展示選手。保留實際積分，不影響正式排名與晉級資格。</p>
+          <FeaturedPlayer player={featured} mineId={member?.id} />
+        </section>
+      )}
+      {kind === 'players' && rankedPlayers && rankedPlayers.length > 0 && (
+        <section aria-labelledby="official-ranking-title" className={styles.officialRanking}>
+          <h2 id="official-ranking-title" className="section-title">正式排名</h2>
+          <PlayerLadder rows={rankedPlayers} mineId={member?.id} />
+        </section>
+      )}
       {kind === 'teams' && teams.data && <TeamLadder rows={teams.data} />}
     </div>
   );
