@@ -18,7 +18,7 @@ export function MyRankingBars({ member, onSaved }: { member: Member; onSaved: (m
         return (
           <li className={styles.row} key={bar.id}>
             <img className={styles.bar} src={bar.staticUrl} alt="" />
-            <span className={styles.name}>{!bar.enabled && <small>暫停使用</small>}</span>
+            <span className={styles.name}><strong>{bar.name}</strong>{!bar.enabled && <small>暫停使用</small>}</span>
             {worn ? (
               <>
                 <span>{bar.enabled ? '配戴中' : '已選擇，暫停顯示'}</span>

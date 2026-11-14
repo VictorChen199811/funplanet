@@ -78,6 +78,28 @@
 
 /* ---------- 商品 ---------- */
 
+.productFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.productHeading {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.productType {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--wash);
+}
+
 .products {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
@@ -323,4 +345,50 @@
   .ticketQr {
     width: min(14rem, 100%);
   }
+}
+
+/* Show the complete frame, title, or ranking bar without cropping. */
+.decorationImage img {
+  object-fit: contain;
+}
+
+.productPreviewButton {
+  position: relative;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}
+
+.previewHint {
+  position: absolute;
+  bottom: var(--space-2);
+  right: var(--space-2);
+  padding: 2px var(--space-2);
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--fs-xs);
+}
+
+.productNameButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: zoom-in;
+}
+
+.productPreviewContent {
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.productPreviewImage {
+  width: 100%;
+  max-height: 55dvh;
+  object-fit: contain;
+  background: var(--wash);
 }

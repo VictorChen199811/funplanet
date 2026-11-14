@@ -4,7 +4,7 @@ import { customTitleRef, type CustomTitleConfig } from '@funplanet/shared';
 import { useEffect, useState } from 'react';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
-import { patch, post, put } from '../lib/api';
+import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import frameStyles from './AvatarFrames.module.css';
 import styles from './CustomTitles.module.css';
@@ -51,11 +51,17 @@ function CreateTitle({ onCreated }: { onCreated: (title: CustomTitleConfig) => v
   </form>;
 }
 
-function Editor({ title, onUpdate }: { title: CustomTitleConfig; onUpdate: (title: CustomTitleConfig, message: string) => void }) {
+function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpdate: (title: CustomTitleConfig, message: string) => void; onDelete: () => void }) {
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
-  const action = useAction(async (kind: 'assets' | 'toggle') => {
+  const action = useAction(async (kind: 'delete' | 'assets' | 'toggle') => {
     const base = `/staff/custom-titles/${title.id}`;
+    if (kind === 'delete') {
+      if (!window.confirm('確定要刪除此稱號嗎？刪除後無法復原，已發送給會員的此稱號及配戴設定也會一併移除。')) return;
+      await del(base);
+      onDelete();
+      return;
+    }
     let result: CustomTitleConfig;
     if (kind === 'assets') {
       if (!image) throw new Error('請先選擇稱號圖片');
@@ -79,6 +85,7 @@ function Editor({ title, onUpdate }: { title: CustomTitleConfig; onUpdate: (titl
       <div className={frameStyles.actions}>
         <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
         <button className="btn" type="button" onClick={() => void action.run('toggle')}>{title.enabled ? '停用稱號' : '啟用稱號'}</button>
+        <button className="btn btn-outline" type="button" onClick={() => void action.run('delete')}>刪除稱號</button>
       </div>
     </fieldset>
     <p className="field-hint">停用後暫時無法配戴，已發送資格仍保留。已配戴者會暫時不顯示這個稱號。</p>
@@ -113,7 +120,11 @@ export function CustomTitles() {
         </button>
         <div id={`title-editor-${title.id}`} hidden={selected !== title.id}>
           {selected === title.id && <>
-            <Editor key={`${title.id}-${title.updatedAt}`} title={title} onUpdate={onUpdate} />
+            <Editor key={`${title.id}-${title.updatedAt}`} title={title} onUpdate={onUpdate} onDelete={() => {
+                resource.setData(resource.data!.filter((row) => row.id !== title.id));
+                setSelected(null);
+                setNotice('稱號已刪除');
+              }} />
             <TitleRecipients title={title} />
           </>}
         </div>

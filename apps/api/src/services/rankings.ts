@@ -1,6 +1,7 @@
 import { wornCustomFrameIds } from './avatarFrames.js';
 import { wornRankingBars } from './rankingBars.js';
-import { aggregatePlayers, aggregateTeams } from '@funplanet/domain';
+import { displayPlayerTotals } from './rankZero.js';
+import { aggregateTeams } from '@funplanet/domain';
 import type { Activity, PlayerProfile, PlayerRanking, TeamRanking } from '@funplanet/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client.js';
@@ -14,8 +15,12 @@ import { equippedTitles } from './titles.js';
 
 export type { RankingFilter };
 
-export async function playerRankings(filter: RankingFilter): Promise<PlayerRanking[]> {
-  const totals = aggregatePlayers(await seasonResults(filter));
+export async function playerRankings(filter: RankingFilter, displayOverride = true): Promise<PlayerRanking[]> {
+  const results = await seasonResults(filter);
+  const [season] = displayOverride
+    ? await db.select({ rankZeroUserId: seasons.rankZeroUserId }).from(seasons).where(eq(seasons.id, filter.seasonId))
+    : [];
+  const totals = displayPlayerTotals(results, season?.rankZeroUserId ?? null);
   if (totals.length === 0) return [];
   const people = await db
     .select({
@@ -139,7 +144,7 @@ export async function seasonActivity(seasonId: number): Promise<Activity> {
   const info = toSeason(season);
   const individualSlots = info.qualifiers.individual;
   const teamSlots = info.qualifiers.team;
-  const players = individualSlots > 0 ? await playerRankings({ seasonId }) : [];
+  const players = individualSlots > 0 ? await playerRankings({ seasonId }, false) : [];
   const teamsRows = teamSlots > 0 ? await teamRankings({ seasonId }) : [];
   return {
     season: info,

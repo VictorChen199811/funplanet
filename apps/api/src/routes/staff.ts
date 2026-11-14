@@ -977,6 +977,32 @@ staffRouter.delete(
   }),
 );
 
+// Display-only ranking override, scoped to one season.
+const rankZeroPlayer = async (userId: number | null) => {
+  if (userId === null) return null;
+  const [player] = await db.select({ id: users.id, displayName: users.displayName, memberNo: users.memberNo })
+    .from(users).where(eq(users.id, userId));
+  return player ?? null;
+};
+
+staffRouter.get('/seasons/:id/rank-zero', handle(async (req, res) => {
+  requireStaff(req, 'staff');
+  const [season] = await db.select().from(seasons).where(eq(seasons.id, idParam(req)));
+  if (!season) throw notFound('找不到這個賽季');
+  res.json({ player: await rankZeroPlayer(season.rankZeroUserId) });
+}));
+
+staffRouter.put('/seasons/:id/rank-zero', handle(async (req, res) => {
+  requireStaff(req, 'admin');
+  const { userId } = parse(z.object({ userId: z.number().int().positive().nullable() }), req.body);
+  const player = await rankZeroPlayer(userId);
+  if (userId !== null && !player) throw notFound('找不到這位選手');
+  const [updated] = await db.update(seasons).set({ rankZeroUserId: userId })
+    .where(eq(seasons.id, idParam(req))).returning();
+  if (!updated) throw notFound('找不到這個賽季');
+  res.json({ player });
+}));
+
 const seasonSchema = z.object({
   name: z.string().trim().min(1).max(30),
   startsAt: z

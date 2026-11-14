@@ -6,7 +6,7 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword, missionCode, redemptionCode } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
 import { resetClaimFailures } from './routes/members.js';
 
 const app = createApp();
@@ -203,6 +203,119 @@ describe('兌換', () => {
     await admin.post('/api/staff/points/adjust').send({ userId: me.body.id, delta: points, reason: '測試' }).expect(201);
     return p;
   }
+
+  it('avatar-frames 兌換立即套用、禁止重複扣點，移除商城綁定後才能刪除', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 12);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(avatarFrames).values({ id, staticPath: 'reward-test.png', name: '商城頭像框' });
+    const productId = await product(admin, { avatarFrameId: id, cost: 5 });
+    const staffProducts = (await admin.get('/api/staff/products').expect(200)).body;
+    expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
+    // A previously uploaded product image must not override the decoration.
+    await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(avatarFrames).set({ staticPath: 'updated-decoration.png' }).where(eq(avatarFrames.id, id));
+    const shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
+    const denied = await admin.delete(`/api/staff/avatar-frames/${id}`).expect(400);
+    expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
+    const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    const redemption = results.find((r) => r.status === 201)!.body;
+    expect(redemption.status).toBe('fulfilled');
+    expect(redemption.fulfilledAt).toBeTruthy();
+    expect(await balance(player)).toBe(7);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedFrameId).toBe(id);
+    expect(await db.select().from(userAvatarFrames).where(eq(userAvatarFrames.userId, userId))).toHaveLength(1);
+    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
+    await admin.delete(`/api/staff/avatar-frames/${id}`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ avatarFrameId: null }).expect(200);
+    await admin.delete(`/api/staff/avatar-frames/${id}`).expect(200);
+  });
+
+  it('custom-titles 兌換立即套用、禁止重複扣點，移除商城綁定後才能刪除', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 12);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(customTitles).values({ id, staticPath: 'reward-test.png' });
+    const productId = await product(admin, { customTitleId: id, cost: 5 });
+    const staffProducts = (await admin.get('/api/staff/products').expect(200)).body;
+    expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
+    // A previously uploaded product image must not override the decoration.
+    await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(customTitles).set({ staticPath: 'updated-decoration.png' }).where(eq(customTitles.id, id));
+    const shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
+    const denied = await admin.delete(`/api/staff/custom-titles/${id}`).expect(400);
+    expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
+    const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    const redemption = results.find((r) => r.status === 201)!.body;
+    expect(redemption.status).toBe('fulfilled');
+    expect(redemption.fulfilledAt).toBeTruthy();
+    expect(await balance(player)).toBe(7);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedTitleId).toBe(id);
+    expect(await db.select().from(userCustomTitles).where(eq(userCustomTitles.userId, userId))).toHaveLength(1);
+    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
+    await admin.delete(`/api/staff/custom-titles/${id}`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ customTitleId: null }).expect(200);
+    await admin.delete(`/api/staff/custom-titles/${id}`).expect(200);
+  });
+
+  it('ranking-bars 兌換立即套用、禁止重複扣點，移除商城綁定後才能刪除', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 12);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(rankingBars).values({ id, staticPath: 'reward-test.png' });
+    const productId = await product(admin, { rankingBarId: id, cost: 5 });
+    const staffProducts = (await admin.get('/api/staff/products').expect(200)).body;
+    expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
+    // A previously uploaded product image must not override the decoration.
+    await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(rankingBars).set({ staticPath: 'updated-decoration.png' }).where(eq(rankingBars.id, id));
+    const shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
+    const denied = await admin.delete(`/api/staff/ranking-bars/${id}`).expect(400);
+    expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
+    const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    const redemption = results.find((r) => r.status === 201)!.body;
+    expect(redemption.status).toBe('fulfilled');
+    expect(redemption.fulfilledAt).toBeTruthy();
+    expect(await balance(player)).toBe(7);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedRankingBarId).toBe(id);
+    expect(await db.select().from(userRankingBars).where(eq(userRankingBars.userId, userId))).toHaveLength(1);
+    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
+    await admin.delete(`/api/staff/ranking-bars/${id}`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ rankingBarId: null }).expect(200);
+    await admin.delete(`/api/staff/ranking-bars/${id}`).expect(200);
+  });
+
+  it('裝飾兌換點數不足時，不扣庫存、不取得或套用裝飾', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 2);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(customTitles).values({ id, staticPath: 'reward-test.png' });
+    const productId = await product(admin, { customTitleId: id, cost: 5, stock: 1 });
+    await player.post('/api/members/shop/redeem').send({ productId }).expect(400);
+    expect(await balance(player)).toBe(2);
+    expect(await db.select().from(userCustomTitles).where(eq(userCustomTitles.userId, userId))).toHaveLength(0);
+    expect(await db.select().from(redemptions).where(eq(redemptions.productId, productId))).toHaveLength(0);
+    const [p] = await db.select().from(products).where(eq(products.id, productId));
+    expect(p!.stock).toBe(1);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedTitleId).toBeNull();
+  });
 
   it('點數或庫存不足、未上架、超過每人上限時不能兌換', async () => {
     const admin = await staff('admin');

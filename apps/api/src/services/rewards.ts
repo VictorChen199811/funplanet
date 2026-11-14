@@ -17,11 +17,11 @@ import type {
   StaffProduct,
   StaffRedemption,
 } from '@funplanet/shared';
-import { and, asc, count, desc, eq, gte, ilike, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, getTableColumns, ilike, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { events, missions, pointLedger, products, redemptions, staffAccounts, users } from '../db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missions, pointLedger, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { logoUrl } from './config.js';
@@ -348,12 +348,26 @@ export async function claimQrMission(userId: number, raw: string): Promise<Missi
 
 /* ---------- 商品 ---------- */
 
-function toShopProduct(p: ProductRow): ShopProduct {
+/** Read the current decoration asset so image replacements also appear in the shop. */
+function productRows() {
+  return db.select({
+    ...getTableColumns(products),
+    decorationImagePath: sql<string | null>`coalesce(${avatarFrames.staticPath}, ${customTitles.staticPath}, ${rankingBars.staticPath})`,
+  }).from(products)
+    .leftJoin(avatarFrames, eq(products.avatarFrameId, avatarFrames.id))
+    .leftJoin(customTitles, eq(products.customTitleId, customTitles.id))
+    .leftJoin(rankingBars, eq(products.rankingBarId, rankingBars.id));
+}
+
+function toShopProduct(p: ProductRow & { decorationImagePath?: string | null }): ShopProduct {
   return {
+    avatarFrameId: p.avatarFrameId,
+    customTitleId: p.customTitleId,
+    rankingBarId: p.rankingBarId,
     id: p.id,
     name: p.name,
     description: p.description,
-    imageUrl: logoUrl(p.imagePath),
+    imageUrl: logoUrl(p.avatarFrameId || p.customTitleId || p.rankingBarId ? p.decorationImagePath ?? null : p.imagePath),
     cost: p.cost,
     stock: p.stock,
     perUserLimit: p.perUserLimit,
@@ -361,7 +375,7 @@ function toShopProduct(p: ProductRow): ShopProduct {
 }
 
 export async function listStaffProducts(): Promise<StaffProduct[]> {
-  const rows = await db.select().from(products).orderBy(desc(products.active), asc(products.sort), asc(products.id));
+  const rows = await productRows().orderBy(desc(products.active), asc(products.sort), asc(products.id));
   const stats = await db
     .select({ productId: redemptions.productId, status: redemptions.status, n: count() })
     .from(redemptions)
@@ -380,6 +394,10 @@ export async function listStaffProducts(): Promise<StaffProduct[]> {
 }
 
 export interface ProductInput {
+  avatarFrameId?: string | null;
+  customTitleId?: string | null;
+  rankingBarId?: string | null;
+
   name: string;
   description: string;
   cost: number;
@@ -391,8 +409,25 @@ export interface ProductInput {
 
 const productAudit = (p: ProductRow) => ({ ...toShopProduct(p), active: p.active, sort: p.sort });
 
+async function lockProductDecoration(tx: Tx, p: Pick<ProductInput, 'avatarFrameId' | 'customTitleId' | 'rankingBarId'>) {
+  if ([p.avatarFrameId, p.customTitleId, p.rankingBarId].filter(Boolean).length > 1) throw badRequest('每個商品只能綁定一個裝飾');
+  if (p.avatarFrameId) {
+    const [item] = await tx.select().from(avatarFrames).where(eq(avatarFrames.id, p.avatarFrameId)).for('update');
+    if (!item?.enabled || !item.name) throw badRequest('請選擇已啟用的自訂裝飾');
+  }
+  if (p.customTitleId) {
+    const [item] = await tx.select().from(customTitles).where(eq(customTitles.id, p.customTitleId)).for('update');
+    if (!item?.enabled) throw badRequest('請選擇已啟用的自訂裝飾');
+  }
+  if (p.rankingBarId) {
+    const [item] = await tx.select().from(rankingBars).where(eq(rankingBars.id, p.rankingBarId)).for('update');
+    if (!item?.enabled) throw badRequest('請選擇已啟用的自訂裝飾');
+  }
+}
+
 export async function createProduct(staffId: number, input: ProductInput) {
   return db.transaction(async (tx) => {
+    await lockProductDecoration(tx, input);
     const [row] = await tx.insert(products).values(input).returning();
     await writeAudit(tx, {
       staffId,
@@ -410,6 +445,7 @@ export async function updateProduct(staffId: number, id: number, input: Partial<
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
     if (!before) throw notFound('找不到這個商品');
+    if (['avatarFrameId', 'customTitleId', 'rankingBarId'].some((key) => key in input) || input.active === true) await lockProductDecoration(tx, { ...before, ...input });
     const [row] = await tx
       .update(products)
       .set({ ...input, updatedAt: new Date() })
@@ -448,6 +484,23 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
   return db.transaction(async (tx) => {
     const [p] = await tx.select().from(products).where(eq(products.id, productId)).for('update');
     if (!p?.active) throw badRequest('這個商品目前沒有上架');
+    await lockProductDecoration(tx, p);
+    const decoration = Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
+    if (decoration) {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+      if (p.avatarFrameId) {
+        const [owned] = await tx.select().from(userAvatarFrames).where(and(eq(userAvatarFrames.userId, userId), eq(userAvatarFrames.frameId, p.avatarFrameId)));
+        if (owned) throw badRequest('你已經擁有此裝飾');
+      }
+      if (p.customTitleId) {
+        const [owned] = await tx.select().from(userCustomTitles).where(and(eq(userCustomTitles.userId, userId), eq(userCustomTitles.titleId, p.customTitleId)));
+        if (owned) throw badRequest('你已經擁有此裝飾');
+      }
+      if (p.rankingBarId) {
+        const [owned] = await tx.select().from(userRankingBars).where(and(eq(userRankingBars.userId, userId), eq(userRankingBars.barId, p.rankingBarId)));
+        if (owned) throw badRequest('你已經擁有此裝飾');
+      }
+    }
     if (p.stock !== null && p.stock <= 0) throw badRequest('這個商品已經兌換完了');
     if (p.perUserLimit !== null) {
       const [mine] = await tx
@@ -456,7 +509,7 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
         .where(and(eq(redemptions.userId, userId), eq(redemptions.productId, p.id), ne(redemptions.status, 'cancelled')));
       if ((mine?.n ?? 0) >= p.perUserLimit) throw badRequest(`這個商品每人最多兌換 ${p.perUserLimit} 個`);
     }
-    const [row] = await tx.insert(redemptions).values({ userId, productId: p.id, productName: p.name, cost: p.cost }).returning();
+    const [row] = await tx.insert(redemptions).values({ userId, productId: p.id, productName: p.name, cost: p.cost, status: decoration ? 'fulfilled' : 'pending', fulfilledAt: decoration ? new Date() : null }).returning();
     await applyPoints(tx, {
       userId,
       delta: -p.cost,
@@ -465,6 +518,18 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
       reason: `兌換「${p.name}」`,
       redemptionId: row!.id,
     });
+    if (p.avatarFrameId) {
+      await tx.insert(userAvatarFrames).values({ userId, frameId: p.avatarFrameId });
+      await tx.update(users).set({ equippedFrameId: p.avatarFrameId }).where(eq(users.id, userId));
+    }
+    if (p.customTitleId) {
+      await tx.insert(userCustomTitles).values({ userId, titleId: p.customTitleId });
+      await tx.update(users).set({ equippedTitleId: p.customTitleId }).where(eq(users.id, userId));
+    }
+    if (p.rankingBarId) {
+      await tx.insert(userRankingBars).values({ userId, barId: p.rankingBarId });
+      await tx.update(users).set({ equippedRankingBarId: p.rankingBarId }).where(eq(users.id, userId));
+    }
     if (p.stock !== null) await tx.update(products).set({ stock: p.stock - 1 }).where(eq(products.id, p.id));
     return toRedemption(row!);
   });
@@ -569,7 +634,7 @@ export async function listStaffRedemptions(filter: { status?: RedemptionStatus; 
 
 export async function shopOverview(userId: number | null): Promise<ShopOverview> {
   const [items, active, user, mine] = await Promise.all([
-    db.select().from(products).where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
+    productRows().where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
     Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan')]),
     userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),

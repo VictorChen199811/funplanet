@@ -53,6 +53,25 @@ async function player(name: string) {
 }
 
 describe('排名條', () => {
+  it('姓名條可命名、改名，商城選項同步顯示並拒絕空白或過長名稱', async () => {
+    const admin = await login();
+    const created = await admin.post(base).field('name', '  星河姓名條  ').attach('image', png, 'bar.png').expect(201);
+    remember(created.body);
+    expect(created.body.name).toBe('星河姓名條');
+    const url = `${base}/${created.body.id}`;
+    for (const name of ['', '  ', '字'.repeat(41)]) {
+      await admin.patch(url).send({ name }).expect(400);
+      await admin.post(base).field('name', name).attach('image', png, 'bar.png').expect(400);
+    }
+    await admin.patch(url).send({ name: '銀河姓名條' }).expect(200);
+    const listed = await admin.get(base).expect(200);
+    expect(listed.body.find((bar: { id: string }) => bar.id === created.body.id).name).toBe('銀河姓名條');
+    const choices = await admin.get('/api/staff/product-decorations').expect(200);
+    expect(choices.body.bars.find((bar: { id: string }) => bar.id === created.body.id).name).toBe('銀河姓名條');
+    const desk = await login('staff');
+    await desk.patch(url).send({ name: '不能改名' }).expect(403);
+  });
+
   it('只有管理員可以上傳橫向圖片，發送後由會員配戴，並鋪在排名整列上', async () => {
     await request(app).post(base).attach('image', png, 'bar.png').expect(401);
     const desk = await login('staff');
@@ -94,3 +113,26 @@ describe('排名條', () => {
     expect(me.body.equippedRankingBarId).toBeNull();
   });
 });
+
+ it('刪除排名條會收回會員持有、清除配戴及圖片，且不可再次操作', async () => {
+    const admin = await login();
+    const { body: decoration } = await admin.post(base).attach('image', gif, 'decoration.gif').expect(201);
+    remember(decoration);
+    const receiver = await player('刪除排名條測試');
+    const target = `${base}/${decoration.id}`;
+    await request(app).delete(target).expect(401);
+    await (await login('staff')).delete(target).expect(403);
+    await admin.put(`${target}/recipients/${receiver.id}`).expect(200);
+    await receiver.agent.put('/api/members/me/ranking-bar').send({ barId: decoration.id }).expect(200);
+    await admin.delete(target).expect(200);
+    expect((await admin.get(base).expect(200)).body.some((row: { id: string }) => row.id === decoration.id)).toBe(false);
+    const me = (await receiver.agent.get('/api/members/me').expect(200)).body;
+    expect(me.equippedRankingBarId).toBeNull();
+    expect(me.rankingBars.some((row: { id: string }) => row.id === decoration.id)).toBe(false);
+    await admin.delete(target).expect(404);
+    await admin.put(`${target}/recipients/${receiver.id}`).expect(404);
+    await receiver.agent.put('/api/members/me/ranking-bar').send({ barId: decoration.id }).expect(400);
+    for (const url of [decoration.staticUrl, decoration.animatedUrl].filter(Boolean)) {
+      await expect(import('node:fs/promises').then(({ access }) => access(path.join(env.uploadDir, path.basename(url))))).rejects.toThrow();
+    }
+ });

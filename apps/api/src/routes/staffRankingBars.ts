@@ -8,10 +8,11 @@ import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
 import { badRequest, handle, parse } from '../http.js';
-import { createRankingBar, getRankingBar, grantRankingBar, listRankingBars, rankingBarRecipients, updateRankingBar } from '../services/rankingBars.js';
+import { deleteRankingBar, createRankingBar, getRankingBar, grantRankingBar, listRankingBars, rankingBarRecipients, updateRankingBar } from '../services/rankingBars.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 1 } });
-const patchSchema = z.object({ enabled: z.boolean() }).strict();
+const nameSchema = z.string().trim().min(1, '請填寫姓名條名稱').max(40, '名稱最多 40 字');
+const patchSchema = z.object({ enabled: z.boolean().optional(), name: nameSchema.optional() }).strict();
 
 export const staffRankingBarsRouter = Router();
 staffRankingBarsRouter.use('/ranking-bars', (req, _res, next) => {
@@ -61,7 +62,8 @@ async function saveImage(file: Express.Multer.File | undefined, save: (assets: {
 
 staffRankingBarsRouter.post('/ranking-bars', upload.single('image'), handle(async (req, res) => {
   const staffId = requireStaff(req, 'admin').id;
-  const bar = await saveImage(req.file, (assets) => createRankingBar(staffId, assets));
+  const { name } = parse(z.object({ name: nameSchema.default('姓名條') }), req.body);
+  const bar = await saveImage(req.file, (assets) => createRankingBar(staffId, assets, name));
   res.status(201).json(bar);
 }));
 
@@ -90,3 +92,9 @@ for (const method of ['put', 'delete'] as const) {
     res.json(await rankingBarRecipients(String(req.params.id)));
   }));
 }
+
+staffRankingBarsRouter.delete('/ranking-bars/:id', handle(async (req, res) => {
+  const before = await deleteRankingBar(requireStaff(req, 'admin').id, String(req.params.id));
+  await cleanup([before.staticPath, before.animatedPath]);
+  res.json({ ok: true });
+}));

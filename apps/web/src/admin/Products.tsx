@@ -1,4 +1,4 @@
-import type { StaffProduct } from '@funplanet/shared';
+import type { AvatarFrameConfig, CustomTitleConfig, RankingBarConfig, StaffProduct } from '@funplanet/shared';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -7,6 +7,7 @@ import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
 
 interface Draft {
+  decoration: string;
   name: string;
   description: string;
   cost: string;
@@ -16,9 +17,10 @@ interface Draft {
   active: boolean;
 }
 
-const EMPTY: Draft = { name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true };
+const EMPTY: Draft = { decoration: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true };
 
 const toDraft = (p: StaffProduct): Draft => ({
+  decoration: p.avatarFrameId ? `avatarFrameId:${p.avatarFrameId}` : p.customTitleId ? `customTitleId:${p.customTitleId}` : p.rankingBarId ? `rankingBarId:${p.rankingBarId}` : '',
   name: p.name,
   description: p.description,
   cost: String(p.cost),
@@ -31,6 +33,9 @@ const toDraft = (p: StaffProduct): Draft => ({
 const optional = (v: string) => (v.trim() === '' ? null : Number(v));
 
 const payload = (d: Draft) => ({
+  avatarFrameId: d.decoration.startsWith('avatarFrameId:') ? d.decoration.slice(14) : null,
+  customTitleId: d.decoration.startsWith('customTitleId:') ? d.decoration.slice(14) : null,
+  rankingBarId: d.decoration.startsWith('rankingBarId:') ? d.decoration.slice(13) : null,
   name: d.name,
   description: d.description,
   cost: Number(d.cost),
@@ -41,11 +46,20 @@ const payload = (d: Draft) => ({
 });
 
 function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | null; onSaved: (p: StaffProduct) => void; onCancel: () => void }) {
+  const decorations = useResource<{ frames: AvatarFrameConfig[]; titles: CustomTitleConfig[]; bars: RankingBarConfig[] }>('/staff/product-decorations');
+  const choices = [
+    ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
+    ...(decorations.data?.titles ?? []).map((f, i) => ({ value: `customTitleId:${f.id}`, label: `稱號 ${i + 1}`, ...f })),
+    ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `姓名條：${f.name}`, ...f })),
+  ];
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);
+  const [productType, setProductType] = useState<'physical' | 'decoration'>(draft.decoration ? 'decoration' : 'physical');
+  const selectedDecoration = choices.find((choice) => choice.value === draft.decoration);
+  const decorationReady = productType === 'physical' || Boolean(selectedDecoration?.enabled);
   const [file, setFile] = useState<File | null>(null);
   const save = useAction(async () => {
     const saved = editing ? await patch<StaffProduct>(`/staff/products/${editing.id}`, payload(draft)) : await post<StaffProduct>('/staff/products', payload(draft));
-    if (!file) return saved;
+    if (productType === 'decoration' || !file) return saved;
     const body = new FormData();
     body.append('image', file);
     return api<StaffProduct>(`/staff/products/${saved.id}/image`, { method: 'POST', body });
@@ -53,6 +67,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!decorationReady) return;
     const p = await save.run();
     if (p) onSaved(p);
   };
@@ -61,6 +76,39 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
     <form className={styles.panel} onSubmit={submit}>
       <h2 className="section-title">{editing ? `編輯「${editing.name}」` : '上架新商品'}</h2>
       <div className="form-grid">
+        <label className="field">
+          <span className="field-label">商品類型</span>
+          <select className="input" value={productType} onChange={(e) => {
+            const next = e.target.value as 'physical' | 'decoration';
+            setProductType(next);
+            setFile(null);
+            if (next === 'physical') set({ decoration: '', ...(editing && draft.decoration ? { active: false } : {}) });
+          }}>
+            <option value="physical">實體商品</option>
+            <option value="decoration">裝飾</option>
+          </select>
+          <span className="field-hint">{productType === 'physical' ? '兌換後到櫃台出示領取碼，由工作人員交付商品。' : '兌換後立即取得並套用裝飾，無須到櫃台領取。'}</span>
+          {editing && (editing.avatarFrameId || editing.customTitleId || editing.rankingBarId) && (
+            <span className="field-hint">改為實體商品並儲存，會移除裝飾兌換綁定並下架商品。</span>
+          )}
+        </label>
+        {productType === 'decoration' && (
+          <div className="field">
+            <label className="field-label" htmlFor="product-decoration">兌換裝飾</label>
+            {decorations.loading && <Loading label="正在載入裝飾" />}
+            {decorations.error && <ErrorNote message={decorations.error} onRetry={decorations.reload} />}
+            <select id="product-decoration" className="input" value={draft.decoration} required disabled={decorations.loading || Boolean(decorations.error)} onChange={(e) => set({ decoration: e.target.value })}>
+              <option value="">請選擇裝飾</option>
+              {draft.decoration && !selectedDecoration && <option value={draft.decoration} disabled>目前綁定的裝飾（無法使用）</option>}
+              {choices.map((c) => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? '（已停用）' : ''}</option>)}
+            </select>
+            {!decorations.loading && !decorations.error && !choices.some((c) => c.enabled) && (
+              <span className="field-hint">目前沒有可兌換的裝飾，請先到「外觀」新增或啟用自訂頭像框、稱號或排名條，再<button type="button" className="btn-link" onClick={() => void decorations.reload()}>重新載入</button>。</span>
+            )}
+            <span className="field-hint">商品圖直接使用所選裝飾，無須另外上傳。</span>
+            {selectedDecoration?.staticUrl && <img src={selectedDecoration.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
+          </div>
+        )}
         <label className="field">
           <span className="field-label">商品名稱</span>
           <input className="input" value={draft.name} maxLength={40} required onChange={(e) => set({ name: e.target.value })} />
@@ -83,11 +131,13 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
           <input className="input num" type="number" value={draft.sort} onChange={(e) => set({ sort: e.target.value })} />
           <span className="field-hint">數字小的排前面。</span>
         </label>
-        <label className="field">
-          <span className="field-label">商品圖</span>
-          <input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <span className="field-hint">PNG、JPG 或 WebP，2MB 以內。{editing?.imageUrl ? '選了新圖會取代舊圖。' : ''}</span>
-        </label>
+        {productType === 'physical' && (
+          <label className="field">
+            <span className="field-label">商品圖</span>
+            <input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <span className="field-hint">PNG、JPG 或 WebP，2MB 以內。{editing?.imageUrl ? '選了新圖會取代舊圖。' : ''}</span>
+          </label>
+        )}
       </div>
       <label className="field" style={{ marginTop: 'var(--space-4)' }}>
         <span className="field-label">說明</span>
@@ -98,7 +148,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
         上架（選手看得到、可以兌換）
       </label>
       <div className="cluster" style={{ marginTop: 'var(--space-4)' }}>
-        <button type="submit" className="btn" disabled={save.pending}>
+        <button type="submit" className="btn" disabled={save.pending || !decorationReady}>
           {editing ? '儲存' : '新增商品'}
         </button>
         <button type="button" className="btn-link" onClick={onCancel}>
@@ -123,7 +173,7 @@ export function Products() {
   return (
     <>
       <p className="page-lede">
-        上架的商品會出現在選手的積分商城。選手兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
+        上架的商品會出現在選手的積分商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
       </p>
 
       {editing === null && (

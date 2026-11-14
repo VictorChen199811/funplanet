@@ -455,6 +455,7 @@ export interface RankingBarImage {
 }
 
 export interface RankingBarConfig extends RankingBarImage {
+  name: string;
   id: string;
   enabled: boolean;
   updatedAt: string;
@@ -622,6 +623,10 @@ export interface StaffMission extends MissionView {
 }
 
 export interface ShopProduct {
+  avatarFrameId: string | null;
+  customTitleId: string | null;
+  rankingBarId: string | null;
+
   id: number;
   name: string;
   description: string;
