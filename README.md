@@ -165,6 +165,8 @@ docker compose up -d --build
 
 ### Render
 
+Demo `funplanet-demo` 綁定 `uat` 分支，使用 `autoDeployTrigger: commit`：每次推送或合併到 `uat` 後，Render 自動建置與部署，不等待 CI 檢查。首次套用需將 `render.yaml` 更新到 Blueprint 追蹤的分支並同步；服務的部署分支與 Blueprint 追蹤設定檔的分支可以不同。若直接在 Render 服務設定頁調整，將 Branch 設為 `uat`、Auto-Deploy 設為 On Commit。
+
 倉庫根目錄的 `render.yaml` 會建立兩組服務，都在新加坡區。Demo 已經在跑的話，把這份檔案推上 Blueprint 所追蹤的分支，到 [Render Dashboard](https://dashboard.render.com) 打開該 Blueprint，同步後確認要新增的付費資源。
 
 | | Demo `funplanet-demo` | 正式 `funplanet` |
