@@ -477,6 +477,7 @@ export const userAvatarFrames = pgTable('user_avatar_frames', {
 
 /** Administrator-created titles granted to specific members. */
 export const customTitles = pgTable('custom_titles', {
+  name: text('name').notNull().default('自訂稱號'),
   id: text('id').primaryKey(),
   enabled: boolean('enabled').notNull().default(true),
   staticPath: text('static_path').notNull(),

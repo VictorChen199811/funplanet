@@ -12,6 +12,7 @@ type Assets = Pick<Row, 'staticPath' | 'animatedPath'>;
 function toConfig(row: Row): CustomTitleConfig {
   return {
     id: row.id,
+    name: row.name,
     enabled: row.enabled,
     staticUrl: `/uploads/${row.staticPath}`,
     animatedUrl: row.animatedPath ? `/uploads/${row.animatedPath}` : null,
@@ -30,15 +31,15 @@ export async function listCustomTitles(): Promise<CustomTitleConfig[]> {
   return rows.map(toConfig);
 }
 
-export async function createCustomTitle(staffId: number, assets: Assets) {
+export async function createCustomTitle(staffId: number, assets: Assets, name = '自訂稱號') {
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(customTitles).values({ id: `title-${randomUUID()}`, ...assets }).returning();
+    const [row] = await tx.insert(customTitles).values({ id: `title-${randomUUID()}`, name, ...assets }).returning();
     await writeAudit(tx, { staffId, action: 'custom-title.create', entityType: 'custom-title', entityId: row!.id, summary: '新增稱號' });
     return toConfig(row!);
   });
 }
 
-export async function updateCustomTitle(staffId: number, id: string, change: Partial<Pick<Row, 'enabled' | 'staticPath' | 'animatedPath'>>) {
+export async function updateCustomTitle(staffId: number, id: string, change: Partial<Pick<Row, 'name' | 'enabled' | 'staticPath' | 'animatedPath'>>) {
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(customTitles).where(eq(customTitles.id, id)).for('update');
     if (!before) throw notFound('找不到稱號');
