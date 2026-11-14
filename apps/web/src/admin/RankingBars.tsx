@@ -35,6 +35,7 @@ function Preview({ bar }: { bar: RankingBarImage | null }) {
 }
 
 function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }) {
+  const [name, setName] = useState('');
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
   const create = useAction(async () => {
@@ -42,6 +43,7 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
     if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
     const body = new FormData();
     body.append('image', image);
+    body.append('name', name.trim());
     onCreated(await post<RankingBarConfig>('/staff/ranking-bars', body));
   });
   return (
@@ -49,6 +51,10 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
       <h2>新增排名條</h2>
       <Preview bar={imageUrl ? { staticUrl: imageUrl, animatedUrl: null } : null} />
       <fieldset className={frameStyles.fields} disabled={create.pending}>
+        <label className="field">
+          <span className="field-label">姓名條名稱</span>
+          <input className="input" value={name} required maxLength={40} onChange={(event) => setName(event.target.value)} />
+        </label>
         <label className="field">
           <span className="field-label">排名條圖片</span>
           <input type="file" accept="image/png,image/webp,image/gif" required onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
@@ -62,10 +68,11 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
 }
 
 function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: (bar: RankingBarConfig, message: string) => void; onDelete: () => void }) {
+  const [name, setName] = useState(bar.name);
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
   const preview = imageUrl ? { staticUrl: imageUrl, animatedUrl: null } : bar;
-  const action = useAction(async (kind: 'delete' | 'assets' | 'toggle') => {
+  const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'name') => {
     const base = `/staff/ranking-bars/${bar.id}`;
     if (kind === 'delete') {
       if (!window.confirm('確定要刪除此排名條嗎？刪除後無法復原，已發送給會員的此排名條及配戴設定也會一併移除。')) return;
@@ -80,16 +87,23 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
       const body = new FormData();
       body.append('image', image);
       result = await put<RankingBarConfig>(`${base}/assets`, body);
+    } else if (kind === 'name') {
+      result = await patch<RankingBarConfig>(base, { name: name.trim() });
     } else {
       result = await patch<RankingBarConfig>(base, { enabled: !bar.enabled });
     }
-    onUpdate(result, kind === 'assets' ? '圖片已更新' : result.enabled ? '排名條已啟用' : '排名條已停用');
+    onUpdate(result, kind === 'name' ? '姓名條名稱已更新' : kind === 'assets' ? '圖片已更新' : result.enabled ? '排名條已啟用' : '排名條已停用');
   });
   return (
     <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
       <Preview bar={preview} />
       <p className="field-hint">預覽不受啟用狀態影響。實際排名列會保持名字、頭像與分數在圖片上方。</p>
       <fieldset disabled={action.pending} className={frameStyles.fields}>
+        <label className="field">
+          <span className="field-label">姓名條名稱</span>
+          <input className="input" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <div><button className="btn" type="button" disabled={!name.trim() || name.trim() === bar.name} onClick={() => void action.run('name')}>儲存名稱</button></div>
         <label className="field">
           <span className="field-label">更換排名條圖片</span>
           <input type="file" accept="image/png,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
@@ -130,6 +144,7 @@ export function RankingBars() {
         <ul className={frameStyles.list}>{resource.data.map((bar) => <li key={bar.id} className={frameStyles.item}>
           <button type="button" className={frameStyles.row} aria-expanded={selected === bar.id} aria-controls={`bar-editor-${bar.id}`} onClick={() => { setSelected(selected === bar.id ? null : bar.id); setNotice(''); }}>
             <img className={styles.thumb} src={bar.staticUrl} alt="" />
+            <strong>{bar.name}</strong>
             <span className={`${frameStyles.status} ${styles.status}`}>{bar.enabled ? '啟用中' : '已停用'}</span>
             <span>{selected === bar.id ? '收合' : '編輯'}</span>
           </button>

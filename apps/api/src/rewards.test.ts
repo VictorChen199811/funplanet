@@ -211,6 +211,13 @@ describe('兌換', () => {
     const id = `shop-${crypto.randomUUID()}`;
     await db.insert(avatarFrames).values({ id, staticPath: 'reward-test.png', name: '商城頭像框' });
     const productId = await product(admin, { avatarFrameId: id, cost: 5 });
+    const staffProducts = (await admin.get('/api/staff/products').expect(200)).body;
+    expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
+    // A previously uploaded product image must not override the decoration.
+    await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(avatarFrames).set({ staticPath: 'updated-decoration.png' }).where(eq(avatarFrames.id, id));
+    const shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
     const denied = await admin.delete(`/api/staff/avatar-frames/${id}`).expect(400);
     expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
     const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
@@ -236,6 +243,13 @@ describe('兌換', () => {
     const id = `shop-${crypto.randomUUID()}`;
     await db.insert(customTitles).values({ id, staticPath: 'reward-test.png' });
     const productId = await product(admin, { customTitleId: id, cost: 5 });
+    const staffProducts = (await admin.get('/api/staff/products').expect(200)).body;
+    expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
+    // A previously uploaded product image must not override the decoration.
+    await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(customTitles).set({ staticPath: 'updated-decoration.png' }).where(eq(customTitles.id, id));
+    const shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
     const denied = await admin.delete(`/api/staff/custom-titles/${id}`).expect(400);
     expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
     const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
@@ -261,6 +275,13 @@ describe('兌換', () => {
     const id = `shop-${crypto.randomUUID()}`;
     await db.insert(rankingBars).values({ id, staticPath: 'reward-test.png' });
     const productId = await product(admin, { rankingBarId: id, cost: 5 });
+    const staffProducts = (await admin.get('/api/staff/products').expect(200)).body;
+    expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
+    // A previously uploaded product image must not override the decoration.
+    await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(rankingBars).set({ staticPath: 'updated-decoration.png' }).where(eq(rankingBars.id, id));
+    const shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
     const denied = await admin.delete(`/api/staff/ranking-bars/${id}`).expect(400);
     expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
     const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));

@@ -65,17 +65,20 @@ function ProductCard({
   onRedeem: (id: number) => Promise<boolean>;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const previewRef = useRef<HTMLDialogElement>(null);
   const reason = blocked(product, balance, signedIn);
   const decoration = productType(product) === 'decoration';
   return (
     <li className={styles.product}>
-      <div className={styles.productImage}>
+      <button type="button" className={`${styles.productImage} ${styles.productPreviewButton}${decoration ? ` ${styles.decorationImage}` : ''}`}
+        aria-haspopup="dialog" aria-label={`預覽「${product.name}」`} onClick={() => previewRef.current?.showModal()}>
         {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <span className={styles.productBlank} aria-hidden="true" />}
-      </div>
+        <span className={styles.previewHint}>點擊預覽</span>
+      </button>
       <div className={styles.productBody}>
         <div className={styles.productHeading}>
           <span className={styles.productType}>{decoration ? '裝飾' : '實體商品'}</span>
-          <h3 className={styles.productName}>{product.name}</h3>
+          <h3 className={styles.productName}><button type="button" className={styles.productNameButton} aria-haspopup="dialog" onClick={() => previewRef.current?.showModal()}>{product.name}</button></h3>
         </div>
         <p className={styles.cost}>
           <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點
@@ -121,6 +124,21 @@ function ProductCard({
           )}
         </div>
       </div>
+      <dialog ref={previewRef} className={styles.viewer} aria-label={`商品預覽：${product.name}`} onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) previewRef.current?.close();
+        }
+      }}>
+        <div className={styles.productPreviewContent}>
+          <h2 className="section-title">{product.name}</h2>
+          <p className={styles.productType}>{decoration ? '裝飾' : '實體商品'} · {product.cost.toLocaleString('zh-TW')} 點</p>
+          {product.imageUrl ? <img className={styles.productPreviewImage} src={product.imageUrl} alt={product.name} /> : <p className="muted">此商品尚未提供圖片。</p>}
+          {product.description && <p>{product.description}</p>}
+          <p className="muted">{decoration ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。'}</p>
+          <form method="dialog" className={styles.viewerBar}><button type="submit" className="btn btn-small">關閉預覽</button></form>
+        </div>
+      </dialog>
     </li>
   );
 }

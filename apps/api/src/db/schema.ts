@@ -486,6 +486,7 @@ export const customTitles = pgTable('custom_titles', {
 
 /** 管理員上傳的排名條，蓋在個人排名整列上 */
 export const rankingBars = pgTable('ranking_bars', {
+  name: text('name').notNull().default('姓名條'),
   id: text('id').primaryKey(),
   enabled: boolean('enabled').notNull().default(true),
   staticPath: text('static_path').notNull(),

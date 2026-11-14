@@ -12,6 +12,7 @@ type Assets = Pick<Row, 'staticPath' | 'animatedPath'>;
 function toConfig(row: Row): RankingBarConfig {
   return {
     id: row.id,
+    name: row.name,
     enabled: row.enabled,
     staticUrl: `/uploads/${row.staticPath}`,
     animatedUrl: row.animatedPath ? `/uploads/${row.animatedPath}` : null,
@@ -34,15 +35,15 @@ export async function listRankingBars(): Promise<RankingBarConfig[]> {
   return rows.map(toConfig);
 }
 
-export async function createRankingBar(staffId: number, assets: Assets) {
+export async function createRankingBar(staffId: number, assets: Assets, name = '姓名條') {
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(rankingBars).values({ id: `bar-${randomUUID()}`, ...assets }).returning();
+    const [row] = await tx.insert(rankingBars).values({ id: `bar-${randomUUID()}`, name, ...assets }).returning();
     await writeAudit(tx, { staffId, action: 'ranking-bar.create', entityType: 'ranking-bar', entityId: row!.id, summary: '新增排名條' });
     return toConfig(row!);
   });
 }
 
-export async function updateRankingBar(staffId: number, id: string, change: Partial<Pick<Row, 'enabled' | 'staticPath' | 'animatedPath'>>) {
+export async function updateRankingBar(staffId: number, id: string, change: Partial<Pick<Row, 'name' | 'enabled' | 'staticPath' | 'animatedPath'>>) {
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rankingBars).where(eq(rankingBars.id, id)).for('update');
     if (!before) throw notFound('找不到排名條');

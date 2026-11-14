@@ -50,7 +50,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   const choices = [
     ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
     ...(decorations.data?.titles ?? []).map((f, i) => ({ value: `customTitleId:${f.id}`, label: `稱號 ${i + 1}`, ...f })),
-    ...(decorations.data?.bars ?? []).map((f, i) => ({ value: `rankingBarId:${f.id}`, label: `排名條 ${i + 1}`, ...f })),
+    ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `姓名條：${f.name}`, ...f })),
   ];
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);
   const [productType, setProductType] = useState<'physical' | 'decoration'>(draft.decoration ? 'decoration' : 'physical');
@@ -59,7 +59,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   const [file, setFile] = useState<File | null>(null);
   const save = useAction(async () => {
     const saved = editing ? await patch<StaffProduct>(`/staff/products/${editing.id}`, payload(draft)) : await post<StaffProduct>('/staff/products', payload(draft));
-    if (!file) return saved;
+    if (productType === 'decoration' || !file) return saved;
     const body = new FormData();
     body.append('image', file);
     return api<StaffProduct>(`/staff/products/${saved.id}/image`, { method: 'POST', body });
@@ -81,6 +81,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
           <select className="input" value={productType} onChange={(e) => {
             const next = e.target.value as 'physical' | 'decoration';
             setProductType(next);
+            setFile(null);
             if (next === 'physical') set({ decoration: '', ...(editing && draft.decoration ? { active: false } : {}) });
           }}>
             <option value="physical">實體商品</option>
@@ -104,6 +105,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
             {!decorations.loading && !decorations.error && !choices.some((c) => c.enabled) && (
               <span className="field-hint">目前沒有可兌換的裝飾，請先到「外觀」新增或啟用自訂頭像框、稱號或排名條，再<button type="button" className="btn-link" onClick={() => void decorations.reload()}>重新載入</button>。</span>
             )}
+            <span className="field-hint">商品圖直接使用所選裝飾，無須另外上傳。</span>
             {selectedDecoration?.staticUrl && <img src={selectedDecoration.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
           </div>
         )}
@@ -129,11 +131,13 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
           <input className="input num" type="number" value={draft.sort} onChange={(e) => set({ sort: e.target.value })} />
           <span className="field-hint">數字小的排前面。</span>
         </label>
-        <label className="field">
-          <span className="field-label">商品圖</span>
-          <input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <span className="field-hint">PNG、JPG 或 WebP，2MB 以內。{editing?.imageUrl ? '選了新圖會取代舊圖。' : ''}</span>
-        </label>
+        {productType === 'physical' && (
+          <label className="field">
+            <span className="field-label">商品圖</span>
+            <input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <span className="field-hint">PNG、JPG 或 WebP，2MB 以內。{editing?.imageUrl ? '選了新圖會取代舊圖。' : ''}</span>
+          </label>
+        )}
       </div>
       <label className="field" style={{ marginTop: 'var(--space-4)' }}>
         <span className="field-label">說明</span>

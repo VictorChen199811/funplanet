@@ -190,6 +190,13 @@
       "when": 1794020000000,
       "tag": "0026_decoration_rewards",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794030000000,
+      "tag": "0027_ranking_bar_names",
+      "breakpoints": true
     }
   ]
 }

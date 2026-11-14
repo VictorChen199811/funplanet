@@ -17,7 +17,7 @@ import type {
   StaffProduct,
   StaffRedemption,
 } from '@funplanet/shared';
-import { and, asc, count, desc, eq, gte, ilike, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, getTableColumns, ilike, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
 import { db, type Executor, type Tx } from '../db/client.js';
@@ -348,7 +348,18 @@ export async function claimQrMission(userId: number, raw: string): Promise<Missi
 
 /* ---------- 商品 ---------- */
 
-function toShopProduct(p: ProductRow): ShopProduct {
+/** Read the current decoration asset so image replacements also appear in the shop. */
+function productRows() {
+  return db.select({
+    ...getTableColumns(products),
+    decorationImagePath: sql<string | null>`coalesce(${avatarFrames.staticPath}, ${customTitles.staticPath}, ${rankingBars.staticPath})`,
+  }).from(products)
+    .leftJoin(avatarFrames, eq(products.avatarFrameId, avatarFrames.id))
+    .leftJoin(customTitles, eq(products.customTitleId, customTitles.id))
+    .leftJoin(rankingBars, eq(products.rankingBarId, rankingBars.id));
+}
+
+function toShopProduct(p: ProductRow & { decorationImagePath?: string | null }): ShopProduct {
   return {
     avatarFrameId: p.avatarFrameId,
     customTitleId: p.customTitleId,
@@ -356,7 +367,7 @@ function toShopProduct(p: ProductRow): ShopProduct {
     id: p.id,
     name: p.name,
     description: p.description,
-    imageUrl: logoUrl(p.imagePath),
+    imageUrl: logoUrl(p.avatarFrameId || p.customTitleId || p.rankingBarId ? p.decorationImagePath ?? null : p.imagePath),
     cost: p.cost,
     stock: p.stock,
     perUserLimit: p.perUserLimit,
@@ -364,7 +375,7 @@ function toShopProduct(p: ProductRow): ShopProduct {
 }
 
 export async function listStaffProducts(): Promise<StaffProduct[]> {
-  const rows = await db.select().from(products).orderBy(desc(products.active), asc(products.sort), asc(products.id));
+  const rows = await productRows().orderBy(desc(products.active), asc(products.sort), asc(products.id));
   const stats = await db
     .select({ productId: redemptions.productId, status: redemptions.status, n: count() })
     .from(redemptions)
@@ -623,7 +634,7 @@ export async function listStaffRedemptions(filter: { status?: RedemptionStatus; 
 
 export async function shopOverview(userId: number | null): Promise<ShopOverview> {
   const [items, active, user, mine] = await Promise.all([
-    db.select().from(products).where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
+    productRows().where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
     Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan')]),
     userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),

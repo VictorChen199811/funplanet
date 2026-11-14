@@ -455,6 +455,7 @@ export interface RankingBarImage {
 }
 
 export interface RankingBarConfig extends RankingBarImage {
+  name: string;
   id: string;
   enabled: boolean;
   updatedAt: string;
