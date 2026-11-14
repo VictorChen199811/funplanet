@@ -6,7 +6,7 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword, missionCode, redemptionCode } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
 import { resetClaimFailures } from './routes/members.js';
 
 const app = createApp();
@@ -23,7 +23,7 @@ afterAll(async () => {
 beforeEach(async () => {
   resetClaimFailures();
   await db.execute(
-    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate site_notice, point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -204,6 +204,98 @@ describe('兌換', () => {
     return p;
   }
 
+  it('avatar-frames 兌換立即套用、禁止重複扣點，移除商城綁定後才能刪除', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 12);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(avatarFrames).values({ id, staticPath: 'reward-test.png', name: '商城頭像框' });
+    const productId = await product(admin, { avatarFrameId: id, cost: 5 });
+    const denied = await admin.delete(`/api/staff/avatar-frames/${id}`).expect(400);
+    expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
+    const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    const redemption = results.find((r) => r.status === 201)!.body;
+    expect(redemption.status).toBe('fulfilled');
+    expect(redemption.fulfilledAt).toBeTruthy();
+    expect(await balance(player)).toBe(7);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedFrameId).toBe(id);
+    expect(await db.select().from(userAvatarFrames).where(eq(userAvatarFrames.userId, userId))).toHaveLength(1);
+    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
+    await admin.delete(`/api/staff/avatar-frames/${id}`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ avatarFrameId: null }).expect(200);
+    await admin.delete(`/api/staff/avatar-frames/${id}`).expect(200);
+  });
+
+  it('custom-titles 兌換立即套用、禁止重複扣點，移除商城綁定後才能刪除', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 12);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(customTitles).values({ id, staticPath: 'reward-test.png' });
+    const productId = await product(admin, { customTitleId: id, cost: 5 });
+    const denied = await admin.delete(`/api/staff/custom-titles/${id}`).expect(400);
+    expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
+    const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    const redemption = results.find((r) => r.status === 201)!.body;
+    expect(redemption.status).toBe('fulfilled');
+    expect(redemption.fulfilledAt).toBeTruthy();
+    expect(await balance(player)).toBe(7);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedTitleId).toBe(id);
+    expect(await db.select().from(userCustomTitles).where(eq(userCustomTitles.userId, userId))).toHaveLength(1);
+    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
+    await admin.delete(`/api/staff/custom-titles/${id}`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ customTitleId: null }).expect(200);
+    await admin.delete(`/api/staff/custom-titles/${id}`).expect(200);
+  });
+
+  it('ranking-bars 兌換立即套用、禁止重複扣點，移除商城綁定後才能刪除', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 12);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(rankingBars).values({ id, staticPath: 'reward-test.png' });
+    const productId = await product(admin, { rankingBarId: id, cost: 5 });
+    const denied = await admin.delete(`/api/staff/ranking-bars/${id}`).expect(400);
+    expect(JSON.stringify(denied.body)).toContain('此裝飾正在使用中，請先移除積分兌換');
+    const results = await Promise.all([1, 2].map(() => player.post('/api/members/shop/redeem').send({ productId })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    const redemption = results.find((r) => r.status === 201)!.body;
+    expect(redemption.status).toBe('fulfilled');
+    expect(redemption.fulfilledAt).toBeTruthy();
+    expect(await balance(player)).toBe(7);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedRankingBarId).toBe(id);
+    expect(await db.select().from(userRankingBars).where(eq(userRankingBars.userId, userId))).toHaveLength(1);
+    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
+    await admin.delete(`/api/staff/ranking-bars/${id}`).expect(400);
+    await admin.patch(`/api/staff/products/${productId}`).send({ rankingBarId: null }).expect(200);
+    await admin.delete(`/api/staff/ranking-bars/${id}`).expect(200);
+  });
+
+  it('裝飾兌換點數不足時，不扣庫存、不取得或套用裝飾', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 2);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const id = `shop-${crypto.randomUUID()}`;
+    await db.insert(customTitles).values({ id, staticPath: 'reward-test.png' });
+    const productId = await product(admin, { customTitleId: id, cost: 5, stock: 1 });
+    await player.post('/api/members/shop/redeem').send({ productId }).expect(400);
+    expect(await balance(player)).toBe(2);
+    expect(await db.select().from(userCustomTitles).where(eq(userCustomTitles.userId, userId))).toHaveLength(0);
+    expect(await db.select().from(redemptions).where(eq(redemptions.productId, productId))).toHaveLength(0);
+    const [p] = await db.select().from(products).where(eq(products.id, productId));
+    expect(p!.stock).toBe(1);
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    expect(user!.equippedTitleId).toBeNull();
+  });
+
   it('點數或庫存不足、未上架、超過每人上限時不能兌換', async () => {
     const admin = await staff('admin');
     const p = await richPlayer(admin, 12);
@@ -256,6 +348,41 @@ describe('兌換', () => {
 });
 
 describe('帳本稽核', () => {
+  it('會員與後台帳本跨頁不遺漏紀錄，且總數維持會員與搜尋篩選', async () => {
+    const admin = await staff('admin');
+    const player = await member('翻頁選手');
+    const other = await member('另一位選手');
+    const playerId = (await player.get('/api/members/me').expect(200)).body.id;
+    const otherId = (await other.get('/api/members/me').expect(200)).body.id;
+    for (let i = 1; i <= 41; i++) {
+      await admin.post('/api/staff/points/adjust').send({ userId: playerId, delta: 1, reason: `翻頁 ${i}` }).expect(201);
+    }
+    await admin.post('/api/staff/points/adjust').send({ userId: otherId, delta: 1, reason: '其他會員' }).expect(201);
+
+    const memberPages = [];
+    for (let page = 1; page <= 3; page++) {
+      const result = await player.get('/api/members/points/ledger').query({ page }).expect(200);
+      expect(result.body).toMatchObject({ total: 41, page, pageSize: 20 });
+      expect(result.body.items).toHaveLength(page === 3 ? 1 : 20);
+      memberPages.push(...result.body.items);
+    }
+    expect(new Set(memberPages.map((row) => row.id)).size).toBe(41);
+    expect(memberPages[0].reason).toBe('翻頁 41');
+    expect(memberPages[40].reason).toBe('翻頁 1');
+
+    const first = await admin.get('/api/staff/points/ledger').query({ q: '翻頁選手' }).expect(200);
+    const second = await admin.get('/api/staff/points/ledger').query({ q: '翻頁選手', page: 2 }).expect(200);
+    expect(first.body).toMatchObject({ total: 41, page: 1, pageSize: 40 });
+    expect(first.body.items).toHaveLength(40);
+    expect(second.body).toMatchObject({ total: 41, page: 2, pageSize: 40 });
+    expect(second.body.items).toEqual([expect.objectContaining({ userId: playerId, reason: '翻頁 1' })]);
+    expect(new Set([...first.body.items, ...second.body.items].map((row) => row.id)).size).toBe(41);
+    const beyond = await player.get('/api/members/points/ledger').query({ page: 4 }).expect(200);
+    expect(beyond.body).toMatchObject({ total: 41, items: [] });
+    await player.get('/api/members/points/ledger').query({ page: 0 }).expect(400);
+    await admin.get('/api/staff/points/ledger').query({ page: -1 }).expect(400);
+  });
+
   it('帳本不能修改或刪除；驗證能找出被改過的餘額', async () => {
     const admin = await staff('admin');
     const { url } = await qrMission(admin);
@@ -275,8 +402,9 @@ describe('帳本稽核', () => {
     expect(bad.body.problems[0].userId).toBe(me.body.id);
 
     const ledger = await admin.get('/api/staff/points/ledger').query({ q: '阿光' }).expect(200);
-    expect(ledger.body).toHaveLength(1);
-    expect(ledger.body[0]).toMatchObject({ source: 'mission', missionTitle: '來店打卡', delta: 5 });
+    expect(ledger.body.items).toHaveLength(1);
+    expect(ledger.body).toMatchObject({ total: 1, page: 1 });
+    expect(ledger.body.items[0]).toMatchObject({ source: 'mission', missionTitle: '來店打卡', delta: 5 });
   });
 
   it('會員與權限不足的工作人員不能使用後台點數功能', async () => {

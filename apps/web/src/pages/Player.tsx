@@ -1,6 +1,7 @@
 import type { PlayerProfile } from '@funplanet/shared';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
 import { TitleBadge } from '../components/TitleBadge';
@@ -34,13 +35,15 @@ export function PlayerPage() {
       </header>
       {p.instagram && (
         <a className={styles.instagram} href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
+          <InstagramMark className={styles.igIcon} />
           <span className={styles.igLabel}>Instagram</span>
           <span className={styles.handle}>@{p.instagram}</span>
         </a>
       )}
+      {p.lineCommunity && <p className={styles.lineCommunity}>LINE 社群　{p.lineCommunity}</p>}
       <section className={styles.about}>
         <h2 className="section-title">自我介紹</h2>
-        {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手還沒有寫簡介。</p>}
+        {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手什麼都沒有留下。</p>}
       </section>
     </div>
   );

@@ -23,3 +23,12 @@
   place-items: center;
   vertical-align: middle;
 }
+
+/* 框的透明開口大約是畫布的六成。框往外長，頭像維持原本的尺寸。 */
+.framed :global(picture) {
+  z-index: 1;
+  width: calc(100% / 0.6);
+  height: calc(100% / 0.6);
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}

@@ -1,6 +1,7 @@
 import type { Season } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -30,9 +31,24 @@ interface Ledger {
 
 interface AuditRow {
   id: number;
+  scope: 'person' | 'team' | 'person-and-team';
+  teamName: string | null;
   summary: string;
   staffName: string;
   createdAt: string;
+}
+
+interface AuditPage {
+  items: AuditRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+function scopeLabel(row: AuditRow) {
+  if (row.scope === 'team') return '戰隊';
+  if (row.scope === 'person-and-team') return row.teamName ? `個人，同步計入${row.teamName}` : '個人，同步計入戰隊';
+  return '個人';
 }
 
 function signed(n: number) {
@@ -56,6 +72,7 @@ interface TeamLedger {
 function TeamPoints({ seasonId, onAdjusted }: { seasonId: number | null; onAdjusted: () => void }) {
   const teams = useResource<StaffTeamOption[]>('/staff/teams');
   const [teamId, setTeamId] = useState<number | null>(null);
+  const [adjusting, setAdjusting] = useState(false);
   const [delta, setDelta] = useState('');
   const [reason, setReason] = useState('');
   const [done, setDone] = useState<string | null>(null);
@@ -81,6 +98,7 @@ function TeamPoints({ seasonId, onAdjusted }: { seasonId: number | null; onAdjus
           value={teamId ?? ''}
           onChange={(e) => {
             setTeamId(e.target.value ? Number(e.target.value) : null);
+            setAdjusting(false);
             setDone(null);
             setDelta('');
             setReason('');
@@ -95,8 +113,52 @@ function TeamPoints({ seasonId, onAdjusted }: { seasonId: number | null; onAdjus
           ))}
         </select>
       </label>
+      {teamId && (
+        <div className="cluster" style={{ marginTop: 'var(--space-4)' }}>
+          <button type="button" className="btn btn-outline" aria-haspopup="dialog" disabled={!ledger.data} onClick={() => setAdjusting(true)}>
+            調整積分
+          </button>
+        </div>
+      )}
       {ledger.loading && !ledger.data && <Loading label="正在載入戰隊積分" />}
       {ledger.error && <ErrorNote message={ledger.error} onRetry={ledger.reload} />}
+      {done && !adjusting && (
+        <p className="notice" role="status">
+          {done}
+        </p>
+      )}
+      <FormDialog open={adjusting && ledger.data !== undefined} title={ledger.data ? `調整 ${ledger.data.team.name} 的積分` : '調整戰隊積分'} onClose={() => setAdjusting(false)}>
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const amount = Number(delta);
+            const next = await save.run();
+            if (next) {
+              setDone(`${next.team.name} 已${amount > 0 ? '加' : '扣'} ${Math.abs(amount)} 分，目前 ${next.total} 分。`);
+              setDelta('');
+              setReason('');
+              setAdjusting(false);
+            }
+          }}
+        >
+          <div className="cluster">
+            <label className="field">
+              <span className="field-label">增減分數</span>
+              <input className="input num" inputMode="text" value={delta} required data-autofocus="" placeholder="例如 3 或 -5" onChange={(e) => setDelta(e.target.value)} />
+            </label>
+            <label className="field" style={{ flex: '1 1 16rem' }}>
+              <span className="field-label">原因</span>
+              <input className="input" value={reason} maxLength={200} required onChange={(e) => setReason(e.target.value)} />
+            </label>
+          </div>
+          <p className="field-hint">正數加分，負數扣分。不能扣到 0 以下，每一次都會留下紀錄。不會改到選手的個人積分。</p>
+          <button type="submit" className="btn" disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}>
+            {Number(delta) < 0 ? '扣回積分' : '寫入調整'}
+          </button>
+          {save.error && <ErrorNote message={save.error} />}
+        </form>
+      </FormDialog>
       {ledger.data && (
         <>
           <div className={styles.counts}>
@@ -113,35 +175,6 @@ function TeamPoints({ seasonId, onAdjusted }: { seasonId: number | null; onAdjus
               <span className={styles.countLabel}>手動調整</span>
             </div>
           </div>
-          <form
-            className="form-grid"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const amount = Number(delta);
-              const next = await save.run();
-              if (next) {
-                setDone(`${next.team.name} 已${amount > 0 ? '加' : '扣'} ${Math.abs(amount)} 分，目前 ${next.total} 分。`);
-                setDelta('');
-              }
-            }}
-          >
-            <div className="cluster">
-              <label className="field">
-                <span className="field-label">增減分數</span>
-                <input className="input num" inputMode="text" value={delta} required placeholder="例如 3 或 -5" onChange={(e) => setDelta(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: '1 1 16rem' }}>
-                <span className="field-label">原因</span>
-                <input className="input" value={reason} maxLength={200} required onChange={(e) => setReason(e.target.value)} />
-              </label>
-            </div>
-            <p className="field-hint">正數加分，負數扣分。不能扣到 0 以下，每一次都會留下紀錄。</p>
-            <button type="submit" className="btn" disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}>
-              {Number(delta) < 0 ? '扣回積分' : '寫入調整'}
-            </button>
-            {save.error && <ErrorNote message={save.error} />}
-            {done && <p className="notice">{done}</p>}
-          </form>
           {ledger.data.adjustments.length > 0 && (
             <div className="table-scroll table-stack" style={{ marginTop: 'var(--space-5)' }}>
               <table className="table">
@@ -190,18 +223,27 @@ export function SeasonPoints() {
   const [applyToTeam, setApplyToTeam] = useState(true);
   const [done, setDone] = useState<string | null>(null);
   const [clawEvent, setClawEvent] = useState<number | null>(null);
-  const adjustRef = useRef<HTMLElement>(null);
+  const [auditPage, setAuditPage] = useState(1);
   const deltaRef = useRef<HTMLInputElement>(null);
   const openedFor = useRef<number | null>(null);
 
   const playerId = Number(params.get('player')) || null;
   const players = useResource<StaffPlayer[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
   const ledger = useResource<Ledger>(seasonId && playerId ? `/staff/seasons/${seasonId}/points/${playerId}` : null);
-  const audit = useResource<AuditRow[]>(seasonId ? `/staff/seasons/${seasonId}/audit-logs` : null);
+  const audit = useResource<AuditPage>(seasonId ? `/staff/seasons/${seasonId}/audit-logs?page=${auditPage}` : null);
 
   useEffect(() => {
     if (!seasonId && seasons.data?.[0]) setSeasonId(seasons.data[0].id);
   }, [seasonId, seasons.data]);
+
+  useEffect(() => {
+    setAuditPage(1);
+  }, [seasonId]);
+
+  const refreshAudit = () => {
+    if (auditPage === 1) void audit.reload();
+    else setAuditPage(1);
+  };
 
   const save = useAction(async () => {
     if (!seasonId || !playerId) return;
@@ -214,7 +256,7 @@ export function SeasonPoints() {
     ledger.setData(next);
     setReason('');
     setClawEvent(null);
-    void audit.reload();
+    refreshAudit();
     return next;
   });
 
@@ -234,27 +276,48 @@ export function SeasonPoints() {
     });
     ledger.setData(next);
     setClawEvent(null);
-    void audit.reload();
+    refreshAudit();
     noted(-event.points, next);
     return next;
   });
+
+  const dismissPlayer = () => {
+    openedFor.current = null;
+    setClawEvent(null);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('player');
+        next.delete('name');
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
   const pick = (player: StaffPlayer) => {
     setParams({ player: String(player.id), name: player.displayName });
     setQuery('');
     setQ(player.displayName);
+    setDelta('');
+    setReason('');
+    setClawEvent(null);
   };
 
-  const selected = ledger.data?.user;
+  const ledgerForPlayer = playerId && ledger.data?.user.id === playerId ? ledger.data : null;
+  const selected = ledgerForPlayer?.user ?? null;
 
   useEffect(() => {
     if (!selected || openedFor.current === selected.id) return;
     openedFor.current = selected.id;
     setQ(selected.displayName);
     setDone(null);
+    setDelta('');
+    setReason('');
+    setApplyToTeam(Boolean(selected.teamId));
     setClawEvent(null);
-    adjustRef.current?.scrollIntoView({ block: 'center' });
-    deltaRef.current?.focus();
+    const frame = requestAnimationFrame(() => deltaRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
   }, [selected]);
 
   return (
@@ -295,7 +358,7 @@ export function SeasonPoints() {
         <ul>
           {players.data.map((p) => (
             <li key={p.id}>
-              <button type="button" className="btn-link" onClick={() => pick(p)}>
+              <button type="button" className="btn-link" aria-haspopup="dialog" onClick={() => pick(p)}>
                 {p.displayName}
               </button>
               <span className="muted">
@@ -308,27 +371,32 @@ export function SeasonPoints() {
         </ul>
       )}
 
-      {ledger.loading && !ledger.data && <Loading label={linkedName ? `正在載入 ${linkedName} 的積分` : '正在載入積分'} />}
-      {ledger.error && <ErrorNote message={ledger.error} onRetry={ledger.reload} />}
+      {done && playerId === null && (
+        <p className="notice" role="status">
+          {done}
+        </p>
+      )}
 
-      {selected && ledger.data && (
-        <section ref={adjustRef} className="section" aria-label={`${selected.displayName} 的積分調整`}>
-          <h2 className="section-title">{selected.displayName}</h2>
+      <FormDialog open={playerId !== null} wide title={selected?.displayName || linkedName || '調整積分'} onClose={dismissPlayer}>
+        {ledger.loading && !ledgerForPlayer && <Loading label={linkedName ? `正在載入 ${linkedName} 的積分` : '正在載入積分'} />}
+        {ledger.error && !ledger.loading && <ErrorNote message={ledger.error} onRetry={ledger.reload} />}
+        {selected && ledgerForPlayer && (
+          <>
           <p className="muted">
-            {selected.memberNo}
+            <span className="num">{selected.memberNo}</span>
             {selected.teamName ? `　${selected.teamName}` : '　無戰隊'}
           </p>
           <div className={styles.counts}>
             <div className={styles.count}>
-              <span className={`${styles.countValue} num`}>{ledger.data.total}</span>
+              <span className={`${styles.countValue} num`}>{ledgerForPlayer.total}</span>
               <span className={styles.countLabel}>目前積分</span>
             </div>
             <div className={styles.count}>
-              <span className={`${styles.countValue} num`}>{ledger.data.eventPoints}</span>
+              <span className={`${styles.countValue} num`}>{ledgerForPlayer.eventPoints}</span>
               <span className={styles.countLabel}>賽事得分</span>
             </div>
             <div className={styles.count}>
-              <span className={`${styles.countValue} num`}>{signed(ledger.data.adjusted)}</span>
+              <span className={`${styles.countValue} num`}>{signed(ledgerForPlayer.adjusted)}</span>
               <span className={styles.countLabel}>手動調整</span>
             </div>
           </div>
@@ -339,7 +407,10 @@ export function SeasonPoints() {
               e.preventDefault();
               const amount = Number(delta);
               const next = await save.run();
-              if (next) noted(amount, next);
+              if (next) {
+                noted(amount, next);
+                dismissPlayer();
+              }
             }}
           >
             <div className="cluster">
@@ -351,6 +422,7 @@ export function SeasonPoints() {
                   inputMode="text"
                   value={delta}
                   required
+                  data-autofocus=""
                   placeholder="例如 3 或 -5"
                   onChange={(e) => setDelta(e.target.value)}
                 />
@@ -369,11 +441,15 @@ export function SeasonPoints() {
               {Number(delta) < 0 ? '扣回積分' : '寫入調整'}
             </button>
             {save.error && <ErrorNote message={save.error} />}
-            {done && <p className="notice">{done}</p>}
+            {done && (
+              <p className="notice" role="status">
+                {done}
+              </p>
+            )}
           </form>
 
-          {ledger.data.events.length > 0 && (
-            <div className="table-scroll table-stack" style={{ marginTop: 'var(--space-5)' }}>
+          {ledgerForPlayer.events.length > 0 && (
+            <div className="table-scroll table-stack">
               <table className="table">
                 <caption className="section-title">賽事得分</caption>
                 <thead>
@@ -388,7 +464,7 @@ export function SeasonPoints() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ledger.data.events.map((r, index) => (
+                  {ledgerForPlayer.events.map((r, index) => (
                     <tr key={`${r.eventId}-${index}`}>
                       <td className="num" data-label="日期">
                         {formatDate(r.date)}
@@ -429,8 +505,8 @@ export function SeasonPoints() {
           )}
           {claw.error && <ErrorNote message={claw.error} />}
 
-          {ledger.data.adjustments.length > 0 && (
-            <div className="table-scroll table-stack" style={{ marginTop: 'var(--space-5)' }}>
+          {ledgerForPlayer.adjustments.length > 0 && (
+            <div className="table-scroll table-stack">
               <table className="table">
                 <caption className="section-title">這位選手的調整</caption>
                 <thead>
@@ -442,44 +518,67 @@ export function SeasonPoints() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ledger.data.adjustments.map((r) => (
+                  {ledgerForPlayer.adjustments.map((r) => (
                     <tr key={r.id}>
-                      <td className="num">
+                      <td className="num" data-label="時間">
                         {formatDate(r.createdAt)} {formatTime(r.createdAt)}
                       </td>
-                      <td className="num">{signed(r.delta)}</td>
-                      <td>
+                      <td className="num" data-label="分數">{signed(r.delta)}</td>
+                      <td data-label="原因">
                         {r.reason}
                         {r.teamName && <span className="muted">　{r.teamName}</span>}
                       </td>
-                      <td>{r.staffName}</td>
+                      <td data-label="操作者">{r.staffName}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </section>
-      )}
+          </>
+        )}
+      </FormDialog>
 
-      <TeamPoints seasonId={seasonId} onAdjusted={() => void audit.reload()} />
+      <TeamPoints seasonId={seasonId} onAdjusted={refreshAudit} />
 
       <section className="section">
         <h2 className="section-title">稽核紀錄</h2>
         {audit.loading && !audit.data && <Loading />}
         {audit.error && <ErrorNote message={audit.error} onRetry={audit.reload} />}
-        {audit.data && audit.data.length === 0 && <p className="muted">這個賽季還沒有手動調整。</p>}
-        {audit.data && audit.data.length > 0 && (
-          <ol className={styles.counts} style={{ display: 'grid', gap: 'var(--space-3)' }}>
-            {audit.data.map((r) => (
+        {audit.data && audit.data.items.length === 0 && <p className="muted">這個賽季還沒有手動調整。</p>}
+        {audit.data && audit.data.items.length > 0 && (
+          <ol className={styles.audit}>
+            {audit.data.items.map((r) => (
               <li key={r.id}>
-                <strong>{r.summary}</strong>
+                <div>
+                  <strong>{scopeLabel(r)}</strong>
+                  <span>　{r.summary}</span>
+                </div>
                 <div className="muted">
                   {r.staffName}　{formatDate(r.createdAt)} {formatTime(r.createdAt)}
                 </div>
               </li>
             ))}
           </ol>
+        )}
+        {audit.data && audit.data.total > audit.data.pageSize && (
+          <div className={styles.pager}>
+            <button type="button" className="btn btn-outline btn-small" disabled={auditPage <= 1} onClick={() => setAuditPage((n) => Math.max(1, n - 1))}>
+              上一頁
+            </button>
+            <p className="muted">
+              第 {(audit.data.page - 1) * audit.data.pageSize + 1}–{(audit.data.page - 1) * audit.data.pageSize + audit.data.items.length} 筆，共{' '}
+              {audit.data.total.toLocaleString('zh-TW')} 筆
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline btn-small"
+              disabled={auditPage >= Math.ceil(audit.data.total / audit.data.pageSize)}
+              onClick={() => setAuditPage((n) => n + 1)}
+            >
+              下一頁
+            </button>
+          </div>
         )}
       </section>
     </div>

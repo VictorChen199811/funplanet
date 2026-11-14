@@ -1,8 +1,9 @@
 import { POINT_SOURCE_LABELS, POINT_SOURCES, type LedgerVerifyResult, type PointSource, type StaffLedgerEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
-import { api, post } from '../lib/api';
+import { post } from '../lib/api';
 import { formatDateTime, formatPoints } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
@@ -21,16 +22,20 @@ interface Filter {
   to: string;
 }
 
-const PAGE = 100;
+interface LedgerPage {
+  items: StaffLedgerEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
 
-function ledgerPath(f: Filter, before?: number) {
+function ledgerPath(f: Filter, page: number) {
   const params = new URLSearchParams();
   if (f.q.trim()) params.set('q', f.q.trim());
   if (f.source) params.set('source', f.source);
   if (f.from) params.set('from', new Date(`${f.from}T00:00:00+08:00`).toISOString());
   if (f.to) params.set('to', new Date(new Date(`${f.to}T00:00:00+08:00`).getTime() + 86400000).toISOString());
-  params.set('limit', String(PAGE));
-  if (before) params.set('before', String(before));
+  params.set('page', String(page));
   return `/staff/points/ledger?${params}`;
 }
 
@@ -93,6 +98,7 @@ function Adjust({ onDone }: { onDone: () => void }) {
   const [done, setDone] = useState<string | null>(null);
   const players = useResource<StaffPlayer[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
   const save = useAction(() => post<{ balance: number }>('/staff/points/adjust', { userId: picked!.id, delta: Number(delta), reason }));
+  const close = () => setPicked(null);
 
   return (
     <section className={styles.panel} aria-labelledby="ledger-adjust">
@@ -100,79 +106,93 @@ function Adjust({ onDone }: { onDone: () => void }) {
         手動調整點數
       </h2>
       <p>用來補發或扣回。每次調整都會留下紀錄，無法刪除。</p>
-      {!picked ? (
-        <>
+      <form
+        className={styles.inlineForm}
+        onSubmit={(e) => {
+          e.preventDefault();
+          setQuery(q.trim());
+        }}
+      >
+        <input className="input" value={q} placeholder="名稱、選手編號或 Email" aria-label="找選手" onChange={(e) => setQ(e.target.value)} />
+        <button type="submit" className="btn btn-outline">
+          搜尋
+        </button>
+      </form>
+      {players.data && players.data.length === 0 && <p className="muted">找不到符合的選手。</p>}
+      {players.data && players.data.length > 0 && (
+        <ul className={styles.pickList}>
+          {players.data.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                className="btn-link"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setPicked(p);
+                  setDelta('');
+                  setReason('');
+                  setDone(null);
+                }}
+              >
+                {p.displayName}
+              </button>
+              <span className="muted num"> {p.memberNo}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {done && (
+        <p className="notice" role="status">
+          {done}
+        </p>
+      )}
+      <FormDialog open={picked !== null} title={picked ? `調整 ${picked.displayName} 的點數` : '調整點數'} onClose={close}>
+        {picked && (
           <form
-            className={styles.inlineForm}
-            onSubmit={(e) => {
+            className="stack"
+            onSubmit={async (e) => {
               e.preventDefault();
-              setQuery(q.trim());
+              const amount = Number(delta);
+              const r = await save.run();
+              if (r) {
+                setDone(`${picked.displayName} 已${amount > 0 ? '加' : '扣'} ${Math.abs(amount)} 點，目前 ${r.balance} 點。`);
+                setDelta('');
+                setReason('');
+                setPicked(null);
+                onDone();
+              }
             }}
           >
-            <input className="input" value={q} placeholder="名稱、選手編號或 Email" aria-label="找選手" onChange={(e) => setQ(e.target.value)} />
-            <button type="submit" className="btn btn-outline">
-              搜尋
+            <p className="muted">
+              <span className="num">{picked.memberNo}</span>
+              {picked.teamName ? `　${picked.teamName}` : ''}
+            </p>
+            <div className="cluster">
+              <label className="field">
+                <span className="field-label">增減點數</span>
+                <input
+                  className="input num"
+                  inputMode="numeric"
+                  value={delta}
+                  required
+                  data-autofocus=""
+                  placeholder="例如 10 或 -5"
+                  onChange={(e) => setDelta(e.target.value)}
+                />
+              </label>
+              <label className="field" style={{ flex: '1 1 16rem' }}>
+                <span className="field-label">原因</span>
+                <input className="input" value={reason} maxLength={200} required onChange={(e) => setReason(e.target.value)} />
+              </label>
+            </div>
+            <p className="field-hint">正數補發，負數扣回。不能扣到 0 以下。</p>
+            <button type="submit" className="btn" disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}>
+              {Number(delta) < 0 ? '扣回點數' : '寫入調整'}
             </button>
+            {save.error && <ErrorNote message={save.error} />}
           </form>
-          {players.data && players.data.length === 0 && <p className="muted">找不到符合的選手。</p>}
-          {players.data && players.data.length > 0 && (
-            <ul className={styles.pickList}>
-              {players.data.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    className="btn-link"
-                    onClick={() => {
-                      setPicked(p);
-                      setDone(null);
-                    }}
-                  >
-                    {p.displayName}
-                  </button>
-                  <span className="muted num"> {p.memberNo}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : (
-        <form
-          className="stack"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const r = await save.run();
-            if (r) {
-              setDone(`${picked.displayName} 已${Number(delta) > 0 ? '加' : '扣'} ${Math.abs(Number(delta))} 點，目前 ${r.balance} 點。`);
-              setPicked(null);
-              setDelta('');
-              setReason('');
-              onDone();
-            }
-          }}
-        >
-          <p>
-            <strong>{picked.displayName}</strong> <span className="muted num">{picked.memberNo}</span>　
-            <button type="button" className="btn-link" onClick={() => setPicked(null)}>
-              換一位
-            </button>
-          </p>
-          <div className="cluster">
-            <label className="field">
-              <span className="field-label">增減點數</span>
-              <input className="input num" inputMode="numeric" value={delta} required placeholder="例如 10 或 -5" onChange={(e) => setDelta(e.target.value)} />
-            </label>
-            <label className="field" style={{ flex: '1 1 16rem' }}>
-              <span className="field-label">原因</span>
-              <input className="input" value={reason} maxLength={200} required onChange={(e) => setReason(e.target.value)} />
-            </label>
-          </div>
-          <button type="submit" className="btn" disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}>
-            寫入調整
-          </button>
-          {save.error && <ErrorNote message={save.error} />}
-        </form>
-      )}
-      {done && <p className="notice">{done}</p>}
+        )}
+      </FormDialog>
     </section>
   );
 }
@@ -195,23 +215,20 @@ function describe(r: StaffLedgerEntry) {
 export function PointLedger() {
   const [draft, setDraft] = useState<Filter>({ q: '', source: '', from: '', to: '' });
   const [filter, setFilter] = useState<Filter>(draft);
+  const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
-  const first = useResource<StaffLedgerEntry[]>(`${ledgerPath(filter)}&v=${version}`);
-  const [more, setMore] = useState<StaffLedgerEntry[]>([]);
-  const [end, setEnd] = useState(false);
-  const loadMore = useAction(async () => {
-    const rows = [...(first.data ?? []), ...more];
-    const next = await api<StaffLedgerEntry[]>(ledgerPath(filter, rows[rows.length - 1]?.id));
-    setMore((m) => [...m, ...next]);
-    if (next.length < PAGE) setEnd(true);
-  });
-  const rows = [...(first.data ?? []), ...more];
+  const list = useResource<LedgerPage | StaffLedgerEntry[]>(`${ledgerPath(filter, page)}&v=${version}`);
   const reset = (f: Filter) => {
     setFilter(f);
-    setMore([]);
-    setEnd(false);
+    setPage(1);
     setVersion((v) => v + 1);
   };
+  const data = list.data;
+  const pageData = data && !Array.isArray(data) ? data : null;
+  const rows = Array.isArray(data) ? data : (data?.items ?? []);
+  const pages = pageData ? Math.max(1, Math.ceil(pageData.total / pageData.pageSize)) : 1;
+  const from = pageData && rows.length > 0 ? (pageData.page - 1) * pageData.pageSize + 1 : 0;
+  const to = pageData ? from + rows.length - 1 : 0;
 
   return (
     <>
@@ -259,9 +276,9 @@ export function PointLedger() {
           </button>
         </form>
 
-        {first.loading && !first.data && <Loading label="正在載入紀錄" />}
-        {first.error && <ErrorNote message={first.error} onRetry={first.reload} />}
-        {first.data && rows.length === 0 && <p className="muted">沒有符合的紀錄。</p>}
+        {list.loading && !list.data && <Loading label="正在載入紀錄" />}
+        {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
+        {list.data && rows.length === 0 && <p className="muted">沒有符合的紀錄。</p>}
         {rows.length > 0 && (
           <div className="table-scroll table-stack">
             <table className="table">
@@ -306,12 +323,19 @@ export function PointLedger() {
             </table>
           </div>
         )}
-        {first.data && first.data.length === PAGE && !end && (
-          <button type="button" className="btn btn-outline" style={{ marginTop: 'var(--space-4)' }} disabled={loadMore.pending} onClick={() => void loadMore.run()}>
-            載入更早的紀錄
-          </button>
+        {pageData && pageData.total > pageData.pageSize && (
+          <div className={styles.pager}>
+            <button type="button" className="btn btn-outline btn-small" disabled={page <= 1} onClick={() => setPage((n) => Math.max(1, n - 1))}>
+              上一頁
+            </button>
+            <p className="muted">
+              第 {from}–{to} 筆，共 {pageData.total.toLocaleString('zh-TW')} 筆
+            </p>
+            <button type="button" className="btn btn-outline btn-small" disabled={page >= pages} onClick={() => setPage((n) => n + 1)}>
+              下一頁
+            </button>
+          </div>
         )}
-        {loadMore.error && <ErrorNote message={loadMore.error} />}
       </section>
     </>
   );

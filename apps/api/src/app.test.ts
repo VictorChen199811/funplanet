@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { entries, events, notifications, seasons, staffAccounts, teams, userTitles, venues } from './db/schema.js';
+import { auditLogs, entries, events, notifications, seasons, staffAccounts, teams, userTitles, venues } from './db/schema.js';
 import type { FormatOptions, MatchView } from '@funplanet/shared';
 
 const app = createApp();
@@ -21,7 +21,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate site_notice, point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -434,18 +434,20 @@ describe('賽季積分', () => {
     expect(adj.body.adjusted).toBe(3);
 
     const logs = await admin.get(`/api/staff/seasons/${seasonId}/audit-logs`).expect(200);
-    expect(logs.body[0].summary).toContain('季軍漏給分');
-    expect(logs.body[0].staffName).toBe('站長');
+    expect(logs.body.items[0].summary).toContain('季軍漏給分');
+    expect(logs.body.items[0].staffName).toBe('站長');
+    expect(logs.body.items[0]).toMatchObject({ scope: 'person', teamName: null });
+    expect(logs.body).toMatchObject({ page: 1, total: 1 });
 
     const board = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
     expect(board.body[0].points).toBe(3);
     expect(board.body[0].records.some((r: { eventId: number | null }) => r.eventId === null)).toBe(true);
 
-    await player.patch('/api/members/me').send({ displayName: '阿光', instagram: 'aguang', bio: '新手' }).expect(200);
+    await player.patch('/api/members/me').send({ displayName: '阿光', instagram: 'aguang', lineCommunity: '陀螺同好會', bio: '新手' }).expect(200);
     const withProfile = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
     expect(withProfile.body[0]).toMatchObject({ instagram: 'aguang', bio: '新手' });
     const profile = await request(app).get(`/api/dojo/players/${me.body.id}`).expect(200);
-    expect(profile.body).toMatchObject({ id: me.body.id, name: '阿光', instagram: 'aguang', bio: '新手', teamName: null });
+    expect(profile.body).toMatchObject({ id: me.body.id, name: '阿光', instagram: 'aguang', lineCommunity: '陀螺同好會', bio: '新手', teamName: null });
     expect(profile.body).not.toHaveProperty('email');
     await request(app).get('/api/dojo/players/999999').expect(404);
   });
@@ -520,6 +522,9 @@ describe('賽季積分', () => {
 
     expect((await request(app).get(`/api/dojo/rankings?season=${season!.id}`)).body).toEqual([]);
     expect((await request(app).get(`/api/dojo/teams?season=${season!.id}`)).body).toEqual([]);
+
+    const logs = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).expect(200);
+    expect(logs.body.items[0]).toMatchObject({ scope: 'person-and-team', teamName: '紅隊' });
   });
 
   it('戰隊積分可以單獨加減，不計入個人', async () => {
@@ -559,7 +564,77 @@ describe('賽季積分', () => {
     expect((await request(app).get(`/api/dojo/rankings?season=${seasonId}`)).body[0].points).toBe(2);
 
     const logs = await admin.get(`/api/staff/seasons/${seasonId}/audit-logs`).expect(200);
-    expect(logs.body.some((r: { summary: string }) => r.summary.includes('戰隊加分'))).toBe(true);
+    expect(logs.body.items.find((r: { summary: string }) => r.summary.includes('戰隊加分'))).toMatchObject({ scope: 'team', teamName: '紅隊' });
+    expect(logs.body.items.find((r: { summary: string }) => r.summary.includes('：個人'))).toMatchObject({ scope: 'person', teamName: null });
+  });
+
+  it('舊稽核紀錄沒有對象欄位時，仍能看出是個人、同步戰隊或戰隊', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '舊紀錄賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const [adminRow] = await db.select({ id: staffAccounts.id }).from(staffAccounts).where(eq(staffAccounts.username, 'admin'));
+    await db.insert(auditLogs).values([
+      {
+        staffId: adminRow!.id,
+        action: 'season.points.adjust',
+        entityType: 'season',
+        entityId: String(season!.id),
+        summary: '阿光 +3 分：只給個人',
+        payload: { userId: 1, displayName: '阿光', delta: 3, reason: '只給個人', teamId: null, eventId: null },
+      },
+      {
+        staffId: adminRow!.id,
+        action: 'season.points.adjust',
+        entityType: 'season',
+        entityId: String(season!.id),
+        summary: '阿光 +2 分：人也算戰隊',
+        payload: { userId: 1, displayName: '阿光', delta: 2, reason: '人也算戰隊', teamId: red!.id, eventId: null },
+      },
+      {
+        staffId: adminRow!.id,
+        action: 'season.team-points.adjust',
+        entityType: 'season',
+        entityId: String(season!.id),
+        summary: '紅隊 +4 分：只給戰隊',
+        payload: { teamId: red!.id, teamName: '紅隊', delta: 4, reason: '只給戰隊' },
+      },
+    ]);
+
+    const admin = await staff('admin');
+    const logs = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).expect(200);
+    const bySummary = (text: string) => logs.body.items.find((r: { summary: string }) => r.summary === text);
+    expect(bySummary('阿光 +3 分：只給個人')).toMatchObject({ scope: 'person', teamName: null });
+    expect(bySummary('阿光 +2 分：人也算戰隊')).toMatchObject({ scope: 'person-and-team', teamName: '紅隊' });
+    expect(bySummary('紅隊 +4 分：只給戰隊')).toMatchObject({ scope: 'team', teamName: '紅隊' });
+  });
+
+  it('稽核紀錄可以翻到更早的調整', async () => {
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '翻頁賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const [adminRow] = await db.select({ id: staffAccounts.id }).from(staffAccounts).where(eq(staffAccounts.username, 'admin'));
+    const now = Date.now();
+    await db.insert(auditLogs).values(
+      Array.from({ length: 21 }, (_, i) => ({
+        staffId: adminRow!.id,
+        action: 'season.points.adjust' as const,
+        entityType: 'season',
+        entityId: String(season!.id),
+        summary: `第 ${i + 1} 筆`,
+        payload: { teamId: null },
+        createdAt: new Date(now + i * 1000),
+      })),
+    );
+    const admin = await staff('admin');
+    const first = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).expect(200);
+    expect(first.body).toMatchObject({ total: 21, page: 1, pageSize: 20 });
+    expect(first.body.items).toHaveLength(20);
+    expect(first.body.items[0].summary).toBe('第 21 筆');
+    const second = await admin.get(`/api/staff/seasons/${season!.id}/audit-logs`).query({ page: 2 }).expect(200);
+    expect(second.body.items).toEqual([expect.objectContaining({ summary: '第 1 筆', scope: 'person' })]);
   });
 });
 
@@ -930,5 +1005,35 @@ describe('獎項', () => {
 
     const cleared = await admin.patch(`/api/staff/events/${eventId}`).send({ prizes: [] }).expect(200);
     expect(cleared.body.prizes).toEqual([]);
+  });
+});
+
+describe('公告', () => {
+  it('關閉或空白時前台不出現；開啟後進站拿得到，換圖會更新版本', async () => {
+    const admin = await staff('admin');
+    const hidden = await request(app).get('/api/dojo/config').expect(200);
+    expect(hidden.body.notice).toBeNull();
+
+    await staff('ref1').then((ref) => ref.patch('/api/staff/notice').send({ active: true, title: '週六加開', body: '晚場 7 點' }).expect(403));
+
+    const empty = await admin.patch('/api/staff/notice').send({ active: true, title: '  ', body: '' }).expect(200);
+    expect(empty.body.active).toBe(true);
+    expect((await request(app).get('/api/dojo/config')).body.notice).toBeNull();
+
+    const saved = await admin.patch('/api/staff/notice').send({ active: true, title: '週六加開', body: '晚場 7 點' }).expect(200);
+    expect(saved.body).toMatchObject({ active: true, title: '週六加開', body: '晚場 7 點', imageUrl: null });
+    const shown = await request(app).get('/api/dojo/config').expect(200);
+    expect(shown.body.notice).toMatchObject({ title: '週六加開', body: '晚場 7 點', imageUrl: null, updatedAt: saved.body.updatedAt });
+
+    const uploaded = await admin.post('/api/staff/notice/image').attach('notice', PNG, { filename: 'a.png', contentType: 'image/png' }).expect(200);
+    expect(uploaded.body.imageUrl).toMatch(/^\/uploads\/notice-.+\.png$/);
+    expect(uploaded.body.updatedAt).not.toBe(saved.body.updatedAt);
+    expect((await request(app).get('/api/dojo/config')).body.notice.imageUrl).toBe(uploaded.body.imageUrl);
+
+    const cleared = await admin.delete('/api/staff/notice/image').expect(200);
+    expect(cleared.body.imageUrl).toBeNull();
+
+    await admin.patch('/api/staff/notice').send({ active: false, title: '週六加開', body: '晚場 7 點' }).expect(200);
+    expect((await request(app).get('/api/dojo/config')).body.notice).toBeNull();
   });
 });

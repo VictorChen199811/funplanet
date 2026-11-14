@@ -18,16 +18,15 @@ export function Avatar({ src, name, size = 40, title, frame, customFrameId, anim
   const { frames } = useAvatarFrames();
   const effectiveFrame = (customFrameId ? resolveAvatarFrame(frames, customFrameId) : undefined) ?? resolveAvatarFrame(frames, frame?.id, title?.id);
   const framed = Boolean(effectiveFrame);
-  const faceSize = framed ? Math.round(size * 0.7) : size;
-  const style = { width: faceSize, height: faceSize, fontSize: Math.round(faceSize * 0.42) };
+  const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
   const face = src && failed !== src ? (
     <img
       className={styles.avatar}
       style={style}
       src={src}
       alt=""
-      width={faceSize}
-      height={faceSize}
+      width={size}
+      height={size}
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => setFailed(src)}

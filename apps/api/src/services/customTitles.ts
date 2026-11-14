@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { customTitleRef, type CustomTitleConfig, type CustomTitleRecipient, type TitleRef } from '@funplanet/shared';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { customTitles, userCustomTitles, users } from '../db/schema.js';
+import { products, customTitles, userCustomTitles, users } from '../db/schema.js';
 import { badRequest, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 
@@ -111,4 +111,19 @@ export async function wornCustomTitleRefs(wearing: { userId: number; titleId: st
     if (wanted.has(`${row.userId}:${row.title.id}`)) shown.set(row.userId, customTitleRef(toConfig(row.title)));
   }
   return shown;
+}
+
+/** 鎖定裝飾，與發送及配戴操作序列化；交易成功後才清除圖片。 */
+export async function deleteCustomTitle(staffId: number, id: string) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(customTitles).where(eq(customTitles.id, id)).for('update');
+    if (!before) throw notFound('找不到稱號');
+    const [product] = await tx.select({ id: products.id }).from(products).where(eq(products.customTitleId, id)).limit(1);
+    if (product) throw badRequest('此裝飾正在使用中，請先移除積分兌換');
+    await tx.update(users).set({ equippedTitleId: null }).where(eq(users.equippedTitleId, id));
+    await tx.delete(customTitles).where(eq(customTitles.id, id));
+    await writeAudit(tx, { staffId, action: 'custom-title.delete', entityType: 'custom-title', entityId: id,
+      summary: '刪除稱號', payload: { before } });
+    return before;
+  });
 }

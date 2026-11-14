@@ -108,12 +108,27 @@ export interface MyTeam {
   members: TeamMate[];
 }
 
+/** 選手進站時看到的懸浮公告。沒有在顯示時，公開設定裡是 null。 */
+export interface SiteNotice {
+  title: string;
+  body: string;
+  imageUrl: string | null;
+  /** 內容或圖片一改就變，用來判斷要不要再顯示一次 */
+  updatedAt: string;
+}
+
+export interface StaffSiteNotice extends SiteNotice {
+  active: boolean;
+}
+
 export interface PublicConfig {
   avatarFrames: AvatarFrameConfig[];
   venues: Venue[];
   seasons: Season[];
   currentSeasonId: number | null;
   teams: TeamSummary[];
+  /** 進站公告。未開啟，或標題、內文、圖片都空著時為 null */
+  notice: SiteNotice | null;
   googleEnabled: boolean;
   devLoginEnabled: boolean;
   pushPublicKey: string | null;
@@ -325,6 +340,7 @@ export interface PlayerProfile {
   avatarUrl: string | null;
   bio: string;
   instagram: string;
+  lineCommunity: string;
   teamName: string | null;
   title: TitleRef | null;
   /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
@@ -462,6 +478,8 @@ export interface Member {
   customAvatar: boolean;
   bio: string;
   instagram: string;
+  /** 選手自行填寫的 LINE 社群名稱 */
+  lineCommunity: string;
   team: TeamSummary | null;
   /** 還沒有戰隊、也還沒自行選過，才能自己選一次 */
   canChooseTeam: boolean;
@@ -604,6 +622,10 @@ export interface StaffMission extends MissionView {
 }
 
 export interface ShopProduct {
+  avatarFrameId: string | null;
+  customTitleId: string | null;
+  rankingBarId: string | null;
+
   id: number;
   name: string;
   description: string;

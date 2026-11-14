@@ -1,12 +1,35 @@
 import type { Season, Venue } from '@funplanet/shared';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { dateKey } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './admin.module.css';
+import { RankZeroSetting } from './RankZeroSetting';
+
+const TABS = [
+  { to: 'notice', label: '公告' },
+  { to: 'seasons', label: '賽季' },
+  { to: 'venues', label: '場地' },
+] as const;
+
+export function Settings() {
+  return (
+    <div className="page-wide">
+      <h1 className="page-title">設定</h1>
+      <nav className="tabs" aria-label="設定">
+        {TABS.map((tab) => (
+          <NavLink key={tab.to} to={tab.to} className="tab" end>
+            {tab.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Outlet />
+    </div>
+  );
+}
 
 interface PointsBand {
   maxParticipants: number | null;
@@ -204,6 +227,8 @@ function SeasonEditor({
         <p className="field-hint">建立賽季後可以上傳活動圖與排名圖。</p>
       )}
 
+      {season && <RankZeroSetting key={season.id} seasonId={season.id} />}
+
       <fieldset className="form-grid">
         <legend className="field-label">季後賽晉級名額（0 表示不開放）</legend>
         <label className="field">
@@ -314,23 +339,15 @@ function VenueRow({ venue, sort, onSaved }: { venue: Venue; sort: number; onSave
   );
 }
 
-export function Settings() {
+export function SeasonSettings() {
   const { config } = useApp();
   const seasons = useResource<StaffSeason[]>('/staff/seasons');
   const [editing, setEditing] = useState<number | 'new' | null>(null);
-  const [venues, setVenues] = useState<Venue[]>(config.venues);
   const [changed, setChanged] = useState(false);
 
-  const savedVenues = (list: Venue[]) => {
-    setVenues(list);
-    setChanged(true);
-  };
-
   return (
-    <div className="page-wide">
-      <h1 className="page-title">設定</h1>
-      {changed && <p className="notice">已儲存。重新整理頁面後，前台與表單中的場地、賽季選項會更新。</p>}
-
+    <>
+      {changed && <p className="notice">已儲存。重新整理頁面後，前台的賽季選項會更新。</p>}
       <section className="section">
         <div className="cluster">
           <h2 className="section-title">賽季</h2>
@@ -388,14 +405,33 @@ export function Settings() {
           ))}
         </ul>
       </section>
+    </>
+  );
+}
 
+export function VenueSettings() {
+  const { config } = useApp();
+  const [venues, setVenues] = useState<Venue[]>(config.venues);
+  const [changed, setChanged] = useState(false);
+
+  return (
+    <>
+      {changed && <p className="notice">已儲存。重新整理頁面後，前台與表單中的場地會更新。</p>}
       <section className="section">
         <h2 className="section-title">場地</h2>
         <p className="page-lede">名稱與地址會顯示在賽事頁</p>
         {venues.map((v, i) => (
-          <VenueRow key={`${v.id}-${v.name}-${v.address}`} venue={v} sort={i} onSaved={savedVenues} />
+          <VenueRow
+            key={`${v.id}-${v.name}-${v.address}`}
+            venue={v}
+            sort={i}
+            onSaved={(list) => {
+              setVenues(list);
+              setChanged(true);
+            }}
+          />
         ))}
       </section>
-    </div>
+    </>
   );
 }

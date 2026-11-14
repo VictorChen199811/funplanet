@@ -162,6 +162,34 @@
       "when": 1793980000000,
       "tag": "0022_team_point_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793990000000,
+      "tag": "0023_site_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794000000000,
+      "tag": "0024_line_community",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794010000000,
+      "tag": "0025_rank_zero",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794020000000,
+      "tag": "0026_decoration_rewards",
+      "breakpoints": true
     }
   ]
 }

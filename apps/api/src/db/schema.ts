@@ -18,7 +18,9 @@ import type {
 import type { PointsRule } from '@funplanet/domain';
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -32,6 +34,16 @@ import {
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+/** 前台進站時的一則懸浮公告。整站只有這一列。 */
+export const siteNotice = pgTable('site_notice', {
+  id: integer('id').primaryKey().default(1),
+  active: boolean('active').notNull().default(false),
+  title: text('title').notNull().default(''),
+  body: text('body').notNull().default(''),
+  imagePath: text('image_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const venues = pgTable('venues', {
   id: text('id').primaryKey(),
@@ -50,6 +62,7 @@ export const seasons = pgTable('seasons', {
   posterPath: text('poster_path'),
   /** 前台排名頁最上方的圖片，個人與戰隊排名共用 */
   rankingPath: text('ranking_path'),
+  rankZeroUserId: integer('rank_zero_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
   createdAt: createdAt(),
@@ -78,6 +91,8 @@ export const users = pgTable('users', {
   avatarPath: text('avatar_path'),
   bio: text('bio').notNull().default(''),
   instagram: text('instagram').notNull().default(''),
+  /** 選手填寫的 LINE 社群名稱，顯示在個人簡介 */
+  lineCommunity: text('line_community').notNull().default(''),
   teamId: integer('team_id').references(() => teams.id),
   /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
   teamChosenAt: ts('team_chosen_at'),
@@ -357,6 +372,9 @@ export const missions = pgTable('missions', {
 });
 
 export const products = pgTable('products', {
+  avatarFrameId: text('avatar_frame_id').references(() => avatarFrames.id, { onDelete: 'restrict' }),
+  customTitleId: text('custom_title_id').references(() => customTitles.id, { onDelete: 'restrict' }),
+  rankingBarId: text('ranking_bar_id').references(() => rankingBars.id, { onDelete: 'restrict' }),
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
@@ -369,7 +387,7 @@ export const products = pgTable('products', {
   sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+}, (t) => [check('products_one_decoration', sql`num_nonnulls(${t.avatarFrameId}, ${t.customTitleId}, ${t.rankingBarId}) <= 1`)]);
 
 export const redemptions = pgTable(
   'redemptions',

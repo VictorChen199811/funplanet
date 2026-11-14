@@ -1,8 +1,8 @@
 import { listAvatarFrames } from './avatarFrames.js';
-import type { PublicConfig, Season, TeamSummary, Venue } from '@funplanet/shared';
+import type { PublicConfig, Season, SiteNotice, StaffSiteNotice, TeamSummary, Venue } from '@funplanet/shared';
 import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { seasons, teams, venues } from '../db/schema.js';
+import { seasons, siteNotice, teams, venues } from '../db/schema.js';
 import { env, googleEnabled, pushEnabled } from '../env.js';
 
 function asSlots(value: unknown): number {
@@ -58,12 +58,37 @@ export async function currentSeason(ex: Executor = db, now = new Date()) {
   return latest ?? null;
 }
 
+type NoticeRow = typeof siteNotice.$inferSelect;
+
+export async function readSiteNotice(ex: Executor = db): Promise<NoticeRow> {
+  const [row] = await ex.select().from(siteNotice).where(eq(siteNotice.id, 1));
+  if (row) return row;
+  const [created] = await ex.insert(siteNotice).values({ id: 1 }).returning();
+  return created!;
+}
+
+export function toStaffNotice(row: NoticeRow): StaffSiteNotice {
+  return {
+    active: row.active,
+    title: row.title,
+    body: row.body,
+    imageUrl: logoUrl(row.imagePath),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function toPublicNotice(row: NoticeRow): SiteNotice | null {
+  if (!row.active || (!row.title.trim() && !row.body.trim() && !row.imagePath)) return null;
+  return { title: row.title, body: row.body, imageUrl: logoUrl(row.imagePath), updatedAt: row.updatedAt.toISOString() };
+}
+
 export async function getPublicConfig(): Promise<PublicConfig> {
-  const [venueRows, seasonRows, teamRows, current] = await Promise.all([
+  const [venueRows, seasonRows, teamRows, current, notice] = await Promise.all([
     listVenues(),
     db.select().from(seasons).orderBy(desc(seasons.startsAt)),
     db.select().from(teams).where(eq(teams.active, true)).orderBy(asc(teams.name)),
     currentSeason(),
+    readSiteNotice(),
   ]);
   return {
     avatarFrames: await listAvatarFrames(),
@@ -71,6 +96,7 @@ export async function getPublicConfig(): Promise<PublicConfig> {
     seasons: seasonRows.map(toSeason),
     currentSeasonId: current?.id ?? null,
     teams: teamRows.map(toTeamSummary),
+    notice: toPublicNotice(notice),
     googleEnabled: googleEnabled(),
     devLoginEnabled: env.devLogin,
     pushPublicKey: pushEnabled() ? env.vapidPublicKey : null,

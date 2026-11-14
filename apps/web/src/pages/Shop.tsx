@@ -65,6 +65,7 @@ function ProductCard({
         <p className={styles.cost}>
           <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點
         </p>
+        {(product.avatarFrameId || product.customTitleId || product.rankingBarId) && <p className={styles.productMeta}>裝飾兌換後立即套用，無須到櫃台領取。</p>}
         {product.description && <p className={styles.productDesc}>{product.description}</p>}
         <p className={styles.productMeta}>
           {product.stock === null ? '不限量' : product.stock > 0 ? `剩 ${product.stock} 個` : '已兌換完'}
@@ -199,27 +200,54 @@ function MissionList({ missions }: { missions: MissionView[] }) {
   );
 }
 
+interface LedgerPage {
+  items: PointLedgerEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 function Ledger() {
-  const ledger = useResource<PointLedgerEntry[]>('/members/points/ledger');
+  const [page, setPage] = useState(1);
+  const ledger = useResource<LedgerPage>(`/members/points/ledger?page=${page}`);
   if (ledger.loading && !ledger.data) return <Loading label="正在載入點數明細" />;
   if (ledger.error) return <ErrorNote message={ledger.error} onRetry={ledger.reload} />;
-  const rows = ledger.data ?? [];
-  if (rows.length === 0) return <p className="muted">還沒有點數紀錄。完成下方任務就能拿到點數。</p>;
+  const data = ledger.data;
+  const rows = data?.items ?? [];
+  if (!data || rows.length === 0) return <p className="muted">還沒有點數紀錄。完成下方任務就能拿到點數。</p>;
+  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  const from = (data.page - 1) * data.pageSize + 1;
+  const to = from + rows.length - 1;
   return (
-    <ol className={styles.ledger}>
-      {rows.map((r) => (
-        <li key={r.id} className={styles.ledgerRow}>
-          <span className={styles.ledgerWhat}>
-            <span className={styles.ledgerSource}>{POINT_SOURCE_LABELS[r.source]}</span>
-            {r.reason}
-          </span>
-          <span className={`num ${r.delta > 0 ? styles.plus : styles.minus}`}>{formatPoints(r.delta)}</span>
-          <span className={`muted ${styles.ledgerWhen}`}>
-            {formatDateTime(r.createdAt)}　餘額 <span className="num">{r.balanceAfter}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className={styles.ledger}>
+        {rows.map((r) => (
+          <li key={r.id} className={styles.ledgerRow}>
+            <span className={styles.ledgerWhat}>
+              <span className={styles.ledgerSource}>{POINT_SOURCE_LABELS[r.source]}</span>
+              {r.reason}
+            </span>
+            <span className={`num ${r.delta > 0 ? styles.plus : styles.minus}`}>{formatPoints(r.delta)}</span>
+            <span className={`muted ${styles.ledgerWhen}`}>
+              {formatDateTime(r.createdAt)}　餘額 <span className="num">{r.balanceAfter}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {data.total > data.pageSize && (
+        <div className={styles.pager}>
+          <button type="button" className="btn btn-outline btn-small" disabled={page <= 1} onClick={() => setPage((n) => Math.max(1, n - 1))}>
+            上一頁
+          </button>
+          <p className="muted">
+            第 {from}–{to} 筆，共 {data.total.toLocaleString('zh-TW')} 筆
+          </p>
+          <button type="button" className="btn btn-outline btn-small" disabled={page >= pages} onClick={() => setPage((n) => n + 1)}>
+            下一頁
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -242,7 +270,7 @@ export function ShopPage() {
     setNotice(null);
     const r = await redeem.run(productId);
     if (!r) return false;
-    setNotice(`已兌換「${r.productName}」。請到櫃台出示下方的領取碼。`);
+    setNotice(r.status === 'fulfilled' ? `已兌換「${r.productName}」，裝飾已立即套用。` : `已兌換「${r.productName}」。請到櫃台出示下方的領取碼。`);
     await refresh();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return true;

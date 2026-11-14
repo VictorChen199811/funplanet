@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { BUILTIN_AVATAR_FRAMES, type AvatarFrameConfig, type AvatarFrameRecipient } from '@funplanet/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { avatarFrames, userAvatarFrames, users } from '../db/schema.js';
+import { products, avatarFrames, userAvatarFrames, users } from '../db/schema.js';
 import { badRequest, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 
@@ -97,4 +97,20 @@ export async function wornCustomFrameIds(userIds: number[]) {
     .innerJoin(avatarFrames, and(eq(avatarFrames.id, userAvatarFrames.frameId), eq(avatarFrames.enabled, true)))
     .where(inArray(users.id, userIds));
   return new Map(rows.map((row) => [row.userId, row.frameId]));
+}
+
+/** 鎖定裝飾，與發送及配戴操作序列化；交易成功後才清除圖片。 */
+export async function deleteAvatarFrame(staffId: number, id: string) {
+  return db.transaction(async (tx) => {
+    if (BUILTIN_AVATAR_FRAMES.some((frame) => frame.id === id)) throw badRequest('內建頭像框不能刪除');
+    const [before] = await tx.select().from(avatarFrames).where(eq(avatarFrames.id, id)).for('update');
+    if (!before) throw notFound('找不到頭像框');
+    const [product] = await tx.select({ id: products.id }).from(products).where(eq(products.avatarFrameId, id)).limit(1);
+    if (product) throw badRequest('此裝飾正在使用中，請先移除積分兌換');
+    await tx.update(users).set({ equippedFrameId: null }).where(eq(users.equippedFrameId, id));
+    await tx.delete(avatarFrames).where(eq(avatarFrames.id, id));
+    await writeAudit(tx, { staffId, action: 'avatar-frame.delete', entityType: 'avatar-frame', entityId: id,
+      summary: '刪除頭像框', payload: { before } });
+    return before;
+  });
 }

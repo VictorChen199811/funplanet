@@ -39,3 +39,6 @@ Thumbs.db
 *.swo
 .vscode/*
 !.vscode/extensions.json
+
+# 本機輸出產物
+output

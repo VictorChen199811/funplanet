@@ -47,13 +47,19 @@ function CreateFrame({ onCreated }: { onCreated: (frame: AvatarFrameConfig) => v
     {create.error && <ErrorNote message={create.error} />}
   </form>;
 }
-function Editor({ frame, onUpdate }: { frame: AvatarFrameConfig; onUpdate: (frame: AvatarFrameConfig, message: string) => void }) {
+function Editor({ frame, onUpdate, onDelete }: { frame: AvatarFrameConfig; onUpdate: (frame: AvatarFrameConfig, message: string) => void; onDelete: () => void }) {
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
   const preview = imageUrl ? { ...frame, staticUrl: imageUrl, animatedUrl: null } : frame;
   const [name, setName] = useState(frame.name);
-  const action = useAction(async (kind: 'assets' | 'toggle' | 'reset' | 'name') => {
+  const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'reset' | 'name') => {
     const base = `/staff/avatar-frames/${frame.id}`;
+    if (kind === 'delete') {
+      if (!window.confirm('確定要刪除此頭像框嗎？刪除後無法復原，已發送給會員的此頭像框及配戴設定也會一併移除。')) return;
+      await del(base);
+      onDelete();
+      return;
+    }
     let result: AvatarFrameConfig;
     if (kind === 'assets') {
       if (!image) throw new Error('請先選擇頭像框圖片');
@@ -87,6 +93,7 @@ function Editor({ frame, onUpdate }: { frame: AvatarFrameConfig; onUpdate: (fram
       <div className={styles.actions}>
         <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
         <button className="btn" type="button" onClick={() => void action.run('toggle')}>{frame.enabled ? '停用頭像框' : '啟用頭像框'}</button>
+        {frame.kind === 'custom' && <button className="btn btn-outline" type="button" onClick={() => void action.run('delete')}>刪除頭像框</button>}
         {frame.kind !== 'custom' && <button className="btn-link" type="button" disabled={!frame.custom} onClick={() => void action.run('reset')}>還原內建圖片</button>}
       </div>
     </fieldset>
@@ -124,7 +131,12 @@ export function AvatarFrames() {
         </button>
         <div id={`editor-${frame.id}`} hidden={selected !== frame.id}>
           {selected === frame.id && <>
-            <Editor key={`${frame.id}-${frame.updatedAt}`} frame={frame} onUpdate={onUpdate} />
+            <Editor key={`${frame.id}-${frame.updatedAt}`} frame={frame} onUpdate={onUpdate} onDelete={() => {
+                resource.setData(resource.data!.filter((row) => row.id !== frame.id));
+                update({ ...frame, enabled: false });
+                setSelected(null);
+                setNotice('頭像框已刪除');
+              }} />
             {frame.kind === 'custom' && <FrameRecipients frame={frame} />}
           </>}
         </div>

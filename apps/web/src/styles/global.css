@@ -492,9 +492,14 @@ button:disabled {
   .table-stack .table,
   .table-stack .table tbody,
   .table-stack .table tr,
-  .table-stack .table td {
+  .table-stack .table td,
+  .table-stack .table caption {
     display: block;
     width: 100%;
+  }
+
+  .table-stack .table caption {
+    text-align: start;
   }
 
   .table-stack .table thead {

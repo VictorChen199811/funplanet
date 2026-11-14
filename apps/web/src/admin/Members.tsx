@@ -14,6 +14,7 @@ interface MemberRow {
   displayName: string;
   email: string | null;
   instagram: string;
+  lineCommunity: string;
   teamId: number | null;
   teamName: string | null;
   pointBalance: number;
@@ -69,6 +70,12 @@ function MemberLine({ m, teams, canAdjust, onSaved }: { m: MemberRow; teams: Sta
               <>
                 <br />
                 <span className="muted">@{m.instagram}</span>
+              </>
+            )}
+            {m.lineCommunity && (
+              <>
+                <br />
+                <span className="muted">LINE {m.lineCommunity}</span>
               </>
             )}
           </>

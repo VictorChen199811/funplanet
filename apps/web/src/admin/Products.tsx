@@ -1,4 +1,4 @@
-import type { StaffProduct } from '@funplanet/shared';
+import type { AvatarFrameConfig, CustomTitleConfig, RankingBarConfig, StaffProduct } from '@funplanet/shared';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -7,6 +7,7 @@ import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
 
 interface Draft {
+  decoration: string;
   name: string;
   description: string;
   cost: string;
@@ -16,9 +17,10 @@ interface Draft {
   active: boolean;
 }
 
-const EMPTY: Draft = { name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true };
+const EMPTY: Draft = { decoration: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true };
 
 const toDraft = (p: StaffProduct): Draft => ({
+  decoration: p.avatarFrameId ? `avatarFrameId:${p.avatarFrameId}` : p.customTitleId ? `customTitleId:${p.customTitleId}` : p.rankingBarId ? `rankingBarId:${p.rankingBarId}` : '',
   name: p.name,
   description: p.description,
   cost: String(p.cost),
@@ -31,6 +33,9 @@ const toDraft = (p: StaffProduct): Draft => ({
 const optional = (v: string) => (v.trim() === '' ? null : Number(v));
 
 const payload = (d: Draft) => ({
+  avatarFrameId: d.decoration.startsWith('avatarFrameId:') ? d.decoration.slice(14) : null,
+  customTitleId: d.decoration.startsWith('customTitleId:') ? d.decoration.slice(14) : null,
+  rankingBarId: d.decoration.startsWith('rankingBarId:') ? d.decoration.slice(13) : null,
   name: d.name,
   description: d.description,
   cost: Number(d.cost),
@@ -41,6 +46,12 @@ const payload = (d: Draft) => ({
 });
 
 function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | null; onSaved: (p: StaffProduct) => void; onCancel: () => void }) {
+  const decorations = useResource<{ frames: AvatarFrameConfig[]; titles: CustomTitleConfig[]; bars: RankingBarConfig[] }>('/staff/product-decorations');
+  const choices = [
+    ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
+    ...(decorations.data?.titles ?? []).map((f, i) => ({ value: `customTitleId:${f.id}`, label: `稱號 ${i + 1}`, ...f })),
+    ...(decorations.data?.bars ?? []).map((f, i) => ({ value: `rankingBarId:${f.id}`, label: `排名條 ${i + 1}`, ...f })),
+  ];
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);
   const [file, setFile] = useState<File | null>(null);
   const save = useAction(async () => {
@@ -60,7 +71,18 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   return (
     <form className={styles.panel} onSubmit={submit}>
       <h2 className="section-title">{editing ? `編輯「${editing.name}」` : '上架新商品'}</h2>
+      {decorations.error && <ErrorNote message={decorations.error} onRetry={decorations.reload} />}
       <div className="form-grid">
+        <label className="field">
+          <span className="field-label">兌換內容</span>
+          <select className="input" value={draft.decoration} onChange={(e) => set({ decoration: e.target.value, ...(!e.target.value && draft.decoration ? { active: false } : {}) })}>
+            <option value="">一般商品（移除裝飾積分兌換）</option>
+            {draft.decoration && !choices.some((c) => c.value === draft.decoration) && <option value={draft.decoration}>目前綁定的裝飾</option>}
+            {choices.map((c) => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? '（已停用）' : ''}</option>)}
+          </select>
+          <span className="field-hint">裝飾兌換後立即取得並套用。刪除裝飾前，請先下架商品並移除此綁定，再儲存。</span>
+          {choices.find((c) => c.value === draft.decoration)?.staticUrl && <img src={choices.find((c) => c.value === draft.decoration)!.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
+        </label>
         <label className="field">
           <span className="field-label">商品名稱</span>
           <input className="input" value={draft.name} maxLength={40} required onChange={(e) => set({ name: e.target.value })} />
@@ -123,7 +145,7 @@ export function Products() {
   return (
     <>
       <p className="page-lede">
-        上架的商品會出現在選手的積分商城。選手兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
+        上架的商品會出現在選手的積分商城。裝飾兌換後立即套用；一般商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
       </p>
 
       {editing === null && (
