@@ -11,7 +11,8 @@ import { badRequest, handle, parse } from '../http.js';
 import { deleteCustomTitle, createCustomTitle, customTitleRecipients, getCustomTitle, grantCustomTitle, listCustomTitles, updateCustomTitle } from '../services/customTitles.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 8 } });
-const patchSchema = z.object({ enabled: z.boolean() }).strict();
+const nameSchema = z.string().trim().min(1, '請填寫稱號名稱').max(40, '名稱最多 40 字');
+const patchSchema = z.object({ enabled: z.boolean().optional(), name: nameSchema.optional() }).strict();
 
 export const staffCustomTitlesRouter = Router();
 staffCustomTitlesRouter.use('/custom-titles', (req, _res, next) => {
@@ -61,7 +62,8 @@ async function saveImage(file: Express.Multer.File | undefined, save: (assets: {
 
 staffCustomTitlesRouter.post('/custom-titles', upload.single('image'), handle(async (req, res) => {
   const staffId = requireStaff(req, 'admin').id;
-  const title = await saveImage(req.file, (assets) => createCustomTitle(staffId, assets));
+  const { name } = parse(z.object({ name: nameSchema.default('自訂稱號') }), req.body);
+  const title = await saveImage(req.file, (assets) => createCustomTitle(staffId, assets, name));
   res.status(201).json(title);
 }));
 

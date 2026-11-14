@@ -49,7 +49,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   const decorations = useResource<{ frames: AvatarFrameConfig[]; titles: CustomTitleConfig[]; bars: RankingBarConfig[] }>('/staff/product-decorations');
   const choices = [
     ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
-    ...(decorations.data?.titles ?? []).map((f, i) => ({ value: `customTitleId:${f.id}`, label: `稱號 ${i + 1}`, ...f })),
+    ...(decorations.data?.titles ?? []).map((f) => ({ value: `customTitleId:${f.id}`, label: `稱號：${f.name}`, ...f })),
     ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `姓名條：${f.name}`, ...f })),
   ];
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);

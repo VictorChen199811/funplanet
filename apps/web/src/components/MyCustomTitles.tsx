@@ -17,6 +17,7 @@ export function MyCustomTitles({ member, onSaved }: { member: Member; onSaved: (
       const worn = member.equippedTitleId === title.id;
       return <li className={styles.row} key={title.id}>
         <span className={styles.name}>
+          <strong>{title.name}</strong>
           <TitleBadge title={customTitleRef(title)} />
           {!title.enabled && <small>暫停使用</small>}
         </span>

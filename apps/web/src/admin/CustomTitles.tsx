@@ -30,6 +30,7 @@ function Preview({ staticUrl, animatedUrl }: { staticUrl: string | null; animate
 }
 
 function CreateTitle({ onCreated }: { onCreated: (title: CustomTitleConfig) => void }) {
+  const [name, setName] = useState('');
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
   const create = useAction(async () => {
@@ -37,12 +38,17 @@ function CreateTitle({ onCreated }: { onCreated: (title: CustomTitleConfig) => v
     if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
     const body = new FormData();
     body.append('image', image);
+    body.append('name', name.trim());
     onCreated(await post<CustomTitleConfig>('/staff/custom-titles', body));
   });
   return <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void create.run(); }}>
     <h2>新增稱號</h2>
     <Preview staticUrl={imageUrl} animatedUrl={null} />
     <fieldset className={frameStyles.fields} disabled={create.pending}>
+      <label className="field">
+        <span className="field-label">稱號名稱</span>
+        <input className="input" value={name} required maxLength={40} onChange={(event) => setName(event.target.value)} />
+      </label>
       <label className="field"><span className="field-label">稱號圖片</span><input type="file" accept="image/png,image/webp,image/gif" required onChange={(event) => setImage(event.target.files?.[0] ?? null)} /></label>
       <p className="field-hint">圖片就是稱號本身，文字、樣式與顏色都畫在圖裡。請上傳橫向透明 PNG、WebP 或 GIF，最多 2MB。GIF 會自動產生減少動態效果時使用的靜態圖。</p>
       <div><button type="submit" className="btn" disabled={!image}>{create.pending ? '建立中…' : '建立稱號'}</button></div>
@@ -52,9 +58,10 @@ function CreateTitle({ onCreated }: { onCreated: (title: CustomTitleConfig) => v
 }
 
 function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpdate: (title: CustomTitleConfig, message: string) => void; onDelete: () => void }) {
+  const [name, setName] = useState(title.name);
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
-  const action = useAction(async (kind: 'delete' | 'assets' | 'toggle') => {
+  const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'name') => {
     const base = `/staff/custom-titles/${title.id}`;
     if (kind === 'delete') {
       if (!window.confirm('確定要刪除此稱號嗎？刪除後無法復原，已發送給會員的此稱號及配戴設定也會一併移除。')) return;
@@ -69,15 +76,22 @@ function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpd
       const body = new FormData();
       body.append('image', image);
       result = await put<CustomTitleConfig>(`${base}/assets`, body);
+    } else if (kind === 'name') {
+      result = await patch<CustomTitleConfig>(base, { name: name.trim() });
     } else {
       result = await patch<CustomTitleConfig>(base, { enabled: !title.enabled });
     }
-    onUpdate(result, kind === 'assets' ? '圖片已更新' : result.enabled ? '稱號已啟用' : '稱號已停用');
+    onUpdate(result, kind === 'name' ? '稱號名稱已更新' : kind === 'assets' ? '圖片已更新' : result.enabled ? '稱號已啟用' : '稱號已停用');
   });
   return <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
     <Preview staticUrl={imageUrl ?? title.staticUrl} animatedUrl={imageUrl ? null : title.animatedUrl} />
     <p className="field-hint">預覽不受啟用狀態影響。</p>
     <fieldset disabled={action.pending} className={frameStyles.fields}>
+      <label className="field">
+        <span className="field-label">稱號名稱</span>
+        <input className="input" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <div><button className="btn" type="button" disabled={!name.trim() || name.trim() === title.name} onClick={() => void action.run('name')}>儲存名稱</button></div>
       <label className="field"><span className="field-label">更換稱號圖片</span>
         <input type="file" accept="image/png,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
       </label>
@@ -115,6 +129,7 @@ export function CustomTitles() {
       <ul className={frameStyles.list}>{resource.data.map((title) => <li key={title.id} className={frameStyles.item}>
         <button type="button" className={`${frameStyles.row} ${styles.entry}`} aria-expanded={selected === title.id} aria-controls={`title-editor-${title.id}`} onClick={() => { setSelected(selected === title.id ? null : title.id); setNotice(''); }}>
           <TitleBadge title={customTitleRef(title)} className={styles.thumb} />
+          <strong>{title.name}</strong>
           <span className={`${frameStyles.status} ${styles.status}`}>{title.enabled ? '啟用中' : '已停用'}</span>
           <span>{selected === title.id ? '收合' : '編輯'}</span>
         </button>

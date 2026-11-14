@@ -54,6 +54,29 @@ async function player(name: string) {
 }
 
 describe('稱號管理', () => {
+  it('稱號可命名與改名，商城及會員列表同步名稱，拒絕空白與過長名稱', async () => {
+    const admin = await login();
+    const created = await admin.post(base).field('name', '  星際冠軍  ').attach('image', png, 'title.png').expect(201);
+    remember(created.body);
+    expect(created.body.name).toBe('星際冠軍');
+    const url = `${base}/${created.body.id}`;
+    for (const name of ['', '  ', '字'.repeat(41)]) {
+      await admin.patch(url).send({ name }).expect(400);
+      await admin.post(base).field('name', name).attach('image', png, 'title.png').expect(400);
+    }
+    const receiver = await player('稱號命名收件人');
+    await admin.put(`${url}/recipients/${receiver.id}`).expect(200);
+    await admin.patch(url).send({ name: '銀河冠軍' }).expect(200);
+    const listed = await admin.get(base).expect(200);
+    expect(listed.body.find((title: { id: string }) => title.id === created.body.id).name).toBe('銀河冠軍');
+    const choices = await admin.get('/api/staff/product-decorations').expect(200);
+    expect(choices.body.titles.find((title: { id: string }) => title.id === created.body.id).name).toBe('銀河冠軍');
+    const me = await receiver.agent.get('/api/members/me').expect(200);
+    expect(me.body.customTitles.find((title: { id: string }) => title.id === created.body.id).name).toBe('銀河冠軍');
+    const desk = await login('staff');
+    await desk.patch(url).send({ name: '不能改名' }).expect(403);
+  });
+
   it('只有管理員可以建立，而且必須上傳稱號圖片', async () => {
     await request(app).get(base).expect(401);
     await request(app).post(base).attach('image', png, 'title.png').expect(401);
@@ -69,13 +92,13 @@ describe('稱號管理', () => {
     const created = await admin.post(base).attach('image', png, 'title.png').expect(201);
     remember(created.body);
     expect(created.body).toMatchObject({ enabled: true, animatedUrl: null });
-    expect(created.body).not.toHaveProperty('name');
+    expect(created.body.name).toBe('自訂稱號');
     expect(created.body).not.toHaveProperty('category');
     expect(created.body).not.toHaveProperty('tier');
     expect(created.body.staticUrl).toMatch(/\.png$/);
     expect(created.body.id).toMatch(/^title-/);
     await admin.patch(`${base}/missing`).send({ enabled: false }).expect(404);
-    await admin.patch(`${base}/${created.body.id}`).send({ name: '不能改名' }).expect(400);
+    await admin.patch(`${base}/${created.body.id}`).send({ category: 'placing' }).expect(400);
   });
 
   it('可停用、上傳橫向 GIF 並產生靜態圖、換圖，不合格圖片不留檔', async () => {

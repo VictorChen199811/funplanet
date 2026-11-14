@@ -430,6 +430,7 @@ export interface TitleBoard {
 
 /** 管理員上傳、發送給指定會員的稱號。畫面只顯示圖片。 */
 export interface CustomTitleConfig {
+  name: string;
   id: string;
   enabled: boolean;
   staticUrl: string;
