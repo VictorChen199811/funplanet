@@ -16,12 +16,12 @@ export function RankZeroSetting({ seasonId }: { seasonId: number }) {
   const save = useAction(async (player: Player | null) => {
     const next = await put<Setting>(path, { userId: player?.id ?? null });
     setting.setData(next);
-    setNotice(player ? `已設定 ${player.displayName} 為第 0 名` : '已取消第 0 名，恢復積分排名');
+    setNotice(player ? `已設定 ${player.displayName} 為展示選手` : '已取消特別展示');
   });
 
   return <fieldset className="form-grid">
-    <legend className="field-label">第 0 名玩家</legend>
-    <p className="field-hint">此賽季可指定一位玩家置頂顯示第 0 名，即使尚無積分也會顯示。只改變顯示位置與名次，其他玩家保留原始名次，季後賽資格仍依實際積分排名計算。此設定獨立儲存。</p>
+    <legend className="field-label">指定展示選手</legend>
+    <p className="field-hint">此賽季可指定一位選手，於排行榜上方的「特別展示」區獨立呈現，即使尚無積分也會顯示。保留實際積分，不影響正式排名與晉級資格。此設定獨立儲存。</p>
     {setting.loading && <Loading />}
     {setting.error && <ErrorNote message={setting.error} onRetry={setting.reload} />}
     {setting.data && <p>目前設定：{setting.data.player ? `${setting.data.player.displayName}（${setting.data.player.memberNo}）` : '未指定'}</p>}
@@ -34,7 +34,7 @@ export function RankZeroSetting({ seasonId }: { seasonId: number }) {
           }} />
       </label>
       <button type="button" className="btn btn-outline btn-small" disabled={!search.trim()} onClick={() => setQuery(search.trim())}>搜尋</button>
-      {setting.data?.player && <button type="button" className="btn-link" disabled={save.pending} onClick={() => void save.run(null)}>取消第 0 名</button>}
+      {setting.data?.player && <button type="button" className="btn-link" disabled={save.pending} onClick={() => void save.run(null)}>取消特別展示</button>}
     </div>
     {query && results.loading && <Loading />}
     {query && results.error && <ErrorNote message={results.error} onRetry={results.reload} />}
@@ -43,7 +43,7 @@ export function RankZeroSetting({ seasonId }: { seasonId: number }) {
       <ul>{results.data.map((player) => <li key={player.id} className="cluster">
         <span>{player.displayName}（{player.memberNo}）</span>
         <button type="button" className="btn-link" disabled={save.pending || !setting.data || player.id === setting.data.player?.id}
-          onClick={() => void save.run(player)}>{player.id === setting.data?.player?.id ? '目前第 0 名' : '指定為第 0 名'}</button>
+          onClick={() => void save.run(player)}>{player.id === setting.data?.player?.id ? '目前展示選手' : '指定為展示選手'}</button>
       </li>)}</ul>
     </>}
     {save.error && <ErrorNote message={save.error} />}
