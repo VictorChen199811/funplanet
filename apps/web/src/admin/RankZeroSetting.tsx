@@ -21,7 +21,7 @@ export function RankZeroSetting({ seasonId }: { seasonId: number }) {
 
   return <fieldset className="form-grid">
     <legend className="field-label">指定展示選手</legend>
-    <p className="field-hint">此賽季可指定一位選手，於排行榜上方的「特別展示」區獨立呈現，即使尚無積分也會顯示。保留實際積分，不影響正式排名與晉級資格。此設定獨立儲存。</p>
+    <p className="field-hint">此賽季可指定一位選手，於排行榜上方的「特別展示」區獨立呈現，即使尚無積分也會顯示。保留實際積分，但不參與個人正式排名與個人晉級資格；其他選手重新計算名次。此設定獨立儲存。</p>
     {setting.loading && <Loading />}
     {setting.error && <ErrorNote message={setting.error} onRetry={setting.reload} />}
     {setting.data && <p>目前設定：{setting.data.player ? `${setting.data.player.displayName}（${setting.data.player.memberNo}）` : '未指定'}</p>}

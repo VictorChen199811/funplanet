@@ -291,7 +291,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       {kind === 'players' && featured && (
         <section className={styles.featured} aria-labelledby="featured-player-title">
           <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>
-          <p className={styles.featuredNote}>本賽季指定展示選手，同時參與下方正式排名，依實際積分計算名次與晉級資格。</p>
+          <p className={styles.featuredNote}>本賽季指定展示選手，保留實際積分，不參與個人正式排名與個人晉級資格。</p>
           <FeaturedPlayer player={featured} mineId={member?.id} />
         </section>
       )}
