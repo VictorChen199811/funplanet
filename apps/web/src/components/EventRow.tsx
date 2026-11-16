@@ -1,3 +1,4 @@
+import { EventThumbnail } from './EventThumbnail';
 import { FORMAT_LABELS, type EventSummary } from '@funplanet/shared';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -10,12 +11,11 @@ export function EventRow({ event, href = `/events/${event.id}`, extra }: { event
   return (
     <li>
       <Link to={href} className={ended ? styles.rowEnded : styles.row}>
-        <time className={`${styles.time} num`} dateTime={event.startsAt}>
-          {formatTime(event.startsAt)}
-        </time>
+        <span className={styles.thumbnail}><EventThumbnail url={event.coverUrl} /></span>
         <span className={styles.body}>
           <span className={styles.name}>{event.name}</span>
           <span className={styles.meta}>
+            <time className="num" dateTime={event.startsAt}>{formatTime(event.startsAt)}</time>
             <StatusMark state={event.state} />
             <span>{FORMAT_LABELS[event.format]}</span>
             <span>{formatFee(event.entryFee)}</span>

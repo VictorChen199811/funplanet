@@ -204,6 +204,13 @@
       "when": 1794040000000,
       "tag": "0028_custom_title_names",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794050000000,
+      "tag": "0029_event_points",
+      "breakpoints": true
     }
   ]
 }

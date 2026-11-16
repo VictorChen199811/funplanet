@@ -2,8 +2,8 @@
   display: grid;
   grid-template-columns: 5.25rem minmax(0, 1fr);
   grid-template-areas:
-    'time body'
-    'time seats';
+    'thumbnail body'
+    'thumbnail seats';
   column-gap: var(--space-4);
   row-gap: 2px;
   padding: var(--space-4) 0;
@@ -43,16 +43,11 @@
   color: var(--gray);
 }
 
-.time {
-  grid-area: time;
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--ink);
-  letter-spacing: -0.01em;
+.thumbnail {
+  grid-area: thumbnail;
+  align-self: start;
 }
 
-.rowEnded .time,
 .rowEnded .name {
   color: var(--gray);
 }
@@ -85,13 +80,10 @@
 @media (min-width: 640px) {
   .row {
     grid-template-columns: 6rem minmax(0, 1fr) auto;
-    grid-template-areas: 'time body seats';
+    grid-template-areas: 'thumbnail body seats';
     column-gap: var(--space-5);
     padding: var(--space-4) 0;
     align-items: center;
   }
 
-  .time {
-    font-size: var(--fs-xl);
-  }
 }

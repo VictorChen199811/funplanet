@@ -383,3 +383,79 @@
     font-size: var(--fs-xl);
   }
 }
+
+/* 賽事表單：欄位靠上對齊，整段設定獨占一列。 */
+.main .eventForm {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.eventForm > *,
+.eventForm :global(.field) {
+  min-width: 0;
+  align-content: start;
+}
+
+.eventForm > fieldset {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.pointsEditor {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+}
+
+.pointsEditor > * + * {
+  margin-top: var(--space-4);
+}
+
+.pointsBand {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-4);
+}
+
+.pointsHeading,
+.pointsActions,
+.pointsRange {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  align-items: center;
+}
+
+.pointsHeading {
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.pointsRange {
+  align-items: end;
+  margin-bottom: var(--space-4);
+}
+
+.pointsRange > :global(.field) {
+  width: 9rem;
+}
+
+.pointsRange > :global(.check) {
+  min-height: 44px;
+}
+
+.pointsRanks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: var(--space-3);
+}
+
+.pointsActions {
+  margin-top: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+@media (min-width: 768px) {
+  .main .eventForm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

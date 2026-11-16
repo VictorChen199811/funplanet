@@ -1,3 +1,4 @@
+import { EventThumbnail } from './EventThumbnail';
 import { MatchIdentity } from './MatchIdentity';
 import { FORMAT_LABELS, matchLabel, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
@@ -53,12 +54,11 @@ function Peek({ event }: { event: EventSummary }) {
   return (
     <Link to={`/events/${event.id}`} className={styles.event}>
       <span className={styles.head}>
-        <time className={`${styles.time} num`} dateTime={event.startsAt}>
-          {formatTime(event.startsAt)}
-        </time>
+        <span className={styles.thumbnail}><EventThumbnail url={event.coverUrl} /></span>
         <span className={styles.identity}>
           <span className={styles.name}>{event.name}</span>
           <span className={styles.meta}>
+            <time className="num" dateTime={event.startsAt}>{formatTime(event.startsAt)}</time>
             <span className={styles.liveMark}>
               <span className={styles.dot} aria-hidden="true" />
               進行中
