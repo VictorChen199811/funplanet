@@ -39,7 +39,7 @@ import {
 } from '@funplanet/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { entries, events, matches, scores, seasons, staffAccounts, users } from '../db/schema.js';
+import { entries, events, matches, scores, staffAccounts, users } from '../db/schema.js';
 import type { StaffUser } from '../auth/session.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { entriesByIds, lockEvent, toEntryState } from './events.js';
@@ -572,8 +572,7 @@ export async function finishEvent(eventId: number) {
       main: inStage(rows, 'main').map(toResult),
       playoff: inStage(rows, 'playoff').map(toResult),
     });
-    const season = event.seasonId ? (await tx.select().from(seasons).where(eq(seasons.id, event.seasonId)))[0] : undefined;
-    const rule = normalizePointsRule(season?.pointsRule);
+    const rule = normalizePointsRule(event.pointsRule);
     const owners = new Map(
       (await tx.select({ id: entries.id, userId: entries.userId }).from(entries).where(inArray(entries.id, participants))).map(
         (r) => [r.id, r.userId] as const,

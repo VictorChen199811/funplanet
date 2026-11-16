@@ -34,15 +34,8 @@ export async function seedDemoData(options: { reset?: boolean } = {}): Promise<b
       name: '星環賽季',
       startsAt: monthStart,
       endsAt: monthEnd,
-      announcement: '每場賽事依完賽人數套用對應檔的名次積分：20 人以下冠軍 3／亞軍 1；21–40 人冠軍 5／亞軍 3／季軍 2；41 人以上冠軍 10／亞軍 5／季軍 3。戰隊積分為隊員得分總和。',
+      announcement: '每場賽事依各自設定的積分規則結算。戰隊積分為隊員得分總和。',
       qualifiers: { individual: 6, team: 4 },
-      pointsRule: {
-        bands: [
-          { maxParticipants: 20, table: [3, 1] },
-          { maxParticipants: 40, table: [5, 3, 2] },
-          { maxParticipants: null, table: [10, 5, 3] },
-        ],
-      },
     })
     .returning();
 

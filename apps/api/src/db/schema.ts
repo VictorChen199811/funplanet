@@ -64,7 +64,6 @@ export const seasons = pgTable('seasons', {
   rankingPath: text('ranking_path'),
   rankZeroUserId: integer('rank_zero_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
-  pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
   createdAt: createdAt(),
 });
 
@@ -155,6 +154,7 @@ export const events = pgTable(
       .notNull()
       .references(() => venues.id),
     seasonId: integer('season_id').references(() => seasons.id),
+    pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
     startsAt: ts('starts_at').notNull(),
     state: text('state').$type<EventState>().notNull().default('draft'),
     format: text('format').$type<EventFormat>().notNull().default('single_elimination'),
