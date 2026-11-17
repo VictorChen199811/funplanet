@@ -452,7 +452,7 @@ staffRouter.post(
 staffRouter.post(
   '/events/:id/check-in',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'staff');
+    const staff = requireStaff(req, 'referee');
     const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
     const userId = verifyCheckInCode(body.code);
     if (userId === null) throw badRequest('無法辨識這個報到碼，請選手重新整理後再掃');
@@ -469,7 +469,7 @@ async function entryEventId(entryId: number): Promise<number> {
 staffRouter.post(
   '/entries/:id/check-in',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'staff');
+    const staff = requireStaff(req, 'referee');
     const id = idParam(req);
     await checkInByEntry(id, staff.id);
     res.json(await getStaffEventDetail(await entryEventId(id)));

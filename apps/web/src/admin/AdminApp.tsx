@@ -254,7 +254,7 @@ export default function AdminApp() {
           <Route path="events/new" element={<Guard role="staff"><EventForm /></Guard>} />
           <Route path="events/:id" element={<ManageEvent />} />
           <Route path="events/:id/edit" element={<Guard role="staff"><EventForm /></Guard>} />
-          <Route path="events/:id/scan" element={<Guard role="staff"><Scan /></Guard>} />
+          <Route path="events/:id/scan" element={<Guard role="referee"><Scan /></Guard>} />
           <Route path="members" element={<Guard role="staff"><Members /></Guard>} />
           <Route path="players" element={<Navigate to="/admin/members" replace />} />
           <Route path="teams" element={<Guard role="staff"><Teams /></Guard>} />

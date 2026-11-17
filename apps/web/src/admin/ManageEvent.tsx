@@ -144,10 +144,10 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
         </td>
       )}
       <td>
-        {can('staff') && active && (e.state === 'check_in' || e.state === 'registration') && (
+        {can('referee') && active && beforeStart && (
           <div className={styles.rowActions}>
             {entry.checkedInAt ? (
-              beforeStart && (
+              can('staff') && beforeStart && (
                 <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('undo-check-in')}>
                   撤銷報到
                 </button>
@@ -157,12 +157,12 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
                 報到
               </button>
             )}
-            {beforeStart && entry.status === 'confirmed' && (
+            {can('staff') && beforeStart && entry.status === 'confirmed' && (
               <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('reserve', { reserved: !entry.reserved })}>
                 {entry.reserved ? '取消保留' : '保留席位'}
               </button>
             )}
-            {beforeStart &&
+            {can('staff') && beforeStart &&
               (confirm ? (
                 <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => run('cancel')}>
                   確定取消報名
@@ -458,7 +458,7 @@ export function ManageEvent() {
       <div className="cluster" style={{ marginTop: 'var(--space-3)' }}>
         {staff && e.state !== 'finished' && e.state !== 'cancelled' && <Link to={`/admin/events/${e.id}/edit`}>編輯賽事</Link>}
         {e.state !== 'draft' && <Link to={`/events/${e.id}`}>選手看到的頁面</Link>}
-        {staff && (e.state === 'registration' || e.state === 'check_in') && (
+        {can('referee') && (e.state === 'registration' || e.state === 'check_in') && (
           <Link className="btn" to={`/admin/events/${e.id}/scan`}>
             掃碼報到
           </Link>

@@ -112,6 +112,44 @@ describe('工作人員權限', () => {
     await ref.get('/api/staff/accounts').expect(403);
   });
 
+  it('裁判可從名單與報到碼幫正取、候補報到，仍不能管理報名或賽事', async () => {
+    const eventId = await openEvent(1);
+    const ref = await staff('ref1');
+    const first = await member('正取選手');
+    const second = await member('候補選手');
+    const registered = await first.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const entryId = registered.body.myEntries[0].id;
+    await second.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const me = await second.get('/api/members/me').expect(200);
+    const code = checkInCode(me.body.id);
+
+    await request(app).post(`/api/staff/entries/${entryId}/check-in`).expect(401);
+    await first.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(401);
+    await ref.get(`/api/staff/events/${eventId}`).expect(200);
+    const checked = await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(200);
+    expect(checked.body.entries.find((e: { id: number }) => e.id === entryId).checkedInAt).toBeTruthy();
+    const [saved] = await db.select().from(entries).where(eq(entries.id, entryId));
+    const [refAccount] = await db.select().from(staffAccounts).where(eq(staffAccounts.username, 'ref1'));
+    expect(saved!.checkedInBy).toBe(refAccount!.id);
+
+    await db.update(events).set({ state: 'check_in' }).where(eq(events.id, eventId));
+    const scanned = await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(200);
+    expect(scanned.body).toMatchObject({ status: 'waitlisted', checkedInCount: 1, alreadyCheckedIn: false });
+    const repeated = await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(200);
+    expect(repeated.body).toMatchObject({ checkedInCount: 0, alreadyCheckedIn: true });
+    await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code: 'FP1.1.forged' }).expect(400);
+
+    await ref.post(`/api/staff/entries/${entryId}/undo-check-in`).expect(403);
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(403);
+    await ref.post(`/api/staff/entries/${entryId}/cancel`).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id }).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/start`).expect(403);
+
+    await db.update(events).set({ state: 'running' }).where(eq(events.id, eventId));
+    await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(400);
+    await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(400);
+  });
+
   it('錯誤密碼不能登入', async () => {
     await request(app).post('/api/staff/auth/login').send({ username: 'admin', password: 'wrong' }).expect(401);
   });
