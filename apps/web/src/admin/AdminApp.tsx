@@ -85,7 +85,7 @@ function ChangePassword({ forced, onDone }: { forced: boolean; onDone: (me: Staf
         </>
       )}
       <form
-        className="form-grid"
+        className={styles.passwordForm}
         onSubmit={async (e) => {
           e.preventDefault();
           if (mismatch) return;
@@ -109,16 +109,17 @@ function ChangePassword({ forced, onDone }: { forced: boolean; onDone: (me: Staf
         </label>
         <label className="field">
           <span className="field-label">新密碼</span>
-          <span className="field-hint">至少 10 個字元。</span>
           <input
             className="input"
             type="password"
             autoComplete="new-password"
+            aria-describedby="staff-password-hint"
             minLength={10}
             value={form.newPassword}
             required
             onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
           />
+          <span id="staff-password-hint" className="field-hint">至少 10 個字元。</span>
         </label>
         <label className="field">
           <span className="field-label">再輸入一次新密碼</span>
