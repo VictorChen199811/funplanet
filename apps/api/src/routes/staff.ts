@@ -30,6 +30,7 @@ import { addEventPhotos, deleteEventPhoto, eventEntries, getEventRow, getStaffEv
 import {
   addScore,
   canFinish,
+  cancelMatch,
   completeMatch,
   deleteScore,
   finishEvent,
@@ -137,7 +138,7 @@ staffRouter.post(
     const staff = req.staff;
     if (!staff) throw unauthorized('請先登入工作人員帳號');
     const body = parse(
-      z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(10, '新密碼至少 10 個字元').max(200) }),
+      z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8, '新密碼至少 8 個字元').max(200) }),
       req.body,
     );
     if (!(await verifyPassword(body.currentPassword, staff.passwordHash))) throw badRequest('目前密碼不正確');
@@ -513,7 +514,7 @@ staffRouter.get(
     const date = q.date ?? taipeiDate();
     const venue = await siteVenue();
     if (!venue) throw notFound('尚未設定場地');
-    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled');
+    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled' && e.state !== 'running');
     const [, month, day] = date.split('-');
     const lines = [`FUNPLANET ${Number(month)}/${Number(day)} 今日賽事`, ''];
     if (list.length === 0) lines.push('今日暫無賽事');
@@ -639,6 +640,16 @@ staffRouter.post(
     const staff = requireStaff(req);
     const id = idParam(req);
     await reopenMatch(id, staff);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/cancel',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await cancelMatch(id, staff);
     res.json(await getMatchDetail(id, staff));
   }),
 );

@@ -5,6 +5,7 @@ import { patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { useStaff } from './staff';
 import styles from './admin.module.css';
+import accountStyles from './Accounts.module.css';
 
 interface Account {
   id: number;
@@ -33,9 +34,11 @@ function RoleSelect({ value, onChange, disabled, label }: { value: StaffRole; on
 }
 
 export function Accounts() {
-  const { me } = useStaff();
+  const { me, setMe } = useStaff();
   const list = useResource<Account[]>('/staff/accounts');
   const [form, setForm] = useState<{ username: string; displayName: string; role: StaffRole }>({ username: '', displayName: '', role: 'referee' });
+  const [editingName, setEditingName] = useState<{ id: number; value: string } | null>(null);
+  const [nameNotice, setNameNotice] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   const create = useAction(() => post<Issued>('/staff/accounts', form));
   const update = useAction((id: number, body: Partial<Account>) => patch<Account>(`/staff/accounts/${id}`, body));
@@ -104,10 +107,11 @@ export function Accounts() {
       {create.error && <ErrorNote message={create.error} />}
       {(update.error || reset.error) && <ErrorNote message={(update.error ?? reset.error)!} />}
 
+      {nameNotice && <p className="notice" role="status">{nameNotice}</p>}
       {list.loading && !list.data && <Loading />}
       {list.data && (
         <div className="table-scroll table-stack">
-          <table className="table">
+          <table className={`table ${accountStyles.accountsTable}`}>
             <thead>
               <tr>
                 <th scope="col">帳號</th>
@@ -127,8 +131,42 @@ export function Accounts() {
                     <td className="num" data-label="帳號">
                       {a.username}
                     </td>
-                    <td data-label="名稱">{a.displayName}</td>
-                    <td data-label="權限">
+                    <td data-label="名稱">
+                      {editingName?.id === a.id ? (
+                        <form className={accountStyles.nameForm} onSubmit={async (event) => {
+                          event.preventDefault();
+                          const displayName = editingName.value.trim();
+                          if (!displayName || update.pending) return;
+                          const updated = await update.run(a.id, { displayName });
+                          if (!updated) return;
+                          list.setData(list.data!.map((account) => account.id === updated.id ? updated : account));
+                          if (self) setMe({ ...me, displayName: updated.displayName });
+                          setIssued((previous) => previous?.account.id === updated.id ? { ...previous, account: updated } : previous);
+                          setEditingName(null);
+                          setNameNotice(`已更新「${updated.displayName}」的名稱。`);
+                        }}>
+                          <label className="field">
+                            <span className="visually-hidden">{a.username} 的顯示名稱</span>
+                            <input className="input" value={editingName.value} required maxLength={24} autoFocus disabled={update.pending}
+                              onChange={(event) => setEditingName({ id: a.id, value: event.target.value })} />
+                          </label>
+                          <div className={accountStyles.nameActions}>
+                            <button type="submit" className="btn-link" disabled={update.pending || !editingName.value.trim()}>儲存</button>
+                            <button type="button" className="btn-link" disabled={update.pending} onClick={() => { setEditingName(null); update.setError(null); }}>取消</button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className={accountStyles.nameActions}>
+                          <span className={accountStyles.nameText}>{a.displayName}</span>
+                          <button type="button" className="btn-link" aria-label={`編輯 ${a.username} 的名稱`}
+                            disabled={update.pending || editingName !== null}
+                            onClick={() => { setEditingName({ id: a.id, value: a.displayName }); setNameNotice(null); update.setError(null); }}>
+                            編輯
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                    <td data-label="權限" className={accountStyles.roleCell}>
                       <RoleSelect label={`${a.displayName} 的權限`} value={a.role} disabled={self || update.pending} onChange={(role) => apply(a.id, { role })} />
                     </td>
                     <td data-label="狀態">{!a.active ? '已停用' : a.mustChangePassword ? '尚未設定密碼' : '使用中'}</td>

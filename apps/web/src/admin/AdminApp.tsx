@@ -114,12 +114,12 @@ function ChangePassword({ forced, onDone }: { forced: boolean; onDone: (me: Staf
             type="password"
             autoComplete="new-password"
             aria-describedby="staff-password-hint"
-            minLength={10}
+            minLength={8}
             value={form.newPassword}
             required
             onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
           />
-          <span id="staff-password-hint" className="field-hint">至少 10 個字元。</span>
+          <span id="staff-password-hint" className="field-hint">至少 8 個字元。</span>
         </label>
         <label className="field">
           <span className="field-label">再輸入一次新密碼</span>

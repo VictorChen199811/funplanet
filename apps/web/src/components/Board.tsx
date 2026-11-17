@@ -41,11 +41,17 @@ export function MatchCard({ match, href, final = false }: { match: MatchView; hr
   const body = (
     <>
       {match.isBye ? (
-        <span className={styles.winner}>
-          <RowBar player={match.player1} />
-          <MatchIdentity player={match.player1} hideBar avatar={36} />
-          <span className={styles.bye}>輪空晉級</span>
-        </span>
+        <>
+          <span className={styles.winner}>
+            <RowBar player={match.player1} />
+            <MatchIdentity player={match.player1} hideBar avatar={36} />
+            <span className={styles.byeNote}>晉級</span>
+          </span>
+          <span className={styles.loser}>
+            <span className={styles.byeSlot} aria-hidden="true" />
+            <span className={styles.byeName}>輪空</span>
+          </span>
+        </>
       ) : (
         <>
           <Side player={match.player1} score={match.score1} won={done && match.winnerEntryId === match.player1?.entryId} done={done} />

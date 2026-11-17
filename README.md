@@ -189,4 +189,4 @@ Demo 第一次啟動會自動 migration 並灌入種子資料。
 pnpm staff:create <帳號> [顯示名稱] [admin|staff|referee]
 ```
 
-想自己指定第一組密碼時，在服務第一次啟動前設 `INITIAL_ADMIN_PASSWORD`（至少 10 個字元）。Google 登入與推播可之後在服務的環境變數補上 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`。Google 重新導向 URI 用正式網址：`https://<正式網域>/api/members/google/callback`。
+想自己指定第一組密碼時，在服務第一次啟動前設 `INITIAL_ADMIN_PASSWORD`（至少 8 個字元）。Google 登入與推播可之後在服務的環境變數補上 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`。Google 重新導向 URI 用正式網址：`https://<正式網域>/api/members/google/callback`。

@@ -155,6 +155,15 @@ describe('工作人員權限', () => {
     await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(400);
   });
 
+  it('新密碼至少 8 碼，7 碼拒絕且 8 碼可以登入', async () => {
+    const admin = await staff('admin');
+    const rejected = await admin.post('/api/staff/auth/password').send({ currentPassword: PASSWORD, newPassword: 'abc1234' }).expect(400);
+    expect(rejected.body.error).toContain('新密碼至少 8 個字元');
+    await admin.post('/api/staff/auth/password').send({ currentPassword: PASSWORD, newPassword: 'abc12345' }).expect(200);
+    await request(app).post('/api/staff/auth/login').send({ username: 'admin', password: 'abc12345' }).expect(200);
+    await request(app).post('/api/staff/auth/login').send({ username: 'admin', password: PASSWORD }).expect(401);
+  });
+
   it('裁判可開始比賽，開賽後不能取消報到或再次開賽', async () => {
     const eventId = await openEvent(2);
     const ref = await staff('ref1');
@@ -328,6 +337,27 @@ describe('比賽當天', () => {
     const done = await ref.post(`/api/staff/matches/${m1.id}/complete`).expect(200);
     expect(done.body.winnerEntryId).toBe(m1.player1.entryId);
     expect(done.body.canCorrect).toBe(true);
+
+    // 取消已完賽的判分：勝負與得分全清，回到等待裁判，再重新判一次
+    const cancelled = await ref.post(`/api/staff/matches/${m1.id}/cancel`).expect(200);
+    expect(cancelled.body.winnerEntryId).toBeNull();
+    expect(cancelled.body.status).toBe('ready');
+    expect(cancelled.body.score1 + cancelled.body.score2).toBe(0);
+    expect(cancelled.body.scores).toHaveLength(0);
+    expect(cancelled.body.lockedByStaffId).toBeNull();
+    await ref.post(`/api/staff/matches/${m1.id}/cancel`).expect(400);
+
+    // 判分中取消：解除接手並清空比分
+    await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
+    await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player2.entryId, finish: 'spin' }).expect(201);
+    const liveCancel = await ref.post(`/api/staff/matches/${m1.id}/cancel`).expect(200);
+    expect(liveCancel.body.status).toBe('ready');
+    expect(liveCancel.body.scores).toHaveLength(0);
+
+    await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
+    await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'xtreme' }).expect(201);
+    await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'burst' }).expect(201);
+    await ref.post(`/api/staff/matches/${m1.id}/complete`).expect(200);
 
     await ref.post(`/api/staff/matches/${m2.id}/take`).expect(200);
     await ref.post(`/api/staff/matches/${m2.id}/scores`).send({ entryId: m2.player2.entryId, finish: 'xtreme' }).expect(201);

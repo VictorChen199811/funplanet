@@ -14,7 +14,7 @@
 .round {
   display: flex;
   flex-direction: column;
-  width: calc(10.5rem * var(--board-scale, 1));
+  width: calc(14rem * var(--board-scale, 1));
 }
 
 .roundTitle {
@@ -40,12 +40,27 @@
 
 .card {
   display: grid;
-  gap: calc(2px * var(--board-scale, 1));
+  gap: calc(var(--space-2) * var(--board-scale, 1));
   padding: calc(var(--space-2) * var(--board-scale, 1)) calc(var(--space-3) * var(--board-scale, 1));
-  border-left: calc(2px * var(--board-scale, 1)) solid var(--line);
+  /* 卡片底色把同一組對戰框在一起 */
+  background: var(--hull, rgb(10 16 32 / 78%));
+  border: 1px solid var(--line);
+  border-left: calc(3px * var(--board-scale, 1)) solid var(--line);
+  border-radius: calc(8px * var(--board-scale, 1));
   color: var(--text);
   text-decoration: none;
   font-size: calc(var(--fs-sm) * var(--board-scale, 1));
+}
+
+/* 兩位選手之間的分隔線 */
+.card > :is(.side, .winner, .loser) + :is(.side, .winner, .loser)::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--space-2) * var(--board-scale, 1) / -2);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line);
 }
 
 .cardFinal {
@@ -74,10 +89,11 @@ a.cardFinal:hover {
 .cardLive::before {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(-2px * var(--board-scale, 1));
-  width: calc(2px * var(--board-scale, 1));
+  top: -1px;
+  bottom: -1px;
+  left: calc(-3px * var(--board-scale, 1));
+  width: calc(3px * var(--board-scale, 1));
+  border-radius: calc(8px * var(--board-scale, 1)) 0 0 calc(8px * var(--board-scale, 1));
   background: var(--live);
   animation: breathe 1.6s ease-in-out infinite;
 }
@@ -91,7 +107,10 @@ a.cardFinal:hover {
   align-items: center;
   gap: calc(var(--space-3) * var(--board-scale, 1));
   min-width: 0;
-  overflow: hidden;
+  /* 每列同高同留白：有沒有姓名條都對齊，條上的邊框特效也落在名字外圍 */
+  min-height: calc(60px + 8px * var(--board-scale, 1));
+  padding-block: calc(4px * var(--board-scale, 1));
+  isolation: isolate;
 }
 
 .rowBar {
@@ -106,8 +125,20 @@ a.cardFinal:hover {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  object-position: left center;
+  /* 姓名條比例不一（6:1、8:1…），鋪滿整列才不會變成一條細帶壓在名字或分數上 */
+  object-fit: cover;
+  object-position: center;
+}
+
+/* 分數疊在姓名條上時加深底，淺色條也看得清楚（留白與一般列相同，數字才會對齊） */
+.rowBar ~ .score {
+  border-radius: calc(4px * var(--board-scale, 1));
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+}
+
+.rowBar ~ * {
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
 }
 
 .side > :not(.rowBar),
@@ -135,11 +166,26 @@ a.cardFinal:hover {
 .score {
   flex-shrink: 0;
   min-width: 1.5em;
+  padding: 0 calc(6px * var(--board-scale, 1));
+  box-sizing: content-box;
   line-height: calc(24px * var(--board-scale, 1));
   text-align: right;
 }
 
-.bye {
+.byeSlot {
+  /* 頭像框保留 60px，名字與頭像間距較列間距小；扣回差距讓「輪空」與上一列名字對齊 */
+  flex: none;
+  width: calc(60px + 4px * var(--board-scale, 1) - var(--space-3) * var(--board-scale, 1));
+}
+
+.byeName {
+  flex: 1;
+  min-width: 0;
+  color: var(--gray);
+  font-weight: 400;
+}
+
+.byeNote {
   flex-shrink: 0;
   font-weight: 400;
   color: var(--gray);
@@ -187,7 +233,7 @@ a.cardFinal:hover {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(11rem * var(--board-scale, 1)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(14rem * var(--board-scale, 1))), 1fr));
   gap: calc(var(--space-3) * var(--board-scale, 1)) calc(var(--space-4) * var(--board-scale, 1));
 }
 
@@ -198,6 +244,6 @@ a.cardFinal:hover {
   }
 
   .round {
-    width: calc(11.5rem * var(--board-scale, 1));
+    width: calc(15rem * var(--board-scale, 1));
   }
 }
