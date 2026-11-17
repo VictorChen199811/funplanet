@@ -7,11 +7,10 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
-import { cropTitleImage } from '../services/titleImages.js';
 import { badRequest, handle, parse } from '../http.js';
 import { deleteRankingBar, createRankingBar, getRankingBar, grantRankingBar, listRankingBars, rankingBarRecipients, updateRankingBar } from '../services/rankingBars.js';
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 2 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 1 } });
 const nameSchema = z.string().trim().min(1, '請填寫姓名條名稱').max(40, '名稱最多 40 字');
 const patchSchema = z.object({ enabled: z.boolean().optional(), name: nameSchema.optional() }).strict();
 
@@ -43,18 +42,17 @@ export async function validateRankingBarImage(buffer: Buffer): Promise<string> {
   }
 }
 
-async function saveImage(file: Express.Multer.File | undefined, crop: unknown, save: (assets: { staticPath: string; animatedPath: string | null }) => Promise<unknown>) {
+async function saveImage(file: Express.Multer.File | undefined, save: (assets: { staticPath: string; animatedPath: string | null }) => Promise<unknown>) {
   if (!file) throw badRequest('請上傳排名條圖片');
-  const buffer = await cropTitleImage(file.buffer, crop, 'bar');
-  const format = await validateRankingBarImage(buffer);
+  const format = await validateRankingBarImage(file.buffer);
   const animated = format === 'gif';
-  const staticBuffer = animated ? await sharp(buffer, { page: 0, pages: 1 }).png().toBuffer() : buffer;
+  const staticBuffer = animated ? await sharp(file.buffer, { page: 0, pages: 1 }).png().toBuffer() : file.buffer;
   const staticPath = `bar-${randomUUID()}.${animated ? 'png' : format}`;
   const animatedPath = animated ? `bar-${randomUUID()}.gif` : null;
   try {
     await mkdir(env.uploadDir, { recursive: true });
     await writeFile(path.join(env.uploadDir, staticPath), staticBuffer);
-    if (animatedPath) await writeFile(path.join(env.uploadDir, animatedPath), buffer);
+    if (animatedPath) await writeFile(path.join(env.uploadDir, animatedPath), file.buffer);
     return await save({ staticPath, animatedPath });
   } catch (error) {
     await cleanup([staticPath, animatedPath]);
@@ -65,7 +63,7 @@ async function saveImage(file: Express.Multer.File | undefined, crop: unknown, s
 staffRankingBarsRouter.post('/ranking-bars', upload.single('image'), handle(async (req, res) => {
   const staffId = requireStaff(req, 'admin').id;
   const { name } = parse(z.object({ name: nameSchema.default('姓名條') }), req.body);
-  const bar = await saveImage(req.file, req.body.crop, (assets) => createRankingBar(staffId, assets, name));
+  const bar = await saveImage(req.file, (assets) => createRankingBar(staffId, assets, name));
   res.status(201).json(bar);
 }));
 
@@ -76,7 +74,7 @@ staffRankingBarsRouter.patch('/ranking-bars/:id', handle(async (req, res) => {
 }));
 
 staffRankingBarsRouter.put('/ranking-bars/:id/assets', upload.single('image'), handle(async (req, res) => {
-  const bar = await saveImage(req.file, req.body.crop, async (assets) => {
+  const bar = await saveImage(req.file, async (assets) => {
     const result = await updateRankingBar(requireStaff(req, 'admin').id, String(req.params.id), assets);
     await cleanup([result.before.staticPath, result.before.animatedPath]);
     return result.bar;

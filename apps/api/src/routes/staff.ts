@@ -83,10 +83,6 @@ function taipeiDate(d = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(d);
 }
 
-function taipeiTime(d: Date): string {
-  return new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-}
-
 /* ---------- 登入 ---------- */
 
 const loginFailures = new Map<string, { count: number; until: number }>();
@@ -524,7 +520,11 @@ staffRouter.get(
     for (const e of list) {
       const open = e.capacity - e.confirmed;
       const seat = open > 0 ? `尚有 ${open} 個名額` : `已額滿，候補 ${e.waitlisted} 人`;
-      lines.push(`${taipeiTime(new Date(e.startsAt))} ${e.name}　正取 ${e.confirmed}/${e.capacity}　${seat}`);
+      lines.push(
+        `${e.name}　正取 ${e.confirmed}/${e.capacity}　${seat}`,
+        `報名連結：${env.publicUrl}/events/${e.id}`,
+      );
+      if (e !== list[list.length - 1]) lines.push('');
     }
     lines.push('', '名額已滿時依序候補，取消或未到會依候補順序補位。');
     res.json({ text: lines.join('\n'), date, events: list });
