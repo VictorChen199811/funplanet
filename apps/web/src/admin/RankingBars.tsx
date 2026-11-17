@@ -95,7 +95,7 @@ export function RankingBars() {
   };
   return (
     <>
-      <p className="page-lede">上傳姓名條圖片，發送給指定會員。會員配戴後，個人排名的整列會鋪上這張效果。</p>
+      <p className="page-lede">上傳姓名條圖片，發送給指定會員。會員配戴後，個人排名列會顯示這張效果，圖片等比例完整呈現，左右可留白。</p>
       <RankingBarPrompt />
       <p role="status" className={notice ? 'notice' : undefined}>{notice}</p>
       <div className={frameStyles.actions}><button className="btn" type="button" onClick={() => setCreating(!creating)}>{creating ? '取消新增' : '新增姓名條'}</button></div>

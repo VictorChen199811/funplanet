@@ -102,7 +102,7 @@ export function TitleImageInput({ onChange, kind = 'title' }: { onChange: (selec
             <img src={source.url} alt={`裁切後${label}預覽`} style={{ width: source.width * scale, height: source.height * scale, left: -view.left * scale, top: -view.top * scale }} />
           </span>
         </div>}
-        {kind === 'bar' && <p className="field-hint">圖片鋪滿排名整列；名字、頭像與分數顯示在圖片上方。</p>}
+        {kind === 'bar' && <p className="field-hint">姓名條等比例完整顯示，左右可留白；名字、頭像與分數顯示在圖片上方。</p>}
       </div>
     </>}
   </div>;
