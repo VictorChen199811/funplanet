@@ -165,7 +165,7 @@ function SeasonEditor({
             season={season}
             kind="poster"
             label="活動圖"
-            hint="顯示在前台「活動」頁。PNG、JPG 或 WebP，2MB 以內。"
+            hint="賽季活動圖存檔；前台公告請至「公告」設定。PNG、JPG 或 WebP，2MB 以內。"
             onChanged={(next) => onChanged?.(next)}
           />
           <SeasonImage

@@ -479,6 +479,13 @@ export function ManageEvent() {
 
       {(e.state === 'running' || e.state === 'finished') && <LiveBoard e={e} onFinished={res.setData} />}
 
+      {staff && ['draft', 'registration', 'check_in'].includes(e.state) && (
+        <section className="section">
+          <h2 className="section-title">代為報名</h2>
+          <AddPlayer e={e} onChange={res.setData} />
+        </section>
+      )}
+
       <section className="section">
         <div className="cluster">
           <h2 className="section-title">報名名單</h2>
@@ -513,13 +520,6 @@ export function ManageEvent() {
           </div>
         )}
       </section>
-
-      {staff && ['draft', 'registration', 'check_in'].includes(e.state) && (
-        <section className="section">
-          <h2 className="section-title">代為報名</h2>
-          <AddPlayer e={e} onChange={res.setData} />
-        </section>
-      )}
     </div>
   );
 }

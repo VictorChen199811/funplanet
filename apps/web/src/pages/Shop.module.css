@@ -79,11 +79,42 @@
 /* ---------- 商品 ---------- */
 
 .productFilters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  margin-bottom: var(--space-5);
+}
+
+.productOption {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
+  align-items: center;
+  justify-content: center;
+  gap: 4px var(--space-2);
+  min-height: 48px;
+  padding: var(--space-2) 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
 }
+
+.productOption:hover { background: var(--wash); }
+.productOption[aria-pressed='true'] {
+  border-color: var(--ion, var(--ink));
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 600;
+}
+.productOption:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.optionCount { font-size: var(--fs-xs); }
 
 .productHeading {
   display: grid;
@@ -250,7 +281,7 @@
 
 .missionCopy {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -263,11 +294,23 @@
 
 .missionName {
   font-size: var(--fs-md);
+  overflow-wrap: anywhere;
 }
 
 .missionPoints {
+  flex-shrink: 0;
+  font-size: var(--fs-lg);
   font-weight: 600;
-  color: var(--gold-deep);
+  color: var(--ink);
+}
+
+.missionUnit { font-size: var(--fs-xs); font-weight: 400; }
+.missionKind { font-size: var(--fs-xs); color: var(--text); }
+
+@media (max-width: 480px) {
+  .missionHead { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+  .missionWithImage { grid-template-columns: 4rem minmax(0, 1fr); }
+  .missionImage { width: 4rem; height: 4rem; }
 }
 
 .missionRule {
