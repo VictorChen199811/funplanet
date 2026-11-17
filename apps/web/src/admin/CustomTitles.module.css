@@ -39,3 +39,53 @@
 .status {
   margin-left: auto;
 }
+
+.imageInput {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cropCanvas {
+  position: relative;
+  width: min(100%, 360px);
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.cropCanvas > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cropWindow {
+  position: absolute;
+  border: 2px solid white;
+  outline: 1px solid black;
+  box-shadow: 0 0 0 2000px rgb(0 0 0 / 60%);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.cropControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.cropControls input {
+  width: 100%;
+}
+
+.cropPreview {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  flex: none;
+}
+
+.cropPreview img {
+  position: absolute;
+  max-width: none;
+}

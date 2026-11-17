@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
+import { cropTitleImage } from '../services/titleImages.js';
 import { badRequest, handle, parse } from '../http.js';
 import { deleteCustomTitle, createCustomTitle, customTitleRecipients, getCustomTitle, grantCustomTitle, listCustomTitles, updateCustomTitle } from '../services/customTitles.js';
 
@@ -42,17 +43,18 @@ export async function validateTitleImage(buffer: Buffer): Promise<string> {
   }
 }
 
-async function saveImage(file: Express.Multer.File | undefined, save: (assets: { staticPath: string; animatedPath: string | null }) => Promise<unknown>) {
+async function saveImage(file: Express.Multer.File | undefined, crop: unknown, save: (assets: { staticPath: string; animatedPath: string | null }) => Promise<unknown>) {
   if (!file) throw badRequest('請上傳稱號圖片');
-  const format = await validateTitleImage(file.buffer);
+  const buffer = await cropTitleImage(file.buffer, crop);
+  const format = await validateTitleImage(buffer);
   const animated = format === 'gif';
-  const staticBuffer = animated ? await sharp(file.buffer, { page: 0, pages: 1 }).png().toBuffer() : file.buffer;
+  const staticBuffer = animated ? await sharp(buffer, { page: 0, pages: 1 }).png().toBuffer() : buffer;
   const staticPath = `title-${randomUUID()}.${animated ? 'png' : format}`;
   const animatedPath = animated ? `title-${randomUUID()}.gif` : null;
   try {
     await mkdir(env.uploadDir, { recursive: true });
     await writeFile(path.join(env.uploadDir, staticPath), staticBuffer);
-    if (animatedPath) await writeFile(path.join(env.uploadDir, animatedPath), file.buffer);
+    if (animatedPath) await writeFile(path.join(env.uploadDir, animatedPath), buffer);
     return await save({ staticPath, animatedPath });
   } catch (error) {
     await cleanup([staticPath, animatedPath]);
@@ -63,7 +65,7 @@ async function saveImage(file: Express.Multer.File | undefined, save: (assets: {
 staffCustomTitlesRouter.post('/custom-titles', upload.single('image'), handle(async (req, res) => {
   const staffId = requireStaff(req, 'admin').id;
   const { name } = parse(z.object({ name: nameSchema.default('自訂稱號') }), req.body);
-  const title = await saveImage(req.file, (assets) => createCustomTitle(staffId, assets, name));
+  const title = await saveImage(req.file, req.body.crop, (assets) => createCustomTitle(staffId, assets, name));
   res.status(201).json(title);
 }));
 
@@ -75,7 +77,7 @@ staffCustomTitlesRouter.patch('/custom-titles/:id', handle(async (req, res) => {
 }));
 
 staffCustomTitlesRouter.put('/custom-titles/:id/assets', upload.single('image'), handle(async (req, res) => {
-  const title = await saveImage(req.file, async (assets) => {
+  const title = await saveImage(req.file, req.body.crop, async (assets) => {
     const result = await updateCustomTitle(requireStaff(req, 'admin').id, String(req.params.id), assets);
     await cleanup([result.before.staticPath, result.before.animatedPath]);
     return result.title;
