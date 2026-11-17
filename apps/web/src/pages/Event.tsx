@@ -315,6 +315,39 @@ function PrizeList({ prizes }: { prizes: EventPrize[] }) {
   );
 }
 
+
+type RosterRow = EventDetail['roster'][number];
+
+function RosterTable({ rows, caption, waitlisted = false }: { rows: RosterRow[]; caption: string; waitlisted?: boolean }) {
+  return (
+    <div className="table-scroll">
+      <table className={`table ${styles.roster}`}>
+        <caption className="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={styles.rosterNo}>
+              #
+            </th>
+            <th scope="col">暱稱</th>
+            <th scope="col">戰隊</th>
+            <th scope="col">報到狀態</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={r.entryId}>
+              <td className={`num muted ${styles.rosterNo}`}>{i + 1}</td>
+              <td>{r.name}</td>
+              <td className="muted">{r.teamName ?? '—'}</td>
+              <td>{waitlisted ? <span className="muted">候補中</span> : r.checkedIn ? <span className={styles.tag}>已報到</span> : <span className="muted">未報到</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function EventPage() {
   const { id } = useParams();
   const { config } = useApp();
@@ -447,29 +480,14 @@ export function EventPage() {
             <h2 className="section-title">報名名單</h2>
             {confirmed.length === 0 && waitlist.length === 0 && <p className="muted">還沒有人報名。</p>}
             {confirmed.length > 0 && (
-              <ol className={styles.roster}>
-                {confirmed.map((r) => (
-                  <li key={r.entryId}>
-                    <span>{r.name}</span>
-                    {r.teamName && <span className="muted">{r.teamName}</span>}
-                    {r.checkedIn && <span className={styles.tag}>已報到</span>}
-                  </li>
-                ))}
-              </ol>
+              <RosterTable rows={confirmed} caption="已確認報名" />
             )}
             {waitlist.length > 0 && (
               <>
                 <h3 className={styles.subTitle}>
                   {ENTRY_STATUS_LABELS.waitlisted} {waitlist.length} 人
                 </h3>
-                <ol className={styles.roster}>
-                  {waitlist.map((r) => (
-                    <li key={r.entryId}>
-                      <span>{r.name}</span>
-                      {r.teamName && <span className="muted">{r.teamName}</span>}
-                    </li>
-                  ))}
-                </ol>
+                <RosterTable rows={waitlist} caption={ENTRY_STATUS_LABELS.waitlisted} waitlisted />
               </>
             )}
           </section>
