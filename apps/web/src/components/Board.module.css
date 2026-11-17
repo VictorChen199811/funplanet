@@ -42,8 +42,8 @@
   display: grid;
   gap: calc(var(--space-2) * var(--board-scale, 1));
   padding: calc(var(--space-2) * var(--board-scale, 1)) calc(var(--space-3) * var(--board-scale, 1));
-  /* 卡片底色把同一組對戰框在一起 */
-  background: var(--hull, rgb(10 16 32 / 78%));
+  /* 卡片底色把同一組對戰框在一起；後台淺色主題沒有 --hull，改用白底 */
+  background: var(--hull, #fff);
   border: 1px solid var(--line);
   border-left: calc(3px * var(--board-scale, 1)) solid var(--line);
   border-radius: calc(8px * var(--board-scale, 1));
