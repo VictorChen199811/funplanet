@@ -10,7 +10,7 @@ import { AppProvider } from './lib/app';
 import { applyHomeScreen } from './lib/homeScreen';
 import { useResource } from './lib/hooks';
 import { AccountPage } from './pages/Account';
-import { ActivitiesPage } from './pages/Activities';
+import { MissionsPage } from './pages/Missions';
 import { DevelopersPage } from './pages/Developers';
 import { EventPage } from './pages/Event';
 import { HomePage } from './pages/Home';
@@ -69,7 +69,8 @@ export function App() {
             <Route index element={<HomePage />} />
             <Route path="events" element={<Navigate to="/" replace />} />
             <Route path="events/:id" element={<EventPage />} />
-            <Route path="activities" element={<ActivitiesPage />} />
+            <Route path="activities" element={<Navigate to="/" replace />} />
+            <Route path="missions" element={<MissionsPage />} />
             <Route path="rankings" element={<RankingsPage kind="players" />} />
             <Route path="players/:id" element={<PlayerPage />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />

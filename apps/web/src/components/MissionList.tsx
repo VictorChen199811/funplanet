@@ -1,0 +1,78 @@
+import type { MissionView } from '@funplanet/shared';
+import { useEffect, useRef, useState } from 'react';
+import { formatDate } from '../lib/format';
+import styles from '../pages/Shop.module.css';
+
+function missionRule(m: MissionView): string {
+  if (m.kind === 'event_participation') {
+    const cap = 'weeklyCap' in m.config ? m.config.weeklyCap : null;
+    return `每完賽一場 +${m.points} 點${cap ? `，每週最多 ${cap} 點` : ''}`;
+  }
+  return `掃描現場的任務 QR code +${m.points} 點，每人一次`;
+}
+
+function missionWindow(m: MissionView): string | null {
+  if (m.startsAt && m.endsAt) return `${formatDate(m.startsAt)} 至 ${formatDate(m.endsAt)}`;
+  if (m.endsAt) return `至 ${formatDate(m.endsAt)} 截止`;
+  if (m.startsAt) return `${formatDate(m.startsAt)} 起`;
+  return null;
+}
+
+export function MissionList({ missions }: { missions: MissionView[] }) {
+  const [zoomed, setZoomed] = useState<MissionView | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (zoomed && !dialog.open) dialog.showModal();
+    if (!zoomed && dialog.open) dialog.close();
+  }, [zoomed]);
+
+  return (
+    <>
+      <ul className={styles.missions}>
+        {missions.map((m) => (
+          <li key={m.id} className={m.imageUrl ? `${styles.mission} ${styles.missionWithImage}` : styles.mission}>
+            {m.imageUrl && (
+              <button type="button" className={styles.missionImage} aria-haspopup="dialog" aria-label={`放大「${m.title}」的圖片`} onClick={() => setZoomed(m)}>
+                <img src={m.imageUrl} alt="" loading="lazy" />
+              </button>
+            )}
+            <div className={styles.missionCopy}>
+              <p className={styles.missionKind}>{m.kind === 'event_participation' ? '參賽任務' : '現場掃碼'}</p>
+              <div className={styles.missionHead}>
+                <h3 className={styles.missionName}>{m.title}</h3>
+                <span className={`${styles.missionPoints} num`}>+{m.points.toLocaleString('zh-TW')}<span className={styles.missionUnit}> 點</span></span>
+              </div>
+              <p className={styles.missionRule}>{missionRule(m)}</p>
+              {m.description && <p className={styles.missionDesc}>{m.description}</p>}
+              {missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <dialog
+        ref={dialogRef}
+        className={styles.viewer}
+        aria-label={zoomed ? `「${zoomed.title}」的圖片` : '任務圖片'}
+        onClose={() => setZoomed(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setZoomed(null);
+        }}
+      >
+        {zoomed?.imageUrl && (
+          <button type="button" className={styles.viewerImage} aria-label="關閉放大圖片" onClick={() => setZoomed(null)}>
+            <img src={zoomed.imageUrl} alt="" />
+          </button>
+        )}
+        <form method="dialog" className={styles.viewerBar}>
+          <button type="submit" className="btn btn-small">
+            關閉
+          </button>
+        </form>
+      </dialog>
+    </>
+  );
+}
+

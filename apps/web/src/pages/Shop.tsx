@@ -1,35 +1,20 @@
 import {
   POINT_SOURCE_LABELS,
   REDEMPTION_STATUS_LABELS,
-  type MissionView,
   type PointLedgerEntry,
   type Redemption,
   type ShopOverview,
   type ShopProductView,
 } from '@funplanet/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
-import { formatDate, formatDateTime, formatPoints } from '../lib/format';
+import { formatDateTime, formatPoints } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { MissionList } from '../components/MissionList';
 import styles from './Shop.module.css';
-
-function missionRule(m: MissionView): string {
-  if (m.kind === 'event_participation') {
-    const cap = 'weeklyCap' in m.config ? m.config.weeklyCap : null;
-    return `每完賽一場 +${m.points} 點${cap ? `，每週最多 ${cap} 點` : ''}`;
-  }
-  return `掃描現場的任務 QR code +${m.points} 點，每人一次`;
-}
-
-function missionWindow(m: MissionView): string | null {
-  if (m.startsAt && m.endsAt) return `${formatDate(m.startsAt)} 至 ${formatDate(m.endsAt)}`;
-  if (m.endsAt) return `至 ${formatDate(m.endsAt)} 截止`;
-  if (m.startsAt) return `${formatDate(m.startsAt)} 起`;
-  return null;
-}
 
 const PRODUCT_FILTERS = [
   { value: 'all', label: '全部' },
@@ -173,63 +158,6 @@ function PendingTicket({ redemption, busy, onCancel }: { redemption: Redemption;
         </div>
       </div>
     </li>
-  );
-}
-
-function MissionList({ missions }: { missions: MissionView[] }) {
-  const [zoomed, setZoomed] = useState<MissionView | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (zoomed && !dialog.open) dialog.showModal();
-    if (!zoomed && dialog.open) dialog.close();
-  }, [zoomed]);
-
-  return (
-    <>
-      <ul className={styles.missions}>
-        {missions.map((m) => (
-          <li key={m.id} className={m.imageUrl ? `${styles.mission} ${styles.missionWithImage}` : styles.mission}>
-            {m.imageUrl && (
-              <button type="button" className={styles.missionImage} aria-haspopup="dialog" aria-label={`放大「${m.title}」的圖片`} onClick={() => setZoomed(m)}>
-                <img src={m.imageUrl} alt="" loading="lazy" />
-              </button>
-            )}
-            <div className={styles.missionCopy}>
-              <div className={styles.missionHead}>
-                <h3 className={styles.missionName}>{m.title}</h3>
-                <span className={`${styles.missionPoints} num`}>+{m.points}</span>
-              </div>
-              <p className={styles.missionRule}>{missionRule(m)}</p>
-              {m.description && <p className={styles.missionDesc}>{m.description}</p>}
-              {missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <dialog
-        ref={dialogRef}
-        className={styles.viewer}
-        aria-label={zoomed ? `「${zoomed.title}」的圖片` : '任務圖片'}
-        onClose={() => setZoomed(null)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) setZoomed(null);
-        }}
-      >
-        {zoomed?.imageUrl && (
-          <button type="button" className={styles.viewerImage} aria-label="關閉放大圖片" onClick={() => setZoomed(null)}>
-            <img src={zoomed.imageUrl} alt="" />
-          </button>
-        )}
-        <form method="dialog" className={styles.viewerBar}>
-          <button type="submit" className="btn btn-small">
-            關閉
-          </button>
-        </form>
-      </dialog>
-    </>
   );
 }
 
@@ -377,9 +305,10 @@ export function ShopPage() {
           </h2>
           <div className={styles.productFilters} role="group" aria-label="商品分類">
             {PRODUCT_FILTERS.map((filter) => (
-              <button key={filter.value} type="button" className={`btn btn-small${productFilter === filter.value ? '' : ' btn-outline'}`}
+              <button key={filter.value} type="button" className={styles.productOption}
                 aria-pressed={productFilter === filter.value} aria-controls="shop-product-results" onClick={() => setProductFilter(filter.value)}>
-                {filter.label}（{data.products.filter((p) => filter.value === 'all' || productType(p) === filter.value).length}）
+                <span>{filter.label}</span>
+                <span className={`${styles.optionCount} num`}>{data.products.filter((p) => filter.value === 'all' || productType(p) === filter.value).length}</span>
               </button>
             ))}
           </div>
