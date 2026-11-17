@@ -1,5 +1,6 @@
 import { MatchIdentity } from './MatchIdentity';
 import { bracketLabel, placementRange, type EventBoard, type MatchView } from '@funplanet/shared';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
 
@@ -209,8 +210,55 @@ export function Standings({ board }: { board: EventBoard }) {
   );
 }
 
-export function BoardView({ board, matchHref }: { board: EventBoard; matchHref?: MatchHref }) {
-  if (board.matches.length === 0) return <p className="muted">尚未產生賽程。</p>;
+const ZOOM_KEY = 'board-zoom';
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 1.5;
+const ZOOM_STEP = 0.1;
+
+function readZoom(): number {
+  try {
+    const v = Number(localStorage.getItem(ZOOM_KEY));
+    if (v >= ZOOM_MIN && v <= ZOOM_MAX) return v;
+  } catch {
+    /* 無痕模式等情況讀不到就用預設值 */
+  }
+  return 1;
+}
+
+/** 賽程縮放比例；記在瀏覽器裡，下次打開沿用 */
+function useBoardZoom() {
+  const [zoom, setZoomState] = useState(readZoom);
+  const setZoom = (update: (prev: number) => number) => {
+    setZoomState((prev) => {
+      const v = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, update(prev))) * 10) / 10;
+      try {
+        localStorage.setItem(ZOOM_KEY, String(v));
+      } catch {
+        /* 存不了就只在這次瀏覽有效 */
+      }
+      return v;
+    });
+  };
+  return [zoom, setZoom] as const;
+}
+
+function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (update: (prev: number) => number) => void }) {
+  return (
+    <div className={styles.zoom} role="group" aria-label="賽程縮放">
+      <button type="button" className="btn btn-outline btn-small" onClick={() => onChange((z) => z - ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} aria-label="縮小">
+        −
+      </button>
+      <button type="button" className={`btn btn-outline btn-small num ${styles.zoomValue}`} onClick={() => onChange(() => 1)} disabled={zoom === 1} aria-label="恢復 100%" title="恢復 100%">
+        {Math.round(zoom * 100)}%
+      </button>
+      <button type="button" className="btn btn-outline btn-small" onClick={() => onChange((z) => z + ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} aria-label="放大">
+        ＋
+      </button>
+    </div>
+  );
+}
+
+function BoardContent({ board, matchHref }: { board: EventBoard; matchHref?: MatchHref }) {
   const main = board.matches.filter((m) => m.stage === 'main');
   if (board.format === 'single_elimination') return <Bracket matches={main} matchHref={matchHref} />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
@@ -224,6 +272,17 @@ export function BoardView({ board, matchHref }: { board: EventBoard; matchHref?:
       )}
       <Standings board={board} />
       <RoundsList matches={main} matchHref={matchHref} />
+    </div>
+  );
+}
+
+export function BoardView({ board, matchHref }: { board: EventBoard; matchHref?: MatchHref }) {
+  const [zoom, setZoom] = useBoardZoom();
+  if (board.matches.length === 0) return <p className="muted">尚未產生賽程。</p>;
+  return (
+    <div className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
+      <ZoomControls zoom={zoom} onChange={setZoom} />
+      <BoardContent board={board} matchHref={matchHref} />
     </div>
   );
 }
