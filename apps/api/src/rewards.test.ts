@@ -215,6 +215,13 @@ describe('兌換', () => {
     expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
     // A previously uploaded product image must not override the decoration.
     await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(avatarFrames).set({ animatedPath: 'decoration.gif' }).where(eq(avatarFrames.id, id));
+    const animatedShop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(animatedShop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/decoration.gif');
+    await db.update(avatarFrames).set({ animatedPath: 'updated-decoration.gif' }).where(eq(avatarFrames.id, id));
+    const updatedShop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(updatedShop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.gif');
+    await db.update(avatarFrames).set({ animatedPath: null }).where(eq(avatarFrames.id, id));
     await db.update(avatarFrames).set({ staticPath: 'updated-decoration.png' }).where(eq(avatarFrames.id, id));
     const shop = (await player.get('/api/members/shop').expect(200)).body;
     expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
@@ -247,6 +254,13 @@ describe('兌換', () => {
     expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
     // A previously uploaded product image must not override the decoration.
     await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(customTitles).set({ animatedPath: 'decoration.gif' }).where(eq(customTitles.id, id));
+    const animatedShop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(animatedShop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/decoration.gif');
+    await db.update(customTitles).set({ animatedPath: 'updated-decoration.gif' }).where(eq(customTitles.id, id));
+    const updatedShop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(updatedShop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.gif');
+    await db.update(customTitles).set({ animatedPath: null }).where(eq(customTitles.id, id));
     await db.update(customTitles).set({ staticPath: 'updated-decoration.png' }).where(eq(customTitles.id, id));
     const shop = (await player.get('/api/members/shop').expect(200)).body;
     expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
@@ -279,6 +293,13 @@ describe('兌換', () => {
     expect(staffProducts.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/reward-test.png');
     // A previously uploaded product image must not override the decoration.
     await db.update(products).set({ imagePath: 'old-product.png' }).where(eq(products.id, productId));
+    await db.update(rankingBars).set({ animatedPath: 'decoration.gif' }).where(eq(rankingBars.id, id));
+    const animatedShop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(animatedShop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/decoration.gif');
+    await db.update(rankingBars).set({ animatedPath: 'updated-decoration.gif' }).where(eq(rankingBars.id, id));
+    const updatedShop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(updatedShop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.gif');
+    await db.update(rankingBars).set({ animatedPath: null }).where(eq(rankingBars.id, id));
     await db.update(rankingBars).set({ staticPath: 'updated-decoration.png' }).where(eq(rankingBars.id, id));
     const shop = (await player.get('/api/members/shop').expect(200)).body;
     expect(shop.products.find((p: { id: number }) => p.id === productId).imageUrl).toBe('/uploads/updated-decoration.png');
