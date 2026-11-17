@@ -364,13 +364,13 @@ export function EventPage() {
 
       <EntryPanel event={e} onChange={event.setData} />
 
-      {(e.state === 'running' || e.state === 'finished') && (
+      {live && (
         <section className={`section ${styles.board}`} aria-labelledby="board-title">
           <div className={styles.boardHead}>
             <h2 id="board-title" className="section-title">
-              {e.state === 'running' ? '即時賽程' : '賽程結果'}
+              即時賽程
             </h2>
-            {live && <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>}
+            <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>
           </div>
           {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
         </section>
@@ -380,7 +380,7 @@ export function EventPage() {
         <section className="section">
           <h2 className="section-title">名次</h2>
           <ol className={styles.podium}>
-            {ranked.slice(0, 8).map((r) => (
+            {ranked.map((r) => (
               <li key={r.entryId} className={r.finalRank === 1 ? styles.champion : r.finalRank! <= 3 ? styles.medal : undefined}>
                 <span className={`${styles.rank} num`}>{r.finalRank}</span>
                 <span>
@@ -391,6 +391,13 @@ export function EventPage() {
             ))}
           </ol>
         </section>
+      )}
+
+      {e.state === 'finished' && (
+        <details className={`section ${styles.board}`}>
+          <summary className="section-title">賽程結果</summary>
+          {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+        </details>
       )}
 
       {e.prizes.length > 0 && (

@@ -252,6 +252,47 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
   const running = e.state === 'running';
   const board = useResource<EventBoard & { canFinish: boolean }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
   const finish = useAction(() => post<StaffEventDetail>(`/staff/events/${e.id}/finish`));
+  const boardView = board.data ? <BoardView board={board.data} matchHref={(m) => (m.isBye || !m.player1 || !m.player2 ? undefined : `/admin/matches/${m.id}`)} /> : <Loading />;
+  if (e.state === 'finished') {
+    const ranked = e.entries.filter((x) => x.status === 'confirmed' && x.finalRank).sort((a, b) => a.finalRank! - b.finalRank!);
+    return (
+      <section className="section">
+        <h2 className="section-title">名次</h2>
+        {ranked.length === 0 ? (
+          <p className="muted">尚未結算名次。</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">名次</th>
+                  <th scope="col">選手</th>
+                  <th scope="col">積分</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ranked.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="num">{entry.finalRank}</td>
+                    <td>
+                      <strong>{entry.name}</strong>
+                      <span className="muted num">　{entry.memberNo}</span>
+                      {entry.teamName && <span className="muted">　{entry.teamName}</span>}
+                    </td>
+                    <td className="num">{entry.points ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <details style={{ marginTop: 'var(--space-5)' }}>
+          <summary className="section-title">賽程結果</summary>
+          {boardView}
+        </details>
+      </section>
+    );
+  }
   return (
     <section className="section">
       <h2 className="section-title">賽程</h2>
@@ -272,7 +313,7 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
         </div>
       )}
       {finish.error && <ErrorNote message={finish.error} />}
-      {board.data ? <BoardView board={board.data} matchHref={(m) => (m.isBye || !m.player1 || !m.player2 ? undefined : `/admin/matches/${m.id}`)} /> : <Loading />}
+      {boardView}
     </section>
   );
 }
