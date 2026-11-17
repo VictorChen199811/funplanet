@@ -132,10 +132,10 @@
 .effect img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
-/* 預留上下桂冠的空間；6:1 姓名條在窄螢幕只裁切左右。 */
+/* 預留上下桂冠的空間，姓名條等比例完整顯示。 */
 .teamPodium .plate {
   min-height: 144px;
   padding-block: 48px;
