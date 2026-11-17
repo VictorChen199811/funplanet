@@ -4,7 +4,7 @@ import { TitleBadge } from './TitleBadge';
 import { teamRankFrame } from './teamFrames';
 import styles from './MatchIdentity.module.css';
 
-/** Compact identity that stays within the existing match row. */
+/** Reserve the full frame footprint so decorations never cover the player name. */
 export function MatchIdentity({ player, hideBar = false, avatar = 24 }: { player: MatchPlayer | null; hideBar?: boolean; avatar?: number }) {
   if (!player) return <span className={styles.name}>待定</span>;
   const bar = hideBar ? null : player.rankingBar;
@@ -16,7 +16,9 @@ export function MatchIdentity({ player, hideBar = false, avatar = 24 }: { player
           if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
         }} />
       </picture>}
-      <Avatar src={player.avatarUrl ?? null} name={player.name} size={avatar} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
+      <span className={styles.avatarSlot} style={{ width: avatar / 0.6, height: avatar / 0.6 }}>
+        <Avatar src={player.avatarUrl ?? null} name={player.name} size={avatar} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
+      </span>
       <span className={styles.text}>
         <span className={styles.name} title={player.name}>{player.name}</span>
         {player.title && <TitleBadge title={player.title} className={styles.title} />}

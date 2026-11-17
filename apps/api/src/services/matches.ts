@@ -551,6 +551,42 @@ export async function reopenMatch(matchId: number, staff: StaffUser) {
   });
 }
 
+/**
+ * 取消判分：清空本場得分與勝負，回到等待裁判。
+ * 判分中由接手的裁判或管理員取消；已完賽沿用修正比分的權限（後續場次未開打等）。
+ */
+export async function cancelMatch(matchId: number, staff: StaffUser) {
+  await db.transaction(async (tx) => {
+    const { event, m } = await lockForScoring(tx, matchId);
+    if (m.isBye) throw badRequest('輪空場不需要判分');
+    const done = m.winnerEntryId !== null;
+    if (done) {
+      if (!(await correctionContext(tx, event, m, staff))) {
+        throw forbidden('這場已無法取消判分：後續場次已開打，或該輪已全部完賽，請洽管理員');
+      }
+    } else {
+      if (m.lockedByStaffId === null && m.score1 + m.score2 === 0) throw badRequest('這場還沒有開始判分');
+      if (m.lockedByStaffId !== null && m.lockedByStaffId !== staff.id && staff.role !== 'admin') {
+        throw forbidden('只有判分中的裁判或管理員可以取消判分');
+      }
+    }
+    await tx.delete(scores).where(eq(scores.matchId, matchId));
+    const patch = { winnerEntryId: null, lockedByStaffId: null, score1: 0, score2: 0 };
+    await tx
+      .update(matches)
+      .set({
+        ...patch,
+        lockedAt: null,
+        judgedByStaffId: null,
+        completedAt: null,
+        status: statusFor({ ...m, ...patch }),
+        updatedAt: new Date(),
+      })
+      .where(eq(matches.id, matchId));
+    if (done && isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+  });
+}
+
 function allDone(event: EventRow, rows: MatchRow[]): boolean {
   if (!groupStageDone(event, inStage(rows, 'main'))) return false;
   if (event.format === 'single_elimination' || !event.formatOptions.playoffSize) return true;

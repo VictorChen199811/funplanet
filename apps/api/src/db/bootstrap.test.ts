@@ -40,15 +40,15 @@ describe('ensureProductionBaseline', () => {
     expect(again).toMatchObject({ venueCreated: false, adminCreated: false, initialPassword: null, note: null });
   });
 
-  it('有指定密碼時沿用，且不回傳密碼', async () => {
-    const result = await ensureProductionBaseline({ ...input, adminPassword: 'chosen-password' });
+  it('接受 8 碼指定密碼，且不回傳密碼', async () => {
+    const result = await ensureProductionBaseline({ ...input, adminPassword: 'abc12345' });
     expect(result.initialPassword).toBeNull();
     const [admin] = await db.select().from(staffAccounts);
-    expect(await verifyPassword('chosen-password', admin!.passwordHash)).toBe(true);
+    expect(await verifyPassword('abc12345', admin!.passwordHash)).toBe(true);
   });
 
-  it('密碼太短時不建立管理員', async () => {
-    const result = await ensureProductionBaseline({ ...input, adminPassword: 'short' });
+  it('7 碼密碼不建立管理員', async () => {
+    const result = await ensureProductionBaseline({ ...input, adminPassword: 'abc1234' });
     expect(result.adminCreated).toBe(false);
     expect(result.note).toContain('INITIAL_ADMIN_PASSWORD');
     expect(await db.select().from(staffAccounts)).toHaveLength(0);

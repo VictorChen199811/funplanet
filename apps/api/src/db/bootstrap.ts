@@ -52,8 +52,8 @@ export async function ensureProductionBaseline(input: {
   let password: string;
   let generated = false;
   if (provided) {
-    if (provided.length < 10 || provided.length > 200) {
-      result.note = 'INITIAL_ADMIN_PASSWORD 需要 10–200 個字元，尚未建立管理員。請修正後重新部署。';
+    if (provided.length < 8 || provided.length > 200) {
+      result.note = 'INITIAL_ADMIN_PASSWORD 需要 8–200 個字元，尚未建立管理員。請修正後重新部署。';
       return result;
     }
     password = provided;

@@ -52,7 +52,7 @@ export function MatchScore() {
   const res = useResource<MatchDetail>(`/staff/matches/${id}`, { pollMs: 3000 });
   const board = useResource<EventBoard>(res.data ? `/staff/events/${res.data.eventId}/board` : null);
   const [swapped, setSwapped] = useState(false);
-  const [confirmRelease, setConfirmRelease] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const act = useAction(async (fn: () => Promise<MatchDetail>) => {
     const next = await fn();
     res.setData(next);
@@ -67,6 +67,8 @@ export function MatchScore() {
   const done = m.status === 'done';
   const p1 = m.player1;
   const p2 = m.player2;
+  const started = m.lockedByStaffId !== null || m.score1 + m.score2 > 0;
+  const canCancel = done ? m.canCorrect : started && (mine || me.role === 'admin' || !m.lockedByName);
 
   if (!p1 || !p2) {
     return (
@@ -135,44 +137,46 @@ export function MatchScore() {
         <button type="button" className="btn-link" onClick={() => setSwapped(!swapped)}>
           左右對調
         </button>
-        {mine &&
-          !done &&
-          (confirmRelease ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-outline btn-small"
-                disabled={act.pending}
-                onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: true })).then(() => setConfirmRelease(false))}
-              >
-                清除比分並放棄
-              </button>
-              <button type="button" className="btn-link" onClick={() => setConfirmRelease(false)}>
-                繼續判分
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
-                暫時離開，保留比分
-              </button>
-              <button type="button" className="btn-link" onClick={() => setConfirmRelease(true)}>
-                放棄判分
-              </button>
-            </>
-          ))}
-        {!done && !mine && me.role === 'admin' && m.lockedByName && (
+        {mine && !done && !confirmCancel && (
+          <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
+            暫時離開，保留比分
+          </button>
+        )}
+        {!done && !mine && me.role === 'admin' && m.lockedByName && !confirmCancel && (
           <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
             解除 {m.lockedByName} 的判分
           </button>
         )}
-        {done && m.canCorrect && (
+        {done && m.canCorrect && !confirmCancel && (
           <button type="button" className="btn btn-outline" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/reopen`))}>
             修正比分
           </button>
         )}
+        {canCancel &&
+          (confirmCancel ? (
+            <>
+              <span className="field-hint">
+                {done ? '會撤回勝負並清除全部得分，這場回到等待裁判。' : '會清除全部得分並解除判分，這場回到等待裁判。'}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-small"
+                disabled={act.pending}
+                onClick={() => act.run(() => post<MatchDetail>(`${base}/cancel`)).then(() => setConfirmCancel(false))}
+              >
+                確定取消判分
+              </button>
+              <button type="button" className="btn-link" onClick={() => setConfirmCancel(false)}>
+                {done ? '保留結果' : '繼續判分'}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn-link" disabled={act.pending} onClick={() => setConfirmCancel(true)}>
+              取消判分
+            </button>
+          ))}
       </div>
-      {done && !m.canCorrect && <p className="field-hint">後續場次已開打或這一輪已全部完賽，需要修正請找管理員。</p>}
+      {done && !m.canCorrect && <p className="field-hint">後續場次已開打或這一輪已全部完賽，需要修正或取消判分請找管理員。</p>}
       {act.error && <ErrorNote message={act.error} />}
 
       <section className="section">
