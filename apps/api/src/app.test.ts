@@ -270,6 +270,17 @@ describe('工作人員權限', () => {
     expect(remaining!.status).toBe('confirmed');
   });
 
+  it('今日公告只列報名中與報到中的賽事，排除已取消、進行中、已結束', async () => {
+    const admin = await staff('admin');
+    const names = { registration: '報名中賽', check_in: '報到中賽', running: '進行中賽', finished: '已結束賽', cancelled: '已取消賽' } as const;
+    for (const [state, name] of Object.entries(names)) await openEvent(8, 4, { name, state: state as EventValues['state'] });
+    const res = await admin.get('/api/staff/announcement').expect(200);
+    expect(res.body.text).toContain('報名中賽');
+    expect(res.body.text).toContain('報到中賽');
+    for (const name of [names.running, names.finished, names.cancelled]) expect(res.body.text).not.toContain(name);
+    expect(res.body.events.map((e: { name: string }) => e.name).sort()).toEqual(['報到中賽', '報名中賽'].sort());
+  });
+
   it('錯誤密碼不能登入', async () => {
     await request(app).post('/api/staff/auth/login').send({ username: 'admin', password: 'wrong' }).expect(401);
   });
