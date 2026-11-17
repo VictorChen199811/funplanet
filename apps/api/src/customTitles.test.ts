@@ -54,6 +54,22 @@ async function player(name: string) {
 }
 
 describe('稱號管理', () => {
+  it('新增與換圖接受裁切參數，越界裁切不留檔', async () => {
+    const admin = await login();
+    const square = await sharp({ create: { width: 200, height: 200, channels: 4, background: 'red' } }).png().toBuffer();
+    const crop = JSON.stringify({ left: 0, top: 50, width: 200, height: 100 });
+    const created = await admin.post(base).field('name', '裁切稱號').field('crop', crop).attach('image', square, 'square.png').expect(201);
+    remember(created.body);
+    const output = () => readFile(path.join(env.uploadDir, path.basename(created.body.staticUrl)));
+    expect(await sharp(await output()).metadata()).toMatchObject({ width: 200, height: 100 });
+    const before = await files();
+    await admin.put(`${base}/${created.body.id}/assets`).field('crop', JSON.stringify({ left: 0, top: 150, width: 200, height: 100 })).attach('image', square, 'square.png').expect(400);
+    expect(await files()).toEqual(before);
+    const replacement = await admin.put(`${base}/${created.body.id}/assets`).field('crop', crop).attach('image', square, 'square.png').expect(200);
+    remember(replacement.body);
+    expect(await sharp(await readFile(path.join(env.uploadDir, path.basename(replacement.body.staticUrl)))).metadata()).toMatchObject({ width: 200, height: 100 });
+  });
+
   it('稱號可命名與改名，商城及會員列表同步名稱，拒絕空白與過長名稱', async () => {
     const admin = await login();
     const created = await admin.post(base).field('name', '  星際冠軍  ').attach('image', png, 'title.png').expect(201);
