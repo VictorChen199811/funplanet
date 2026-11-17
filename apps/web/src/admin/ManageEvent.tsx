@@ -163,7 +163,7 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
                 {entry.reserved ? '取消保留' : '保留席位'}
               </button>
             )}
-            {can('staff') && beforeStart &&
+            {can('referee') && beforeStart &&
               (confirm ? (
                 <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => run('cancel')}>
                   確定取消報名

@@ -500,7 +500,7 @@ staffRouter.post(
 staffRouter.post(
   '/entries/:id/cancel',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     await cancelEntry(id, { staff: true });
     res.json(await getStaffEventDetail(await entryEventId(id)));

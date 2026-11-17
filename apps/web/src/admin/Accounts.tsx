@@ -48,7 +48,7 @@ export function Accounts() {
   return (
     <div className="page-wide">
       <h1 className="page-title">工作人員帳號</h1>
-      <p className="page-lede">裁判可以判分、代報名、報到、取消報到、保留席位與開始比賽；工作人員可以管理賽事、報到與選手；管理員另外可以管理帳號與賽季設定。</p>
+      <p className="page-lede">裁判可以判分、代報名、取消報名、報到、取消報到、保留席位與開始比賽；工作人員可以管理賽事、報到與選手；管理員另外可以管理帳號與賽季設定。</p>
 
       {issued && (
         <div className="notice" role="status">

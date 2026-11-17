@@ -112,7 +112,7 @@ describe('工作人員權限', () => {
     await ref.get('/api/staff/accounts').expect(403);
   });
 
-  it('裁判可報到與取消報到，仍不能變更報名或其他賽事設定', async () => {
+  it('裁判可報到與取消報到，仍不能變更其他賽事設定', async () => {
     const eventId = await openEvent(1);
     const ref = await staff('ref1');
     const first = await member('正取選手');
@@ -144,7 +144,6 @@ describe('工作人員權限', () => {
     const [cleared] = await db.select().from(entries).where(eq(entries.id, entryId));
     expect(cleared!.checkedInBy).toBeNull();
     await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(200);
-    await ref.post(`/api/staff/entries/${entryId}/cancel`).expect(403);
     await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id, reserved: true }).expect(409);
     await ref.post(`/api/staff/events/${eventId}/state`).send({ state: 'cancelled' }).expect(403);
     await ref.post(`/api/staff/events/${eventId}/reopen-check-in`).expect(403);
@@ -231,6 +230,35 @@ describe('工作人員權限', () => {
     await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: false }).expect(400);
     const [saved] = await db.select().from(entries).where(eq(entries.id, entryId));
     expect(saved!.reserved).toBe(true);
+  });
+
+  it('裁判取消報名後清除報到與保留席位、遞補候補，開賽後禁止取消', async () => {
+    const eventId = await openEvent(1);
+    const ref = await staff('ref1');
+    const entryIds: number[] = [];
+    for (const name of ['取消甲', '遞補乙', '候補丙']) {
+      const player = await member(name);
+      const result = await player.post(`/api/members/events/${eventId}/entries`).expect(201);
+      entryIds.push(result.body.myEntries[0].id);
+    }
+    const [first, second, third] = entryIds;
+    await ref.post(`/api/staff/entries/${first}/check-in`).expect(200);
+    await ref.post(`/api/staff/entries/${first}/reserve`).send({ reserved: true }).expect(200);
+    await request(app).post(`/api/staff/entries/${first}/cancel`).expect(401);
+    const cancelled = await ref.post(`/api/staff/entries/${first}/cancel`).expect(200);
+    expect(cancelled.body.entries.find((e: { id: number }) => e.id === first)).toMatchObject({ status: 'cancelled', checkedInAt: null, reserved: false });
+    expect(cancelled.body.entries.find((e: { id: number }) => e.id === second).status).toBe('confirmed');
+    expect(cancelled.body.entries.find((e: { id: number }) => e.id === third).status).toBe('waitlisted');
+    const [saved] = await db.select().from(entries).where(eq(entries.id, first!));
+    expect(saved!.cancelledAt).not.toBeNull();
+    await ref.post(`/api/staff/entries/${first}/cancel`).expect(200);
+    expect(await db.select().from(notifications)).toHaveLength(1);
+    const waitingCancelled = await ref.post(`/api/staff/entries/${third}/cancel`).expect(200);
+    expect(waitingCancelled.body.entries.find((e: { id: number }) => e.id === third).status).toBe('cancelled');
+    await db.update(events).set({ state: 'running' }).where(eq(events.id, eventId));
+    await ref.post(`/api/staff/entries/${second}/cancel`).expect(400);
+    const [remaining] = await db.select().from(entries).where(eq(entries.id, second!));
+    expect(remaining!.status).toBe('confirmed');
   });
 
   it('錯誤密碼不能登入', async () => {
