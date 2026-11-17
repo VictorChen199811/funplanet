@@ -514,7 +514,8 @@ staffRouter.get(
     const date = q.date ?? taipeiDate();
     const venue = await siteVenue();
     if (!venue) throw notFound('尚未設定場地');
-    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled' && e.state !== 'running');
+    // 公告只列還能報名或報到的賽事；已取消、進行中、已結束的都不貼
+    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled' && e.state !== 'running' && e.state !== 'finished');
     const [, month, day] = date.split('-');
     const lines = [`FUNPLANET ${Number(month)}/${Number(day)} 今日賽事`, ''];
     if (list.length === 0) lines.push('今日暫無賽事');
