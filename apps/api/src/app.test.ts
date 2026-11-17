@@ -309,11 +309,15 @@ describe('比賽當天', () => {
     expect(score.status).toBe(409);
   });
 
-  it('判分、確認勝方後勝者晉級；後續場次開打後不能修正', async () => {
+  it('裁判判分、晉級與結算名次積分；未完賽或重複結算會被拒絕', async () => {
     const { eventId, admin, board } = await runningEvent(3);
     expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(4);
     await admin.patch(`/api/staff/events/${eventId}`).send({ pointsRule: { bands: [{ maxParticipants: null, table: [17, 8] }] } }).expect(200);
     const ref = await staff('ref1');
+    await request(app).post(`/api/staff/events/${eventId}/finish`).expect(401);
+    const earlyFinish = await ref.post(`/api/staff/events/${eventId}/finish`).expect(400);
+    expect(earlyFinish.body.error).toContain('還有場次未完賽');
+    expect((await ref.get(`/api/staff/events/${eventId}`).expect(200)).body.state).toBe('running');
     const [m1, m2] = board.matches.filter((m: { round: number }) => m.round === 1);
 
     await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
@@ -344,7 +348,10 @@ describe('比賽當天', () => {
 
     await ref.post(`/api/staff/matches/${final.id}/scores`).send({ entryId: final.player1.entryId, finish: 'xtreme' }).expect(201);
     await ref.post(`/api/staff/matches/${final.id}/complete`).expect(200);
-    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(true);
+    await ref.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    await ref.post(`/api/staff/events/${eventId}/finish`).expect(400);
+    expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(false);
 
     const rankings = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
     expect(rankings.body.state).toBe('finished');

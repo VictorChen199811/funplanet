@@ -420,7 +420,7 @@ staffRouter.post(
 staffRouter.post(
   '/events/:id/finish',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     await finishEvent(id);
     res.json(await getStaffEventDetail(id));
