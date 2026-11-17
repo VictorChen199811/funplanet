@@ -444,7 +444,6 @@ staffRouter.post(
     requireStaff(req, 'referee');
     const id = idParam(req);
     const body = parse(z.object({ userId: z.number().int().positive(), reserved: z.boolean().default(false) }), req.body);
-    if (body.reserved) requireStaff(req, 'staff');
     await staffAddEntry(id, body.userId, body.reserved);
     res.status(201).json(await getStaffEventDetail(id));
   }),
@@ -490,7 +489,7 @@ staffRouter.post(
 staffRouter.post(
   '/entries/:id/reserve',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     const body = parse(z.object({ reserved: z.boolean() }), req.body);
     await setReserved(id, body.reserved);

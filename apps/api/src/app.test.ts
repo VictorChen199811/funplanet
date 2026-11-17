@@ -143,9 +143,9 @@ describe('工作人員權限', () => {
     expect(undone.body.entries.find((e: { id: number }) => e.id === entryId).checkedInAt).toBeNull();
     const [cleared] = await db.select().from(entries).where(eq(entries.id, entryId));
     expect(cleared!.checkedInBy).toBeNull();
-    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(403);
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(200);
     await ref.post(`/api/staff/entries/${entryId}/cancel`).expect(403);
-    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id, reserved: true }).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id, reserved: true }).expect(409);
     await ref.post(`/api/staff/events/${eventId}/state`).send({ state: 'cancelled' }).expect(403);
     await ref.post(`/api/staff/events/${eventId}/reopen-check-in`).expect(403);
     await ref.post(`/api/staff/events/${eventId}/start`).expect(400);
@@ -179,7 +179,7 @@ describe('工作人員權限', () => {
     expect(entry!.checkedInAt).not.toBeNull();
   });
 
-  it('裁判可搜尋會員代報名，額滿轉候補且不能保留席位或修改會員', async () => {
+  it('裁判可搜尋會員代報名，額滿轉候補且不能修改會員', async () => {
     const eventId = await openEvent(1);
     const ref = await staff('ref1');
     const userIds: number[] = [];
@@ -198,9 +198,39 @@ describe('工作人員權限', () => {
     await request(app).get('/api/staff/players').query({ q: '代報' }).expect(401);
     await request(app).post(`/api/staff/events/${eventId}/entries`).send({ userId: userIds[0] }).expect(401);
     await ref.patch(`/api/staff/players/${userIds[0]}`).send({ displayName: '修改' }).expect(403);
-    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: userIds[0], reserved: true }).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: userIds[0], reserved: true }).expect(409);
     await db.update(events).set({ state: 'running' }).where(eq(events.id, eventId));
     await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: userIds[0] }).expect(400);
+  });
+
+  it('裁判可保留與取消保留正取席位，代報名可保留席位並開賽', async () => {
+    const eventId = await openEvent(2);
+    const ref = await staff('ref1');
+    const ids: number[] = [];
+    for (const name of ['保留甲', '保留乙']) {
+      const player = await member(name);
+      const me = await player.get('/api/members/me').expect(200);
+      const added = await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id, reserved: true }).expect(201);
+      const entry = added.body.entries.find((e: { userId: number }) => e.userId === me.body.id);
+      expect(entry).toMatchObject({ reserved: true, checkedInAt: null, status: 'confirmed' });
+      ids.push(entry.id);
+    }
+    const entryId = ids[0]!;
+    await request(app).post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: false }).expect(401);
+    const unreserved = await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: false }).expect(200);
+    expect(unreserved.body.entries.find((e: { id: number }) => e.id === entryId).reserved).toBe(false);
+    await ref.post(`/api/staff/events/${eventId}/start`).expect(400);
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(200);
+
+    const waiting = await member('保留候補');
+    const registration = await waiting.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const waitingId = registration.body.myEntries[0].id;
+    await ref.post(`/api/staff/entries/${waitingId}/reserve`).send({ reserved: true }).expect(400);
+    const started = await ref.post(`/api/staff/events/${eventId}/start`).expect(200);
+    expect(started.body.state).toBe('running');
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: false }).expect(400);
+    const [saved] = await db.select().from(entries).where(eq(entries.id, entryId));
+    expect(saved!.reserved).toBe(true);
   });
 
   it('錯誤密碼不能登入', async () => {

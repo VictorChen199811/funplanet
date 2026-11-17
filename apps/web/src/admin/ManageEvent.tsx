@@ -158,7 +158,7 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
                 報到
               </button>
             )}
-            {can('staff') && beforeStart && entry.status === 'confirmed' && (
+            {can('referee') && beforeStart && entry.status === 'confirmed' && (
               <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('reserve', { reserved: !entry.reserved })}>
                 {entry.reserved ? '取消保留' : '保留席位'}
               </button>
@@ -208,7 +208,7 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
         <button type="submit" className="btn btn-outline" disabled={!q.trim()}>
           搜尋
         </button>
-        {can('staff') && <label className="check">
+        {can('referee') && <label className="check">
           <input type="checkbox" checked={reserved} onChange={(ev) => setReserved(ev.target.checked)} />
           加入時保留席位
         </label>}
