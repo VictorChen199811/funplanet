@@ -513,7 +513,7 @@ staffRouter.get(
     const date = q.date ?? taipeiDate();
     const venue = await siteVenue();
     if (!venue) throw notFound('尚未設定場地');
-    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled');
+    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled' && e.state !== 'running');
     const [, month, day] = date.split('-');
     const lines = [`FUNPLANET ${Number(month)}/${Number(day)} 今日賽事`, ''];
     if (list.length === 0) lines.push('今日暫無賽事');
