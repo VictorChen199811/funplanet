@@ -53,6 +53,29 @@ async function player(name: string) {
 }
 
 describe('排名條', () => {
+  it('新增與換圖支援裁切，並驗證姓名條尺寸與圖片邊界', async () => {
+    const admin = await login();
+    const square = await sharp({ create: { width: 600, height: 600, channels: 4, background: '#ff000080' } }).png().toBuffer();
+    const crop = JSON.stringify({ left: 20, top: 30, width: 500, height: 100 });
+    const created = await admin.post(base).field('name', '裁切姓名條').field('crop', crop).attach('image', square, 'square.png').expect(201);
+    remember(created.body);
+    expect(await sharp(path.join(env.uploadDir, path.basename(created.body.staticUrl))).metadata()).toMatchObject({ width: 500, height: 100, hasAlpha: true });
+    const target = `${base}/${created.body.id}/assets`;
+    const updated = await admin.put(target).field('crop', JSON.stringify({ left: 0, top: 0, width: 240, height: 40 })).attach('image', gif, 'bar.gif').expect(200);
+    remember(updated.body);
+    for (const url of [updated.body.staticUrl, updated.body.animatedUrl]) {
+      expect(await sharp(path.join(env.uploadDir, path.basename(url))).metadata()).toMatchObject({ width: 240, height: 40 });
+    }
+    for (const invalid of [
+      { left: 0, top: 0, width: 239, height: 40 },
+      { left: 0, top: 0, width: 500, height: 481 },
+      { left: 200, top: 0, width: 500, height: 100 },
+    ]) {
+      await admin.put(target).field('crop', JSON.stringify(invalid)).attach('image', square, 'square.png').expect(400);
+    }
+    expect((await admin.get(base)).body.find((bar: { id: string }) => bar.id === created.body.id).staticUrl).toBe(updated.body.staticUrl);
+  });
+
   it('姓名條可命名、改名，商城選項同步顯示並拒絕空白或過長名稱', async () => {
     const admin = await login();
     const created = await admin.post(base).field('name', '  星河姓名條  ').attach('image', png, 'bar.png').expect(201);

@@ -2,19 +2,19 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { badRequest } from '../http.js';
 
-const cropSchema = z.object({
+const cropSchema = (kind: 'title' | 'bar') => z.object({
   left: z.number().int().min(0),
   top: z.number().int().min(0),
-  width: z.number().int().min(96).max(2048),
-  height: z.number().int().min(24).max(512),
+  width: z.number().int().min(kind === 'bar' ? 240 : 96).max(kind === 'bar' ? 2400 : 2048),
+  height: z.number().int().min(kind === 'bar' ? 40 : 24).max(kind === 'bar' ? 480 : 512),
 }).strict().refine((crop) => crop.width > crop.height);
 
 /** Crop all GIF frames together so timing, loop and transparency survive. */
-export async function cropTitleImage(buffer: Buffer, cropJson: unknown): Promise<Buffer> {
+export async function cropTitleImage(buffer: Buffer, cropJson: unknown, kind: 'title' | 'bar' = 'title'): Promise<Buffer> {
   if (cropJson === undefined) return buffer;
   try {
     if (typeof cropJson !== 'string') throw new Error('crop');
-    const crop = cropSchema.parse(JSON.parse(cropJson));
+    const crop = cropSchema(kind).parse(JSON.parse(cropJson));
     const image = sharp(buffer, { animated: true, limitInputPixels: 16_777_216 });
     const metadata = await image.metadata();
     const height = metadata.pageHeight ?? metadata.height;
