@@ -245,19 +245,12 @@
   white-space: pre-line;
 }
 
-.roster {
-  columns: 1;
-  list-style: decimal inside;
-  font-size: var(--fs-sm);
+.roster td {
+  padding-block: var(--space-2);
 }
 
-.roster li {
-  break-inside: avoid;
-  padding: 3px 0;
-}
-
-.roster li > span + span {
-  margin-left: var(--space-2);
+.rosterNo {
+  width: 2.5em;
 }
 
 .tag {
@@ -291,11 +284,6 @@
 
   .panel :global(.btn) {
     width: auto;
-  }
-
-  .roster {
-    columns: 2 10rem;
-    column-gap: var(--space-5);
   }
 }
 
