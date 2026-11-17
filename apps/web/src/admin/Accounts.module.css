@@ -1,0 +1,29 @@
+.nameActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.nameText { overflow-wrap: anywhere; }
+.nameActions button { flex-shrink: 0; }
+.nameForm { display: grid; gap: var(--space-2); width: 100%; max-width: 20rem; min-width: 0; }
+.nameForm input { min-width: 0; }
+.roleCell select { width: 100%; max-width: 10rem; }
+
+@media (min-width: 640px) {
+  .accountsTable { table-layout: fixed; }
+  .accountsTable th:nth-child(1) { width: 16%; }
+  .accountsTable th:nth-child(2) { width: 28%; }
+  .accountsTable th:nth-child(3) { width: 18%; }
+  .accountsTable th:nth-child(4) { width: 16%; }
+  .accountsTable th:nth-child(5) { width: 22%; }
+  .accountsTable td { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 639px) {
+  .nameActions { justify-content: flex-end; }
+  .nameForm { width: min(20rem, calc(100% - 3rem)); }
+}
