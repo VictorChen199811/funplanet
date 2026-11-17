@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import styles from './CustomTitles.module.css';
+import { RankingBarPreview } from './RankingBarPreview';
 
 interface Crop { left: number; top: number; width: number; height: number }
 export interface TitleImageSelection { file: File; crop: Crop | null }
@@ -73,6 +74,7 @@ export function TitleImageInput({ onChange, kind = 'title' }: { onChange: (selec
     <p className="field-hint">PNG、WebP 或 GIF，最多 2MB。非橫向或超過尺寸限制的圖片會開啟裁切；GIF 裁切後仍保留動畫。</p>
     {error && <p role="alert">{error}</p>}
     {file && !source && !error && <p role="status">讀取圖片中…</p>}
+    {kind === 'bar' && !source && <RankingBarPreview />}
     {source && view && <>
       {crop ? <>
         <p>調整裁切範圍，保留區域需寬於高度。請觀看完整動畫，避免裁掉特效。</p>
@@ -95,11 +97,12 @@ export function TitleImageInput({ onChange, kind = 'title' }: { onChange: (selec
       </> : <button type="button" className="btn btn-outline" onClick={() => update({ left: 0, top: 0, width: source.width, height: source.height })}>裁切圖片</button>}
       <div className={styles.preview}>
         <p className="field-hint">上傳預覽 · {view.width} × {view.height}</p>
-        <div className={styles.sample}>星際選手
+        {kind === 'bar' ? <RankingBarPreview src={source.url} source={source} view={view} /> : <div className={styles.sample}>星際選手
           <span className={styles.cropPreview} style={{ width: view.width * scale, height: view.height * scale }}>
             <img src={source.url} alt={`裁切後${label}預覽`} style={{ width: source.width * scale, height: source.height * scale, left: -view.left * scale, top: -view.top * scale }} />
           </span>
-        </div>
+        </div>}
+        {kind === 'bar' && <p className="field-hint">圖片鋪滿排名整列；名字、頭像與分數顯示在圖片上方。</p>}
       </div>
     </>}
   </div>;

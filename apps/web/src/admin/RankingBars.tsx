@@ -1,6 +1,7 @@
 import { RankingBarRecipients } from './RankingBarRecipients';
+import { RankingBarPreview } from './RankingBarPreview';
 import { RankingBarPrompt } from './RankingBarPrompt';
-import type { RankingBarConfig, RankingBarImage } from '@funplanet/shared';
+import type { RankingBarConfig } from '@funplanet/shared';
 import { useState } from 'react';
 import { TitleImageInput, appendTitleImage, type TitleImageSelection } from './TitleImageInput';
 import { ErrorNote, Loading } from '../components/marks';
@@ -8,21 +9,6 @@ import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import frameStyles from './AvatarFrames.module.css';
 import styles from './RankingBars.module.css';
-
-function Preview({ bar }: { bar: RankingBarImage | null }) {
-  return (
-    <div className={styles.preview} aria-hidden="true">
-      {bar && <img className={styles.previewImage} src={bar.animatedUrl ?? bar.staticUrl} alt="" />}
-      <span className={styles.previewRank}>1</span>
-      <span className={styles.previewFace}>選</span>
-      <span>
-        <strong>星際選手</strong>
-        <small>戰隊名</small>
-      </span>
-      <span className={styles.previewPoints}>6 分</span>
-    </div>
-  );
-}
 
 function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }) {
   const [name, setName] = useState('');
@@ -76,7 +62,7 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
   });
   return (
     <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
-      <Preview bar={bar} />
+      <RankingBarPreview src={bar.animatedUrl ?? bar.staticUrl} />
       <p className="field-hint">預覽不受啟用狀態影響。實際排名列會保持名字、頭像與分數在圖片上方。</p>
       <fieldset disabled={action.pending} className={frameStyles.fields}>
         <label className="field">
