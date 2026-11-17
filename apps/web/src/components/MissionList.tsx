@@ -75,4 +75,3 @@ export function MissionList({ missions }: { missions: MissionView[] }) {
     </>
   );
 }
-
