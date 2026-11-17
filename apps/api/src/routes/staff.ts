@@ -400,7 +400,7 @@ staffRouter.post(
 staffRouter.post(
   '/events/:id/start',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     await startEvent(id);
     res.json(await getStaffEventDetail(id));
@@ -420,7 +420,7 @@ staffRouter.post(
 staffRouter.post(
   '/events/:id/finish',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     await finishEvent(id);
     res.json(await getStaffEventDetail(id));
@@ -441,7 +441,7 @@ staffRouter.get(
 staffRouter.post(
   '/events/:id/entries',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     const body = parse(z.object({ userId: z.number().int().positive(), reserved: z.boolean().default(false) }), req.body);
     await staffAddEntry(id, body.userId, body.reserved);
@@ -452,7 +452,7 @@ staffRouter.post(
 staffRouter.post(
   '/events/:id/check-in',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'staff');
+    const staff = requireStaff(req, 'referee');
     const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
     const userId = verifyCheckInCode(body.code);
     if (userId === null) throw badRequest('無法辨識這個報到碼，請選手重新整理後再掃');
@@ -469,7 +469,7 @@ async function entryEventId(entryId: number): Promise<number> {
 staffRouter.post(
   '/entries/:id/check-in',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'staff');
+    const staff = requireStaff(req, 'referee');
     const id = idParam(req);
     await checkInByEntry(id, staff.id);
     res.json(await getStaffEventDetail(await entryEventId(id)));
@@ -479,7 +479,7 @@ staffRouter.post(
 staffRouter.post(
   '/entries/:id/undo-check-in',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     await undoCheckIn(id);
     res.json(await getStaffEventDetail(await entryEventId(id)));
@@ -489,7 +489,7 @@ staffRouter.post(
 staffRouter.post(
   '/entries/:id/reserve',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     const body = parse(z.object({ reserved: z.boolean() }), req.body);
     await setReserved(id, body.reserved);
@@ -500,7 +500,7 @@ staffRouter.post(
 staffRouter.post(
   '/entries/:id/cancel',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    requireStaff(req, 'referee');
     const id = idParam(req);
     await cancelEntry(id, { staff: true });
     res.json(await getStaffEventDetail(await entryEventId(id)));
@@ -706,8 +706,9 @@ staffRouter.get(
 staffRouter.get(
   '/players',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    const staff = requireStaff(req, 'referee');
     const q = parse(z.object({ q: z.string().trim().max(40).default('') }), req.query);
+    if (staff.role === 'referee' && !q.q) throw badRequest('請輸入搜尋選手的名稱、編號或 Email');
     const pattern = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
     const rows = await db
       .select({ user: users, teamName: teams.name })
@@ -717,7 +718,9 @@ staffRouter.get(
       .orderBy(desc(users.id))
       .limit(40);
     res.json(
-      rows.map((r) => ({
+      rows.map((r) => staff.role === 'referee' ? {
+        id: r.user.id, memberNo: r.user.memberNo, displayName: r.user.displayName, teamName: r.teamName,
+      } : ({
         id: r.user.id,
         memberNo: r.user.memberNo,
         displayName: r.user.displayName,

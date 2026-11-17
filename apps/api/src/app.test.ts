@@ -112,6 +112,155 @@ describe('工作人員權限', () => {
     await ref.get('/api/staff/accounts').expect(403);
   });
 
+  it('裁判可報到與取消報到，仍不能變更其他賽事設定', async () => {
+    const eventId = await openEvent(1);
+    const ref = await staff('ref1');
+    const first = await member('正取選手');
+    const second = await member('候補選手');
+    const registered = await first.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const entryId = registered.body.myEntries[0].id;
+    await second.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const me = await second.get('/api/members/me').expect(200);
+    const code = checkInCode(me.body.id);
+
+    await request(app).post(`/api/staff/entries/${entryId}/check-in`).expect(401);
+    await first.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(401);
+    await ref.get(`/api/staff/events/${eventId}`).expect(200);
+    const checked = await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(200);
+    expect(checked.body.entries.find((e: { id: number }) => e.id === entryId).checkedInAt).toBeTruthy();
+    const [saved] = await db.select().from(entries).where(eq(entries.id, entryId));
+    const [refAccount] = await db.select().from(staffAccounts).where(eq(staffAccounts.username, 'ref1'));
+    expect(saved!.checkedInBy).toBe(refAccount!.id);
+
+    await db.update(events).set({ state: 'check_in' }).where(eq(events.id, eventId));
+    const scanned = await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(200);
+    expect(scanned.body).toMatchObject({ status: 'waitlisted', checkedInCount: 1, alreadyCheckedIn: false });
+    const repeated = await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(200);
+    expect(repeated.body).toMatchObject({ checkedInCount: 0, alreadyCheckedIn: true });
+    await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code: 'FP1.1.forged' }).expect(400);
+
+    const undone = await ref.post(`/api/staff/entries/${entryId}/undo-check-in`).expect(200);
+    expect(undone.body.entries.find((e: { id: number }) => e.id === entryId).checkedInAt).toBeNull();
+    const [cleared] = await db.select().from(entries).where(eq(entries.id, entryId));
+    expect(cleared!.checkedInBy).toBeNull();
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(200);
+    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id, reserved: true }).expect(409);
+    await ref.post(`/api/staff/events/${eventId}/state`).send({ state: 'cancelled' }).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/reopen-check-in`).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/start`).expect(400);
+
+    await db.update(events).set({ state: 'running' }).where(eq(events.id, eventId));
+    await ref.post(`/api/staff/entries/${entryId}/undo-check-in`).expect(400);
+    await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(400);
+    await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(400);
+  });
+
+  it('裁判可開始比賽，開賽後不能取消報到或再次開賽', async () => {
+    const eventId = await openEvent(2);
+    const ref = await staff('ref1');
+    const entryIds: number[] = [];
+    for (const name of ['開賽甲', '開賽乙']) {
+      const player = await member(name);
+      const result = await player.post(`/api/members/events/${eventId}/entries`).expect(201);
+      const entryId = result.body.myEntries[0].id;
+      entryIds.push(entryId);
+      await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(200);
+    }
+    await request(app).post(`/api/staff/events/${eventId}/start`).expect(401);
+    await request(app).post(`/api/staff/entries/${entryIds[0]}/undo-check-in`).expect(401);
+    const started = await ref.post(`/api/staff/events/${eventId}/start`).expect(200);
+    expect(started.body.state).toBe('running');
+    const board = await ref.get(`/api/staff/events/${eventId}/board`).expect(200);
+    expect(board.body.matches.length).toBeGreaterThan(0);
+    await ref.post(`/api/staff/events/${eventId}/start`).expect(400);
+    await ref.post(`/api/staff/entries/${entryIds[0]}/undo-check-in`).expect(400);
+    const [entry] = await db.select().from(entries).where(eq(entries.id, entryIds[0]!));
+    expect(entry!.checkedInAt).not.toBeNull();
+  });
+
+  it('裁判可搜尋會員代報名，額滿轉候補且不能修改會員', async () => {
+    const eventId = await openEvent(1);
+    const ref = await staff('ref1');
+    const userIds: number[] = [];
+    for (const name of ['代報甲', '代報乙']) {
+      const player = await member(name);
+      const me = await player.get('/api/members/me').expect(200);
+      userIds.push(me.body.id);
+      const found = await ref.get('/api/staff/players').query({ q: name }).expect(200);
+      expect(found.body).toEqual([expect.objectContaining({ id: me.body.id, displayName: name })]);
+      expect(found.body[0]).not.toHaveProperty('email');
+      const added = await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id }).expect(201);
+      expect(added.body.entries.find((e: { userId: number }) => e.userId === me.body.id).status).toBe(userIds.length === 1 ? 'confirmed' : 'waitlisted');
+      await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id }).expect(409);
+    }
+    await ref.get('/api/staff/players').expect(400);
+    await request(app).get('/api/staff/players').query({ q: '代報' }).expect(401);
+    await request(app).post(`/api/staff/events/${eventId}/entries`).send({ userId: userIds[0] }).expect(401);
+    await ref.patch(`/api/staff/players/${userIds[0]}`).send({ displayName: '修改' }).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: userIds[0], reserved: true }).expect(409);
+    await db.update(events).set({ state: 'running' }).where(eq(events.id, eventId));
+    await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: userIds[0] }).expect(400);
+  });
+
+  it('裁判可保留與取消保留正取席位，代報名可保留席位並開賽', async () => {
+    const eventId = await openEvent(2);
+    const ref = await staff('ref1');
+    const ids: number[] = [];
+    for (const name of ['保留甲', '保留乙']) {
+      const player = await member(name);
+      const me = await player.get('/api/members/me').expect(200);
+      const added = await ref.post(`/api/staff/events/${eventId}/entries`).send({ userId: me.body.id, reserved: true }).expect(201);
+      const entry = added.body.entries.find((e: { userId: number }) => e.userId === me.body.id);
+      expect(entry).toMatchObject({ reserved: true, checkedInAt: null, status: 'confirmed' });
+      ids.push(entry.id);
+    }
+    const entryId = ids[0]!;
+    await request(app).post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: false }).expect(401);
+    const unreserved = await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: false }).expect(200);
+    expect(unreserved.body.entries.find((e: { id: number }) => e.id === entryId).reserved).toBe(false);
+    await ref.post(`/api/staff/events/${eventId}/start`).expect(400);
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(200);
+
+    const waiting = await member('保留候補');
+    const registration = await waiting.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const waitingId = registration.body.myEntries[0].id;
+    await ref.post(`/api/staff/entries/${waitingId}/reserve`).send({ reserved: true }).expect(400);
+    const started = await ref.post(`/api/staff/events/${eventId}/start`).expect(200);
+    expect(started.body.state).toBe('running');
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: false }).expect(400);
+    const [saved] = await db.select().from(entries).where(eq(entries.id, entryId));
+    expect(saved!.reserved).toBe(true);
+  });
+
+  it('裁判取消報名後清除報到與保留席位、遞補候補，開賽後禁止取消', async () => {
+    const eventId = await openEvent(1);
+    const ref = await staff('ref1');
+    const entryIds: number[] = [];
+    for (const name of ['取消甲', '遞補乙', '候補丙']) {
+      const player = await member(name);
+      const result = await player.post(`/api/members/events/${eventId}/entries`).expect(201);
+      entryIds.push(result.body.myEntries[0].id);
+    }
+    const [first, second, third] = entryIds;
+    await ref.post(`/api/staff/entries/${first}/check-in`).expect(200);
+    await ref.post(`/api/staff/entries/${first}/reserve`).send({ reserved: true }).expect(200);
+    await request(app).post(`/api/staff/entries/${first}/cancel`).expect(401);
+    const cancelled = await ref.post(`/api/staff/entries/${first}/cancel`).expect(200);
+    expect(cancelled.body.entries.find((e: { id: number }) => e.id === first)).toMatchObject({ status: 'cancelled', checkedInAt: null, reserved: false });
+    expect(cancelled.body.entries.find((e: { id: number }) => e.id === second).status).toBe('confirmed');
+    expect(cancelled.body.entries.find((e: { id: number }) => e.id === third).status).toBe('waitlisted');
+    const [saved] = await db.select().from(entries).where(eq(entries.id, first!));
+    expect(saved!.cancelledAt).not.toBeNull();
+    await ref.post(`/api/staff/entries/${first}/cancel`).expect(200);
+    expect(await db.select().from(notifications)).toHaveLength(1);
+    const waitingCancelled = await ref.post(`/api/staff/entries/${third}/cancel`).expect(200);
+    expect(waitingCancelled.body.entries.find((e: { id: number }) => e.id === third).status).toBe('cancelled');
+    await db.update(events).set({ state: 'running' }).where(eq(events.id, eventId));
+    await ref.post(`/api/staff/entries/${second}/cancel`).expect(400);
+    const [remaining] = await db.select().from(entries).where(eq(entries.id, second!));
+    expect(remaining!.status).toBe('confirmed');
+  });
+
   it('錯誤密碼不能登入', async () => {
     await request(app).post('/api/staff/auth/login').send({ username: 'admin', password: 'wrong' }).expect(401);
   });
@@ -160,11 +309,15 @@ describe('比賽當天', () => {
     expect(score.status).toBe(409);
   });
 
-  it('判分、確認勝方後勝者晉級；後續場次開打後不能修正', async () => {
+  it('裁判判分、晉級與結算名次積分；未完賽或重複結算會被拒絕', async () => {
     const { eventId, admin, board } = await runningEvent(3);
     expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(4);
     await admin.patch(`/api/staff/events/${eventId}`).send({ pointsRule: { bands: [{ maxParticipants: null, table: [17, 8] }] } }).expect(200);
     const ref = await staff('ref1');
+    await request(app).post(`/api/staff/events/${eventId}/finish`).expect(401);
+    const earlyFinish = await ref.post(`/api/staff/events/${eventId}/finish`).expect(400);
+    expect(earlyFinish.body.error).toContain('還有場次未完賽');
+    expect((await ref.get(`/api/staff/events/${eventId}`).expect(200)).body.state).toBe('running');
     const [m1, m2] = board.matches.filter((m: { round: number }) => m.round === 1);
 
     await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
@@ -195,7 +348,10 @@ describe('比賽當天', () => {
 
     await ref.post(`/api/staff/matches/${final.id}/scores`).send({ entryId: final.player1.entryId, finish: 'xtreme' }).expect(201);
     await ref.post(`/api/staff/matches/${final.id}/complete`).expect(200);
-    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(true);
+    await ref.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    await ref.post(`/api/staff/events/${eventId}/finish`).expect(400);
+    expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(false);
 
     const rankings = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
     expect(rankings.body.state).toBe('finished');
