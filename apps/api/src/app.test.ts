@@ -162,6 +162,8 @@ describe('比賽當天', () => {
 
   it('判分、確認勝方後勝者晉級；後續場次開打後不能修正', async () => {
     const { eventId, admin, board } = await runningEvent(3);
+    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(4);
+    await admin.patch(`/api/staff/events/${eventId}`).send({ pointsRule: { bands: [{ maxParticipants: null, table: [17, 8] }] } }).expect(200);
     const ref = await staff('ref1');
     const [m1, m2] = board.matches.filter((m: { round: number }) => m.round === 1);
 
@@ -199,6 +201,10 @@ describe('比賽當天', () => {
     expect(rankings.body.state).toBe('finished');
     const champion = rankings.body.roster.find((r: { finalRank: number }) => r.finalRank === 1);
     expect(champion.entryId).toBe(m1.player1.entryId);
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    expect(detail.body.entries.find((e: { finalRank: number }) => e.finalRank === 1).points).toBe(17);
+    expect(detail.body.entries.find((e: { finalRank: number }) => e.finalRank === 2).points).toBe(8);
+    await admin.patch(`/api/staff/events/${eventId}`).send({ pointsRule: { bands: [{ maxParticipants: null, table: [99] }] } }).expect(400);
   });
 });
 
@@ -255,6 +261,7 @@ describe('名次與決賽圈', () => {
       if (!entry.checkedInAt) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
     }
     await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(3);
 
     const owner = new Map((detail.body.entries as { id: number; userId: number }[]).map((e) => [e.id, e.userId] as const));
     const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
@@ -1035,5 +1042,33 @@ describe('公告', () => {
 
     await admin.patch('/api/staff/notice').send({ active: false, title: '週六加開', body: '晚場 7 點' }).expect(200);
     expect((await request(app).get('/api/dojo/config')).body.notice).toBeNull();
+  });
+});
+
+
+describe('各場賽事積分規則', () => {
+  it('建立、修改、重新讀取各自規則，換賽季不影響規則，拒絕無效規則', async () => {
+    const admin = await staff('admin');
+    const season = await admin.post('/api/staff/seasons').send({
+      name: '新賽季', startsAt: '2026-01-01T00:00:00Z', endsAt: '2026-12-31T00:00:00Z',
+      qualifiers: { individual: 6, team: 4 },
+    }).expect(201);
+    expect(season.body).not.toHaveProperty('pointsRule');
+    const rule = { bands: [{ maxParticipants: null, table: [12, 6, 2] }] };
+    const created = await admin.post('/api/staff/events').send({
+      name: '獨立積分賽', venueId: 'taipei', seasonId: season.body.id,
+      startsAt: '2026-11-20T00:00:00Z', capacity: 16, entryFee: 0,
+      format: 'single_elimination',
+      formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 },
+      pointsRule: rule,
+    }).expect(201);
+    expect(created.body.pointsRule).toEqual(rule);
+    const otherId = await openEvent(16, 4, { seasonId: season.body.id });
+    await admin.patch(`/api/staff/events/${created.body.id}`).send({ seasonId: null }).expect(200);
+    expect((await admin.get(`/api/staff/events/${created.body.id}`).expect(200)).body.pointsRule).toEqual(rule);
+    expect((await admin.get(`/api/staff/events/${otherId}`).expect(200)).body.pointsRule.bands[0].table).toEqual([3, 1]);
+    for (const bands of [[], [{ maxParticipants: null, table: [-1] }], [{ maxParticipants: 20, table: [3] }, { maxParticipants: 20, table: [5] }]]) {
+      await admin.patch(`/api/staff/events/${created.body.id}`).send({ pointsRule: { bands } }).expect(400);
+    }
   });
 });

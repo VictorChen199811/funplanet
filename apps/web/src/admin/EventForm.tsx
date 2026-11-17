@@ -8,11 +8,23 @@ import { fromLocalInput, toLocalInput } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './admin.module.css';
 
+interface BandForm {
+  max: string | null;
+  table: string[];
+}
+
+const defaultBands: BandForm[] = [
+  { max: '20', table: ['3', '1'] },
+  { max: '40', table: ['5', '3', '2'] },
+  { max: null, table: ['10', '5', '3'] },
+];
+
 interface PrizeDraft {
   name: string;
 }
 
 interface FormState {
+  bands: BandForm[];
   name: string;
   venueId: string;
   seasonId: number | null;
@@ -32,6 +44,7 @@ const emptyPrize = (): PrizeDraft => ({ name: '' });
 
 function blank(venueId: string, seasonId: number | null): FormState {
   return {
+    bands: defaultBands,
     name: '',
     venueId,
     seasonId,
@@ -50,6 +63,7 @@ function blank(venueId: string, seasonId: number | null): FormState {
 
 function fromEvent(e: StaffEventDetail): FormState {
   return {
+    bands: e.pointsRule.bands.map((b) => ({ max: b.maxParticipants === null ? null : String(b.maxParticipants), table: b.table.map(String) })),
     name: e.name,
     venueId: e.venueId,
     seasonId: e.seasonId,
@@ -116,8 +130,10 @@ export function EventForm() {
   }, [coverFile]);
 
   const save = useAction(async (f: FormState) => {
+    const { bands, ...fields } = f;
     const body = {
-      ...f,
+      ...fields,
+      pointsRule: { bands: bands.map((b) => ({ maxParticipants: b.max === null ? null : Number(b.max), table: b.table.map(Number) })) },
       prizes: toPrizes(f.prizes),
       startsAt: fromLocalInput(f.startsAt),
       registrationOpensAt: fromLocalInput(f.registrationOpensAt),
@@ -162,8 +178,29 @@ export function EventForm() {
   const setOpt = <K extends keyof FormatOptions>(key: K, value: FormatOptions[K]) => setForm({ ...form, formatOptions: { ...form.formatOptions, [key]: value } });
   const thirdForced = (form.formatOptions.placings ?? 0) >= 3;
 
+  const updateBand = (index: number, next: Partial<BandForm>) =>
+    set('bands', form.bands.map((band, i) => i === index ? { ...band, ...next } : band));
+  const participantCount = existing.data?.participantCount ?? 0;
+  const activeBandIndex = form.bands.findIndex((band) => band.max === null || participantCount <= Number(band.max));
+  const maxes = form.bands.map((b) => b.max === null ? Infinity : Number(b.max));
+  const bandErrors = form.bands.map((b, i) => {
+    if (b.max === '') return `第 ${i + 1} 級距：請填寫人數上限${i === form.bands.length - 1 ? '，或勾選「不設人數上限」' : ''}。`;
+    if (b.max !== null && (!Number.isInteger(Number(b.max)) || Number(b.max) < 1 || Number(b.max) > 256))
+      return `第 ${i + 1} 級距：人數上限須為 1–256 的整數。`;
+    if (b.max === null && i !== form.bands.length - 1) return `第 ${i + 1} 級距：只有最後一級可不設人數上限。`;
+    if (i > 0 && maxes[i]! <= maxes[i - 1]!) return `第 ${i + 1} 級距：人數上限必須大於上一級。`;
+    const rank = b.table.findIndex((value) => value.trim() === '' || !Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > 100);
+    return rank >= 0 ? `第 ${i + 1} 級距：${prizePlace(rank)}積分須為 0–100 的整數。` : null;
+  });
+  const pointsErrors = bandErrors.filter((error): error is string => error !== null);
+  const badList = pointsErrors.length > 0;
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (badList) {
+      document.getElementById('event-points')?.focus();
+      return;
+    }
     const saved = await save.run(form);
     if (saved) navigate(`/admin/events/${saved.id}`);
   };
@@ -172,7 +209,7 @@ export function EventForm() {
     <div className="page">
       <h1 className="page-title">{id ? '編輯賽事' : '建立賽事'}</h1>
       {!id && <p className="page-lede">新賽事會先存成「未公開」，確認內容後再到賽事頁開放報名。</p>}
-      <form className="form-grid" onSubmit={submit}>
+      <form className={`form-grid ${styles.eventForm}`} onSubmit={submit}>
         <label className="field">
           <span className="field-label">賽事名稱</span>
           <input className="input" value={form.name} maxLength={40} required onChange={(e) => set('name', e.target.value)} />
@@ -232,6 +269,7 @@ export function EventForm() {
             ))}
           </select>
         </label>
+
         <label className="field">
           <span className="field-label">開賽時間</span>
           <input className="input" type="datetime-local" value={form.startsAt} required onChange={(e) => set('startsAt', e.target.value)} />
@@ -247,6 +285,64 @@ export function EventForm() {
             <input className="input num" type="number" min={0} value={form.entryFee} required onChange={(e) => set('entryFee', Number(e.target.value))} />
           </label>
         </div>
+
+        <fieldset id="event-points" tabIndex={-1} className={styles.pointsEditor}>
+          <legend className="field-label">積分規則</legend>
+          <p className="field-hint">{formatLocked
+            ? `本場已開賽，共 ${participantCount} 位選手（重複報名只計一次）。以下為本場適用的名次積分，可在完賽結算前調整。`
+            : '依實際完賽人數選用級距。每個名次分開填寫，0 表示不給分；未列出的名次不給分。'}</p>
+          {formatLocked && activeBandIndex === -1 && <p className="notice">目前人數沒有對應的積分級距，本場各名次積分為 0。</p>}
+          {form.bands.map((band, i) => (!formatLocked || i === activeBandIndex) && (
+            <div key={i} className={styles.pointsBand}>
+              <div className={styles.pointsHeading}>
+                <strong>{formatLocked ? `本場 ${participantCount} 人` : <>{i === 0 ? '1' : Number.isFinite(maxes[i - 1]) ? maxes[i - 1]! + 1 : '—'}{band.max === null ? ' 人以上' : `–${band.max} 人`}</>}</strong>
+                {!formatLocked && form.bands.length > 1 && (
+                  <button type="button" className="btn-link" aria-label={`刪除第 ${i + 1} 個人數級距`}
+                    onClick={() => set('bands', form.bands.filter((_, j) => j !== i))}>刪除級距</button>
+                )}
+              </div>
+              {!formatLocked && <div className={styles.pointsRange}>
+                <label className="field">
+                  <span className="field-label">人數上限</span>
+                  <input className="input num" type="number" min={1} max={256} required={band.max !== null}
+                    aria-label={`級距 ${i + 1} 人數上限`} disabled={band.max === null} placeholder="不限"
+                    value={band.max ?? ''} onChange={(e) => updateBand(i, { max: e.target.value })} />
+                </label>
+                {i === form.bands.length - 1 && (
+                  <label className="check">
+                    <input type="checkbox" checked={band.max === null}
+                      onChange={(e) => updateBand(i, { max: e.target.checked ? null : String(Math.min(256, (maxes[i - 1] ?? 0) + 20)) })} />
+                    不設人數上限
+                  </label>
+                )}
+              </div>}
+              <div className={styles.pointsRanks}>
+                {band.table.map((value, rank) => (
+                  <label className="field" key={rank}>
+                    <span className="field-label">{prizePlace(rank)}</span>
+                    <input className="input num" type="number" inputMode="numeric" min={0} max={100} required
+                      aria-label={`級距 ${i + 1} ${prizePlace(rank)}積分`} value={value}
+                      onChange={(e) => updateBand(i, { table: band.table.map((v, r) => r === rank ? e.target.value : v) })} />
+                  </label>
+                ))}
+              </div>
+              {bandErrors[i] && <p className="field-hint" role="alert">{bandErrors[i]}</p>}
+              <div className={styles.pointsActions}>
+                {band.table.length < 16 && <button type="button" className="btn-link"
+                  onClick={() => updateBand(i, { table: [...band.table, '0'] })}>新增{prizePlace(band.table.length)}積分</button>}
+                {band.table.length > 1 && <button type="button" className="btn-link"
+                  onClick={() => updateBand(i, { table: band.table.slice(0, -1) })}>移除{prizePlace(band.table.length - 1)}</button>}
+              </div>
+            </div>
+          ))}
+          {!formatLocked && form.bands.length < 8 && <button type="button" className="btn btn-outline btn-small" onClick={() => {
+            const bands = form.bands.map((band, i) => band.max === null
+              ? { ...band, max: String(Math.min(256, (maxes[i - 1] ?? 0) + 20)) } : band);
+            set('bands', [...bands, { max: null, table: ['3', '1', '0'] }]);
+          }}>新增人數級距</button>}
+          {badList && <p className="field-hint" role="alert">請填寫 0–100 的整數積分；人數上限須為 1–256 並依序遞增，只有最後一級可不設上限。</p>}
+          <p className="field-hint">僅套用於這場賽事。已結算的積分請到 <Link to="/admin/points">積分</Link> 調整。</p>
+        </fieldset>
 
         <fieldset className="form-grid" disabled={formatLocked}>
           <legend className="field-label">賽制{formatLocked && '（已產生賽程，無法修改）'}</legend>
@@ -431,6 +527,13 @@ export function EventForm() {
           <span className="field-label">說明</span>
           <textarea className="textarea" rows={4} maxLength={2000} value={form.description} onChange={(e) => set('description', e.target.value)} />
         </label>
+        {badList && (
+          <div className={`notice ${styles.wide}`} role="alert">
+            <strong>請先修正積分設定</strong>
+            {pointsErrors.map((error) => <p key={error}>{error}</p>)}
+            <a href="#event-points">回到積分規則</a>
+          </div>
+        )}
         <div className="cluster">
           <button type="submit" className="btn" disabled={save.pending}>
             {savedAlready ? '儲存變更' : '建立賽事'}

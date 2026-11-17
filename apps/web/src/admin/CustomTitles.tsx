@@ -1,24 +1,14 @@
 import { CustomTitlePrompt } from './CustomTitlePrompt';
 import { TitleRecipients } from './TitleRecipients';
 import { customTitleRef, type CustomTitleConfig } from '@funplanet/shared';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { TitleImageInput, appendTitleImage, type TitleImageSelection } from './TitleImageInput';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
 import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import frameStyles from './AvatarFrames.module.css';
 import styles from './CustomTitles.module.css';
-
-function useFileUrl(file: File | null) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file) { setUrl(null); return; }
-    const next = URL.createObjectURL(file);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [file]);
-  return url;
-}
 
 function Preview({ staticUrl, animatedUrl }: { staticUrl: string | null; animatedUrl: string | null }) {
   return <div className={styles.preview}>
@@ -31,26 +21,22 @@ function Preview({ staticUrl, animatedUrl }: { staticUrl: string | null; animate
 
 function CreateTitle({ onCreated }: { onCreated: (title: CustomTitleConfig) => void }) {
   const [name, setName] = useState('');
-  const [image, setImage] = useState<File | null>(null);
-  const imageUrl = useFileUrl(image);
+  const [image, setImage] = useState<TitleImageSelection | null>(null);
   const create = useAction(async () => {
     if (!image) throw new Error('請上傳稱號圖片');
-    if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
     const body = new FormData();
-    body.append('image', image);
+    appendTitleImage(body, image);
     body.append('name', name.trim());
     onCreated(await post<CustomTitleConfig>('/staff/custom-titles', body));
   });
   return <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void create.run(); }}>
     <h2>新增稱號</h2>
-    <Preview staticUrl={imageUrl} animatedUrl={null} />
     <fieldset className={frameStyles.fields} disabled={create.pending}>
       <label className="field">
         <span className="field-label">稱號名稱</span>
         <input className="input" value={name} required maxLength={40} onChange={(event) => setName(event.target.value)} />
       </label>
-      <label className="field"><span className="field-label">稱號圖片</span><input type="file" accept="image/png,image/webp,image/gif" required onChange={(event) => setImage(event.target.files?.[0] ?? null)} /></label>
-      <p className="field-hint">圖片就是稱號本身，文字、樣式與顏色都畫在圖裡。請上傳橫向透明 PNG、WebP 或 GIF，最多 2MB。GIF 會自動產生減少動態效果時使用的靜態圖。</p>
+      <TitleImageInput onChange={setImage} />
       <div><button type="submit" className="btn" disabled={!image}>{create.pending ? '建立中…' : '建立稱號'}</button></div>
     </fieldset>
     {create.error && <ErrorNote message={create.error} />}
@@ -59,8 +45,7 @@ function CreateTitle({ onCreated }: { onCreated: (title: CustomTitleConfig) => v
 
 function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpdate: (title: CustomTitleConfig, message: string) => void; onDelete: () => void }) {
   const [name, setName] = useState(title.name);
-  const [image, setImage] = useState<File | null>(null);
-  const imageUrl = useFileUrl(image);
+  const [image, setImage] = useState<TitleImageSelection | null>(null);
   const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'name') => {
     const base = `/staff/custom-titles/${title.id}`;
     if (kind === 'delete') {
@@ -72,9 +57,8 @@ function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpd
     let result: CustomTitleConfig;
     if (kind === 'assets') {
       if (!image) throw new Error('請先選擇稱號圖片');
-      if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
       const body = new FormData();
-      body.append('image', image);
+      appendTitleImage(body, image);
       result = await put<CustomTitleConfig>(`${base}/assets`, body);
     } else if (kind === 'name') {
       result = await patch<CustomTitleConfig>(base, { name: name.trim() });
@@ -84,7 +68,7 @@ function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpd
     onUpdate(result, kind === 'name' ? '稱號名稱已更新' : kind === 'assets' ? '圖片已更新' : result.enabled ? '稱號已啟用' : '稱號已停用');
   });
   return <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
-    <Preview staticUrl={imageUrl ?? title.staticUrl} animatedUrl={imageUrl ? null : title.animatedUrl} />
+    <Preview staticUrl={title.staticUrl} animatedUrl={title.animatedUrl} />
     <p className="field-hint">預覽不受啟用狀態影響。</p>
     <fieldset disabled={action.pending} className={frameStyles.fields}>
       <label className="field">
@@ -92,10 +76,7 @@ function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpd
         <input className="input" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
       </label>
       <div><button className="btn" type="button" disabled={!name.trim() || name.trim() === title.name} onClick={() => void action.run('name')}>儲存名稱</button></div>
-      <label className="field"><span className="field-label">更換稱號圖片</span>
-        <input type="file" accept="image/png,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
-      </label>
-      <p className="field-hint">橫向 PNG、WebP 或 GIF，寬度要大於高度，檔案不超過 2MB。GIF 會保留動畫，系統會自動產生減少動態效果時使用的靜態圖。</p>
+      <TitleImageInput onChange={setImage} />
       <div className={frameStyles.actions}>
         <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
         <button className="btn" type="button" onClick={() => void action.run('toggle')}>{title.enabled ? '停用稱號' : '啟用稱號'}</button>

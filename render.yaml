@@ -4,11 +4,12 @@
 services:
   - type: web
     name: funplanet-demo
+    branch: uat
     runtime: docker
     plan: free
     region: singapore
     healthCheckPath: /api/dojo/config
-    autoDeploy: true
+    autoDeployTrigger: commit
     envVars:
       - key: NODE_ENV
         value: production

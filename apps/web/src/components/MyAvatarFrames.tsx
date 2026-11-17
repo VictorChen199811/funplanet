@@ -14,7 +14,7 @@ export function MyAvatarFrames({ member, onSaved }: { member: Member; onSaved: (
     <p className="field-hint">這裡是管理員發送給你的頭像框。配戴不會改變稱號或暱稱特效；取下後恢復原本可用的框。</p>
     {!member.avatarFrames.length && <p className="muted">尚未收到自訂頭像框。</p>}
     <ul className={styles.list}>{member.avatarFrames.map((frame) => <li className={styles.row} key={frame.id}>
-      <Avatar src={member.avatarUrl} name={member.displayName} customFrameId={frame.id} size={64} animated={false} />
+      <Avatar src={member.avatarUrl} name={member.displayName} customFrameId={frame.id} size={64} />
       <span className={styles.name}>{frame.name}{!frame.enabled && <small>暫停使用</small>}</span>
       {member.equippedFrameId === frame.id ? <>
         <span>{frame.enabled ? '配戴中' : '已選擇，暫停顯示'}</span>

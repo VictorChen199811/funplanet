@@ -182,6 +182,8 @@ export function matchLabel(m: { stage: MatchStage; bracket: string; round: numbe
 }
 
 export interface EventSummary {
+  /** 賽事活動圖；沒上傳時為 null */
+  coverUrl: string | null;
   id: number;
   name: string;
   venueId: string;
@@ -233,8 +235,6 @@ export interface EventDetail extends EventSummary {
   /** 自己在這場的報名，依報名先後；買命時會有多筆 */
   myEntries: MyEntry[];
   photos: EventPhoto[];
-  /** 賽事頁最上方的圖片；沒上傳時為 null */
-  coverUrl: string | null;
 }
 
 export interface RosterEntry {
@@ -552,6 +552,9 @@ export interface StaffEventEntry {
 }
 
 export interface StaffEventDetail extends EventDetail {
+  /** 已排入賽程的實際人數，同一人的多次報名只計一次 */
+  participantCount: number;
+  pointsRule: { bands: { maxParticipants: number | null; table: number[] }[] };
   entries: StaffEventEntry[];
 }
 

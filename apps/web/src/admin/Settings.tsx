@@ -1,6 +1,6 @@
 import type { Season, Venue } from '@funplanet/shared';
 import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -31,17 +31,7 @@ export function Settings() {
   );
 }
 
-interface PointsBand {
-  maxParticipants: number | null;
-  table: number[];
-}
-
-type StaffSeason = Season & { pointsRule: { bands: PointsBand[] } };
-
-interface BandForm {
-  max: string;
-  table: string;
-}
+type StaffSeason = Season;
 
 interface SeasonForm {
   name: string;
@@ -49,14 +39,7 @@ interface SeasonForm {
   endsOn: string;
   individual: number;
   team: number;
-  bands: BandForm[];
 }
-
-const defaultBands: BandForm[] = [
-  { max: '20', table: '3, 1' },
-  { max: '40', table: '5, 3, 2' },
-  { max: '', table: '10, 5, 3' },
-];
 
 const toForm = (s: StaffSeason): SeasonForm => ({
   name: s.name,
@@ -64,14 +47,7 @@ const toForm = (s: StaffSeason): SeasonForm => ({
   endsOn: dateKey(s.endsAt),
   individual: s.qualifiers.individual,
   team: s.qualifiers.team,
-  bands: s.pointsRule.bands.map((b) => ({ max: b.maxParticipants === null ? '' : String(b.maxParticipants), table: b.table.join(', ') })),
 });
-
-const parseList = (text: string) =>
-  text
-    .split(/[,，\s]+/)
-    .filter(Boolean)
-    .map(Number);
 
 function SeasonImage({
   season,
@@ -149,7 +125,7 @@ function SeasonEditor({
   onChanged?: (next: StaffSeason) => void;
 }) {
   const [form, setForm] = useState<SeasonForm>(() =>
-    season ? toForm(season) : { name: '', startsOn: '', endsOn: '', individual: 6, team: 4, bands: defaultBands },
+    season ? toForm(season) : { name: '', startsOn: '', endsOn: '', individual: 6, team: 4 },
   );
   const save = useAction(() => {
     const body = {
@@ -157,30 +133,8 @@ function SeasonEditor({
       startsAt: new Date(`${form.startsOn}T00:00:00+08:00`).toISOString(),
       endsAt: new Date(`${form.endsOn}T23:59:59+08:00`).toISOString(),
       qualifiers: { individual: form.individual, team: form.team },
-      pointsRule: {
-        bands: form.bands.map((b) => ({
-          maxParticipants: b.max.trim() === '' ? null : Number(b.max),
-          table: parseList(b.table),
-        })),
-      },
     };
     return season ? patch(`/staff/seasons/${season.id}`, body) : post('/staff/seasons', body);
-  });
-  const badList = form.bands.some((b) => {
-    const table = parseList(b.table);
-    const max = b.max.trim() === '' ? null : Number(b.max);
-    return table.length === 0 || table.some((n) => !Number.isInteger(n) || n < 0) || (max !== null && (!Number.isInteger(max) || max < 1));
-  });
-  const previewSizes = [16, 32, 48];
-  const preview = previewSizes.map((size) => {
-    const band = [...form.bands]
-      .map((b) => ({ max: b.max.trim() === '' ? Infinity : Number(b.max), table: parseList(b.table) }))
-      .filter((b) => b.table.length > 0 && !Number.isNaN(b.max))
-      .sort((a, b) => a.max - b.max)
-      .find((b) => size <= b.max);
-    const labels = ['冠軍', '亞軍', '季軍', '第4'];
-    const awards = (band?.table ?? []).map((pts, i) => (pts > 0 ? `${labels[i] ?? `第${i + 1}`} ${pts}` : null)).filter(Boolean);
-    return `${size} 人　${awards.join('　') || '無名次分'}`;
   });
 
   return (
@@ -188,7 +142,6 @@ function SeasonEditor({
       className="form-grid"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (badList) return;
         if (await save.run()) onSaved();
       }}
     >
@@ -212,7 +165,7 @@ function SeasonEditor({
             season={season}
             kind="poster"
             label="活動圖"
-            hint="顯示在前台「活動」頁。PNG、JPG 或 WebP，2MB 以內。"
+            hint="賽季活動圖存檔；前台公告請至「公告」設定。PNG、JPG 或 WebP，2MB 以內。"
             onChanged={(next) => onChanged?.(next)}
           />
           <SeasonImage
@@ -248,55 +201,8 @@ function SeasonEditor({
         </label>
       </fieldset>
 
-      <fieldset className="form-grid">
-        <legend className="field-label">積分規則</legend>
-        <p className="field-hint">依完賽人數套用對應檔。人數上限含該人數；最後一檔上限留空代表「以上」。</p>
-        {form.bands.map((band, i) => (
-          <div key={i} className="cluster">
-            <label className="field">
-              <span className="field-hint">{i === form.bands.length - 1 && band.max === '' ? '人數上限（留空＝以上）' : '人數上限'}</span>
-              <input
-                className="input num"
-                inputMode="numeric"
-                placeholder="以上"
-                value={band.max}
-                onChange={(e) => setForm({ ...form, bands: form.bands.map((b, j) => (j === i ? { ...b, max: e.target.value } : b)) })}
-              />
-            </label>
-            <label className="field" style={{ flex: '1 1 12rem' }}>
-              <span className="field-hint">名次積分，冠軍在最前，逗號分隔</span>
-              <input
-                className="input num"
-                value={band.table}
-                required
-                onChange={(e) => setForm({ ...form, bands: form.bands.map((b, j) => (j === i ? { ...b, table: e.target.value } : b)) })}
-              />
-            </label>
-            {form.bands.length > 1 && (
-              <button
-                type="button"
-                className="btn-link"
-                onClick={() => setForm({ ...form, bands: form.bands.filter((_, j) => j !== i) })}
-              >
-                刪除這檔
-              </button>
-            )}
-          </div>
-        ))}
-        {form.bands.length < 8 && (
-          <button type="button" className="btn-link" onClick={() => setForm({ ...form, bands: [...form.bands, { max: '', table: '3' }] })}>
-            加一檔
-          </button>
-        )}
-        {badList && <p className="field-hint">人數上限與積分都只能填 0 以上的整數；上限留空代表以上。</p>}
-        <p className="field-hint">{preview.join('；')}</p>
-        <p className="field-hint">
-          修改只影響之後結束的賽事。已結算的場若要補扣，請到 <Link to="/admin/points">積分</Link> 手動調整。
-        </p>
-      </fieldset>
-
       <div className="cluster">
-        <button type="submit" className="btn" disabled={save.pending || badList}>
+        <button type="submit" className="btn" disabled={save.pending}>
           {season ? '儲存賽季' : '建立賽季'}
         </button>
         {onCancel && (

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { DEFAULT_POINTS_RULE, normalizePointsRule } from '@funplanet/domain';
+import { normalizePointsRule } from '@funplanet/domain';
 import { EVENT_FORMATS, FINISH_TYPES, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
@@ -180,7 +180,28 @@ const optionalDate = z
   .optional()
   .transform((v) => (v ? new Date(v) : v === null ? null : undefined));
 
+const pointsRuleSchema = z
+  .object({
+    bands: z
+      .array(
+        z.object({
+          maxParticipants: z.number().int().min(1).max(256).nullable(),
+          table: z.array(z.number().int().min(0).max(100)).min(1).max(16),
+        }),
+      )
+      .min(1)
+      .max(8),
+  })
+  .transform((rule) => normalizePointsRule(rule))
+  .refine((rule) => {
+    const maxes = rule.bands.map((b) => b.maxParticipants);
+    const nulls = maxes.filter((m) => m === null).length;
+    const finite = maxes.filter((m): m is number => m !== null);
+    return nulls <= 1 && new Set(finite).size === finite.length;
+  }, '每一檔的人數上限不能重複，最多只能有一檔「以上」');
+
 const eventSchema = z.object({
+  pointsRule: pointsRuleSchema.optional(),
   name: z.string().trim().min(1, '請填寫賽事名稱').max(40),
   venueId: z.string().min(1),
   seasonId: z.number().int().positive().nullable(),
@@ -896,25 +917,6 @@ staffRouter.post(
 
 /* ---------- 賽季與場地（管理員） ---------- */
 
-const pointsRuleSchema = z
-  .object({
-    bands: z
-      .array(
-        z.object({
-          maxParticipants: z.number().int().min(1).max(256).nullable(),
-          table: z.array(z.number().int().min(0).max(100)).min(1).max(16),
-        }),
-      )
-      .min(1)
-      .max(8),
-  })
-  .transform((rule) => normalizePointsRule(rule))
-  .refine((rule) => {
-    const maxes = rule.bands.map((b) => b.maxParticipants);
-    const nulls = maxes.filter((m) => m === null).length;
-    const finite = maxes.filter((m): m is number => m !== null);
-    return nulls <= 1 && new Set(finite).size === finite.length;
-  }, '每一檔的人數上限不能重複，最多只能有一檔「以上」');
 
 const noticeSchema = z.object({
   active: z.boolean(),
@@ -1018,12 +1020,10 @@ const seasonSchema = z.object({
     individual: z.number().int().min(0).max(64),
     team: z.number().int().min(0).max(64),
   }),
-  pointsRule: pointsRuleSchema.nullable().default(null),
 });
 
 const seasonView = (row: typeof seasons.$inferSelect) => ({
   ...toSeason(row),
-  pointsRule: normalizePointsRule(row.pointsRule ?? DEFAULT_POINTS_RULE),
 });
 
 staffRouter.get(

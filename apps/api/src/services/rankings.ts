@@ -15,11 +15,9 @@ import { equippedTitles } from './titles.js';
 
 export type { RankingFilter };
 
-export async function playerRankings(filter: RankingFilter, displayOverride = true): Promise<PlayerRanking[]> {
+export async function playerRankings(filter: RankingFilter): Promise<PlayerRanking[]> {
   const results = await seasonResults(filter);
-  const [season] = displayOverride
-    ? await db.select({ rankZeroUserId: seasons.rankZeroUserId }).from(seasons).where(eq(seasons.id, filter.seasonId))
-    : [];
+  const [season] = await db.select({ rankZeroUserId: seasons.rankZeroUserId }).from(seasons).where(eq(seasons.id, filter.seasonId));
   const totals = displayPlayerTotals(results, season?.rankZeroUserId ?? null);
   if (totals.length === 0) return [];
   const people = await db
@@ -144,11 +142,11 @@ export async function seasonActivity(seasonId: number): Promise<Activity> {
   const info = toSeason(season);
   const individualSlots = info.qualifiers.individual;
   const teamSlots = info.qualifiers.team;
-  const players = individualSlots > 0 ? await playerRankings({ seasonId }, false) : [];
+  const players = individualSlots > 0 ? await playerRankings({ seasonId }) : [];
   const teamsRows = teamSlots > 0 ? await teamRankings({ seasonId }) : [];
   return {
     season: info,
-    individual: { slots: individualSlots, qualified: players.filter((r) => r.rank <= individualSlots) },
+    individual: { slots: individualSlots, qualified: players.filter((r) => r.rank > 0 && r.rank <= individualSlots) },
     team: { slots: teamSlots, qualified: teamsRows.filter((r) => r.rank <= teamSlots) },
   };
 }

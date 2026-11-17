@@ -17,7 +17,12 @@ export function MyRankingBars({ member, onSaved }: { member: Member; onSaved: (m
         const worn = member.equippedRankingBarId === bar.id;
         return (
           <li className={styles.row} key={bar.id}>
-            <img className={styles.bar} src={bar.staticUrl} alt="" />
+            <picture>
+              {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
+              <img className={styles.bar} src={bar.animatedUrl ?? bar.staticUrl} alt="" onError={(event) => {
+                if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
+              }} />
+            </picture>
             <span className={styles.name}><strong>{bar.name}</strong>{!bar.enabled && <small>暫停使用</small>}</span>
             {worn ? (
               <>

@@ -352,7 +352,7 @@ export async function claimQrMission(userId: number, raw: string): Promise<Missi
 function productRows() {
   return db.select({
     ...getTableColumns(products),
-    decorationImagePath: sql<string | null>`coalesce(${avatarFrames.staticPath}, ${customTitles.staticPath}, ${rankingBars.staticPath})`,
+    decorationImagePath: sql<string | null>`coalesce(${avatarFrames.animatedPath}, ${avatarFrames.staticPath}, ${customTitles.animatedPath}, ${customTitles.staticPath}, ${rankingBars.animatedPath}, ${rankingBars.staticPath})`,
   }).from(products)
     .leftJoin(avatarFrames, eq(products.avatarFrameId, avatarFrames.id))
     .leftJoin(customTitles, eq(products.customTitleId, customTitles.id))
