@@ -36,6 +36,7 @@ function Counts({ e }: { e: StaffEventDetail }) {
 }
 
 function StateActions({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEventDetail) => void }) {
+  const { can } = useStaff();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const act = useAction((path: string, body?: unknown) => post<StaffEventDetail>(`/staff/events/${e.id}/${path}`, body));
   const run = async (path: string, body?: unknown) => {
@@ -51,12 +52,12 @@ function StateActions({ e, onChange }: { e: StaffEventDetail; onChange: (d: Staf
   return (
     <div className="stack">
       <div className="cluster">
-        {e.state === 'draft' && (
+        {can('staff') && e.state === 'draft' && (
           <button type="button" className="btn" disabled={act.pending} onClick={() => to('registration')}>
             開放報名
           </button>
         )}
-        {e.state === 'registration' && (
+        {can('staff') && e.state === 'registration' && (
           <button type="button" className="btn" disabled={act.pending} onClick={() => to('check_in')}>
             截止報名，開始報到
           </button>
@@ -66,22 +67,22 @@ function StateActions({ e, onChange }: { e: StaffEventDetail; onChange: (d: Staf
             產生賽程並開賽（{ready} 人）
           </button>
         )}
-        {e.state === 'check_in' && (
+        {can('staff') && e.state === 'check_in' && (
           <button type="button" className="btn btn-outline" disabled={act.pending} onClick={() => to('registration')}>
             重新開放報名
           </button>
         )}
-        {e.state === 'registration' && (
+        {can('staff') && e.state === 'registration' && (
           <button type="button" className="btn-link" disabled={act.pending} onClick={() => to('draft')}>
             改回未公開
           </button>
         )}
-        {e.state === 'running' && (
+        {can('staff') && e.state === 'running' && (
           <button type="button" className="btn btn-outline" disabled={act.pending} onClick={() => run('reopen-check-in')}>
             重新開放報到
           </button>
         )}
-        {['draft', 'registration', 'check_in'].includes(e.state) &&
+        {can('staff') && ['draft', 'registration', 'check_in'].includes(e.state) &&
           (confirmCancel ? (
             <>
               <span>取消後會通知所有報名者，無法復原。</span>
@@ -147,9 +148,9 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
         {can('referee') && active && beforeStart && (
           <div className={styles.rowActions}>
             {entry.checkedInAt ? (
-              can('staff') && beforeStart && (
+              can('referee') && beforeStart && (
                 <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('undo-check-in')}>
-                  撤銷報到
+                  取消報到
                 </button>
               )
             ) : (
@@ -181,6 +182,7 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
 }
 
 function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEventDetail) => void }) {
+  const { can } = useStaff();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [reserved, setReserved] = useState(false);
@@ -206,12 +208,13 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
         <button type="submit" className="btn btn-outline" disabled={!q.trim()}>
           搜尋
         </button>
-        <label className="check">
+        {can('staff') && <label className="check">
           <input type="checkbox" checked={reserved} onChange={(ev) => setReserved(ev.target.checked)} />
           加入時保留席位
-        </label>
+        </label>}
       </form>
       {hits.loading && <Loading />}
+      {hits.error && <ErrorNote message={hits.error} />}
       {hits.data && hits.data.length === 0 && <p className="muted">找不到符合的選手。選手需要先登入網站一次才會有帳號。</p>}
       {hits.data && hits.data.length > 0 && (
         <ul>
@@ -475,11 +478,11 @@ export function ManageEvent() {
       {(staff || e.photos.length > 0) && <EventPhotos e={e} canEdit={staff} onChange={res.setData} />}
 
       <Counts e={e} />
-      {staff && <StateActions e={e} onChange={res.setData} />}
+      {can('referee') && <StateActions e={e} onChange={res.setData} />}
 
       {(e.state === 'running' || e.state === 'finished') && <LiveBoard e={e} onFinished={res.setData} />}
 
-      {staff && ['draft', 'registration', 'check_in'].includes(e.state) && (
+      {can('referee') && ['draft', 'registration', 'check_in'].includes(e.state) && (
         <section className="section">
           <h2 className="section-title">代為報名</h2>
           <AddPlayer e={e} onChange={res.setData} />
