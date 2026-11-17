@@ -43,7 +43,7 @@ function RankingBarEffect({ bar }: { bar: RankingBarImage }) {
   );
 }
 
-function Rung({
+export function Rung({
   rank,
   avatar,
   name,

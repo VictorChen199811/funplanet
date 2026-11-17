@@ -29,6 +29,7 @@ import {
 } from '@funplanet/domain';
 import {
   FINISH_POINTS,
+  rankedPlaces,
   type EventBoard,
   type FinishType,
   type MatchDetail,
@@ -128,7 +129,7 @@ export async function startEvent(eventId: number) {
     if (plan.noShows.length) await tx.update(entries).set({ status: 'no_show' }).where(inArray(entries.id, plan.noShows));
     if (plan.promoted.length) await tx.update(entries).set({ status: 'confirmed' }).where(inArray(entries.id, plan.promoted));
 
-    const opts = event.formatOptions;
+    const opts = { ...event.formatOptions, classifyTo: rankedPlaces(event.prizes) };
     let inserts: NewMatch[] = [];
     if (event.format === 'single_elimination') {
       const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
@@ -152,7 +153,7 @@ export async function startEvent(eventId: number) {
       });
     }
     await tx.insert(matches).values(inserts);
-    await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date() }).where(eq(events.id, eventId));
+    await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date(), formatOptions: opts }).where(eq(events.id, eventId));
   });
 }
 
@@ -603,7 +604,11 @@ export async function finishEvent(eventId: number) {
     const participants = participantIds(rows);
     const placements = finalPlacements({
       format: event.format,
-      options: { thirdPlaceMatch: event.formatOptions.thirdPlaceMatch, placings: event.formatOptions.placings ?? null },
+      options: {
+        thirdPlaceMatch: event.formatOptions.thirdPlaceMatch,
+        placings: event.formatOptions.placings ?? null,
+        classifyTo: event.formatOptions.classifyTo ?? null,
+      },
       participants,
       main: inStage(rows, 'main').map(toResult),
       playoff: inStage(rows, 'playoff').map(toResult),

@@ -1,7 +1,11 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, prizePlace, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, FORMAT_LABELS, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
+import { Avatar } from '../components/Avatar';
 import { BoardView } from '../components/Board';
+import { Nickname } from '../components/Nickname';
+import { TitleBadge } from '../components/TitleBadge';
+import { teamRankFrame } from '../components/teamFrames';
 import { LiveCourts } from '../components/LiveCourt';
 import { ErrorNote, Loading, SeatTrack, StatusMark } from '../components/marks';
 import liveStyles from '../components/LiveCourt.module.css';
@@ -10,6 +14,8 @@ import { useApp } from '../lib/app';
 import { formatDay, formatFee, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
+import { Rung } from './Rankings';
+import rankStyles from './Rankings.module.css';
 import styles from './Event.module.css';
 
 function registrationOpen(e: EventDetail): boolean {
@@ -20,21 +26,25 @@ function registrationOpen(e: EventDetail): boolean {
   return true;
 }
 
-function placingRule(o: EventDetail['formatOptions']): string {
-  const third = o.thirdPlaceMatch || (o.placings ?? 0) >= 3 ? '進行季軍賽' : '準決賽敗者並列第三';
-  const classification = (o.placings ?? 0) > 4 ? `，前 ${o.placings} 名內同輪淘汰的選手加打排位賽分出名次` : '';
+function placingRule(e: EventDetail): string {
+  const o = e.formatOptions;
+  // 開賽前沒有鎖定名次數的舊賽事，照當時的設定說明
+  const legacy = (e.state === 'running' || e.state === 'finished') && o.classifyTo == null;
+  const depth = Math.max(o.placings ?? 0, legacy ? 0 : (o.classifyTo ?? rankedPlaces(e.prizes)));
+  const third = !legacy || o.thirdPlaceMatch || depth >= 3 ? '進行季軍賽' : '準決賽敗者並列第三';
+  const classification = depth > 4 ? `，前 ${depth} 名內同輪淘汰的選手加打排位賽分出名次` : '';
   return `${third}${classification}`;
 }
 
 function formatRule(e: EventDetail): string {
   const o = e.formatOptions;
-  const cut = o.placings ? `取前 ${o.placings} 名記錄名次與積分。` : '';
+  const cut = o.placings ? `取前 ${Math.max(o.placings, o.classifyTo ?? rankedPlaces(e.prizes))} 名記錄名次與積分。` : '';
   if (e.format === 'single_elimination') {
     const buyBack =
       o.maxEntries > 1 ? `開放買命：每人最多報名 ${o.maxEntries} 次，每次報名各占一個籤位、各付一次報名費，首輪不會抽到自己，積分只計最好的名次。` : '';
-    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${placingRule(o)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
+    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${placingRule(e)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
   }
-  const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(o)}。` : '';
+  const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(e)}。` : '';
   if (e.format === 'swiss') return `瑞士制 ${o.swissRounds} 輪，先得 ${o.pointsToWin} 分獲勝。人數為奇數時，輪空計 1 勝。${playoff}${cut}`;
   return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。${playoff}${cut}`;
 }
@@ -322,7 +332,10 @@ export function EventPage() {
   const e = event.data;
   const confirmed = e.roster.filter((r) => r.status === 'confirmed');
   const waitlist = e.roster.filter((r) => r.status === 'waitlisted');
-  const ranked = e.state === 'finished' ? [...confirmed].filter((r) => r.finalRank).sort((a, b) => a.finalRank! - b.finalRank!) : [];
+  // 只顯示前 4 名；獎項超過 4 個時依獎項數
+  const shownPlaces = e.formatOptions.classifyTo ?? rankedPlaces(e.prizes);
+  const ranked =
+    e.state === 'finished' ? [...confirmed].filter((r) => r.finalRank && r.finalRank <= shownPlaces).sort((a, b) => a.finalRank! - b.finalRank!) : [];
 
   return (
     <div className="page-wide">
@@ -379,15 +392,23 @@ export function EventPage() {
       {ranked.length > 0 && (
         <section className="section">
           <h2 className="section-title">名次</h2>
-          <ol className={styles.podium}>
+          <ol className={rankStyles.ladder}>
             {ranked.map((r) => (
-              <li key={r.entryId} className={r.finalRank === 1 ? styles.champion : r.finalRank! <= 3 ? styles.medal : undefined}>
-                <span className={`${styles.rank} num`}>{r.finalRank}</span>
-                <span>
-                  <strong>{r.name}</strong>
-                  {r.teamName && <span className="muted">　{r.teamName}</span>}
-                </span>
-              </li>
+              <Rung
+                key={r.entryId}
+                rank={r.finalRank!}
+                avatar={<Avatar src={r.avatarUrl ?? null} name={r.name} size={44} title={r.title} customFrameId={r.equippedFrameId} frame={teamRankFrame(r.teamFrameRank)} />}
+                name={
+                  <>
+                    <Nickname name={r.name} title={r.title ?? null} />
+                    {r.title && <TitleBadge title={r.title} className={rankStyles.title} />}
+                  </>
+                }
+                sub={r.teamName}
+                points={r.points ?? 0}
+                href={r.userId ? `/players/${r.userId}` : undefined}
+                bar={r.rankingBar}
+              />
             ))}
           </ol>
         </section>

@@ -176,7 +176,6 @@ export function EventForm() {
   const shownCover = coverPreview ?? (removeCover ? null : (existing.data?.coverUrl ?? null));
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm({ ...form, [key]: value });
   const setOpt = <K extends keyof FormatOptions>(key: K, value: FormatOptions[K]) => setForm({ ...form, formatOptions: { ...form.formatOptions, [key]: value } });
-  const thirdForced = (form.formatOptions.placings ?? 0) >= 3;
 
   const updateBand = (index: number, next: Partial<BandForm>) =>
     set('bands', form.bands.map((band, i) => i === index ? { ...band, ...next } : band));
@@ -398,7 +397,7 @@ export function EventForm() {
           <div className="cluster">
             <label className="field">
               <span className="field-label">取前幾名</span>
-              <span className="field-hint">只有前幾名記錄名次與積分，留空表示全部排名。淘汰賽同輪敗者在這個名次內會加打排位賽。</span>
+              <span className="field-hint">只有前幾名記錄名次與積分，留空表示全部排名；不會少於前 4 名或獎項數。淘汰賽同輪敗者在這個名次內會加打排位賽。</span>
               <input
                 className="input num"
                 type="number"
@@ -452,15 +451,7 @@ export function EventForm() {
             </div>
           )}
           {(form.format === 'single_elimination' || form.formatOptions.playoffSize !== null) && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={thirdForced || form.formatOptions.thirdPlaceMatch}
-                disabled={thirdForced}
-                onChange={(e) => setOpt('thirdPlaceMatch', e.target.checked)}
-              />
-              進行季軍賽{thirdForced && '（取前 3 名以上時一定會打）'}
-            </label>
+            <p className="field-hint">每場至少分出前 4 名，一定會打季軍賽；獎項超過 4 個時，依獎項數加打排位賽分出名次。</p>
           )}
         </fieldset>
 
