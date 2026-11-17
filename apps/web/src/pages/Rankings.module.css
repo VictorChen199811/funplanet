@@ -130,12 +130,15 @@
 }
 
 .effect img {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  /* 與後台姓名條預覽相同：滿版置中鋪滿整列 */
+  object-fit: cover;
+  object-position: center;
 }
 
-/* 預留上下桂冠的空間，姓名條等比例完整顯示。 */
+/* 預留上下桂冠的空間。 */
 .teamPodium .plate {
   min-height: 144px;
   padding-block: 48px;
