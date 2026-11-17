@@ -145,6 +145,8 @@ export interface FormatOptions {
   playoffSize: number | null;
   /** 每人最多報名幾次（買命）。只有單淘汰可以大於 1，每次報名在籤表上各占一個位置 */
   maxEntries: number;
+  /** 開賽時鎖定：這場至少要分出前幾名（取 4 與獎項數較大者），淘汰賽依此加打季軍賽與排位賽 */
+  classifyTo?: number | null;
 }
 
 /** 同一人第 2 次以後的報名，名字後面加上「#2」區分 */
@@ -217,6 +219,14 @@ const PRIZE_PLACES = ['冠軍', '亞軍', '季軍', '殿軍'] as const;
 const PRIZE_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
 
 /** 第 index 筆獎項的名次。0 起算：冠軍、亞軍、季軍、殿軍，其後為第五名、第六名 */
+/** 每場至少分出的名次數 */
+export const MIN_RANKED_PLACES = 4;
+
+/** 每場要分出並顯示的名次數：至少前 4 名，獎項超過 4 個時依獎項數 */
+export function rankedPlaces(prizes: readonly { name: string }[]): number {
+  return Math.max(MIN_RANKED_PLACES, prizes.filter((prize) => prize.name.trim()).length);
+}
+
 export function prizePlace(index: number): string {
   if (index < PRIZE_PLACES.length) return PRIZE_PLACES[index]!;
   const place = index + 1;
@@ -244,6 +254,14 @@ export interface RosterEntry {
   status: EntryStatus;
   checkedIn: boolean;
   finalRank: number | null;
+  /** 以下只在賽事結束、有名次的選手才有值，供前台名次套用裝飾 */
+  userId?: number;
+  points?: number | null;
+  avatarUrl?: string | null;
+  title?: TitleRef | null;
+  teamFrameRank?: TeamFrameRank | null;
+  equippedFrameId?: string | null;
+  rankingBar?: RankingBarImage | null;
 }
 
 export interface MyEntry {

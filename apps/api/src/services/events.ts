@@ -3,7 +3,12 @@ import { lifeName, MAX_EVENT_PHOTOS, type EventDetail, type EventPhoto, type Eve
 import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, eventPhotos, events, matches, teams, users } from '../db/schema.js';
-import { logoUrl } from './config.js';
+import { wornCustomFrameIds } from './avatarFrames.js';
+import { currentSeason, logoUrl } from './config.js';
+import { avatarOf } from './members.js';
+import { wornRankingBars } from './rankingBars.js';
+import { wornTeamFrameRanks } from './teamFrames.js';
+import { equippedTitles } from './titles.js';
 import { badRequest, notFound } from '../http.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -146,6 +151,7 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
           finalRank: r.entry.finalRank,
         }))
     : [];
+  if (event.state === 'finished') await decorateRanked(roster, rows, event.seasonId);
 
   const mine = viewerUserId ? rows.filter((r) => r.entry.userId === viewerUserId && r.entry.status !== 'cancelled') : [];
   const activeOrder = rows.filter((r) => r.entry.status !== 'cancelled').map((r) => r.entry.id);
@@ -168,6 +174,35 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
       checkedIn: entry.checkedInAt !== null,
     })),
   };
+}
+
+/** 結束的賽事在前台顯示名次，名次列要套用頭像、頭像框、稱號與姓名條 */
+async function decorateRanked(roster: RosterEntry[], rows: Awaited<ReturnType<typeof eventEntries>>, seasonId: number | null): Promise<void> {
+  const ranked = roster.filter((r) => r.status === 'confirmed' && r.finalRank !== null);
+  if (ranked.length === 0) return;
+  const rowById = new Map(rows.map((r) => [r.entry.id, r] as const));
+  const userIds = [...new Set(ranked.map((r) => rowById.get(r.entryId)!.entry.userId))];
+  const season = seasonId ?? (await currentSeason())?.id ?? null;
+  const [people, titles, frames, customFrames, bars] = await Promise.all([
+    db.select({ id: users.id, avatarUrl: users.avatarUrl, avatarPath: users.avatarPath }).from(users).where(inArray(users.id, userIds)),
+    equippedTitles(userIds),
+    season ? wornTeamFrameRanks(userIds, season) : new Map(),
+    wornCustomFrameIds(userIds),
+    wornRankingBars(userIds),
+  ]);
+  const avatars = new Map(people.map((p) => [p.id, avatarOf(p)] as const));
+  for (const r of ranked) {
+    const { entry } = rowById.get(r.entryId)!;
+    Object.assign(r, {
+      userId: entry.userId,
+      points: entry.points,
+      avatarUrl: avatars.get(entry.userId) ?? null,
+      title: titles.get(entry.userId) ?? null,
+      teamFrameRank: frames.get(entry.userId) ?? null,
+      equippedFrameId: customFrames.get(entry.userId) ?? null,
+      rankingBar: bars.get(entry.userId) ?? null,
+    });
+  }
 }
 
 export async function getStaffEventDetail(id: number): Promise<StaffEventDetail> {

@@ -5,6 +5,7 @@ import { computeStandings, type PlayedMatch } from './standings.js';
 export interface PlacementOptions {
   thirdPlaceMatch: boolean;
   placings: number | null;
+  classifyTo?: number | null;
 }
 
 export interface PlacementInput {
@@ -37,7 +38,8 @@ export function finalPlacements(input: PlacementInput): Map<number, number> {
       ranks = new Map(standings.map((s) => [s.entryId, s.rank] as const));
     }
   }
-  const cut = input.options.placings;
+  // 取前 N 名不會少於這場一定要分出的名次
+  const cut = input.options.placings === null ? null : Math.max(input.options.placings, input.options.classifyTo ?? 0);
   if (cut !== null) {
     for (const [id, rank] of ranks) if (rank > cut) ranks.delete(id);
   }

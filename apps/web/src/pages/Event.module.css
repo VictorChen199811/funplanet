@@ -200,42 +200,6 @@
   font-size: var(--fs-xs);
 }
 
-.podium {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.podium li {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
-}
-
-.rank {
-  width: 2ch;
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.medal .rank {
-  color: var(--gold-deep);
-}
-
-.champion {
-  composes: medal;
-  margin: 0 calc(var(--space-3) * -1);
-  padding: var(--space-2) var(--space-3);
-  background: var(--gold-wash);
-  border-bottom: 1px solid var(--gold);
-  font-size: var(--fs-md);
-}
-
-.champion .rank {
-  font-size: var(--fs-xl);
-  line-height: 1;
-}
-
 .columns {
   display: grid;
   gap: 0 var(--space-7);

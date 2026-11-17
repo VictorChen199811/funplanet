@@ -162,6 +162,22 @@ describe('最終名次', () => {
     expect(ranks.get(13)).toBeUndefined();
   });
 
+  it('鎖定至少分出前 4 名時，沒勾季軍賽也會打出第 3、4 名', () => {
+    const options = { thirdPlaceMatch: false, placings: null, classifyTo: 4 };
+    expect(classificationDepth(options)).toBe(4);
+    const { plan } = play(8, classificationDepth(options));
+    const ranks = finalPlacements({ format: 'single_elimination', options, participants: ids(8), main: played(plan), playoff: [] });
+    expect([1, 2, 3, 4].map((id) => ranks.get(id))).toEqual([1, 2, 3, 4]);
+  });
+
+  it('獎項 6 個時分出前 6 名，取前幾名設得比較少也不會砍掉', () => {
+    const options = { thirdPlaceMatch: true, placings: 2, classifyTo: 6 };
+    const { plan } = play(8, classificationDepth(options));
+    const ranks = finalPlacements({ format: 'single_elimination', options, participants: ids(8), main: played(plan), playoff: [] });
+    expect(ids(6).map((id) => ranks.get(id))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(ranks.get(7)).toBeUndefined();
+  });
+
   it('決賽圈晉級者依決賽圈排名，其餘依分組賽戰績接續', () => {
     const group = [
       { round: 1, slot: 0, bracket: 'main' as const, player1: 1, player2: 6, winner: 1, score1: 4, score2: 0, isBye: false },

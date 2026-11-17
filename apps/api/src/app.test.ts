@@ -327,7 +327,7 @@ describe('比賽當天', () => {
     const earlyFinish = await ref.post(`/api/staff/events/${eventId}/finish`).expect(400);
     expect(earlyFinish.body.error).toContain('還有場次未完賽');
     expect((await ref.get(`/api/staff/events/${eventId}`).expect(200)).body.state).toBe('running');
-    const [m1, m2] = board.matches.filter((m: { round: number }) => m.round === 1);
+    const [m1, m2] = board.matches.filter((m: { round: number; bracket: string }) => m.bracket === 'main' && m.round === 1);
 
     await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
     await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'spin' }).expect(201);
@@ -364,7 +364,7 @@ describe('比賽當天', () => {
     await ref.post(`/api/staff/matches/${m2.id}/complete`).expect(200);
 
     const after = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
-    const final = after.body.matches.find((m: { round: number }) => m.round === 2);
+    const final = after.body.matches.find((m: { round: number; bracket: string }) => m.bracket === 'main' && m.round === 2);
     expect(final.player1.entryId).toBe(m1.player1.entryId);
     expect(final.player2.entryId).toBe(m2.player2.entryId);
     expect(final.status).toBe('ready');
@@ -378,6 +378,14 @@ describe('比賽當天', () => {
 
     await ref.post(`/api/staff/matches/${final.id}/scores`).send({ entryId: final.player1.entryId, finish: 'xtreme' }).expect(201);
     await ref.post(`/api/staff/matches/${final.id}/complete`).expect(200);
+    // 每場至少分出前 4 名：4 人賽也要打季軍賽才能結算
+    expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(false);
+    const thirdPlace = (await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.matches.find(
+      (m: { bracket: string }) => m.bracket !== 'main',
+    );
+    await ref.post(`/api/staff/matches/${thirdPlace.id}/take`).expect(200);
+    await ref.post(`/api/staff/matches/${thirdPlace.id}/scores`).send({ entryId: thirdPlace.player1.entryId, finish: 'xtreme' }).expect(201);
+    await ref.post(`/api/staff/matches/${thirdPlace.id}/complete`).expect(200);
     expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(true);
     await ref.post(`/api/staff/events/${eventId}/finish`).expect(200);
     await ref.post(`/api/staff/events/${eventId}/finish`).expect(400);
@@ -451,7 +459,7 @@ describe('名次與決賽圈', () => {
 
     const owner = new Map((detail.body.entries as { id: number; userId: number }[]).map((e) => [e.id, e.userId] as const));
     const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
-    for (const m of (board.body.matches as MatchView[]).filter((x) => x.round === 1 && !x.isBye)) {
+    for (const m of (board.body.matches as MatchView[]).filter((x) => x.bracket === 'main' && x.round === 1 && !x.isBye)) {
       expect(owner.get(m.player1!.entryId)).not.toBe(owner.get(m.player2!.entryId));
     }
 
