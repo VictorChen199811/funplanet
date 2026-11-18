@@ -1,5 +1,5 @@
 import { EventThumbnail } from './EventThumbnail';
-import { FORMAT_LABELS, type EventSummary } from '@funplanet/shared';
+import { eventFormatLabel, GAME_LABELS, type EventSummary } from '@funplanet/shared';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatFee, formatTime } from '../lib/format';
@@ -17,7 +17,8 @@ export function EventRow({ event, href = `/events/${event.id}`, extra }: { event
           <span className={styles.meta}>
             <time className="num" dateTime={event.startsAt}>{formatTime(event.startsAt)}</time>
             <StatusMark state={event.state} />
-            <span>{FORMAT_LABELS[event.format]}</span>
+            <span className={styles.game} data-game={event.game}>{GAME_LABELS[event.game]}</span>
+            {eventFormatLabel(event) && <span>{eventFormatLabel(event)}</span>}
             <span>{formatFee(event.entryFee)}</span>
             {extra}
           </span>

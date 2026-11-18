@@ -1,6 +1,6 @@
 import { EventThumbnail } from './EventThumbnail';
 import { MatchIdentity } from './MatchIdentity';
-import { FORMAT_LABELS, matchLabel, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
+import { eventFormatLabel, GAME_LABELS, matchLabel, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { formatTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
@@ -63,7 +63,8 @@ function Peek({ event }: { event: EventSummary }) {
               <span className={styles.dot} aria-hidden="true" />
               進行中
             </span>
-            <span>{FORMAT_LABELS[event.format]}</span>
+            <span>{GAME_LABELS[event.game]}</span>
+            {eventFormatLabel(event) && <span>{eventFormatLabel(event)}</span>}
           </span>
         </span>
       </span>

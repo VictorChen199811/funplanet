@@ -1277,3 +1277,75 @@ describe('各場賽事積分規則', () => {
     }
   });
 });
+
+describe('遊戲種類', () => {
+  const formatOptions = { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 };
+  const base = { name: '金幣賽', venueId: 'taipei', seasonId: null, startsAt: '2026-11-20T00:00:00Z', capacity: 8, entryFee: 0, formatOptions };
+
+  it('依遊戲限制賽制，開賽後不能改遊戲，尚未開放的遊戲不能開賽', async () => {
+    const admin = await staff('admin');
+    const bad = await admin.post('/api/staff/events').send({ ...base, game: 'coin', format: 'swiss' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('逆轉金幣不能使用瑞士制賽制');
+
+    const legacy = await admin.post('/api/staff/events').send({ ...base, format: 'swiss' }).expect(201);
+    expect(legacy.body.game).toBe('beyblade');
+
+    const created = await admin.post('/api/staff/events').send({ ...base, game: 'coin', format: 'single_elimination' }).expect(201);
+    expect(created.body.game).toBe('coin');
+    await admin.patch(`/api/staff/events/${created.body.id}`).send({ game: 'beyblade', format: 'round_robin' }).expect(200);
+    await admin.patch(`/api/staff/events/${created.body.id}`).send({ game: 'coin' }).expect(400);
+    await admin.patch(`/api/staff/events/${created.body.id}`).send({ game: 'coin', format: 'single_elimination' }).expect(200);
+
+    await db.update(events).set({ state: 'registration' }).where(eq(events.id, created.body.id));
+    const list = await request(app).get('/api/dojo/events').expect(200);
+    expect(list.body.find((e: { id: number }) => e.id === created.body.id).game).toBe('coin');
+
+    const players = await Promise.all(['甲', '乙'].map((n) => member(n)));
+    for (const p of players) await p.post(`/api/members/events/${created.body.id}/entries`).expect(201);
+    await db.update(entries).set({ checkedInAt: new Date() }).where(eq(entries.eventId, created.body.id));
+    await db.update(events).set({ state: 'check_in' }).where(eq(events.id, created.body.id));
+    const start = await admin.post(`/api/staff/events/${created.body.id}/start`);
+    expect(start.status).toBe(400);
+    expect(start.body.error).toBe('逆轉金幣賽事尚未開放開賽');
+  });
+
+  it('各遊戲排行榜與手動調整分開計算', async () => {
+    const admin = await staff('admin');
+    const season = await admin.post('/api/staff/seasons').send({
+      name: '多遊戲賽季', startsAt: '2026-01-01T00:00:00Z', endsAt: '2026-12-31T00:00:00Z',
+      qualifiers: { individual: 6, team: 4 },
+    }).expect(201);
+    const seasonId = season.body.id as number;
+    const player = await member('阿光');
+    const me = await player.get('/api/members/me').expect(200);
+    const userId = me.body.id as number;
+
+    const finished = { seasonId, state: 'finished' as const, finalizedAt: new Date() };
+    const beyId = await openEvent(8, 4, { ...finished, name: '陀螺賽' });
+    const coinId = await openEvent(8, 4, { ...finished, name: '金幣賽', game: 'coin' });
+    await db.insert(entries).values([
+      { eventId: beyId, userId, status: 'confirmed', finalRank: 1, points: 10 },
+      { eventId: coinId, userId, status: 'confirmed', finalRank: 2, points: 4 },
+    ]);
+
+    await admin.post(`/api/staff/seasons/${seasonId}/points`).send({ userId, delta: 2, reason: '金幣補分', applyToTeam: false, game: 'coin' }).expect(201);
+    const wrongGame = await admin.post(`/api/staff/seasons/${seasonId}/points`).send({ userId, delta: -10, reason: '扣回', applyToTeam: false, eventId: beyId, game: 'coin' });
+    expect(wrongGame.status).toBe(400);
+
+    const bey = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
+    expect(bey.body).toHaveLength(1);
+    expect(bey.body[0]).toMatchObject({ points: 10, champions: 1 });
+    const coin = await request(app).get(`/api/dojo/rankings?season=${seasonId}&game=coin`).expect(200);
+    expect(coin.body[0]).toMatchObject({ points: 6, champions: 0, runnersUp: 1 });
+    const mini = await request(app).get(`/api/dojo/rankings?season=${seasonId}&game=mini4wd`).expect(200);
+    expect(mini.body).toEqual([]);
+
+    const coinLedger = await admin.get(`/api/staff/seasons/${seasonId}/points/${userId}?game=coin`).expect(200);
+    expect(coinLedger.body).toMatchObject({ game: 'coin', eventPoints: 4, adjusted: 2, total: 6 });
+    const beyLedger = await admin.get(`/api/staff/seasons/${seasonId}/points/${userId}`).expect(200);
+    expect(beyLedger.body).toMatchObject({ game: 'beyblade', eventPoints: 10, adjusted: 0, total: 10 });
+    const logs = await admin.get(`/api/staff/seasons/${seasonId}/audit-logs`).expect(200);
+    expect(logs.body.items[0].summary).toContain('逆轉金幣｜阿光');
+  });
+});

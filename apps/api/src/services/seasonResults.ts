@@ -1,4 +1,5 @@
 import type { EventResult } from '@funplanet/domain';
+import type { Game } from '@funplanet/shared';
 import { and, eq, isNotNull, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, seasonPointAdjustments, teamPointAdjustments } from '../db/schema.js';
@@ -6,10 +7,13 @@ import { entries, events, seasonPointAdjustments, teamPointAdjustments } from '.
 export interface RankingFilter {
   seasonId: number;
   venueId?: string;
+  /** 只計這個遊戲；未指定時為戰鬥陀螺 */
+  game?: Game;
 }
 
 export async function seasonResults(filter: RankingFilter, ex: Executor = db): Promise<EventResult[]> {
-  const where: SQL[] = [eq(events.seasonId, filter.seasonId), eq(events.state, 'finished'), isNotNull(entries.finalRank)];
+  const game = filter.game ?? 'beyblade';
+  const where: SQL[] = [eq(events.seasonId, filter.seasonId), eq(events.game, game), eq(events.state, 'finished'), isNotNull(entries.finalRank)];
   if (filter.venueId) where.push(eq(events.venueId, filter.venueId));
   const rows = await ex
     .select({ entry: entries, event: events })
@@ -40,7 +44,10 @@ export async function seasonResults(filter: RankingFilter, ex: Executor = db): P
     kind: 'event',
   }));
 
-  const adjRows = await ex.select().from(seasonPointAdjustments).where(eq(seasonPointAdjustments.seasonId, filter.seasonId));
+  const adjRows = await ex
+    .select()
+    .from(seasonPointAdjustments)
+    .where(and(eq(seasonPointAdjustments.seasonId, filter.seasonId), eq(seasonPointAdjustments.game, game)));
   const adjustments: EventResult[] = adjRows.map((a) => ({
     eventId: null,
     eventName: '積分調整',
@@ -57,7 +64,7 @@ export async function seasonResults(filter: RankingFilter, ex: Executor = db): P
   const teamRows = await ex
     .select()
     .from(teamPointAdjustments)
-    .where(eq(teamPointAdjustments.seasonId, filter.seasonId));
+    .where(and(eq(teamPointAdjustments.seasonId, filter.seasonId), eq(teamPointAdjustments.game, game)));
   const teamAdjustments: EventResult[] = teamRows.map((a) => ({
     eventId: null,
     eventName: '戰隊積分調整',

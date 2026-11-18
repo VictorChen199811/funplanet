@@ -29,6 +29,8 @@ import {
 } from '@funplanet/domain';
 import {
   FINISH_POINTS,
+  GAME_LABELS,
+  PLAYABLE_GAMES,
   rankedPlaces,
   type EventBoard,
   type FinishType,
@@ -122,6 +124,7 @@ export async function startEvent(eventId: number) {
   await db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (!BEFORE_START.includes(event.state) || event.rosterBuiltAt) throw badRequest('這場賽事無法開賽');
+    if (!PLAYABLE_GAMES.includes(event.game)) throw badRequest(`${GAME_LABELS[event.game]}賽事尚未開放開賽`);
     const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
     const plan = buildRoster(rows.map(toEntryState), event.capacity);
     if (plan.participants.length < 2) throw badRequest('目前沒有足夠的已付款報到或保留席位選手，至少需要 2 位');

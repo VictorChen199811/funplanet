@@ -1,7 +1,8 @@
-import type { Season } from '@funplanet/shared';
+import { type Game, type Season } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
+import { GameTabs } from '../components/GameTabs';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -69,17 +70,17 @@ interface TeamLedger {
   adjustments: { id: number; delta: number; reason: string; staffName: string; createdAt: string }[];
 }
 
-function TeamPoints({ seasonId, onAdjusted }: { seasonId: number | null; onAdjusted: () => void }) {
+function TeamPoints({ seasonId, game, onAdjusted }: { seasonId: number | null; game: Game; onAdjusted: () => void }) {
   const teams = useResource<StaffTeamOption[]>('/staff/teams');
   const [teamId, setTeamId] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   const [delta, setDelta] = useState('');
   const [reason, setReason] = useState('');
   const [done, setDone] = useState<string | null>(null);
-  const ledger = useResource<TeamLedger>(seasonId && teamId ? `/staff/seasons/${seasonId}/teams/${teamId}/points` : null);
+  const ledger = useResource<TeamLedger>(seasonId && teamId ? `/staff/seasons/${seasonId}/teams/${teamId}/points?game=${game}` : null);
   const save = useAction(async () => {
     if (!seasonId || !teamId) return;
-    const next = await post<TeamLedger>(`/staff/seasons/${seasonId}/team-points`, { teamId, delta: Number(delta), reason });
+    const next = await post<TeamLedger>(`/staff/seasons/${seasonId}/team-points`, { teamId, delta: Number(delta), reason, game });
     ledger.setData(next);
     setReason('');
     onAdjusted();
@@ -224,12 +225,13 @@ export function SeasonPoints() {
   const [done, setDone] = useState<string | null>(null);
   const [clawEvent, setClawEvent] = useState<number | null>(null);
   const [auditPage, setAuditPage] = useState(1);
+  const [game, setGame] = useState<Game>('beyblade');
   const deltaRef = useRef<HTMLInputElement>(null);
   const openedFor = useRef<number | null>(null);
 
   const playerId = Number(params.get('player')) || null;
   const players = useResource<StaffPlayer[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
-  const ledger = useResource<Ledger>(seasonId && playerId ? `/staff/seasons/${seasonId}/points/${playerId}` : null);
+  const ledger = useResource<Ledger>(seasonId && playerId ? `/staff/seasons/${seasonId}/points/${playerId}?game=${game}` : null);
   const audit = useResource<AuditPage>(seasonId ? `/staff/seasons/${seasonId}/audit-logs?page=${auditPage}` : null);
 
   useEffect(() => {
@@ -252,6 +254,7 @@ export function SeasonPoints() {
       delta: Number(delta),
       reason,
       applyToTeam,
+      game,
     });
     ledger.setData(next);
     setReason('');
@@ -273,6 +276,7 @@ export function SeasonPoints() {
       reason: `扣回「${event.eventName}」積分`,
       applyToTeam: event.teamId !== null,
       eventId: event.eventId,
+      game,
     });
     ledger.setData(next);
     setClawEvent(null);
@@ -337,6 +341,8 @@ export function SeasonPoints() {
           </select>
         </label>
       )}
+
+      <GameTabs value={game} onChange={(next) => { setGame(next); setClawEvent(null); setDone(null); }} label="積分所屬遊戲" />
 
       <form
         className={styles.toolbar}
@@ -539,7 +545,7 @@ export function SeasonPoints() {
         )}
       </FormDialog>
 
-      <TeamPoints seasonId={seasonId} onAdjusted={refreshAudit} />
+      <TeamPoints seasonId={seasonId} game={game} onAdjusted={refreshAudit} />
 
       <section className="section">
         <h2 className="section-title">稽核紀錄</h2>

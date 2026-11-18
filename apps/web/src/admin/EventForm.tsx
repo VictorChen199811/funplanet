@@ -1,4 +1,4 @@
-import { EVENT_FORMATS, FORMAT_LABELS, prizePlace, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
+import { FORMAT_LABELS, GAME_FORMATS, GAME_LABELS, GAMES, PLAYABLE_GAMES, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -31,6 +31,7 @@ interface FormState {
   startsAt: string;
   capacity: number;
   entryFee: number;
+  game: Game;
   format: EventFormat;
   formatOptions: FormatOptions;
   registrationOpensAt: string;
@@ -51,6 +52,7 @@ function blank(venueId: string, seasonId: number | null): FormState {
     startsAt: '',
     capacity: 16,
     entryFee: 0,
+    game: 'beyblade',
     format: 'single_elimination',
     formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 },
     registrationOpensAt: '',
@@ -70,6 +72,7 @@ function fromEvent(e: StaffEventDetail): FormState {
     startsAt: toLocalInput(e.startsAt),
     capacity: e.capacity,
     entryFee: e.entryFee,
+    game: e.game,
     format: e.format,
     formatOptions: e.formatOptions,
     registrationOpensAt: toLocalInput(e.registrationOpensAt),
@@ -143,8 +146,8 @@ export function EventForm() {
     let saved: StaffEventDetail;
     if (eventId) {
       const locked = existing.data?.state === 'running';
-      const { format, formatOptions, ...rest } = body;
-      saved = await patch<StaffEventDetail>(`/staff/events/${eventId}`, locked ? rest : { ...rest, format, formatOptions });
+      const { game, format, formatOptions, ...rest } = body;
+      saved = await patch<StaffEventDetail>(`/staff/events/${eventId}`, locked ? rest : { ...rest, game, format, formatOptions });
     } else {
       saved = await post<StaffEventDetail>('/staff/events', body);
       setCreatedId(saved.id);
@@ -209,6 +212,36 @@ export function EventForm() {
       <h1 className="page-title">{id ? '編輯賽事' : '建立賽事'}</h1>
       {!id && <p className="page-lede">新賽事會先存成「未公開」，確認內容後再到賽事頁開放報名。</p>}
       <form className={`form-grid ${styles.eventForm}`} onSubmit={submit}>
+        <label className="field">
+          <span className="field-label">遊戲{formatLocked && '（已產生賽程，無法修改）'}</span>
+          <select
+            className="select"
+            value={form.game}
+            disabled={formatLocked}
+            onChange={(e) => {
+              const game = e.target.value as Game;
+              const allowed = GAME_FORMATS[game];
+              const format = allowed.includes(form.format) ? form.format : allowed[0]!;
+              setForm({
+                ...form,
+                game,
+                format,
+                formatOptions: format === 'single_elimination' ? form.formatOptions : { ...form.formatOptions, maxEntries: 1 },
+              });
+            }}
+          >
+            {GAMES.map((g) => (
+              <option key={g} value={g}>
+                {GAME_LABELS[g]}
+              </option>
+            ))}
+          </select>
+          {!PLAYABLE_GAMES.includes(form.game) && (
+            <span className="field-hint">
+              {GAME_LABELS[form.game]}的{form.game === 'mini4wd' ? '分組晉級賽程' : '勝負記錄'}還在開發中：現在可以先建立賽事、開放報名與報到，但暫時還不能開賽。
+            </span>
+          )}
+        </label>
         <label className="field">
           <span className="field-label">賽事名稱</span>
           <input className="input" value={form.name} maxLength={40} required onChange={(e) => set('name', e.target.value)} />
@@ -345,7 +378,15 @@ export function EventForm() {
 
         <fieldset className="form-grid" disabled={formatLocked}>
           <legend className="field-label">賽制{formatLocked && '（已產生賽程，無法修改）'}</legend>
+          {form.game === 'mini4wd' && <p className="field-hint">每組人數與晉級人數會在分組晉級賽程推出時加入這裡。</p>}
+          {form.game !== 'mini4wd' && <>
           <div className="cluster">
+            {form.game === 'coin' ? (
+              <p className="field">
+                <span className="field-label">類型</span>
+                <span>{FORMAT_LABELS.single_elimination}（每場只記勝負）</span>
+              </p>
+            ) : (
             <label className="field">
               <span className="field-label">類型</span>
               <select
@@ -360,14 +401,15 @@ export function EventForm() {
                   });
                 }}
               >
-                {EVENT_FORMATS.map((f) => (
+                {GAME_FORMATS[form.game].map((f) => (
                   <option key={f} value={f}>
                     {FORMAT_LABELS[f]}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="field">
+            )}
+            {form.game === 'beyblade' && <label className="field">
               <span className="field-label">先得幾分獲勝</span>
               <input
                 className="input num"
@@ -378,7 +420,7 @@ export function EventForm() {
                 required
                 onChange={(e) => setOpt('pointsToWin', Number(e.target.value))}
               />
-            </label>
+            </label>}
             {form.format === 'swiss' && (
               <label className="field">
                 <span className="field-label">輪數</span>
@@ -453,6 +495,7 @@ export function EventForm() {
           {(form.format === 'single_elimination' || form.formatOptions.playoffSize !== null) && (
             <p className="field-hint">每場至少分出前 4 名，一定會打季軍賽；獎項超過 4 個時，依獎項數加打排位賽分出名次。</p>
           )}
+          </>}
         </fieldset>
 
         <div className="cluster">
