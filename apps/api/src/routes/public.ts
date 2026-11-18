@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { GAMES } from '@funplanet/shared';
 import { z } from 'zod';
 import { badRequest, handle, idParam, parse } from '../http.js';
-import { currentSeason, getPublicConfig } from '../services/config.js';
-import { getEventDetail, listEvents } from '../services/events.js';
-import { getBoard } from '../services/matches.js';
+import { currentSeason } from '../services/config.js';
+import { publicCaches } from '../publicCache.js';
+import { getEventDetailBase, listEvents, withViewer } from '../services/events.js';
 import { playerProfile, playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
 import { titleBoard } from '../services/titles.js';
 
@@ -29,32 +29,24 @@ publicRouter.use((_req, res, next) => {
 });
 
 publicRouter.get(
-  '/config',
-  handle(async (_req, res) => {
-    res.json(await getPublicConfig());
-  }),
-);
-
-publicRouter.get(
   '/events',
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
-    const current = q.season ? null : await currentSeason();
-    res.json(await listEvents({ seasonId: q.season ?? current?.id, venueId: q.venue }));
+    res.json(
+      await publicCaches(req).eventLists.get(`${q.season ?? ''}|${q.venue ?? ''}`, async () => {
+        const current = q.season ? null : await currentSeason();
+        return listEvents({ seasonId: q.season ?? current?.id, venueId: q.venue });
+      }),
+    );
   }),
 );
 
 publicRouter.get(
   '/events/:id',
   handle(async (req, res) => {
-    res.json(await getEventDetail(idParam(req), req.member?.id ?? null));
-  }),
-);
-
-publicRouter.get(
-  '/events/:id/board',
-  handle(async (req, res) => {
-    res.json(await getBoard(idParam(req)));
+    const id = idParam(req);
+    const base = await publicCaches(req).eventDetails.get(id, () => getEventDetailBase(id));
+    res.json(withViewer(base, req.member?.id ?? null));
   }),
 );
 
