@@ -277,10 +277,11 @@ async function advanceSwiss(tx: Tx, event: EventRow) {
   await tx.insert(matches).values(inserts);
 }
 
+/** 主賽程的所有選手；循環賽人數為奇數時有人第一輪休息、沒有場次，所以要看每一輪 */
 function participantIds(rows: MatchRow[]): number[] {
   const ids = new Set<number>();
   for (const m of rows) {
-    if (m.stage !== 'main' || m.round !== 1 || m.bracket !== 'main') continue;
+    if (m.stage !== 'main' || m.bracket !== 'main') continue;
     if (m.player1EntryId !== null) ids.add(m.player1EntryId);
     if (m.player2EntryId !== null) ids.add(m.player2EntryId);
   }

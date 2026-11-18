@@ -446,6 +446,26 @@ describe('名次與決賽圈', () => {
     return new Map((detail.body.roster as { entryId: number; finalRank: number | null }[]).map((r) => [r.entryId, r.finalRank] as const));
   }
 
+  it('循環賽人數為奇數：第一輪休息的選手也列入戰績、名次與決賽圈', async () => {
+    const { eventId, admin } = await startWith(['A', 'B', 'C'], { format: 'round_robin' }, {});
+    const matches = await playAll(eventId, admin);
+    expect(matches).toHaveLength(3);
+    const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
+    expect(board.body.standings).toHaveLength(3);
+    for (const row of board.body.standings as { wins: number; losses: number }[]) expect(row.wins + row.losses).toBe(2);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    expect([...(await ranks(eventId)).values()].sort()).toEqual([1, 2, 3]);
+
+    // 5 人取 4 進決賽圈：第一輪休息的是種子最小的選手，他全勝，必須晉級
+    const playoff = await startWith(['D', 'E', 'F', 'G', 'H'], { format: 'round_robin' }, { playoffSize: 4 });
+    const all = await playAll(playoff.eventId, playoff.admin);
+    const ids = (ms: MatchView[]) => ms.flatMap((m) => [m.player1?.entryId, m.player2?.entryId]);
+    const main = all.filter((m) => m.stage === 'main');
+    const resting = Math.min(...(ids(main) as number[]));
+    expect(ids(main.filter((m) => m.round === 1))).not.toContain(resting);
+    expect(ids(all.filter((m) => m.stage === 'playoff' && m.round === 1))).toContain(resting);
+  });
+
   it('買命：同一人可報名到上限，一次掃碼全部報到，首輪不打自己，只計最好名次的積分', async () => {
     const eventId = await openEvent(8, 3, {}, { maxEntries: 2 });
     const admin = await staff('admin');

@@ -158,8 +158,11 @@ a.cardFinal:hover {
   object-position: center;
 }
 
-/* 分數疊在姓名條上時加深底，淺色條也看得清楚（留白與一般列相同，數字才會對齊） */
+/* 分數疊在姓名條上時加深底，淺色條也看得清楚（留白與一般列相同，數字才會對齊）。
+   底色貼著數字寬度置中：一般列的 1.5em 最小寬度是靠右對齊用的，套在有底色的格子上單位數會偏右 */
 .rowBar ~ .score {
+  min-width: 1ch;
+  text-align: center;
   border-radius: calc(4px * var(--board-scale, 1));
   background: rgb(0 0 0 / 0.55);
   color: #fff;
