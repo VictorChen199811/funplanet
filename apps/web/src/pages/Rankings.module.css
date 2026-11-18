@@ -250,9 +250,23 @@
 }
 
 .points {
+  /* 每列都留同樣的內距，有沒有排名條的分數才會靠右對齊 */
+  padding: 2px var(--space-2);
+  border-radius: 6px;
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--ink);
+}
+
+/* 分數疊在排名條上時加深底，淺色或花俏的條也看得清楚 */
+.effect ~ .head .points {
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+}
+
+.effect ~ .head .points .unit {
+  color: rgb(255 255 255 / 0.75);
 }
 
 .unit {
