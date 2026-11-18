@@ -72,6 +72,34 @@ describe('排名條', () => {
     await desk.patch(url).send({ name: '不能改名' }).expect(403);
   });
 
+  it('接受 JPG 並轉存 WebP，超過 2400×480 自動縮小，錯誤時說明原因', async () => {
+    const admin = await login();
+    const jpeg = await sharp({ create: { width: 1200, height: 300, channels: 3, background: 'navy' } }).jpeg().toBuffer();
+    const fromJpeg = await admin.post(base).attach('image', jpeg, 'bar.jpg').expect(201);
+    remember(fromJpeg.body);
+    expect(fromJpeg.body.staticUrl).toMatch(/\.webp$/);
+
+    const big = await sharp({ create: { width: 3000, height: 1000, channels: 4, background: 'teal' } }).webp().toBuffer();
+    const shrunk = await admin.post(base).attach('image', big, 'big.webp').expect(201);
+    remember(shrunk.body);
+    const stored = await sharp(path.join(env.uploadDir, path.basename(shrunk.body.staticUrl))).metadata();
+    expect([stored.width, stored.height]).toEqual([1440, 480]);
+
+    const bigGif = await sharp({ create: { width: 2000, height: 800, channels: 4, background: 'gold' } }).gif().toBuffer();
+    const gifShrunk = await admin.post(base).attach('image', bigGif, 'big.gif').expect(201);
+    remember(gifShrunk.body);
+    const storedGif = await sharp(path.join(env.uploadDir, path.basename(gifShrunk.body.animatedUrl))).metadata();
+    expect([storedGif.width, storedGif.height]).toEqual([1200, 480]);
+
+    const tall = await admin.post(base).attach('image', portrait, 'tall.png').expect(400);
+    expect(tall.body.error).toContain('寬度要大於高度（目前 80×240）');
+    const sliver = await sharp({ create: { width: 2400, height: 30, channels: 3, background: 'red' } }).png().toBuffer();
+    expect((await admin.post(base).attach('image', sliver, 's.png').expect(400)).body.error).toContain('至少需要寬 240、高 40');
+    const tiff = await sharp({ create: { width: 640, height: 96, channels: 3, background: 'red' } }).tiff().toBuffer();
+    expect((await admin.post(base).attach('image', tiff, 'bar.tiff').expect(400)).body.error).toBe('排名條只支援 PNG、JPG、WebP 或 GIF');
+    expect((await admin.post(base).attach('image', Buffer.from('not an image'), 'bar.png').expect(400)).body.error).toContain('無法讀取圖片');
+  });
+
   it('只有管理員可以上傳橫向圖片，發送後由會員配戴，並鋪在排名整列上', async () => {
     await request(app).post(base).attach('image', png, 'bar.png').expect(401);
     const desk = await login('staff');
