@@ -39,6 +39,7 @@ import {
   releaseMatch,
   reopenCheckIn,
   reopenMatch,
+  setWinner,
   startEvent,
   takeMatch,
 } from '../services/matches.js';
@@ -577,6 +578,7 @@ staffRouter.get(
           eventId: event.id,
           eventName: event.name,
           venueId: event.venueId,
+          game: event.game,
           matches: board.matches.filter((m) => m.status === 'ready' || m.status === 'live'),
         };
       }),
@@ -641,6 +643,17 @@ staffRouter.post(
     const staff = requireStaff(req);
     const id = idParam(req);
     await completeMatch(id, staff);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/winner',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    const body = parse(z.object({ entryId: z.number().int().positive() }), req.body);
+    await setWinner(id, staff, body.entryId);
     res.json(await getMatchDetail(id, staff));
   }),
 );

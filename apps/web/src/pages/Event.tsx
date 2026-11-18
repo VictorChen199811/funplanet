@@ -1,4 +1,4 @@
-import { ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -39,10 +39,12 @@ function placingRule(e: EventDetail): string {
 function formatRule(e: EventDetail): string {
   const o = e.formatOptions;
   const cut = o.placings ? `取前 ${Math.max(o.placings, o.classifyTo ?? rankedPlaces(e.prizes))} 名記錄名次與積分。` : '';
+  if (e.game === 'mini4wd') return `分組晉級賽程即將公布。${cut}`;
+  const win = WIN_ONLY_GAMES.includes(e.game) ? '每場只記勝負' : `先得 ${o.pointsToWin} 分獲勝`;
   if (e.format === 'single_elimination') {
     const buyBack =
       o.maxEntries > 1 ? `開放買命：每人最多報名 ${o.maxEntries} 次，每次報名各占一個籤位、各付一次報名費，首輪不會抽到自己，積分只計最好的名次。` : '';
-    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${placingRule(e)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
+    return `單淘汰，${win}，${placingRule(e)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
   }
   const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(e)}。` : '';
   if (e.format === 'swiss') return `瑞士制 ${o.swissRounds} 輪，先得 ${o.pointsToWin} 分獲勝。人數為奇數時，輪空計 1 勝。${playoff}${cut}`;
@@ -402,7 +404,7 @@ export function EventPage() {
       {live && (
         <div className={styles.now} aria-live="polite" aria-label="場上比分">
           <div className={liveStyles.band}>
-            <LiveCourts matches={board.data?.matches ?? []} loading={!board.data && board.loading} />
+            <LiveCourts matches={board.data?.matches ?? []} loading={!board.data && board.loading} winOnly={WIN_ONLY_GAMES.includes(e.game)} />
           </div>
         </div>
       )}

@@ -1,6 +1,6 @@
 import { EventThumbnail } from './EventThumbnail';
 import { MatchIdentity } from './MatchIdentity';
-import { eventFormatLabel, GAME_LABELS, matchLabel, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
+import { eventFormatLabel, GAME_LABELS, matchLabel, WIN_ONLY_GAMES, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { formatTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
@@ -8,7 +8,20 @@ import styles from './LiveCourt.module.css';
 
 const MAX_BOUTS = 3;
 
-function Bout({ match }: { match: MatchView }) {
+function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
+  if (winOnly) {
+    return (
+      <span className={styles.bout}>
+        <span className={styles.side}>
+          <span className={styles.player}><MatchIdentity player={match.player1} /></span>
+        </span>
+        <span className={styles.pivot} aria-hidden="true" />
+        <span className={styles.sideRight}>
+          <span className={styles.player}><MatchIdentity player={match.player2} /></span>
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={styles.bout}>
       <span className={styles.side}>
@@ -24,7 +37,7 @@ function Bout({ match }: { match: MatchView }) {
   );
 }
 
-export function LiveCourts({ matches, loading = false }: { matches: MatchView[]; loading?: boolean }) {
+export function LiveCourts({ matches, loading = false, winOnly = false }: { matches: MatchView[]; loading?: boolean; winOnly?: boolean }) {
   const live = matches.filter((m) => m.status === 'live' && !m.isBye);
   const waiting = matches.filter((m) => m.status === 'ready' && !m.isBye);
   const shown = live.slice(0, MAX_BOUTS);
@@ -38,7 +51,7 @@ export function LiveCourts({ matches, loading = false }: { matches: MatchView[];
         {shown.map((m) => (
           <span key={m.id} className={styles.court}>
             {!sharedRound && <span className={styles.round}>{matchLabel(m)}</span>}
-            <Bout match={m} />
+            <Bout match={m} winOnly={winOnly} />
           </span>
         ))}
         {extra > 0 && <span className={styles.more}>另有 {extra} 場比賽中</span>}
@@ -68,7 +81,7 @@ function Peek({ event }: { event: EventSummary }) {
           </span>
         </span>
       </span>
-      <LiveCourts matches={board.data?.matches ?? []} loading={board.loading} />
+      <LiveCourts matches={board.data?.matches ?? []} loading={board.loading} winOnly={WIN_ONLY_GAMES.includes(event.game)} />
     </Link>
   );
 }

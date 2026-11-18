@@ -1,4 +1,4 @@
-import { matchLabel, type MatchView } from '@funplanet/shared';
+import { GAME_LABELS, matchLabel, WIN_ONLY_GAMES, type Game, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { useResource } from '../lib/hooks';
@@ -8,6 +8,7 @@ interface RefereeEvent {
   eventId: number;
   eventName: string;
   venueId: string;
+  game: Game;
   matches: MatchView[];
 }
 
@@ -23,7 +24,9 @@ export function RefereeList() {
       {res.data && res.data.length === 0 && <p className="muted">目前沒有進行中的賽事。</p>}
       {res.data?.map((e) => (
         <section key={e.eventId} className="section">
-          <h2 className="section-title">{e.eventName}</h2>
+          <h2 className="section-title">
+            {e.eventName}　<span className="muted">{GAME_LABELS[e.game]}</span>
+          </h2>
           {e.matches.length === 0 ? (
             <p className="muted">這一輪的場次都完賽了，等待下一輪對手確定。</p>
           ) : (
@@ -39,7 +42,9 @@ export function RefereeList() {
                         <strong>{m.player2?.name}</strong>
                       </span>
                       <span className={styles.queueState}>
-                        {m.status === 'live' ? `${m.refereeName ?? '裁判'} 判分中　${m.score1} : ${m.score2}` : '等待裁判'}
+                        {m.status === 'live'
+                          ? `${m.refereeName ?? '裁判'} 判分中${WIN_ONLY_GAMES.includes(e.game) ? '' : `　${m.score1} : ${m.score2}`}`
+                          : '等待裁判'}
                       </span>
                     </Link>
                   </li>

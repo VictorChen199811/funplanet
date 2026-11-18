@@ -1,4 +1,4 @@
-import { FINISH_LABELS, FINISH_POINTS, FINISH_TYPES, matchLabel, type EventBoard, type FinishType, type MatchDetail, type MatchPlayer } from '@funplanet/shared';
+import { FINISH_LABELS, FINISH_POINTS, FINISH_TYPES, matchLabel, WIN_ONLY_GAMES, type EventBoard, type FinishType, type MatchDetail, type MatchPlayer } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
@@ -16,6 +16,9 @@ function SidePanel({
   canScore,
   pending,
   onScore,
+  winOnly,
+  picked,
+  onPick,
 }: {
   player: MatchPlayer;
   score: number;
@@ -23,6 +26,10 @@ function SidePanel({
   canScore: boolean;
   pending: boolean;
   onScore: (finish: FinishType) => void;
+  /** 只記勝負：不顯示比分，改成點選勝方 */
+  winOnly: boolean;
+  picked: boolean;
+  onPick: () => void;
 }) {
   return (
     <div className={`${winning ? styles.sideLead : styles.side}${canScore ? ` ${styles.scoring}` : ''}`}>
@@ -32,8 +39,17 @@ function SidePanel({
           {player.teamName || '\u00a0'}
         </span>
       </div>
-      <span className={`${styles.sideScore} num`}>{score}</span>
-      {canScore && (
+      {winOnly ? (
+        <span className={styles.sideVerdict}>{winning ? '勝' : '\u00a0'}</span>
+      ) : (
+        <span className={`${styles.sideScore} num`}>{score}</span>
+      )}
+      {canScore && winOnly && (
+        <button type="button" className={styles.pick} aria-pressed={picked} disabled={pending} onClick={onPick}>
+          {picked ? '已選為勝方' : '判定勝方'}
+        </button>
+      )}
+      {canScore && !winOnly && (
         <div className={styles.finishes}>
           {FINISH_TYPES.map((f) => (
             <button key={f} type="button" className={styles.finish} disabled={pending} onClick={() => onScore(f)}>
@@ -55,17 +71,19 @@ export function MatchScore() {
   const [swapped, setSwapped] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [offerFinish, setOfferFinish] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
   const navigate = useNavigate();
   const act = useAction(async (fn: () => Promise<MatchDetail>) => {
     const next = await fn();
     res.setData(next);
+    setPicked(null);
     return next;
   });
   const finish = useAction((eventId: number) => post(`/staff/events/${eventId}/finish`));
 
   /** 確認勝負；若這是最後一場（全部完賽），詢問是否直接結束賽事 */
-  const complete = async (matchId: number) => {
-    const next = await act.run(() => post<MatchDetail>(`/staff/matches/${matchId}/complete`));
+  const complete = async (send: () => Promise<MatchDetail>) => {
+    const next = await act.run(send);
     if (!next) return;
     try {
       const b = await api<EventBoard & { canFinish: boolean }>(`/staff/events/${next.eventId}/board`);
@@ -83,6 +101,7 @@ export function MatchScore() {
   const done = m.status === 'done';
   const p1 = m.player1;
   const p2 = m.player2;
+  const winOnly = WIN_ONLY_GAMES.includes(m.game);
   const started = m.lockedByStaffId !== null || m.score1 + m.score2 > 0;
   const canCancel = done ? m.canCorrect : started && (mine || me.role === 'admin' || !m.lockedByName);
 
@@ -99,6 +118,7 @@ export function MatchScore() {
   const leader = m.score1 === m.score2 ? null : m.score1 > m.score2 ? p1 : p2;
   const reached = pointsToWin !== undefined && leader !== null && Math.max(m.score1, m.score2) >= pointsToWin;
   const nameOf = (entryId: number) => (entryId === p1.entryId ? p1.name : p2.name);
+  const pickedPlayer = picked === p1.entryId ? p1 : picked === p2.entryId ? p2 : null;
   const sides = [
     { player: p1, score: m.score1 },
     { player: p2, score: m.score2 },
@@ -112,7 +132,7 @@ export function MatchScore() {
       </p>
       <h1 className="page-title">
         {matchLabel(m)}
-        {pointsToWin !== undefined && <span className={styles.target}>先得 {pointsToWin} 分</span>}
+        {winOnly ? <span className={styles.target}>只記勝負</span> : pointsToWin !== undefined && <span className={styles.target}>先得 {pointsToWin} 分</span>}
       </h1>
 
       <p className={styles.lockLine} role="status">
@@ -131,10 +151,13 @@ export function MatchScore() {
             key={s.player.entryId}
             player={s.player}
             score={s.score}
-            winning={done ? m.winnerEntryId === s.player.entryId : leader?.entryId === s.player.entryId}
+            winning={done ? m.winnerEntryId === s.player.entryId : winOnly ? picked === s.player.entryId : leader?.entryId === s.player.entryId}
             canScore={mine && !done}
             pending={act.pending}
             onScore={(finish) => act.run(() => post<MatchDetail>(`${base}/scores`, { entryId: s.player.entryId, finish }))}
+            winOnly={winOnly}
+            picked={picked === s.player.entryId}
+            onPick={() => setPicked(picked === s.player.entryId ? null : s.player.entryId)}
           />
         ))}
       </div>
@@ -145,9 +168,19 @@ export function MatchScore() {
             {m.lockedByName ? '接手判分' : '開始判分'}
           </button>
         )}
-        {mine && !done && reached && leader && (
-          <button type="button" className="btn" disabled={act.pending} onClick={() => void complete(m.id)}>
+        {!winOnly && mine && !done && reached && leader && (
+          <button type="button" className="btn" disabled={act.pending} onClick={() => void complete(() => post<MatchDetail>(`${base}/complete`))}>
             確認 {leader.name} 獲勝
+          </button>
+        )}
+        {winOnly && mine && !done && pickedPlayer && (
+          <button
+            type="button"
+            className="btn"
+            disabled={act.pending}
+            onClick={() => void complete(() => post<MatchDetail>(`${base}/winner`, { entryId: pickedPlayer.entryId }))}
+          >
+            確認 {pickedPlayer.name} 獲勝
           </button>
         )}
         <button type="button" className="btn-link" onClick={() => setSwapped(!swapped)}>
@@ -155,7 +188,7 @@ export function MatchScore() {
         </button>
         {mine && !done && !confirmCancel && (
           <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
-            暫時離開，保留比分
+            {winOnly ? '暫時離開' : '暫時離開，保留比分'}
           </button>
         )}
         {!done && !mine && me.role === 'admin' && m.lockedByName && !confirmCancel && (
@@ -165,14 +198,20 @@ export function MatchScore() {
         )}
         {done && m.canCorrect && !confirmCancel && (
           <button type="button" className="btn btn-outline" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/reopen`))}>
-            修正比分
+            {winOnly ? '修正勝負' : '修正比分'}
           </button>
         )}
         {canCancel &&
           (confirmCancel ? (
             <>
               <span className="field-hint">
-                {done ? '會撤回勝負並清除全部得分，這場回到等待裁判。' : '會清除全部得分並解除判分，這場回到等待裁判。'}
+                {winOnly
+                  ? done
+                    ? '會撤回勝負，這場回到等待裁判。'
+                    : '會解除判分，這場回到等待裁判。'
+                  : done
+                    ? '會撤回勝負並清除全部得分，這場回到等待裁判。'
+                    : '會清除全部得分並解除判分，這場回到等待裁判。'}
               </span>
               <button
                 type="button"
@@ -218,7 +257,7 @@ export function MatchScore() {
         </div>
       </FormDialog>
 
-      <section className="section">
+      {!winOnly && <section className="section">
         <h2 className="section-title">判分紀錄</h2>
         {m.scores.length === 0 ? (
           <p className="muted">還沒有得分。</p>
@@ -240,7 +279,7 @@ export function MatchScore() {
             ))}
           </ol>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

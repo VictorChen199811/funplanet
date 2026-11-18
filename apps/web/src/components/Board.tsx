@@ -1,6 +1,6 @@
 import { MatchIdentity } from './MatchIdentity';
-import { bracketLabel, placementRange, type EventBoard, type MatchView } from '@funplanet/shared';
-import { useState, type CSSProperties } from 'react';
+import { bracketLabel, placementRange, WIN_ONLY_GAMES, type EventBoard, type MatchView } from '@funplanet/shared';
+import { createContext, useContext, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
 
@@ -26,12 +26,16 @@ function RowBar({ player }: { player: MatchView['player1'] }) {
   );
 }
 
+/** 只記勝負的遊戲（逆轉金幣）不顯示比分，完賽後勝方標「勝」 */
+const WinOnly = createContext(false);
+
 function Side({ player, score, won, done }: { player: MatchView['player1']; score: number; won: boolean; done: boolean }) {
+  const winOnly = useContext(WinOnly);
   return (
     <span className={won ? styles.winner : done ? styles.loser : styles.side}>
       <RowBar player={player} />
       <MatchIdentity player={player} hideBar avatar={36} />
-      <span className={`${styles.score} num`}>{player ? score : ''}</span>
+      <span className={`${styles.score} num`}>{!player ? '' : winOnly ? (won ? '勝' : '') : score}</span>
     </span>
   );
 }
@@ -280,9 +284,11 @@ export function BoardView({ board, matchHref }: { board: EventBoard; matchHref?:
   const [zoom, setZoom] = useBoardZoom();
   if (board.matches.length === 0) return <p className="muted">尚未產生賽程。</p>;
   return (
-    <div className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
-      <ZoomControls zoom={zoom} onChange={setZoom} />
-      <BoardContent board={board} matchHref={matchHref} />
-    </div>
+    <WinOnly.Provider value={WIN_ONLY_GAMES.includes(board.game)}>
+      <div className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
+        <ZoomControls zoom={zoom} onChange={setZoom} />
+        <BoardContent board={board} matchHref={matchHref} />
+      </div>
+    </WinOnly.Provider>
   );
 }

@@ -21,7 +21,10 @@ export const GAME_FORMATS: Record<Game, readonly EventFormat[]> = {
 };
 
 /** 目前已經可以開賽、記錄成績的遊戲 */
-export const PLAYABLE_GAMES: readonly Game[] = ['beyblade'];
+export const PLAYABLE_GAMES: readonly Game[] = ['beyblade', 'coin'];
+
+/** 每場只記勝負、不計得分的遊戲 */
+export const WIN_ONLY_GAMES: readonly Game[] = ['coin'];
 
 /** 列表上顯示的賽制名稱；四驅車的分組晉級尚未推出時不顯示佔位的賽制 */
 export function eventFormatLabel(e: { game: Game; format: EventFormat }): string | null {
@@ -333,6 +336,7 @@ export interface MatchPlayer {
 export interface EventBoard {
   eventId: number;
   state: EventState;
+  game: Game;
   format: EventFormat;
   pointsToWin: number;
   matches: MatchView[];
@@ -628,6 +632,7 @@ export interface ScoreRecord {
 export interface MatchDetail extends MatchView {
   eventId: number;
   eventName: string;
+  game: Game;
   lockedByStaffId: number | null;
   lockedByName: string | null;
   scores: ScoreRecord[];

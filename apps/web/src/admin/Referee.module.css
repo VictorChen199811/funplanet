@@ -113,6 +113,37 @@
   color: var(--ink);
 }
 
+.sideVerdict {
+  align-self: end;
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+
+/* 只記勝負的場次：每邊一顆大按鈕，選中後反白 */
+.pick {
+  min-height: 64px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pick[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.pick:disabled {
+  border-color: var(--line);
+  color: var(--gray);
+  cursor: not-allowed;
+}
+
 .finishes {
   display: grid;
   grid-template-columns: 1fr 1fr;
