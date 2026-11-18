@@ -3,7 +3,7 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
@@ -27,32 +27,73 @@ const cleanup = async (paths: (string | null)[]) => {
   await Promise.all(paths.filter((item): item is string => Boolean(item)).map((item) => unlink(path.join(env.uploadDir, item)).catch(() => {})));
 };
 
-/** 排名條是橫向效果圖。解碼實際內容，不信任檔名或宣告的類型。 */
-export async function validateRankingBarImage(buffer: Buffer): Promise<string> {
+const MAX_WIDTH = 2400;
+const MAX_HEIGHT = 480;
+const MIN_WIDTH = 240;
+const MIN_HEIGHT = 40;
+const FORMATS = ['png', 'jpeg', 'webp', 'gif'];
+
+export interface RankingBarImage { staticBuffer: Buffer; staticExt: string; animatedBuffer: Buffer | null }
+
+/**
+ * 排名條是橫向效果圖。解碼實際內容，不信任檔名或宣告的類型。
+ * 超過 2400×480 的圖會等比例縮小；JPG 會轉成 WebP 存檔；GIF 縮小後仍保留動畫。
+ */
+export async function prepareRankingBarImage(buffer: Buffer): Promise<RankingBarImage> {
+  const options = { animated: true, limitInputPixels: 16_777_216 } as const;
+  let metadata: Metadata;
   try {
-    const image = sharp(buffer, { animated: true, limitInputPixels: 16_777_216 });
-    const metadata = await image.metadata();
-    const height = metadata.pageHeight ?? metadata.height;
-    if (!metadata.width || !height || metadata.width < 240 || height < 40 || metadata.width > 2400 || height > 480 || metadata.width <= height) throw new Error('size');
-    if (!['png', 'webp', 'gif'].includes(metadata.format ?? '') || (metadata.format !== 'gif' && (metadata.pages ?? 1) > 1)) throw new Error('format');
-    await image.stats();
-    return metadata.format!;
+    metadata = await sharp(buffer, options).metadata();
   } catch {
-    throw badRequest('排名條必須是橫向的 PNG、WebP 或 GIF');
+    throw badRequest('無法讀取圖片，請上傳 PNG、JPG、WebP 或 GIF');
+  }
+  const format = metadata.format ?? '';
+  if (!FORMATS.includes(format)) throw badRequest('排名條只支援 PNG、JPG、WebP 或 GIF');
+  const animated = format === 'gif';
+  if (!animated && (metadata.pages ?? 1) > 1) throw badRequest('動態排名條請使用 GIF');
+  // 手機照片常帶 EXIF 旋轉資訊，以轉正後的尺寸判斷
+  const width = animated ? metadata.width : metadata.autoOrient.width;
+  const height = animated ? (metadata.pageHeight ?? metadata.height) : metadata.autoOrient.height;
+  if (!width || !height) throw badRequest('無法讀取圖片尺寸');
+  if (width <= height) throw badRequest(`排名條必須是橫向圖片，寬度要大於高度（目前 ${width}×${height}）`);
+  const scale = Math.min(1, MAX_WIDTH / width, MAX_HEIGHT / height);
+  const outWidth = Math.round(width * scale);
+  const outHeight = Math.round(height * scale);
+  if (outWidth < MIN_WIDTH || outHeight < MIN_HEIGHT) {
+    throw badRequest(scale < 1
+      ? `圖片太細長，縮到 ${MAX_WIDTH}×${MAX_HEIGHT} 內後只剩 ${outWidth}×${outHeight}，至少需要寬 ${MIN_WIDTH}、高 ${MIN_HEIGHT}`
+      : `圖片至少需要寬 ${MIN_WIDTH}、高 ${MIN_HEIGHT} 像素（目前 ${width}×${height}）`);
+  }
+  const resize = scale < 1;
+  try {
+    if (animated) {
+      const animatedBuffer = resize ? await sharp(buffer, options).resize(outWidth, outHeight).gif().toBuffer() : buffer;
+      const staticBuffer = await sharp(animatedBuffer, { page: 0, pages: 1 }).png().toBuffer();
+      return { staticBuffer, staticExt: 'png', animatedBuffer };
+    }
+    const image = sharp(buffer, { limitInputPixels: options.limitInputPixels, autoOrient: true });
+    if (resize) image.resize(outWidth, outHeight);
+    if (format === 'jpeg') return { staticBuffer: await image.webp({ quality: 90 }).toBuffer(), staticExt: 'webp', animatedBuffer: null };
+    if (!resize && metadata.autoOrient.width === metadata.width && metadata.autoOrient.height === metadata.height) {
+      await image.stats();
+      return { staticBuffer: buffer, staticExt: format, animatedBuffer: null };
+    }
+    const staticBuffer = format === 'png' ? await image.png().toBuffer() : await image.webp({ quality: 90 }).toBuffer();
+    return { staticBuffer, staticExt: format, animatedBuffer: null };
+  } catch {
+    throw badRequest('圖片內容損毀，無法處理');
   }
 }
 
 async function saveImage(file: Express.Multer.File | undefined, save: (assets: { staticPath: string; animatedPath: string | null }) => Promise<unknown>) {
   if (!file) throw badRequest('請上傳排名條圖片');
-  const format = await validateRankingBarImage(file.buffer);
-  const animated = format === 'gif';
-  const staticBuffer = animated ? await sharp(file.buffer, { page: 0, pages: 1 }).png().toBuffer() : file.buffer;
-  const staticPath = `bar-${randomUUID()}.${animated ? 'png' : format}`;
-  const animatedPath = animated ? `bar-${randomUUID()}.gif` : null;
+  const { staticBuffer, staticExt, animatedBuffer } = await prepareRankingBarImage(file.buffer);
+  const staticPath = `bar-${randomUUID()}.${staticExt}`;
+  const animatedPath = animatedBuffer ? `bar-${randomUUID()}.gif` : null;
   try {
     await mkdir(env.uploadDir, { recursive: true });
     await writeFile(path.join(env.uploadDir, staticPath), staticBuffer);
-    if (animatedPath) await writeFile(path.join(env.uploadDir, animatedPath), file.buffer);
+    if (animatedPath && animatedBuffer) await writeFile(path.join(env.uploadDir, animatedPath), animatedBuffer);
     return await save({ staticPath, animatedPath });
   } catch (error) {
     await cleanup([staticPath, animatedPath]);
