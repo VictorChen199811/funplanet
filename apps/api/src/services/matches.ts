@@ -31,6 +31,7 @@ import {
   FINISH_POINTS,
   GAME_LABELS,
   PLAYABLE_GAMES,
+  WIN_ONLY_GAMES,
   rankedPlaces,
   type EventBoard,
   type FinishType,
@@ -359,6 +360,7 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
   return {
     eventId,
     state: event.state,
+    game: event.game,
     format: event.format,
     pointsToWin: event.formatOptions.pointsToWin,
     matches: views,
@@ -430,6 +432,7 @@ export async function getMatchDetail(matchId: number, staff: StaffUser): Promise
       refereeName: s.staffId ? (names.get(s.staffId) ?? null) : null,
       createdAt: s.createdAt.toISOString(),
     })),
+    game: event!.game,
     canCorrect: event!.state === 'running' ? await correctionContext(db, event!, m, staff) : false,
   };
 }
@@ -495,7 +498,8 @@ async function retally(tx: Tx, m: MatchRow) {
 
 export async function addScore(matchId: number, staff: StaffUser, entryId: number, finish: FinishType) {
   await db.transaction(async (tx) => {
-    const { m } = await lockForScoring(tx, matchId);
+    const { event, m } = await lockForScoring(tx, matchId);
+    if (WIN_ONLY_GAMES.includes(event.game)) throw badRequest('這場只記勝負，請直接判定勝方');
     requireLockHolder(m, staff);
     if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
     if (entryId !== m.player1EntryId && entryId !== m.player2EntryId) throw badRequest('得分選手不在這場');
@@ -520,24 +524,43 @@ export async function completeMatch(matchId: number, staff: StaffUser) {
     const { event, m } = await lockForScoring(tx, matchId);
     requireLockHolder(m, staff);
     if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
+    if (WIN_ONLY_GAMES.includes(event.game)) throw badRequest('這場只記勝負，請直接判定勝方');
     const winner = decidedWinner(m.score1, m.score2, event.formatOptions.pointsToWin, m.player1EntryId, m.player2EntryId);
     if (winner === null) throw badRequest(`需有一方達到 ${event.formatOptions.pointsToWin} 分且不可平手`);
-    await tx
-      .update(matches)
-      .set({
-        winnerEntryId: winner,
-        status: 'done',
-        judgedByStaffId: staff.id,
-        completedAt: new Date(),
-        lockedByStaffId: null,
-        lockedAt: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(matches.id, matchId));
-    if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
-    else if (event.format === 'swiss') await advanceSwiss(tx, event);
-    else await maybeStartPlayoff(tx, event);
+    await finishMatch(tx, event, m, winner, staff);
   });
+}
+
+/** 只記勝負的遊戲（逆轉金幣）：判分中的裁判直接指定勝方，比分記為 1:0 */
+export async function setWinner(matchId: number, staff: StaffUser, entryId: number) {
+  await db.transaction(async (tx) => {
+    const { event, m } = await lockForScoring(tx, matchId);
+    if (!WIN_ONLY_GAMES.includes(event.game)) throw badRequest('這場需要逐球判分');
+    requireLockHolder(m, staff);
+    if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
+    if (entryId !== m.player1EntryId && entryId !== m.player2EntryId) throw badRequest('勝方不在這場');
+    const first = entryId === m.player1EntryId;
+    await tx.update(matches).set({ score1: first ? 1 : 0, score2: first ? 0 : 1 }).where(eq(matches.id, matchId));
+    await finishMatch(tx, event, m, entryId, staff);
+  });
+}
+
+async function finishMatch(tx: Tx, event: EventRow, m: MatchRow, winner: number, staff: StaffUser) {
+  await tx
+    .update(matches)
+    .set({
+      winnerEntryId: winner,
+      status: 'done',
+      judgedByStaffId: staff.id,
+      completedAt: new Date(),
+      lockedByStaffId: null,
+      lockedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(matches.id, m.id));
+  if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+  else if (event.format === 'swiss') await advanceSwiss(tx, event);
+  else await maybeStartPlayoff(tx, event);
 }
 
 /** 修正已送出的比分：退回判分中，由同一位裁判刪改得分紀錄後重新確認 */
@@ -549,7 +572,16 @@ export async function reopenMatch(matchId: number, staff: StaffUser) {
     }
     await tx
       .update(matches)
-      .set({ winnerEntryId: null, status: 'live', lockedByStaffId: staff.id, lockedAt: new Date(), completedAt: null, updatedAt: new Date() })
+      .set({
+        winnerEntryId: null,
+        status: 'live',
+        lockedByStaffId: staff.id,
+        lockedAt: new Date(),
+        completedAt: null,
+        updatedAt: new Date(),
+        // 只記勝負的場次沒有得分紀錄，重開時一併清掉 1:0
+        ...(WIN_ONLY_GAMES.includes(event.game) ? { score1: 0, score2: 0 } : {}),
+      })
       .where(eq(matches.id, matchId));
     if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
   });
