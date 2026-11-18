@@ -133,7 +133,13 @@ export async function deleteEventPhoto(eventId: number, photoId: number): Promis
   return row.path;
 }
 
-export async function getEventDetail(id: number, viewerUserId: number | null, options: { includeDrafts?: boolean } = {}): Promise<EventDetail> {
+/** 賽事頁裡對所有人都一樣的部分，加上算 myEntries 需要的報名資料，可以整份快取 */
+export interface EventDetailBase {
+  detail: Omit<EventDetail, 'myEntries'>;
+  entries: (EventDetail['myEntries'][number] & { userId: number })[];
+}
+
+export async function getEventDetailBase(id: number, options: { includeDrafts?: boolean } = {}): Promise<EventDetailBase> {
   const event = await getEventRow(id);
   if (event.state === 'draft' && !options.includeDrafts) throw notFound('找不到這場賽事');
   const [summary, rows, photos] = await Promise.all([getEventSummary(id), eventEntries(id), listEventPhotos(id)]);
@@ -154,19 +160,22 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
     : [];
   if (event.state === 'finished') await decorateRanked(roster, rows, event.seasonId);
 
-  const mine = viewerUserId ? rows.filter((r) => r.entry.userId === viewerUserId && r.entry.status !== 'cancelled') : [];
-  const activeOrder = rows.filter((r) => r.entry.status !== 'cancelled').map((r) => r.entry.id);
+  const active = rows.filter((r) => r.entry.status !== 'cancelled');
+  const activeOrder = active.map((r) => r.entry.id);
 
   return {
-    ...summary,
-    description: event.description,
-    prizes: event.prizes.flatMap((prize) => (prize.name ? [{ name: prize.name }] : [])),
-    formatOptions: event.formatOptions,
-    publicRoster: event.publicRoster,
-    roster,
-    photos,
-    coverUrl: logoUrl(event.coverPath),
-    myEntries: mine.map(({ entry }) => ({
+    detail: {
+      ...summary,
+      description: event.description,
+      prizes: event.prizes.flatMap((prize) => (prize.name ? [{ name: prize.name }] : [])),
+      formatOptions: event.formatOptions,
+      publicRoster: event.publicRoster,
+      roster,
+      photos,
+      coverUrl: logoUrl(event.coverPath),
+    },
+    entries: active.map(({ entry }) => ({
+      userId: entry.userId,
       id: entry.id,
       life: entry.life,
       status: entry.status,
@@ -175,6 +184,16 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
       checkedIn: entry.checkedInAt !== null,
     })),
   };
+}
+
+/** 從共用的賽事資料挑出這位觀眾自己的報名，不再查資料庫 */
+export function withViewer(base: EventDetailBase, viewerUserId: number | null): EventDetail {
+  const myEntries = viewerUserId ? base.entries.filter((e) => e.userId === viewerUserId).map(({ userId: _, ...e }) => e) : [];
+  return { ...base.detail, myEntries };
+}
+
+export async function getEventDetail(id: number, viewerUserId: number | null, options: { includeDrafts?: boolean } = {}): Promise<EventDetail> {
+  return withViewer(await getEventDetailBase(id, options), viewerUserId);
 }
 
 /** 結束的賽事在前台顯示名次，名次列要套用頭像、頭像框、稱號與姓名條 */

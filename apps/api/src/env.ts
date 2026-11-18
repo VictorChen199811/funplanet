@@ -24,6 +24,7 @@ export const env = {
   isTest,
   demo,
   port: Number(read('PORT', '3000')),
+  dbPoolMax: Number(read('DB_POOL_MAX', '5')),
   databaseUrl: isTest
     ? read('TEST_DATABASE_URL', 'postgres://funplanet:funplanet@localhost:5432/funplanet_test')
     : read('DATABASE_URL', 'postgres://funplanet:funplanet@localhost:5432/funplanet'),
