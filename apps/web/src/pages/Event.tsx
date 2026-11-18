@@ -408,7 +408,13 @@ export function EventPage() {
       {live && (
         <div className={styles.now} aria-live="polite" aria-label="場上比分">
           <div className={liveStyles.band}>
-            <LiveCourts matches={board.data?.matches ?? []} heats={board.data?.heats} loading={!board.data && board.loading} winOnly={WIN_ONLY_GAMES.includes(e.game)} />
+            <LiveCourts
+              matches={board.data?.matches ?? []}
+              heats={board.data?.heats}
+              loading={!board.data && board.loading}
+              winOnly={WIN_ONLY_GAMES.includes(e.game)}
+              layout="row"
+            />
           </div>
         </div>
       )}
