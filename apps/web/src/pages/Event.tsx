@@ -425,7 +425,13 @@ export function EventPage() {
             </h2>
             <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>
           </div>
-          {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+          {board.data ? (
+            <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} />
+          ) : board.error ? (
+            <ErrorNote message={board.error} />
+          ) : (
+            <Loading label="正在載入賽程" />
+          )}
         </section>
       )}
 
@@ -457,7 +463,7 @@ export function EventPage() {
       {e.state === 'finished' && (
         <details className={`section ${styles.board}`}>
           <summary className="section-title">賽程結果</summary>
-          {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+          {board.data ? <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
         </details>
       )}
 
