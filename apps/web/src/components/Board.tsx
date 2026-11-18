@@ -1,5 +1,5 @@
 import { MatchIdentity } from './MatchIdentity';
-import { bracketLabel, placementRange, WIN_ONLY_GAMES, type EventBoard, type MatchView } from '@funplanet/shared';
+import { bracketLabel, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
@@ -83,6 +83,86 @@ export function MatchCard({ match, href, final = false }: { match: MatchView; hr
 }
 
 type MatchHref = (m: MatchView) => string | undefined;
+type HeatHref = (h: HeatView) => string | undefined;
+
+function HeatLane({ lane, heat }: { lane: HeatLaneView; heat: HeatView }) {
+  const done = heat.status === 'done';
+  const champion = heat.final && lane.place === 1;
+  const cls = !done ? styles.side : lane.advanced || champion ? styles.winner : styles.loser;
+  if (!lane.player) {
+    return (
+      <span className={styles.side}>
+        <span className={styles.byeSlot} aria-hidden="true" />
+        <span className={styles.byeName}>{lane.source ?? '待定'}</span>
+      </span>
+    );
+  }
+  return (
+    <span className={cls}>
+      <RowBar player={lane.player} />
+      <MatchIdentity player={lane.player} hideBar avatar={36} />
+      <span className={styles.heatPlace}>
+        {lane.advanced && <span className={styles.byeNote}>晉級</span>}
+        {lane.place !== null && <span className={`${styles.score} num`}>{lane.place}</span>}
+      </span>
+    </span>
+  );
+}
+
+export function HeatCard({ heat, href }: { heat: HeatView; href?: string }) {
+  const lanes = heat.status === 'done' ? [...heat.lanes].sort((a, b) => (a.place ?? 99) - (b.place ?? 99)) : heat.lanes;
+  const body = (
+    <>
+      <span className={styles.heatHead}>
+        {heat.final ? '決賽組' : `第 ${heat.slot + 1} 組`}
+        {!heat.final && `．前 ${heat.advance} 名晉級`}
+      </span>
+      {lanes.map((lane) => (
+        <HeatLane key={lane.lane} lane={lane} heat={heat} />
+      ))}
+      {heat.status === 'live' && (
+        <span className={styles.live}>
+          <span className={styles.liveDot} aria-hidden="true" />
+          比賽中
+        </span>
+      )}
+    </>
+  );
+  const cls = heat.status === 'live' ? styles.cardLive : heat.final && heat.status === 'done' ? styles.cardFinal : styles.card;
+  return href ? (
+    <Link to={href} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** 分組晉級的樹狀圖：每輪一欄，每組一張卡，未確定的位置寫出由哪一組的第幾名晉級 */
+export function HeatTree({ heats, heatHref }: { heats: HeatView[]; heatHref?: HeatHref }) {
+  const rounds = [...new Set(heats.map((h) => h.round))].sort((a, b) => a - b);
+  return (
+    <div className={styles.bracketScroll}>
+      <ol className={styles.bracket} aria-label="分組晉級表">
+        {rounds.map((round) => {
+          const list = heats.filter((h) => h.round === round).sort((a, b) => a.slot - b.slot);
+          return (
+            <li key={round} className={styles.round}>
+              <h3 className={styles.roundTitle}>{list[0]?.final ? '決賽' : `第 ${round} 輪`}</h3>
+              <ul className={styles.roundList}>
+                {list.map((h) => (
+                  <li key={h.id} className={styles.slot}>
+                    <HeatCard heat={h} href={heatHref?.(h)} />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
 
 /** 排位賽依名次區間排列，大區間在前（5–8 名排位賽先於第 5 名決定戰） */
 function placementGroups(matches: MatchView[]): { bracket: string; list: MatchView[] }[] {
@@ -262,7 +342,8 @@ function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (update: (pr
   );
 }
 
-function BoardContent({ board, matchHref }: { board: EventBoard; matchHref?: MatchHref }) {
+function BoardContent({ board, matchHref, heatHref }: { board: EventBoard; matchHref?: MatchHref; heatHref?: HeatHref }) {
+  if (board.format === 'heats') return <HeatTree heats={board.heats} heatHref={heatHref} />;
   const main = board.matches.filter((m) => m.stage === 'main');
   if (board.format === 'single_elimination') return <Bracket matches={main} matchHref={matchHref} />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
@@ -280,14 +361,14 @@ function BoardContent({ board, matchHref }: { board: EventBoard; matchHref?: Mat
   );
 }
 
-export function BoardView({ board, matchHref }: { board: EventBoard; matchHref?: MatchHref }) {
+export function BoardView({ board, matchHref, heatHref }: { board: EventBoard; matchHref?: MatchHref; heatHref?: HeatHref }) {
   const [zoom, setZoom] = useBoardZoom();
-  if (board.matches.length === 0) return <p className="muted">尚未產生賽程。</p>;
+  if (board.matches.length === 0 && board.heats.length === 0) return <p className="muted">尚未產生賽程。</p>;
   return (
     <WinOnly.Provider value={WIN_ONLY_GAMES.includes(board.game)}>
       <div className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
         <ZoomControls zoom={zoom} onChange={setZoom} />
-        <BoardContent board={board} matchHref={matchHref} />
+        <BoardContent board={board} matchHref={matchHref} heatHref={heatHref} />
       </div>
     </WinOnly.Provider>
   );

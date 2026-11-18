@@ -12,6 +12,7 @@ import { endSession, endStaffSessions, requireStaff, startSession, type StaffUse
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
+import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '../services/heats.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
@@ -165,7 +166,15 @@ const formatOptionsSchema = z.object({
   placings: z.number().int().min(1, '取前幾名至少為 1').max(64, '取前幾名最多 64').nullable().default(null),
   playoffSize: z.number().int().min(2, '決賽圈至少 2 人').max(64, '決賽圈最多 64 人').nullable().default(null),
   maxEntries: z.number().int().min(1, '每人至少可報名 1 次').max(10, '每人最多報名 10 次').default(1),
+  heatSize: z.number().int().min(2, '每組至少 2 人').max(16, '每組最多 16 人').optional(),
+  heatAdvance: z.number().int().min(1, '每組至少 1 人晉級').max(15, '每組最多 15 人晉級').optional(),
 });
+
+function assertHeatOptions(format: EventFormat, options: { heatSize?: number; heatAdvance?: number }) {
+  if (format !== 'heats') return;
+  if (options.heatSize === undefined || options.heatAdvance === undefined) throw badRequest('請設定每組人數與晉級人數');
+  if (options.heatAdvance >= options.heatSize) throw badRequest('每組晉級人數要少於每組人數');
+}
 
 const gameQuery = (query: unknown): Game => parse(z.object({ game: z.enum(GAMES).default('beyblade') }), query).game;
 
@@ -251,6 +260,7 @@ staffRouter.post(
     requireStaff(req, 'staff');
     const body = parse(eventSchema, req.body);
     assertGameFormat(body.game, body.format);
+    assertHeatOptions(body.format, body.formatOptions);
     assertBuyBack(body.format, body.formatOptions);
     const site = await siteVenue();
     if (!site) throw badRequest('尚未設定場地');
@@ -290,6 +300,7 @@ staffRouter.patch(
     }
     if (event.rosterBuiltAt && body.game !== undefined && body.game !== event.game) throw badRequest('賽程已產生，無法修改遊戲');
     assertGameFormat(body.game ?? event.game, body.format ?? event.format);
+    assertHeatOptions(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     assertBuyBack(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     const { capacity, venueId: _venueId, ...rest } = body;
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
@@ -580,6 +591,7 @@ staffRouter.get(
           venueId: event.venueId,
           game: event.game,
           matches: board.matches.filter((m) => m.status === 'ready' || m.status === 'live'),
+          heats: board.heats.filter((h) => h.status === 'ready' || h.status === 'live'),
         };
       }),
     );
@@ -644,6 +656,55 @@ staffRouter.post(
     const id = idParam(req);
     await completeMatch(id, staff);
     res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.get(
+  '/heats/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    res.json(await getHeatDetail(idParam(req), staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/take',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await takeHeat(id, staff);
+    res.json(await getHeatDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/release',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await releaseHeat(id, staff);
+    res.json(await getHeatDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/result',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    const body = parse(z.object({ order: z.array(z.number().int().positive()).min(1).max(16) }), req.body);
+    await submitHeat(id, staff, body.order);
+    res.json(await getHeatDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/reopen',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await reopenHeat(id, staff);
+    res.json(await getHeatDetail(id, staff));
   }),
 );
 

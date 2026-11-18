@@ -1,4 +1,4 @@
-import { FORMAT_LABELS, GAME_FORMATS, GAME_LABELS, GAMES, PLAYABLE_GAMES, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
+import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, FORMAT_LABELS, GAME_FORMATS, GAME_LABELS, GAMES, heatLayout, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -94,6 +94,16 @@ function toPrizes(rows: PrizeDraft[]): EventPrize[] {
   const missing = kept.findIndex((row) => !row.name.trim());
   if (missing >= 0) throw new Error(`請填寫${prizePlace(missing)}的獎品`);
   return kept.map((row) => ({ name: row.name.trim() }));
+}
+
+/** 例如「預估 20 人：第 1 輪 4 組 → 第 2 輪 2 組 → 決賽 4 人」 */
+function heatPreview(players: number, size: number, advance: number): string {
+  if (players < 2 || size < 2 || advance < 1 || advance >= size) return '';
+  const rounds = heatLayout(players, size, advance);
+  const steps = rounds.map((r, i) =>
+    i === rounds.length - 1 ? `決賽 ${r.groupSizes[0]} 人` : `第 ${i + 1} 輪 ${r.groupSizes.length} 組（每組 ${Math.min(...r.groupSizes)}${Math.min(...r.groupSizes) === Math.max(...r.groupSizes) ? '' : `–${Math.max(...r.groupSizes)}`} 人）`,
+  );
+  return `預估 ${players} 人：${steps.join(' → ')}`;
 }
 
 function optionalNumber(value: string): number | null {
@@ -226,7 +236,11 @@ export function EventForm() {
                 ...form,
                 game,
                 format,
-                formatOptions: format === 'single_elimination' ? form.formatOptions : { ...form.formatOptions, maxEntries: 1 },
+                formatOptions: {
+                  ...form.formatOptions,
+                  ...(format === 'single_elimination' ? {} : { maxEntries: 1 }),
+                  ...(format === 'heats' ? { heatSize: form.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE, heatAdvance: form.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE } : {}),
+                },
               });
             }}
           >
@@ -236,11 +250,6 @@ export function EventForm() {
               </option>
             ))}
           </select>
-          {!PLAYABLE_GAMES.includes(form.game) && (
-            <span className="field-hint">
-              {GAME_LABELS[form.game]}的{form.game === 'mini4wd' ? '分組晉級賽程' : '勝負記錄'}還在開發中：現在可以先建立賽事、開放報名與報到，但暫時還不能開賽。
-            </span>
-          )}
         </label>
         <label className="field">
           <span className="field-label">賽事名稱</span>
@@ -378,7 +387,66 @@ export function EventForm() {
 
         <fieldset className="form-grid" disabled={formatLocked}>
           <legend className="field-label">賽制{formatLocked && '（已產生賽程，無法修改）'}</legend>
-          {form.game === 'mini4wd' && <p className="field-hint">每組人數與晉級人數會在分組晉級賽程推出時加入這裡。</p>}
+          {form.game === 'mini4wd' && (
+            <>
+              <div className="cluster">
+                <label className="field">
+                  <span className="field-label">每組人數</span>
+                  <input
+                    className="input num"
+                    type="number"
+                    min={2}
+                    max={16}
+                    value={form.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE}
+                    required
+                    onChange={(e) => setOpt('heatSize', Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">每組晉級人數</span>
+                  <input
+                    className="input num"
+                    type="number"
+                    min={1}
+                    max={Math.max(1, (form.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE) - 1)}
+                    value={form.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE}
+                    required
+                    onChange={(e) => setOpt('heatAdvance', Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">第 1 輪分組</span>
+                  <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
+                    <option value="random">隨機</option>
+                    <option value="registration">依報名順序</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">取前幾名</span>
+                  <input
+                    className="input num"
+                    type="number"
+                    min={1}
+                    max={64}
+                    placeholder="全部"
+                    value={form.formatOptions.placings ?? ''}
+                    onChange={(e) => setOpt('placings', optionalNumber(e.target.value))}
+                  />
+                </label>
+              </div>
+              <p className="field-hint">
+                人數超過一組就平均分組，各組前幾名依樹狀圖進下一輪，直到剩一組決賽；每組至少淘汰 1 人。決賽排出全部名次，之前止步的選手依止步輪次與組內名次排名。
+              </p>
+              {heatPreview(existing.data?.confirmed || form.capacity, form.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE, form.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE) && (
+                <p className="notice">
+                  {heatPreview(existing.data?.confirmed || form.capacity, form.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE, form.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE)}
+                </p>
+              )}
+              {(form.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE) >= (form.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE) && (
+                <p className="field-hint">每組晉級人數要少於每組人數。</p>
+              )}
+            </>
+          )}
           {form.game !== 'mini4wd' && <>
           <div className="cluster">
             {form.game === 'coin' ? (

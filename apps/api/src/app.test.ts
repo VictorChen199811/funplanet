@@ -1282,7 +1282,7 @@ describe('遊戲種類', () => {
   const formatOptions = { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 };
   const base = { name: '金幣賽', venueId: 'taipei', seasonId: null, startsAt: '2026-11-20T00:00:00Z', capacity: 8, entryFee: 0, formatOptions };
 
-  it('依遊戲限制賽制，尚未開放的遊戲不能開賽', async () => {
+  it('依遊戲限制賽制與分組設定', async () => {
     const admin = await staff('admin');
     const bad = await admin.post('/api/staff/events').send({ ...base, game: 'coin', format: 'swiss' });
     expect(bad.status).toBe(400);
@@ -1305,10 +1305,13 @@ describe('遊戲種類', () => {
     for (const p of players) await p.post(`/api/members/events/${created.body.id}/entries`).expect(201);
     await db.update(entries).set({ checkedInAt: new Date() }).where(eq(entries.eventId, created.body.id));
     await db.update(events).set({ state: 'check_in' }).where(eq(events.id, created.body.id));
-    await admin.patch(`/api/staff/events/${created.body.id}`).send({ game: 'mini4wd' }).expect(200);
-    const start = await admin.post(`/api/staff/events/${created.body.id}/start`);
-    expect(start.status).toBe(400);
-    expect(start.body.error).toBe('四驅車賽事尚未開放開賽');
+    await admin.patch(`/api/staff/events/${created.body.id}`).send({ game: 'mini4wd' }).expect(400);
+    const noHeatOptions = await admin.patch(`/api/staff/events/${created.body.id}`).send({ game: 'mini4wd', format: 'heats' });
+    expect(noHeatOptions.body.error).toBe('請設定每組人數與晉級人數');
+    const tooMany = await admin
+      .patch(`/api/staff/events/${created.body.id}`)
+      .send({ game: 'mini4wd', format: 'heats', formatOptions: { ...formatOptions, heatSize: 3, heatAdvance: 3 } });
+    expect(tooMany.body.error).toBe('每組晉級人數要少於每組人數');
   });
 
   it('各遊戲排行榜與手動調整分開計算', async () => {
@@ -1414,5 +1417,92 @@ describe('逆轉金幣', () => {
     const res = await admin.post(`/api/staff/matches/${m.id}/winner`).send({ entryId: m.player1.entryId });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('這場需要逐球判分');
+  });
+});
+
+describe('四驅車分組晉級', () => {
+  it('依樹狀圖晉級：送出名次後填入下一組，可修正，決賽與止步輪次決定名次', async () => {
+    const eventId = await openEvent(8, 4, { game: 'mini4wd', format: 'heats' }, { heatSize: 3, heatAdvance: 1 });
+    const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const players = await Promise.all(names.map((n) => member(n)));
+    for (const p of players) await p.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const admin = await staff('admin');
+    for (const p of players) {
+      const me = await p.get('/api/members/me').expect(200);
+      await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(7);
+
+    type Lane = { player: { entryId: number } | null; source: string | null; place: number | null; advanced: boolean };
+    type Heat = { id: number; round: number; slot: number; final: boolean; status: string; lanes: Lane[] };
+    const heatsOf = async () => (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body.heats as Heat[];
+    const board = await heatsOf();
+    expect(board.map((h) => [h.round, h.lanes.length, h.final, h.status])).toEqual([
+      [1, 3, false, 'ready'],
+      [1, 2, false, 'ready'],
+      [1, 2, false, 'ready'],
+      [2, 3, true, 'pending'],
+    ]);
+    expect(board[3]!.lanes.map((l) => l.source)).toEqual(['第 1 輪 第 1 組 第 1 名', '第 1 輪 第 2 組 第 1 名', '第 1 輪 第 3 組 第 1 名']);
+
+    const ref = await staff('ref1');
+    const ids = (h: Heat) => h.lanes.map((l) => l.player!.entryId);
+    const [h0, h1, h2] = board;
+    await ref.post(`/api/staff/heats/${h0!.id}/result`).send({ order: ids(h0!) }).expect(409);
+    await ref.post(`/api/staff/heats/${h0!.id}/take`).expect(200);
+    await ref.post(`/api/staff/heats/${h0!.id}/result`).send({ order: ids(h0!).slice(1) }).expect(400);
+    const order0 = [...ids(h0!)].reverse();
+    const done0 = await ref.post(`/api/staff/heats/${h0!.id}/result`).send({ order: order0 }).expect(200);
+    expect(done0.body.status).toBe('done');
+    expect(done0.body.lanes.filter((l: Lane) => l.advanced).map((l: Lane) => l.player!.entryId)).toEqual([order0[0]]);
+    expect((await heatsOf())[3]!.lanes[0]!.player!.entryId).toBe(order0[0]);
+
+    // 修正名次：決賽組的位置先清空，改判後再填入
+    const reopened = await ref.post(`/api/staff/heats/${h0!.id}/reopen`).expect(200);
+    expect(reopened.body.status).toBe('live');
+    expect((await heatsOf())[3]!.lanes[0]!.player).toBeNull();
+    const fixed0 = ids(h0!);
+    await ref.post(`/api/staff/heats/${h0!.id}/result`).send({ order: fixed0 }).expect(200);
+
+    for (const h of [h1!, h2!]) {
+      await ref.post(`/api/staff/heats/${h.id}/take`).expect(200);
+      await ref.post(`/api/staff/heats/${h.id}/result`).send({ order: ids(h) }).expect(200);
+    }
+    const final = (await heatsOf())[3]!;
+    expect(final.status).toBe('ready');
+    expect(ids(final)).toEqual([fixed0[0], ids(h1!)[0], ids(h2!)[0]]);
+    expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(false);
+
+    await ref.post(`/api/staff/heats/${final.id}/take`).expect(200);
+    const ref2 = await staff('ref2');
+    await ref2.post(`/api/staff/heats/${h1!.id}/reopen`).expect(403);
+    const finalOrder = [ids(h2!)[0]!, fixed0[0]!, ids(h1!)[0]!];
+    await ref.post(`/api/staff/heats/${final.id}/result`).send({ order: finalOrder }).expect(200);
+    expect((await ref.get(`/api/staff/events/${eventId}/board`).expect(200)).body.canFinish).toBe(true);
+    await ref.post(`/api/staff/events/${eventId}/finish`).expect(200);
+
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    const rankOf = (entryId: number) => detail.body.entries.find((e: { id: number }) => e.id === entryId).finalRank;
+    expect(finalOrder.map(rankOf)).toEqual([1, 2, 3]);
+    expect([fixed0[1], ids(h1!)[1], ids(h2!)[1]].map((id) => rankOf(id!))).toEqual([4, 4, 4]);
+    expect(rankOf(fixed0[2]!)).toBe(7);
+  });
+
+  it('還沒有組開始記錄時可以撤回賽程', async () => {
+    const eventId = await openEvent(8, 4, { game: 'mini4wd', format: 'heats' }, { heatSize: 4, heatAdvance: 2 });
+    const players = await Promise.all(['A', 'B', 'C'].map((n) => member(n)));
+    for (const p of players) await p.post(`/api/members/events/${eventId}/entries`).expect(201);
+    const admin = await staff('admin');
+    for (const p of players) {
+      const me = await p.get('/api/members/me').expect(200);
+      await admin.post(`/api/staff/events/${eventId}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    const [only] = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body.heats;
+    expect(only).toMatchObject({ final: true, status: 'ready' });
+    expect(only.lanes).toHaveLength(3);
+    await admin.post(`/api/staff/events/${eventId}/reopen-check-in`).expect(200);
+    expect((await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body.heats).toEqual([]);
   });
 });

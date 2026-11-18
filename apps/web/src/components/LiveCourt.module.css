@@ -204,3 +204,11 @@
     justify-self: end;
   }
 }
+
+/* 四驅車一組有多位選手，換行排列 */
+.heatPlayers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}

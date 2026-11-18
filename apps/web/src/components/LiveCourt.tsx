@@ -1,6 +1,6 @@
 import { EventThumbnail } from './EventThumbnail';
 import { MatchIdentity } from './MatchIdentity';
-import { eventFormatLabel, GAME_LABELS, matchLabel, WIN_ONLY_GAMES, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
+import { eventFormatLabel, GAME_LABELS, heatLabel, matchLabel, WIN_ONLY_GAMES, type EventBoard, type HeatView, type EventSummary, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { formatTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
@@ -37,7 +37,45 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
   );
 }
 
-export function LiveCourts({ matches, loading = false, winOnly = false }: { matches: MatchView[]; loading?: boolean; winOnly?: boolean }) {
+function LiveHeats({ heats, loading }: { heats: HeatView[]; loading: boolean }) {
+  const live = heats.filter((h) => h.status === 'live');
+  const waiting = heats.filter((h) => h.status === 'ready');
+  const shown = live.slice(0, MAX_BOUTS);
+  if (shown.length > 0) {
+    return (
+      <span className={styles.courts}>
+        {shown.map((h) => (
+          <span key={h.id} className={styles.court}>
+            <span className={styles.round}>{heatLabel(h)}</span>
+            <span className={styles.heatPlayers}>
+              {h.lanes.map((l) => (
+                <span key={l.lane} className={styles.player}>
+                  <MatchIdentity player={l.player} />
+                </span>
+              ))}
+            </span>
+          </span>
+        ))}
+        {live.length > shown.length && <span className={styles.more}>另有 {live.length - shown.length} 組比賽中</span>}
+      </span>
+    );
+  }
+  if (waiting.length > 0) return <span className={styles.wait}>下一組等待裁判，共 {waiting.length} 組。</span>;
+  return <span className={styles.wait}>{loading ? '正在載入賽況' : '等待下一輪選手確定。'}</span>;
+}
+
+export function LiveCourts({
+  matches,
+  heats,
+  loading = false,
+  winOnly = false,
+}: {
+  matches: MatchView[];
+  heats?: HeatView[];
+  loading?: boolean;
+  winOnly?: boolean;
+}) {
+  if (heats && heats.length > 0) return <LiveHeats heats={heats} loading={loading} />;
   const live = matches.filter((m) => m.status === 'live' && !m.isBye);
   const waiting = matches.filter((m) => m.status === 'ready' && !m.isBye);
   const shown = live.slice(0, MAX_BOUTS);
@@ -81,7 +119,7 @@ function Peek({ event }: { event: EventSummary }) {
           </span>
         </span>
       </span>
-      <LiveCourts matches={board.data?.matches ?? []} loading={board.loading} winOnly={WIN_ONLY_GAMES.includes(event.game)} />
+      <LiveCourts matches={board.data?.matches ?? []} heats={board.data?.heats} loading={board.loading} winOnly={WIN_ONLY_GAMES.includes(event.game)} />
     </Link>
   );
 }

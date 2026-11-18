@@ -1,4 +1,4 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
@@ -252,7 +252,15 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
   const running = e.state === 'running';
   const board = useResource<EventBoard & { canFinish: boolean }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
   const finish = useAction(() => post<StaffEventDetail>(`/staff/events/${e.id}/finish`));
-  const boardView = board.data ? <BoardView board={board.data} matchHref={(m) => (m.isBye || !m.player1 || !m.player2 ? undefined : `/admin/matches/${m.id}`)} /> : <Loading />;
+  const boardView = board.data ? (
+    <BoardView
+      board={board.data}
+      matchHref={(m) => (m.isBye || !m.player1 || !m.player2 ? undefined : `/admin/matches/${m.id}`)}
+      heatHref={(h) => (h.status === 'pending' ? undefined : `/admin/heats/${h.id}`)}
+    />
+  ) : (
+    <Loading />
+  );
   if (e.state === 'finished') {
     const ranked = e.entries.filter((x) => x.status === 'confirmed' && x.finalRank).sort((a, b) => a.finalRank! - b.finalRank!);
     return (
@@ -495,7 +503,7 @@ export function ManageEvent() {
           {formatDay(e.startsAt)} {formatTime(e.startsAt)}
         </span>
         <span>
-          {GAME_LABELS[e.game]}　{e.game === 'beyblade' && `${FORMAT_LABELS[e.format]}　先得 ${e.formatOptions.pointsToWin} 分　`}{e.game === 'coin' && `${FORMAT_LABELS[e.format]}　`}{formatFee(e.entryFee)}
+          {GAME_LABELS[e.game]}　{e.game === 'beyblade' && `${FORMAT_LABELS[e.format]}　先得 ${e.formatOptions.pointsToWin} 分　`}{e.game === 'coin' && `${FORMAT_LABELS[e.format]}　`}{e.format === 'heats' && `${FORMAT_LABELS.heats}　每組 ${e.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE} 人．前 ${e.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE} 名晉級　`}{formatFee(e.entryFee)}
           {e.formatOptions.maxEntries > 1 && `　買命：每人最多 ${e.formatOptions.maxEntries} 次`}
         </span>
       </p>

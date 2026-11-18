@@ -16,7 +16,7 @@ import type {
   SeasonQualifiers,
   StaffRole,
 } from '@funplanet/shared';
-import type { PointsRule } from '@funplanet/domain';
+import type { HeatSeat, PointsRule } from '@funplanet/domain';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -244,6 +244,46 @@ export const matches = pgTable(
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('matches_position_idx').on(t.eventId, t.stage, t.bracket, t.round, t.slot)],
+);
+
+/** 分組晉級（四驅車）的一組；開賽時整棵樹一次建好 */
+export const heats = pgTable(
+  'heats',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    round: integer('round').notNull(),
+    slot: integer('slot').notNull(),
+    final: boolean('final').notNull().default(false),
+    /** 取前幾名晉級；決賽組為 0 */
+    advance: integer('advance').notNull(),
+    /** 每個位置的來源：選手或前一輪某組的第幾名 */
+    seats: jsonb('seats').$type<HeatSeat[]>().notNull(),
+    status: text('status').$type<MatchStatus>().notNull().default('pending'),
+    lockedByStaffId: integer('locked_by_staff_id').references(() => staffAccounts.id),
+    lockedAt: ts('locked_at'),
+    judgedByStaffId: integer('judged_by_staff_id').references(() => staffAccounts.id),
+    completedAt: ts('completed_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('heats_position_idx').on(t.eventId, t.round, t.slot)],
+);
+
+/** 一組裡的一個位置；選手在來源那組完賽後填入，名次在這組完賽時寫入 */
+export const heatLanes = pgTable(
+  'heat_lanes',
+  {
+    id: serial('id').primaryKey(),
+    heatId: integer('heat_id')
+      .notNull()
+      .references(() => heats.id, { onDelete: 'cascade' }),
+    lane: integer('lane').notNull(),
+    entryId: integer('entry_id').references(() => entries.id),
+    place: integer('place'),
+  },
+  (t) => [uniqueIndex('heat_lanes_lane_idx').on(t.heatId, t.lane)],
 );
 
 export const scores = pgTable(
