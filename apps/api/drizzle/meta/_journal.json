@@ -225,6 +225,20 @@
       "when": 1794070000000,
       "tag": "0031_heats",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794080000000,
+      "tag": "0032_staff_boards",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794090000000,
+      "tag": "0033_ranking_banners",
+      "breakpoints": true
     }
   ]
 }

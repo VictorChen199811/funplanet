@@ -171,8 +171,8 @@ export interface Season {
   announcement: string;
   /** 活動頁公告圖；沒上傳時為 null */
   posterUrl: string | null;
-  /** 排名頁最上方的圖片，個人與戰隊排名共用；沒上傳時為 null */
-  rankingUrl: string | null;
+  /** 排名頁最上方的圖片，依排名選項分開；沒上傳的選項不顯示 */
+  rankingBanners: RankingBanners;
   qualifiers: SeasonQualifiers;
 }
 
@@ -454,6 +454,45 @@ export interface PlayerRanking {
   runnersUp: number;
   thirds: number;
   records: RankingRecord[];
+}
+
+/** 由工作人員手動給分的額外排行榜，不連動賽事與戰隊積分 */
+export const STAFF_BOARDS = ['claw', 'ichiban'] as const;
+export type StaffBoard = (typeof STAFF_BOARDS)[number];
+
+export const STAFF_BOARD_LABELS: Record<StaffBoard, string> = {
+  claw: '夾娃娃高手',
+  ichiban: '一番賞達人',
+};
+
+export function parseStaffBoard(value: unknown): StaffBoard | null {
+  return typeof value === 'string' && (STAFF_BOARDS as readonly string[]).includes(value) ? (value as StaffBoard) : null;
+}
+
+/** 排名頁的每個選項：個人（各遊戲與工作人員排行榜）、戰隊（各遊戲） */
+export type RankingSlot = `players:${Game}` | `players:${StaffBoard}` | `teams:${Game}`;
+
+export const RANKING_SLOTS: readonly { slot: RankingSlot; label: string }[] = [
+  ...GAMES.map((g) => ({ slot: `players:${g}` as RankingSlot, label: `個人｜${GAME_LABELS[g]}` })),
+  ...STAFF_BOARDS.map((b) => ({ slot: `players:${b}` as RankingSlot, label: `個人｜${STAFF_BOARD_LABELS[b]}` })),
+  ...GAMES.map((g) => ({ slot: `teams:${g}` as RankingSlot, label: `戰隊｜${GAME_LABELS[g]}` })),
+];
+
+export const RANKING_SLOT_KEYS = RANKING_SLOTS.map((s) => s.slot) as [RankingSlot, ...RankingSlot[]];
+
+export type RankingBanners = Partial<Record<RankingSlot, string>>;
+
+export interface BoardRanking {
+  userId: number;
+  rank: number;
+  name: string;
+  avatarUrl: string | null;
+  teamName: string | null;
+  title: TitleRef | null;
+  equippedFrameId: string | null;
+  rankingBar: RankingBarImage | null;
+  instagram: string;
+  points: number;
 }
 
 /** 公開的個人簡介，不含信箱、點數與報到資訊 */

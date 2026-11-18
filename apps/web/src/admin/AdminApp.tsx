@@ -25,6 +25,7 @@ import { Shop, ShopAdminOnly, ShopIndex } from './Shop';
 import { RefereeList } from './RefereeList';
 import { Scan } from './Scan';
 import { SeasonPoints } from './SeasonPoints';
+import { Leaderboards, LeaderboardsIndex, StaffBoards } from './StaffBoards';
 import { SeasonSettings, Settings, VenueSettings } from './Settings';
 import { SiteNoticeSettings } from './SiteNotice';
 import { StaffContext, useStaff } from './staff';
@@ -174,6 +175,7 @@ const NAV: { to: string; label: string; role: StaffRole; end?: boolean }[] = [
   { to: '/admin/members', label: '會員', role: 'staff' },
   { to: '/admin/teams', label: '戰隊', role: 'staff' },
   { to: '/admin/shop', label: '商城', role: 'staff' },
+  { to: '/admin/boards', label: '排行榜', role: 'staff' },
   { to: '/admin/accounts', label: '帳號', role: 'admin' },
   { to: '/admin/points', label: '積分', role: 'admin' },
   { to: '/admin/missions', label: '任務', role: 'admin' },
@@ -262,6 +264,12 @@ export default function AdminApp() {
           <Route path="teams" element={<Guard role="staff"><Teams /></Guard>} />
           <Route path="accounts" element={<Guard role="admin"><Accounts /></Guard>} />
           <Route path="points" element={<Guard role="admin"><SeasonPoints /></Guard>} />
+          <Route path="boards" element={<Guard role="staff"><Leaderboards /></Guard>}>
+            <Route index element={<LeaderboardsIndex />} />
+            <Route path="seasons" element={<Guard role="admin"><SeasonSettings /></Guard>} />
+            <Route path="claw" element={<StaffBoards key="claw" board="claw" />} />
+            <Route path="ichiban" element={<StaffBoards key="ichiban" board="ichiban" />} />
+          </Route>
           <Route path="appearance" element={<Guard role="admin"><Appearance /></Guard>}>
             <Route index element={<Navigate to="frames" replace />} />
             <Route path="frames" element={<AvatarFrames />} />
@@ -273,7 +281,7 @@ export default function AdminApp() {
           <Route path="settings" element={<Guard role="admin"><Settings /></Guard>}>
             <Route index element={<Navigate to="notice" replace />} />
             <Route path="notice" element={<SiteNoticeSettings />} />
-            <Route path="seasons" element={<SeasonSettings />} />
+            <Route path="seasons" element={<Navigate to="/admin/boards/seasons" replace />} />
             <Route path="venues" element={<VenueSettings />} />
           </Route>
           <Route path="shop" element={<Guard role="staff"><Shop /></Guard>}>
