@@ -3,6 +3,35 @@ export * from './avatarFrames.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
+/** 賽事的遊戲種類；各遊戲有各自的賽季排行榜 */
+export const GAMES = ['beyblade', 'mini4wd', 'coin'] as const;
+export type Game = (typeof GAMES)[number];
+
+export const GAME_LABELS: Record<Game, string> = {
+  beyblade: '戰鬥陀螺',
+  mini4wd: '四驅車',
+  coin: '逆轉金幣',
+};
+
+/** 各遊戲可用的賽制。四驅車的分組晉級賽制尚未推出，先沿用單淘汰作為佔位 */
+export const GAME_FORMATS: Record<Game, readonly EventFormat[]> = {
+  beyblade: EVENT_FORMATS,
+  mini4wd: ['single_elimination'],
+  coin: ['single_elimination'],
+};
+
+/** 目前已經可以開賽、記錄成績的遊戲 */
+export const PLAYABLE_GAMES: readonly Game[] = ['beyblade'];
+
+/** 列表上顯示的賽制名稱；四驅車的分組晉級尚未推出時不顯示佔位的賽制 */
+export function eventFormatLabel(e: { game: Game; format: EventFormat }): string | null {
+  return e.game === 'mini4wd' ? null : FORMAT_LABELS[e.format];
+}
+
+export function parseGame(value: unknown): Game {
+  return typeof value === 'string' && (GAMES as readonly string[]).includes(value) ? (value as Game) : 'beyblade';
+}
+
 export const EVENT_STATES = ['draft', 'registration', 'check_in', 'running', 'finished', 'cancelled'] as const;
 export type EventState = (typeof EVENT_STATES)[number];
 
@@ -192,6 +221,7 @@ export interface EventSummary {
   seasonId: number | null;
   startsAt: string;
   state: EventState;
+  game: Game;
   format: EventFormat;
   capacity: number;
   entryFee: number;

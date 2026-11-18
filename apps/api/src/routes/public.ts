@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { GAMES } from '@funplanet/shared';
 import { z } from 'zod';
 import { badRequest, handle, idParam, parse } from '../http.js';
 import { currentSeason, getPublicConfig } from '../services/config.js';
@@ -10,6 +11,7 @@ import { titleBoard } from '../services/titles.js';
 const filterSchema = z.object({
   season: z.coerce.number().int().positive().optional(),
   venue: z.string().max(40).optional(),
+  game: z.enum(GAMES).default('beyblade'),
 });
 
 async function resolveSeason(season?: number): Promise<number> {
@@ -67,7 +69,7 @@ publicRouter.get(
   '/rankings',
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
-    res.json(await playerRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue }));
+    res.json(await playerRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue, game: q.game }));
   }),
 );
 
@@ -75,7 +77,7 @@ publicRouter.get(
   '/teams',
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
-    res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue }));
+    res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue, game: q.game }));
   }),
 );
 

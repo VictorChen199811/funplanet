@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { EVENT_FORMATS, FINISH_TYPES, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, type EventFormat, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -166,6 +166,12 @@ const formatOptionsSchema = z.object({
   maxEntries: z.number().int().min(1, '每人至少可報名 1 次').max(10, '每人最多報名 10 次').default(1),
 });
 
+const gameQuery = (query: unknown): Game => parse(z.object({ game: z.enum(GAMES).default('beyblade') }), query).game;
+
+function assertGameFormat(game: Game, format: EventFormat) {
+  if (!GAME_FORMATS[game].includes(format)) throw badRequest(`${GAME_LABELS[game]}不能使用${FORMAT_LABELS[format]}賽制`);
+}
+
 function assertBuyBack(format: string, options: { maxEntries: number }) {
   if (options.maxEntries > 1 && format !== 'single_elimination') throw badRequest('只有單淘汰可以開放買命');
 }
@@ -217,6 +223,7 @@ const eventSchema = z.object({
     .max(20, '最多 20 個獎項')
     .optional(),
   description: z.string().max(2000).default(''),
+  game: z.enum(GAMES).default('beyblade'),
   format: z.enum(EVENT_FORMATS),
   formatOptions: formatOptionsSchema,
   registrationOpensAt: optionalDate,
@@ -242,6 +249,7 @@ staffRouter.post(
   handle(async (req, res) => {
     requireStaff(req, 'staff');
     const body = parse(eventSchema, req.body);
+    assertGameFormat(body.game, body.format);
     assertBuyBack(body.format, body.formatOptions);
     const site = await siteVenue();
     if (!site) throw badRequest('尚未設定場地');
@@ -279,6 +287,8 @@ staffRouter.patch(
     if (event.rosterBuiltAt && (body.format !== undefined || body.formatOptions !== undefined)) {
       throw badRequest('賽程已產生，無法修改賽制');
     }
+    if (event.rosterBuiltAt && body.game !== undefined && body.game !== event.game) throw badRequest('賽程已產生，無法修改遊戲');
+    assertGameFormat(body.game ?? event.game, body.format ?? event.format);
     assertBuyBack(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     const { capacity, venueId: _venueId, ...rest } = body;
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
@@ -1155,7 +1165,7 @@ staffRouter.get(
   '/seasons/:id/points/:userId',
   handle(async (req, res) => {
     requireStaff(req, 'staff');
-    res.json(await playerSeasonLedger(idParam(req), idParam(req, 'userId')));
+    res.json(await playerSeasonLedger(idParam(req), idParam(req, 'userId'), gameQuery(req.query)));
   }),
 );
 
@@ -1170,11 +1180,12 @@ staffRouter.post(
         reason: z.string().trim().min(1).max(200),
         applyToTeam: z.boolean().default(true),
         eventId: z.number().int().positive().optional(),
+        game: z.enum(GAMES).default('beyblade'),
       }),
       req.body,
     );
     await adjustSeasonPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
-    res.status(201).json(await playerSeasonLedger(idParam(req), body.userId));
+    res.status(201).json(await playerSeasonLedger(idParam(req), body.userId, body.game));
   }),
 );
 
@@ -1182,7 +1193,7 @@ staffRouter.get(
   '/seasons/:id/teams/:teamId/points',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    res.json(await teamSeasonLedger(idParam(req), idParam(req, 'teamId')));
+    res.json(await teamSeasonLedger(idParam(req), idParam(req, 'teamId'), gameQuery(req.query)));
   }),
 );
 
@@ -1195,11 +1206,12 @@ staffRouter.post(
         teamId: z.number().int().positive(),
         delta: z.number().int().min(-100).max(100).refine((v) => v !== 0, '增減不能是 0'),
         reason: z.string().trim().min(1).max(200),
+        game: z.enum(GAMES).default('beyblade'),
       }),
       req.body,
     );
     await adjustTeamPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
-    res.status(201).json(await teamSeasonLedger(idParam(req), body.teamId));
+    res.status(201).json(await teamSeasonLedger(idParam(req), body.teamId, body.game));
   }),
 );
 

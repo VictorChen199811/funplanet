@@ -1,4 +1,4 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
@@ -495,7 +495,7 @@ export function ManageEvent() {
           {formatDay(e.startsAt)} {formatTime(e.startsAt)}
         </span>
         <span>
-          {FORMAT_LABELS[e.format]}　先得 {e.formatOptions.pointsToWin} 分　{formatFee(e.entryFee)}
+          {GAME_LABELS[e.game]}　{e.game === 'beyblade' && `${FORMAT_LABELS[e.format]}　先得 ${e.formatOptions.pointsToWin} 分　`}{e.game === 'coin' && `${FORMAT_LABELS[e.format]}　`}{formatFee(e.entryFee)}
           {e.formatOptions.maxEntries > 1 && `　買命：每人最多 ${e.formatOptions.maxEntries} 次`}
         </span>
       </p>

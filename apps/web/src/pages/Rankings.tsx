@@ -1,7 +1,8 @@
-import type { Member, PlayerRanking, RankingBarImage, TeamRanking } from '@funplanet/shared';
+import { GAME_LABELS, parseGame, type Game, type Member, type PlayerRanking, type RankingBarImage, type TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { GameTabs } from '../components/GameTabs';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { teamRankingBar } from '../components/teamRankingBars';
@@ -232,8 +233,22 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const { config, member, memberLoading } = useApp();
   const [seasonId, setSeasonId] = useState(config.currentSeasonId);
   const [query, setQuery] = useState('');
+  const [search, setSearch] = useSearchParams();
+  const game = parseGame(search.get('game'));
+  const setGame = (next: Game) =>
+    setSearch(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === 'beyblade') params.delete('game');
+        else params.set('game', next);
+        return params;
+      },
+      { replace: true },
+    );
+  const gameQuery = game === 'beyblade' ? '' : `?game=${game}`;
   const params = new URLSearchParams();
   if (seasonId) params.set('season', String(seasonId));
+  params.set('game', game);
   const path = seasonId ? `/dojo/${kind === 'players' ? 'rankings' : 'teams'}?${params}` : null;
   const players = useResource<PlayerRanking[]>(kind === 'players' ? path : null);
   const teams = useResource<TeamRanking[]>(kind === 'teams' ? path : null);
@@ -253,13 +268,14 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       <h1 className="page-title">排名</h1>
       {season?.rankingUrl && <img className={styles.banner} src={season.rankingUrl} alt={`${season.name}的排名圖`} />}
       <nav className="tabs" aria-label="排名類型">
-        <NavLink to="/rankings" end className="tab">
+        <NavLink to={`/rankings${gameQuery}`} end className="tab">
           個人
         </NavLink>
-        <NavLink to="/teams" className="tab">
+        <NavLink to={`/teams${gameQuery}`} className="tab">
           戰隊
         </NavLink>
       </nav>
+      <GameTabs value={game} onChange={setGame} label="排名遊戲" />
 
       <div className={styles.filters}>
         <SeasonSelect seasons={config.seasons} value={seasonId} onChange={setSeasonId} />
@@ -286,7 +302,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           {shownPlayers.length > 0 ? `${shownCount} 位選手` : `找不到「${needle}」`}
         </p>
       )}
-      {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人取得積分。</p>}
+      {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人取得{GAME_LABELS[game]}積分。</p>}
       {kind === 'players' && featured && (
         <section className={styles.featured} aria-labelledby="featured-player-title">
           <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>

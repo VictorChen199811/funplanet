@@ -5,6 +5,7 @@ import type {
   EventState,
   FinishType,
   FormatOptions,
+  Game,
   MatchBracket,
   MatchStage,
   MatchStatus,
@@ -157,6 +158,8 @@ export const events = pgTable(
     pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
     startsAt: ts('starts_at').notNull(),
     state: text('state').$type<EventState>().notNull().default('draft'),
+    /** 遊戲種類，開賽後不可修改 */
+    game: text('game').$type<Game>().notNull().default('beyblade'),
     format: text('format').$type<EventFormat>().notNull().default('single_elimination'),
     formatOptions: jsonb('format_options')
       .$type<FormatOptions>()
@@ -299,6 +302,8 @@ export const seasonPointAdjustments = pgTable(
     teamId: integer('team_id').references(() => teams.id),
     /** 有值表示這筆是扣回該場賽事積分，同一場只能扣回一次 */
     eventId: integer('event_id').references(() => events.id, { onDelete: 'set null' }),
+    /** 計入哪個遊戲的排行榜 */
+    game: text('game').$type<Game>().notNull().default('beyblade'),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
     createdByStaffId: integer('created_by_staff_id')
@@ -324,6 +329,8 @@ export const teamPointAdjustments = pgTable(
     teamId: integer('team_id')
       .notNull()
       .references(() => teams.id, { onDelete: 'cascade' }),
+    /** 計入哪個遊戲的排行榜 */
+    game: text('game').$type<Game>().notNull().default('beyblade'),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
     createdByStaffId: integer('created_by_staff_id')

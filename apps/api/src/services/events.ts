@@ -28,6 +28,7 @@ function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; ch
     seasonId: row.seasonId,
     startsAt: row.startsAt.toISOString(),
     state: row.state,
+    game: row.game,
     format: row.format,
     capacity: row.capacity,
     entryFee: row.entryFee,

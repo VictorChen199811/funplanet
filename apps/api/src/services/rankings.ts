@@ -18,7 +18,9 @@ export type { RankingFilter };
 export async function playerRankings(filter: RankingFilter): Promise<PlayerRanking[]> {
   const results = await seasonResults(filter);
   const [season] = await db.select({ rankZeroUserId: seasons.rankZeroUserId }).from(seasons).where(eq(seasons.id, filter.seasonId));
-  const totals = displayPlayerTotals(results, season?.rankZeroUserId ?? null);
+  // 特別展示（第 0 名）只套用在戰鬥陀螺排行榜
+  const rankZeroUserId = (filter.game ?? 'beyblade') === 'beyblade' ? (season?.rankZeroUserId ?? null) : null;
+  const totals = displayPlayerTotals(results, rankZeroUserId);
   if (totals.length === 0) return [];
   const people = await db
     .select({

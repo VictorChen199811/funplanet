@@ -1,4 +1,4 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -392,7 +392,8 @@ export function EventPage() {
         <h1 className={styles.title}>{e.name}</h1>
         <div className={styles.facts}>
           <StatusMark state={e.state} />
-          <span>{FORMAT_LABELS[e.format]}</span>
+          <span>{GAME_LABELS[e.game]}</span>
+          {eventFormatLabel(e) && <span>{eventFormatLabel(e)}</span>}
           <span>報名費 {formatFee(e.entryFee)}</span>
         </div>
         <SeatTrack confirmed={e.confirmed} capacity={e.capacity} waitlisted={e.waitlisted} />
