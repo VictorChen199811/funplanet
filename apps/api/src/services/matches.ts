@@ -36,6 +36,7 @@ import {
   type EventBoard,
   type FinishType,
   type MatchDetail,
+  type MatchPlayer,
   type MatchStage,
   type MatchStatus,
   type MatchView,
@@ -50,6 +51,7 @@ import { entriesByIds, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 import { eventGrantNotices, grantEventMissions } from './rewards.js';
 import { equippedTitles, grantTitles, titleNotices } from './titles.js';
+import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
 type MatchRow = typeof matches.$inferSelect;
 type EventRow = typeof events.$inferSelect;
@@ -135,7 +137,9 @@ export async function startEvent(eventId: number) {
 
     const opts = { ...event.formatOptions, classifyTo: rankedPlaces(event.prizes) };
     let inserts: NewMatch[] = [];
-    if (event.format === 'single_elimination') {
+    if (event.format === 'heats') {
+      await createHeats(tx, event, plan.participants);
+    } else if (event.format === 'single_elimination') {
       const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
       inserts = eliminationInserts(
         eventId,
@@ -156,7 +160,7 @@ export async function startEvent(eventId: number) {
         return newMatch(eventId, { round: p.round, slot, player1EntryId: p.player1, player2EntryId: p.player2 });
       });
     }
-    await tx.insert(matches).values(inserts);
+    if (inserts.length) await tx.insert(matches).values(inserts);
     await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date(), formatOptions: opts }).where(eq(events.id, eventId));
   });
 }
@@ -168,8 +172,9 @@ export async function reopenCheckIn(eventId: number) {
     if (event.state !== 'running') throw badRequest('只有進行中的賽事可以重新開放報到');
     const rows = await tx.select().from(matches).where(eq(matches.eventId, eventId));
     const played = rows.some((m) => !m.isBye && (m.winnerEntryId !== null || m.score1 + m.score2 > 0));
-    if (played) throw badRequest('已有場次開始判分，無法重新開放報到');
+    if (played || (await heatsStarted(tx, eventId))) throw badRequest('已有場次開始判分，無法重新開放報到');
     await tx.delete(matches).where(eq(matches.eventId, eventId));
+    await deleteHeats(tx, eventId);
     await tx.update(entries).set({ status: 'confirmed' }).where(and(eq(entries.eventId, eventId), eq(entries.status, 'no_show')));
     await tx.update(events).set({ state: 'check_in', rosterBuiltAt: null }).where(eq(events.id, eventId));
   });
@@ -282,19 +287,16 @@ function participantIds(rows: MatchRow[]): number[] {
   return [...ids].sort((a, b) => a - b);
 }
 
-async function staffNames(ids: (number | null)[]): Promise<Map<number, string>> {
+export async function staffNames(ids: (number | null)[]): Promise<Map<number, string>> {
   const unique = [...new Set(ids.filter((id): id is number => id !== null))];
   if (unique.length === 0) return new Map();
   const rows = await db.select({ id: staffAccounts.id, name: staffAccounts.displayName }).from(staffAccounts).where(inArray(staffAccounts.id, unique));
   return new Map(rows.map((r) => [r.id, r.name] as const));
 }
 
-async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
-  const entryIds = rows.flatMap((m) => [m.player1EntryId, m.player2EntryId]).filter((id): id is number => id !== null);
-  const [people, referees] = await Promise.all([
-    entriesByIds([...new Set(entryIds)]),
-    staffNames(rows.flatMap((m) => [m.lockedByStaffId, m.judgedByStaffId])),
-  ]);
+/** 對戰表上顯示的選手資料（頭像、稱號、頭像框、排名條） */
+export async function playerViews(entryIds: (number | null)[]): Promise<(id: number | null) => MatchPlayer | null> {
+  const people = await entriesByIds([...new Set(entryIds.filter((id): id is number => id !== null))]);
   const userIds = [...new Set(people.map((p) => p.userId))];
   const season = userIds.length ? await currentSeason() : null;
   const [avatars, titles, frames, customFrames, bars] = await Promise.all([
@@ -306,7 +308,7 @@ async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
   ]);
   const avatarById = new Map(avatars.map((person) => [person.id, avatarOf(person)]));
   const byId = new Map(people.map((p) => [p.id, p] as const));
-  const player = (id: number | null) => {
+  return (id: number | null) => {
     if (id === null) return null;
     const p = byId.get(id);
     return p ? {
@@ -318,6 +320,13 @@ async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
       rankingBar: bars.get(p.userId) ?? null,
     } : null;
   };
+}
+
+async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
+  const [player, referees] = await Promise.all([
+    playerViews(rows.flatMap((m) => [m.player1EntryId, m.player2EntryId])),
+    staffNames(rows.flatMap((m) => [m.lockedByStaffId, m.judgedByStaffId])),
+  ]);
   return rows.map((m) => ({
     id: m.id,
     round: m.round,
@@ -356,7 +365,8 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
     }));
   }
 
-  const updated = rows.reduce((max, m) => (m.updatedAt > max ? m.updatedAt : max), event.rosterBuiltAt ?? event.createdAt);
+  const heatRows = event.format === 'heats' ? await loadHeats(db, eventId) : [];
+  const updated = [...rows, ...heatRows].reduce((max, m) => (m.updatedAt > max ? m.updatedAt : max), event.rosterBuiltAt ?? event.createdAt);
   return {
     eventId,
     state: event.state,
@@ -364,12 +374,13 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
     format: event.format,
     pointsToWin: event.formatOptions.pointsToWin,
     matches: views,
+    heats: await heatViews(heatRows),
     standings,
     updatedAt: updated.toISOString(),
   };
 }
 
-async function requireRunning(tx: Tx, eventId: number): Promise<EventRow> {
+export async function requireRunning(tx: Tx, eventId: number): Promise<EventRow> {
   const event = await lockEvent(tx, eventId);
   if (event.state !== 'running') throw badRequest('賽事不在進行中');
   return event;
@@ -623,7 +634,8 @@ export async function cancelMatch(matchId: number, staff: StaffUser) {
   });
 }
 
-function allDone(event: EventRow, rows: MatchRow[]): boolean {
+function allDone(event: EventRow, rows: MatchRow[], heatRows: Awaited<ReturnType<typeof loadHeats>>): boolean {
+  if (event.format === 'heats') return heatRows.length > 0 && heatRows.every((h) => h.completedAt !== null);
   if (!groupStageDone(event, inStage(rows, 'main'))) return false;
   if (event.format === 'single_elimination' || !event.formatOptions.playoffSize) return true;
   const playoff = inStage(rows, 'playoff');
@@ -635,8 +647,9 @@ export async function finishEvent(eventId: number) {
   const pushes = await db.transaction(async (tx) => {
     const event = await requireRunning(tx, eventId);
     const rows = await eventMatches(tx, eventId);
-    if (!allDone(event, rows)) throw badRequest('還有場次未完賽');
-    const participants = participantIds(rows);
+    const heatRows = event.format === 'heats' ? await loadHeats(tx, eventId) : [];
+    if (!allDone(event, rows, heatRows)) throw badRequest('還有場次未完賽');
+    const participants = event.format === 'heats' ? heatParticipants(heatRows) : participantIds(rows);
     const placements = finalPlacements({
       format: event.format,
       options: {
@@ -647,6 +660,7 @@ export async function finishEvent(eventId: number) {
       participants,
       main: inStage(rows, 'main').map(toResult),
       playoff: inStage(rows, 'playoff').map(toResult),
+      heats: heatResults(heatRows),
     });
     const rule = normalizePointsRule(event.pointsRule);
     const owners = new Map(
@@ -678,5 +692,5 @@ export async function finishEvent(eventId: number) {
 export async function canFinish(eventId: number): Promise<boolean> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event || event.state !== 'running') return false;
-  return allDone(event, await eventMatches(db, eventId));
+  return allDone(event, await eventMatches(db, eventId), event.format === 'heats' ? await loadHeats(db, eventId) : []);
 }

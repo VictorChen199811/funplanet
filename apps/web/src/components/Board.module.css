@@ -200,6 +200,19 @@ a.cardFinal:hover {
   text-align: right;
 }
 
+.heatHead {
+  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  font-weight: 600;
+  color: var(--gray);
+}
+
+.heatPlace {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: calc(var(--space-1) * var(--board-scale, 1));
+}
+
 .byeSlot {
   /* 頭像框保留 60px，名字與頭像間距較列間距小；扣回差距讓「輪空」與上一列名字對齊 */
   flex: none;

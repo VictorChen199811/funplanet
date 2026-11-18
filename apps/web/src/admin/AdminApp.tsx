@@ -13,6 +13,7 @@ import { useAction, useResource } from '../lib/hooks';
 import { Accounts } from './Accounts';
 import { EventForm } from './EventForm';
 import { ManageEvent } from './ManageEvent';
+import { HeatScore } from './HeatScore';
 import { MatchScore } from './MatchScore';
 import { Members } from './Members';
 import { Missions } from './Missions';
@@ -251,6 +252,7 @@ export default function AdminApp() {
           <Route path="me" element={<Profile />} />
           <Route path="referee" element={<RefereeList />} />
           <Route path="matches/:id" element={<MatchScore />} />
+          <Route path="heats/:id" element={<HeatScore />} />
           <Route path="events/new" element={<Guard role="staff"><EventForm /></Guard>} />
           <Route path="events/:id" element={<ManageEvent />} />
           <Route path="events/:id/edit" element={<Guard role="staff"><EventForm /></Guard>} />

@@ -1,4 +1,4 @@
-import { ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -39,7 +39,11 @@ function placingRule(e: EventDetail): string {
 function formatRule(e: EventDetail): string {
   const o = e.formatOptions;
   const cut = o.placings ? `取前 ${Math.max(o.placings, o.classifyTo ?? rankedPlaces(e.prizes))} 名記錄名次與積分。` : '';
-  if (e.game === 'mini4wd') return `分組晉級賽程即將公布。${cut}`;
+  if (e.format === 'heats') {
+    const size = o.heatSize ?? DEFAULT_HEAT_SIZE;
+    const advance = o.heatAdvance ?? DEFAULT_HEAT_ADVANCE;
+    return `分組晉級，每組最多 ${size} 人、前 ${advance} 名晉級下一輪，直到剩一組決賽。決賽排出全部名次，其餘依止步輪次與組內名次排名，同名次並列。第 1 輪${o.seeding === 'random' ? '隨機分組' : '依報名順序分組'}。${cut}`;
+  }
   const win = WIN_ONLY_GAMES.includes(e.game) ? '每場只記勝負' : `先得 ${o.pointsToWin} 分獲勝`;
   if (e.format === 'single_elimination') {
     const buyBack =
@@ -404,7 +408,7 @@ export function EventPage() {
       {live && (
         <div className={styles.now} aria-live="polite" aria-label="場上比分">
           <div className={liveStyles.band}>
-            <LiveCourts matches={board.data?.matches ?? []} loading={!board.data && board.loading} winOnly={WIN_ONLY_GAMES.includes(e.game)} />
+            <LiveCourts matches={board.data?.matches ?? []} heats={board.data?.heats} loading={!board.data && board.loading} winOnly={WIN_ONLY_GAMES.includes(e.game)} />
           </div>
         </div>
       )}

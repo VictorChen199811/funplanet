@@ -1,5 +1,6 @@
 import type { EventFormat } from '@funplanet/shared';
 import { classificationDepth, eliminationEntrants, eliminationLayout, eliminationPlacements, type MatchResult } from './bracket.js';
+import { heatPlacements, type HeatResult } from './heats.js';
 import { computeStandings, type PlayedMatch } from './standings.js';
 
 export interface PlacementOptions {
@@ -15,6 +16,8 @@ export interface PlacementInput {
   participants: readonly number[];
   main: readonly (MatchResult & PlayedMatch)[];
   playoff: readonly MatchResult[];
+  /** 分組晉級的各組結果 */
+  heats?: readonly HeatResult[];
 }
 
 /**
@@ -25,7 +28,9 @@ export interface PlacementInput {
 export function finalPlacements(input: PlacementInput): Map<number, number> {
   const depth = classificationDepth(input.options);
   let ranks: Map<number, number>;
-  if (input.format === 'single_elimination') {
+  if (input.format === 'heats') {
+    ranks = heatPlacements(input.heats ?? []);
+  } else if (input.format === 'single_elimination') {
     ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth), input.main);
   } else {
     const standings = computeStandings(input.participants, input.main, { useBuchholz: input.format === 'swiss' });

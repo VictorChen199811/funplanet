@@ -1,4 +1,4 @@
-import { GAME_LABELS, matchLabel, WIN_ONLY_GAMES, type Game, type MatchView } from '@funplanet/shared';
+import { GAME_LABELS, heatLabel, matchLabel, WIN_ONLY_GAMES, type Game, type HeatView, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { useResource } from '../lib/hooks';
@@ -10,6 +10,7 @@ interface RefereeEvent {
   venueId: string;
   game: Game;
   matches: MatchView[];
+  heats: HeatView[];
 }
 
 export function RefereeList() {
@@ -27,7 +28,24 @@ export function RefereeList() {
           <h2 className="section-title">
             {e.eventName}　<span className="muted">{GAME_LABELS[e.game]}</span>
           </h2>
-          {e.matches.length === 0 ? (
+          {e.heats.length > 0 && (
+            <ul className={styles.queue}>
+              {e.heats.map((h) => (
+                <li key={h.id}>
+                  <Link to={`/admin/heats/${h.id}`} className={h.status === 'live' ? styles.queueLive : styles.queueItem}>
+                    <span className={styles.queueRound}>{heatLabel(h)}</span>
+                    <span className={styles.queuePlayers}>
+                      {h.lanes.map((l) => (
+                        <strong key={l.lane}>{l.player?.name}</strong>
+                      ))}
+                    </span>
+                    <span className={styles.queueState}>{h.status === 'live' ? `${h.refereeName ?? '裁判'} 記錄中` : `${h.lanes.length} 人．等待裁判`}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {e.heats.length > 0 ? null : e.matches.length === 0 ? (
             <p className="muted">這一輪的場次都完賽了，等待下一輪對手確定。</p>
           ) : (
             <ul className={styles.queue}>

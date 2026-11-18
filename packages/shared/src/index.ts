@@ -1,6 +1,6 @@
 import type { AvatarFrameConfig } from './avatarFrames.js';
 export * from './avatarFrames.js';
-export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin'] as const;
+export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
 /** 賽事的遊戲種類；各遊戲有各自的賽季排行榜 */
@@ -13,22 +13,86 @@ export const GAME_LABELS: Record<Game, string> = {
   coin: '逆轉金幣',
 };
 
-/** 各遊戲可用的賽制。四驅車的分組晉級賽制尚未推出，先沿用單淘汰作為佔位 */
+/** 各遊戲可用的賽制；第一個是預設值 */
 export const GAME_FORMATS: Record<Game, readonly EventFormat[]> = {
-  beyblade: EVENT_FORMATS,
-  mini4wd: ['single_elimination'],
+  beyblade: ['single_elimination', 'swiss', 'round_robin'],
+  mini4wd: ['heats'],
   coin: ['single_elimination'],
 };
 
 /** 目前已經可以開賽、記錄成績的遊戲 */
-export const PLAYABLE_GAMES: readonly Game[] = ['beyblade', 'coin'];
+export const PLAYABLE_GAMES: readonly Game[] = GAMES;
 
 /** 每場只記勝負、不計得分的遊戲 */
 export const WIN_ONLY_GAMES: readonly Game[] = ['coin'];
 
-/** 列表上顯示的賽制名稱；四驅車的分組晉級尚未推出時不顯示佔位的賽制 */
+/** 列表上顯示的賽制名稱 */
 export function eventFormatLabel(e: { game: Game; format: EventFormat }): string | null {
-  return e.game === 'mini4wd' ? null : FORMAT_LABELS[e.format];
+  return FORMAT_LABELS[e.format];
+}
+
+/* ---------- 分組晉級（四驅車） ---------- */
+
+export const DEFAULT_HEAT_SIZE = 4;
+export const DEFAULT_HEAT_ADVANCE = 2;
+
+export interface HeatRoundLayout {
+  /** 每組人數 */
+  groupSizes: number[];
+  /** 每組晉級人數；決賽組為 0 */
+  advances: number[];
+}
+
+/**
+ * 分組晉級的整棵樹：人數超過一組上限就平均分組，各組取前 advance 名進下一輪，
+ * 直到剩下一組決賽。每組至少淘汰 1 人，保證會收斂。
+ */
+export function heatLayout(players: number, size: number, advance: number): HeatRoundLayout[] {
+  const rounds: HeatRoundLayout[] = [];
+  let n = players;
+  if (n < 1 || size < 2 || advance < 1) return rounds;
+  while (n > size) {
+    const groups = Math.ceil(n / size);
+    const groupSizes = Array.from({ length: groups }, (_, i) => Math.floor(n / groups) + (i < n % groups ? 1 : 0));
+    const advances = groupSizes.map((s) => Math.min(advance, s - 1));
+    rounds.push({ groupSizes, advances });
+    n = advances.reduce((sum, a) => sum + a, 0);
+  }
+  rounds.push({ groupSizes: [n], advances: [0] });
+  return rounds;
+}
+
+export function heatLabel(h: { round: number; slot: number; final: boolean }): string {
+  return h.final ? '決賽' : `第 ${h.round} 輪 第 ${h.slot + 1} 組`;
+}
+
+export interface HeatLaneView {
+  lane: number;
+  player: MatchPlayer | null;
+  /** 還沒確定選手時，這個位置由哪一組的第幾名晉級，例如「第 1 輪 第 2 組 第 1 名」 */
+  source: string | null;
+  place: number | null;
+  advanced: boolean;
+}
+
+export interface HeatView {
+  id: number;
+  round: number;
+  slot: number;
+  final: boolean;
+  /** 這組取前幾名晉級；決賽組為 0 */
+  advance: number;
+  status: MatchStatus;
+  lanes: HeatLaneView[];
+  refereeName: string | null;
+}
+
+export interface HeatDetail extends HeatView {
+  eventId: number;
+  eventName: string;
+  lockedByStaffId: number | null;
+  lockedByName: string | null;
+  canCorrect: boolean;
 }
 
 export function parseGame(value: unknown): Game {
@@ -60,6 +124,7 @@ export const FINISH_LABELS: Record<FinishType, string> = {
 
 export const FORMAT_LABELS: Record<EventFormat, string> = {
   single_elimination: '單淘汰',
+  heats: '分組晉級',
   swiss: '瑞士制',
   round_robin: '循環賽',
 };
@@ -179,6 +244,10 @@ export interface FormatOptions {
   maxEntries: number;
   /** 開賽時鎖定：這場至少要分出前幾名（取 4 與獎項數較大者），淘汰賽依此加打季軍賽與排位賽 */
   classifyTo?: number | null;
+  /** 分組晉級：每組最多幾人 */
+  heatSize?: number;
+  /** 分組晉級：每組取前幾名進下一輪 */
+  heatAdvance?: number;
 }
 
 /** 同一人第 2 次以後的報名，名字後面加上「#2」區分 */
@@ -340,6 +409,8 @@ export interface EventBoard {
   format: EventFormat;
   pointsToWin: number;
   matches: MatchView[];
+  /** 分組晉級賽事的各組；其他賽制為空 */
+  heats: HeatView[];
   standings: StandingRow[];
   updatedAt: string;
 }

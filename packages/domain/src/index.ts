@@ -2,6 +2,7 @@ export * from './registration.js';
 export * from './bracket.js';
 export * from './swiss.js';
 export * from './roundRobin.js';
+export * from './heats.js';
 export * from './standings.js';
 export * from './scoring.js';
 export * from './placements.js';

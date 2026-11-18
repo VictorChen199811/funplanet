@@ -2,7 +2,7 @@ import { normalizePointsRule, waitlistPosition } from '@funplanet/domain';
 import { lifeName, MAX_EVENT_PHOTOS, type EventDetail, type EventPhoto, type EventSummary, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { entries, eventPhotos, events, matches, teams, users } from '../db/schema.js';
+import { entries, eventPhotos, events, heatLanes, heats, matches, teams, users } from '../db/schema.js';
 import { wornCustomFrameIds } from './avatarFrames.js';
 import { currentSeason, logoUrl } from './config.js';
 import { avatarOf } from './members.js';
@@ -224,7 +224,11 @@ export async function getStaffEventDetail(id: number): Promise<StaffEventDetail>
   }));
   const firstRound = await db.select({ player1: matches.player1EntryId, player2: matches.player2EntryId })
     .from(matches).where(and(eq(matches.eventId, id), eq(matches.stage, 'main'), eq(matches.round, 1), eq(matches.bracket, 'main')));
-  const participantEntries = new Set(firstRound.flatMap((match) => [match.player1, match.player2]).filter((entryId) => entryId !== null));
+  const firstHeats = await db.select({ entryId: heatLanes.entryId })
+    .from(heatLanes).innerJoin(heats, eq(heatLanes.heatId, heats.id)).where(and(eq(heats.eventId, id), eq(heats.round, 1)));
+  const participantEntries = new Set(
+    [...firstRound.flatMap((match) => [match.player1, match.player2]), ...firstHeats.map((lane) => lane.entryId)].filter((entryId) => entryId !== null),
+  );
   const participantCount = new Set(rows.filter((row) => participantEntries.has(row.entry.id)).map((row) => row.entry.userId)).size;
   return { ...detail, participantCount, pointsRule: normalizePointsRule((await getEventRow(id)).pointsRule), entries: list };
 }
