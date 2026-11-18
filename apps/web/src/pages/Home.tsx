@@ -105,14 +105,15 @@ export function HomePage() {
     const states = FILTERS.find((f) => f.id === filter)?.states;
     const list = (events.data ?? []).filter((e) => (!states || states.includes(e.state)) && (game === 'all' || e.game === game));
     const today = dateKey();
+    const ended = (e: EventSummary) => e.state === 'finished' || e.state === 'cancelled';
     const live = list.filter((e) => e.state === 'running');
     const showPast = filter === 'all' || filter === 'ended';
     return {
       running: filter === 'ended' ? [] : live,
-      upcoming: groupByDay(list.filter((e) => dateKey(e.startsAt) >= today && e.state !== 'finished' && e.state !== 'running')),
+      upcoming: groupByDay(list.filter((e) => dateKey(e.startsAt) >= today && !ended(e) && e.state !== 'running')),
       past: showPast
         ? groupByDay(
-            list.filter((e) => dateKey(e.startsAt) < today || e.state === 'finished').sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
+            list.filter((e) => dateKey(e.startsAt) < today || ended(e)).sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
           )
         : [],
     };
