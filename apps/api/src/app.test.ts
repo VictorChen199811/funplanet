@@ -1183,22 +1183,33 @@ describe('頁首圖片', () => {
         pointsRule: null,
       })
       .expect(201);
-    expect(created.body.rankingUrl).toBeNull();
+    expect(created.body.rankingBanners).toEqual({});
+    const id = created.body.id as number;
     await staff('ref1').then((ref) =>
-      ref.post(`/api/staff/seasons/${created.body.id}/ranking`).attach('ranking', PNG, { filename: 'a.png', contentType: 'image/png' }).expect(403),
+      ref.post(`/api/staff/seasons/${id}/ranking/players:beyblade`).attach('ranking', PNG, { filename: 'a.png', contentType: 'image/png' }).expect(403),
     );
 
-    const ranking = await admin
-      .post(`/api/staff/seasons/${created.body.id}/ranking`)
+    const players = await admin
+      .post(`/api/staff/seasons/${id}/ranking/players:beyblade`)
       .attach('ranking', PNG, { filename: 'a.png', contentType: 'image/png' })
       .expect(200);
-    expect(ranking.body.rankingUrl).toMatch(/^\/uploads\/ranking-.+\.png$/);
-    expect(ranking.body.posterUrl).toBeNull();
+    expect(players.body.rankingBanners['players:beyblade']).toMatch(/^\/uploads\/ranking-.+\.png$/);
+    expect(players.body.posterUrl).toBeNull();
+    const claw = await admin
+      .post(`/api/staff/seasons/${id}/ranking/players:claw`)
+      .attach('ranking', PNG, { filename: 'b.png', contentType: 'image/png' })
+      .expect(200);
+    expect(Object.keys(claw.body.rankingBanners).sort()).toEqual(['players:beyblade', 'players:claw']);
+    expect(claw.body.rankingBanners['players:claw']).not.toBe(claw.body.rankingBanners['players:beyblade']);
+    await admin
+      .post(`/api/staff/seasons/${id}/ranking/teams:claw`)
+      .attach('ranking', PNG, { filename: 'c.png', contentType: 'image/png' })
+      .expect(404);
     const config = await request(app).get('/api/dojo/config').expect(200);
-    expect(config.body.seasons.find((s: { id: number }) => s.id === created.body.id).rankingUrl).toBe(ranking.body.rankingUrl);
+    expect(config.body.seasons.find((s: { id: number }) => s.id === id).rankingBanners).toEqual(claw.body.rankingBanners);
 
-    const cleared = await admin.delete(`/api/staff/seasons/${created.body.id}/ranking`).expect(200);
-    expect(cleared.body.rankingUrl).toBeNull();
+    const cleared = await admin.delete(`/api/staff/seasons/${id}/ranking/players:beyblade`).expect(200);
+    expect(cleared.body.rankingBanners).toEqual({ 'players:claw': claw.body.rankingBanners['players:claw'] });
   });
 });
 

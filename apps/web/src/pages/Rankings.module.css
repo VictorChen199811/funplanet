@@ -2,7 +2,7 @@
   display: block;
   width: 100%;
   height: auto;
-  margin: var(--space-3) 0 var(--space-5);
+  margin: 0 0 var(--space-5);
   background: var(--white);
   border: 1px solid var(--line);
 }

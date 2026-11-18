@@ -476,3 +476,11 @@
 .passwordForm > :global(.btn) {
   justify-self: start;
 }
+
+/* 每個排名選項各一張排名圖 */
+.bannerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}

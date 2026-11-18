@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, type EventFormat, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, STAFF_BOARDS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -14,6 +14,7 @@ import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAcco
 import { env } from '../env.js';
 import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '../services/heats.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
+import { adjustBoardPoints, boardLedger, recentBoardAdjustments } from '../services/staffBoards.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
@@ -1196,8 +1197,13 @@ staffRouter.delete(
   }),
 );
 
+/** 換掉或移除某個選項的排名圖後，沒有其他選項還在用的舊檔才刪 */
+async function dropUnusedBanner(file: string | undefined, banners: RankingBanners) {
+  if (file && !Object.values(banners).includes(file)) await unlink(path.join(env.uploadDir, file)).catch(() => {});
+}
+
 staffRouter.post(
-  '/seasons/:id/ranking',
+  '/seasons/:id/ranking/:slot',
   (req, _res, next) => {
     try {
       requireStaff(req, 'admin');
@@ -1211,26 +1217,33 @@ staffRouter.post(
     const id = idParam(req);
     const file = req.file;
     if (!file) throw badRequest('請選擇圖片');
+    const slot = RANKING_SLOT_KEYS.find((s) => s === req.params.slot);
     const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
-    if (!season) {
+    if (!season || !slot) {
       await unlink(file.path).catch(() => {});
-      throw notFound('找不到這個賽季');
+      throw notFound(season ? '沒有這個排名選項' : '找不到這個賽季');
     }
-    const [updated] = await db.update(seasons).set({ rankingPath: file.filename }).where(eq(seasons.id, id)).returning();
-    if (season.rankingPath) await unlink(path.join(env.uploadDir, season.rankingPath)).catch(() => {});
+    const previous = season.rankingBanners[slot];
+    const banners = { ...season.rankingBanners, [slot]: file.filename };
+    const [updated] = await db.update(seasons).set({ rankingBanners: banners }).where(eq(seasons.id, id)).returning();
+    await dropUnusedBanner(previous, banners);
     res.json(seasonView(updated!));
   }),
 );
 
 staffRouter.delete(
-  '/seasons/:id/ranking',
+  '/seasons/:id/ranking/:slot',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
     const id = idParam(req);
+    const slot = parse(z.enum(RANKING_SLOT_KEYS), req.params.slot);
     const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
     if (!season) throw notFound('找不到這個賽季');
-    const [updated] = await db.update(seasons).set({ rankingPath: null }).where(eq(seasons.id, id)).returning();
-    if (season.rankingPath) await unlink(path.join(env.uploadDir, season.rankingPath)).catch(() => {});
+    const previous = season.rankingBanners[slot];
+    const banners = { ...season.rankingBanners };
+    delete banners[slot];
+    const [updated] = await db.update(seasons).set({ rankingBanners: banners }).where(eq(seasons.id, id)).returning();
+    await dropUnusedBanner(previous, banners);
     res.json(seasonView(updated!));
   }),
 );
@@ -1286,6 +1299,60 @@ staffRouter.post(
     );
     await adjustTeamPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
     res.status(201).json(await teamSeasonLedger(idParam(req), body.teamId, body.game));
+  }),
+);
+
+/** 掃選手「我的」頁面上的會員碼找出是誰 */
+staffRouter.post(
+  '/players/lookup',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
+    const userId = verifyCheckInCode(body.code);
+    if (userId === null) throw badRequest('無法辨識這個會員碼，請選手重新整理後再掃');
+    const [row] = await db
+      .select({ id: users.id, memberNo: users.memberNo, displayName: users.displayName, teamName: teams.name })
+      .from(users)
+      .leftJoin(teams, eq(users.teamId, teams.id))
+      .where(eq(users.id, userId));
+    if (!row) throw notFound('找不到這位選手');
+    res.json(row);
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/boards/:board/adjustments',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await recentBoardAdjustments(idParam(req), parse(z.enum(STAFF_BOARDS), req.params.board)));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/boards/:board/points/:userId',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await boardLedger(idParam(req), parse(z.enum(STAFF_BOARDS), req.params.board), idParam(req, 'userId')));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/boards/:board/points',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const board = parse(z.enum(STAFF_BOARDS), req.params.board);
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        delta: z.number().int().min(-9999).max(9999).refine((v) => v !== 0, '增減不能是 0'),
+        reason: z.string().trim().min(1).max(200),
+        /** 同步發放的商城點數，和積分分開設定；0 表示不發 */
+        points: z.number().int().min(0).max(1000).default(0),
+      }),
+      req.body,
+    );
+    await adjustBoardPoints({ seasonId: idParam(req), board, ...body, staffId: staff.id });
+    res.status(201).json(await boardLedger(idParam(req), board, body.userId));
   }),
 );
 

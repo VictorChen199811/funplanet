@@ -12,8 +12,10 @@ import type {
   MissionConfig,
   MissionKind,
   PointSource,
+  RankingBanners,
   RedemptionStatus,
   SeasonQualifiers,
+  StaffBoard,
   StaffRole,
 } from '@funplanet/shared';
 import type { HeatSeat, PointsRule } from '@funplanet/domain';
@@ -61,8 +63,8 @@ export const seasons = pgTable('seasons', {
   announcement: text('announcement').notNull().default(''),
   /** 前台活動頁的公告圖 */
   posterPath: text('poster_path'),
-  /** 前台排名頁最上方的圖片，個人與戰隊排名共用 */
-  rankingPath: text('ranking_path'),
+  /** 前台排名頁最上方的圖片，每個排名選項各一張：選項 → 檔名 */
+  rankingBanners: jsonb('ranking_banners').$type<RankingBanners>().notNull().default({}),
   rankZeroUserId: integer('rank_zero_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   createdAt: createdAt(),
@@ -379,6 +381,28 @@ export const teamPointAdjustments = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('team_point_adj_season_idx').on(t.seasonId), index('team_point_adj_team_idx').on(t.teamId)],
+);
+
+/** 夾娃娃高手、一番賞達人等由工作人員手動給分的排行榜 */
+export const boardPointAdjustments = pgTable(
+  'board_point_adjustments',
+  {
+    id: serial('id').primaryKey(),
+    seasonId: integer('season_id')
+      .notNull()
+      .references(() => seasons.id, { onDelete: 'cascade' }),
+    board: text('board').$type<StaffBoard>().notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    delta: integer('delta').notNull(),
+    reason: text('reason').notNull(),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('board_point_adj_season_board_idx').on(t.seasonId, t.board), index('board_point_adj_user_idx').on(t.userId)],
 );
 
 export const auditLogs = pgTable(

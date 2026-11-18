@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { GAMES } from '@funplanet/shared';
+import { GAMES, STAFF_BOARDS } from '@funplanet/shared';
 import { z } from 'zod';
 import { badRequest, handle, idParam, parse } from '../http.js';
 import { currentSeason } from '../services/config.js';
 import { publicCaches } from '../publicCache.js';
 import { getEventDetailBase, listEvents, withViewer } from '../services/events.js';
 import { playerProfile, playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
+import { boardRankings } from '../services/staffBoards.js';
 import { titleBoard } from '../services/titles.js';
 
 const filterSchema = z.object({
@@ -70,6 +71,15 @@ publicRouter.get(
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
     res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue, game: q.game }));
+  }),
+);
+
+publicRouter.get(
+  '/boards/:board',
+  handle(async (req, res) => {
+    const board = parse(z.enum(STAFF_BOARDS), req.params.board);
+    const q = parse(z.object({ season: z.coerce.number().int().positive().optional() }), req.query);
+    res.json(await boardRankings(await resolveSeason(q.season), board));
   }),
 );
 
