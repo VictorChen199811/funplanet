@@ -240,7 +240,7 @@ function pointAuditScope(action: string, payload: Record<string, unknown>) {
 
 export const AUDIT_PAGE_SIZE = 20;
 
-export async function seasonPointAudit(seasonId: number, page = 1) {
+export async function seasonPointAudit(seasonId: number, page = 1, pageSize = AUDIT_PAGE_SIZE) {
   const [season] = await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId));
   if (!season) throw notFound('找不到這個賽季');
   const where = and(
@@ -267,8 +267,8 @@ export async function seasonPointAudit(seasonId: number, page = 1) {
     .innerJoin(staffAccounts, eq(auditLogs.staffId, staffAccounts.id))
     .where(where)
     .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
-    .limit(AUDIT_PAGE_SIZE)
-    .offset((page - 1) * AUDIT_PAGE_SIZE);
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
 
   const parsed = rows.map((row) => ({ row, payload: payloadObject(row.payload) }));
   const missingTeamIds = [
@@ -303,7 +303,7 @@ export async function seasonPointAudit(seasonId: number, page = 1) {
     }),
     total,
     page,
-    pageSize: AUDIT_PAGE_SIZE,
+    pageSize,
   };
 }
 

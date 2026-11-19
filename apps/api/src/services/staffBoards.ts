@@ -160,7 +160,9 @@ export async function adjustBoardPoints(input: {
   });
 }
 
-/** 這個排行榜在這個賽季最近的調整，給工作人員核對 */
+/** 這個排行榜在這個賽季最近幾筆調整，給工作人員核對；完整紀錄看稽核報表 */
+export const RECENT_BOARD_ADJUSTMENTS = 5;
+
 export async function recentBoardAdjustments(seasonId: number, board: StaffBoard) {
   const rows = await db
     .select({
@@ -179,6 +181,6 @@ export async function recentBoardAdjustments(seasonId: number, board: StaffBoard
     .leftJoin(pointLedger, grantedPoints)
     .where(and(eq(boardPointAdjustments.seasonId, seasonId), eq(boardPointAdjustments.board, board)))
     .orderBy(desc(boardPointAdjustments.createdAt), desc(boardPointAdjustments.id))
-    .limit(30);
+    .limit(RECENT_BOARD_ADJUSTMENTS);
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 }

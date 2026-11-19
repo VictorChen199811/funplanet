@@ -11,6 +11,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { Accounts } from './Accounts';
+import { AuditReport } from './AuditReport';
 import { EventForm } from './EventForm';
 import { ManageEvent } from './ManageEvent';
 import { HeatScore } from './HeatScore';
@@ -179,6 +180,7 @@ const NAV: { to: string; label: string; role: StaffRole; end?: boolean }[] = [
   { to: '/admin/accounts', label: '帳號', role: 'admin' },
   { to: '/admin/points', label: '積分', role: 'admin' },
   { to: '/admin/missions', label: '任務', role: 'admin' },
+  { to: '/admin/audit', label: '稽核', role: 'admin' },
   { to: '/admin/appearance', label: '外觀', role: 'admin' },
   { to: '/admin/settings', label: '設定', role: 'admin' },
 ];
@@ -294,6 +296,7 @@ export default function AdminApp() {
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />
           <Route path="ledger" element={<Navigate to="/admin/shop/ledger" replace />} />
           <Route path="missions" element={<Guard role="admin"><Missions /></Guard>} />
+          <Route path="audit" element={<Guard role="admin"><AuditReport /></Guard>} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </Shell>

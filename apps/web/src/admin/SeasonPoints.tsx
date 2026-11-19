@@ -10,6 +10,9 @@ import { formatDate, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './admin.module.css';
 
+/** 這裡只列最近幾筆，完整紀錄在稽核報表 */
+const RECENT_AUDIT = 5;
+
 interface StaffSeason extends Season {
   pointsRule: unknown;
 }
@@ -224,7 +227,6 @@ export function SeasonPoints() {
   const [applyToTeam, setApplyToTeam] = useState(true);
   const [done, setDone] = useState<string | null>(null);
   const [clawEvent, setClawEvent] = useState<number | null>(null);
-  const [auditPage, setAuditPage] = useState(1);
   const [game, setGame] = useState<Game>('beyblade');
   const deltaRef = useRef<HTMLInputElement>(null);
   const openedFor = useRef<number | null>(null);
@@ -232,20 +234,13 @@ export function SeasonPoints() {
   const playerId = Number(params.get('player')) || null;
   const players = useResource<StaffPlayer[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
   const ledger = useResource<Ledger>(seasonId && playerId ? `/staff/seasons/${seasonId}/points/${playerId}?game=${game}` : null);
-  const audit = useResource<AuditPage>(seasonId ? `/staff/seasons/${seasonId}/audit-logs?page=${auditPage}` : null);
+  const audit = useResource<AuditPage>(seasonId ? `/staff/seasons/${seasonId}/audit-logs?pageSize=${RECENT_AUDIT}` : null);
 
   useEffect(() => {
     if (!seasonId && seasons.data?.[0]) setSeasonId(seasons.data[0].id);
   }, [seasonId, seasons.data]);
 
-  useEffect(() => {
-    setAuditPage(1);
-  }, [seasonId]);
-
-  const refreshAudit = () => {
-    if (auditPage === 1) void audit.reload();
-    else setAuditPage(1);
-  };
+  const refreshAudit = () => void audit.reload();
 
   const save = useAction(async () => {
     if (!seasonId || !playerId) return;
@@ -548,7 +543,7 @@ export function SeasonPoints() {
       <TeamPoints seasonId={seasonId} game={game} onAdjusted={refreshAudit} />
 
       <section className="section">
-        <h2 className="section-title">稽核紀錄</h2>
+        <h2 className="section-title">最近 5 筆稽核紀錄</h2>
         {audit.loading && !audit.data && <Loading />}
         {audit.error && <ErrorNote message={audit.error} onRetry={audit.reload} />}
         {audit.data && audit.data.items.length === 0 && <p className="muted">這個賽季還沒有手動調整。</p>}
@@ -567,24 +562,11 @@ export function SeasonPoints() {
             ))}
           </ol>
         )}
-        {audit.data && audit.data.total > audit.data.pageSize && (
-          <div className={styles.pager}>
-            <button type="button" className="btn btn-outline btn-small" disabled={auditPage <= 1} onClick={() => setAuditPage((n) => Math.max(1, n - 1))}>
-              上一頁
-            </button>
-            <p className="muted">
-              第 {(audit.data.page - 1) * audit.data.pageSize + 1}–{(audit.data.page - 1) * audit.data.pageSize + audit.data.items.length} 筆，共{' '}
-              {audit.data.total.toLocaleString('zh-TW')} 筆
-            </p>
-            <button
-              type="button"
-              className="btn btn-outline btn-small"
-              disabled={auditPage >= Math.ceil(audit.data.total / audit.data.pageSize)}
-              onClick={() => setAuditPage((n) => n + 1)}
-            >
-              下一頁
-            </button>
-          </div>
+        {audit.data && audit.data.total > 0 && (
+          <p className={styles.auditMore}>
+            {audit.data.total > RECENT_AUDIT ? `顯示最近 ${RECENT_AUDIT} 筆，共 ${audit.data.total.toLocaleString('zh-TW')} 筆。` : ''}
+            <Link to={`/admin/audit?category=season-points${seasonId ? `&seasonId=${seasonId}` : ''}`}>在稽核報表查看全部</Link>
+          </p>
         )}
       </section>
     </div>

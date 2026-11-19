@@ -1,6 +1,6 @@
 import { STAFF_BOARD_LABELS, STAFF_BOARDS, type Season, type StaffBoard } from '@funplanet/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate, NavLink, Outlet } from 'react-router';
+import { Link, Navigate, NavLink, Outlet } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
 import { ScannerCamera } from '../components/ScannerCamera';
 import { ErrorNote, Loading } from '../components/marks';
@@ -71,6 +71,7 @@ export function LeaderboardsIndex() {
 /** 夾娃娃高手、一番賞達人：工作人員直接替選手加減分 */
 export function StaffBoards({ board }: { board: StaffBoard }) {
   const { config } = useApp();
+  const { can } = useStaff();
   const seasons = useResource<Season[]>('/staff/seasons');
   const [seasonId, setSeasonId] = useState(config.currentSeasonId);
   const [q, setQ] = useState('');
@@ -319,7 +320,7 @@ export function StaffBoards({ board }: { board: StaffBoard }) {
       </FormDialog>
 
       <section className="section">
-        <h2 className="section-title">最近的{label}紀錄</h2>
+        <h2 className="section-title">最近 5 筆{label}紀錄</h2>
         {recent.loading && !recent.data && <Loading />}
         {recent.error && <ErrorNote message={recent.error} onRetry={recent.reload} />}
         {recent.data && recent.data.length === 0 && <p className="muted">這個賽季還沒有{label}的紀錄。</p>}
@@ -337,6 +338,11 @@ export function StaffBoards({ board }: { board: StaffBoard }) {
               </li>
             ))}
           </ol>
+        )}
+        {recent.data && recent.data.length > 0 && can('admin') && (
+          <p className={styles.auditMore}>
+            <Link to={`/admin/audit?category=board-points${seasonId ? `&seasonId=${seasonId}` : ''}`}>在稽核報表查看全部</Link>
+          </p>
         )}
       </section>
     </>

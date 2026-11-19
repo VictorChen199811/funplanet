@@ -929,3 +929,81 @@ export interface LedgerVerifyResult {
 export interface ApiError {
   error: string;
 }
+
+/* ---------- 稽核紀錄 ---------- */
+
+/** 稽核報表的分類；每類對應一組 audit_logs.action */
+export const AUDIT_CATEGORIES = ['season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance'] as const;
+export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
+
+export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
+  'season-points': '賽季積分',
+  'board-points': '排行榜積分',
+  'shop-points': '商城點數',
+  mission: '任務',
+  product: '商品',
+  redemption: '兌換',
+  appearance: '外觀',
+};
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'season.points.adjust': '調整個人賽季積分',
+  'season.team-points.adjust': '調整戰隊賽季積分',
+  'season.board-points.adjust': '調整排行榜積分',
+  'points.adjust': '調整商城點數',
+  'mission.create': '新增任務',
+  'mission.update': '修改任務',
+  'mission.rotate_qr': '重新產生任務 QR',
+  'mission.create_codes': '產生一次性 QR',
+  'mission.void_codes': '作廢一次性 QR',
+  'product.create': '新增商品',
+  'product.update': '修改商品',
+  'redemption.cancel': '取消兌換',
+  'redemption.fulfill': '完成兌換',
+  'avatar-frame.create': '新增頭像框',
+  'avatar-frame.update': '修改頭像框',
+  'avatar-frame.grant': '發放頭像框',
+  'avatar-frame.revoke': '收回頭像框',
+  'avatar-frame.delete': '刪除頭像框',
+  'custom-title.create': '新增稱號',
+  'custom-title.update': '修改稱號',
+  'custom-title.grant': '發放稱號',
+  'custom-title.revoke': '收回稱號',
+  'custom-title.delete': '刪除稱號',
+  'ranking-bar.create': '新增排名條',
+  'ranking-bar.update': '修改排名條',
+  'ranking-bar.grant': '發放排名條',
+  'ranking-bar.revoke': '收回排名條',
+  'ranking-bar.delete': '刪除排名條',
+};
+
+/** 動作屬於哪一類；不認得的動作回傳 null */
+export function auditCategoryOf(action: string): AuditCategory | null {
+  if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
+  if (action === 'season.board-points.adjust') return 'board-points';
+  if (action === 'points.adjust') return 'shop-points';
+  if (action.startsWith('mission.')) return 'mission';
+  if (action.startsWith('product.')) return 'product';
+  if (action.startsWith('redemption.')) return 'redemption';
+  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.')) return 'appearance';
+  return null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  action: string;
+  category: AuditCategory | null;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  staffId: number;
+  staffName: string;
+  createdAt: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

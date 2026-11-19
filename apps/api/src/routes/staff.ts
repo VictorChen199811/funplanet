@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, STAFF_BOARDS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, STAFF_BOARDS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -15,6 +15,7 @@ import { env } from '../env.js';
 import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '../services/heats.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
 import { adjustBoardPoints, boardLedger, recentBoardAdjustments } from '../services/staffBoards.js';
+import { auditReport, auditReportCsv, auditStaff } from '../services/audit.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
@@ -1360,8 +1361,54 @@ staffRouter.get(
   '/seasons/:id/audit-logs',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    const q = parse(z.object({ page: z.coerce.number().int().positive().default(1) }), req.query);
-    res.json(await seasonPointAudit(idParam(req), q.page));
+    const q = parse(
+      z.object({ page: z.coerce.number().int().positive().default(1), pageSize: z.coerce.number().int().min(1).max(50).optional() }),
+      req.query,
+    );
+    res.json(await seasonPointAudit(idParam(req), q.page, q.pageSize));
+  }),
+);
+
+const auditFilterQuery = z.object({
+  category: z.enum(AUDIT_CATEGORIES).optional(),
+  staffId: z.coerce.number().int().positive().optional(),
+  seasonId: z.coerce.number().int().positive().optional(),
+  q: z.string().trim().max(60).optional(),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+});
+
+function auditFilter(req: Request) {
+  const q = parse(auditFilterQuery, req.query);
+  return { ...q, q: q.q || undefined, from: q.from ? new Date(q.from) : undefined, to: q.to ? new Date(q.to) : undefined };
+}
+
+staffRouter.get(
+  '/audit-logs',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const { page } = parse(z.object({ page: z.coerce.number().int().positive().default(1) }).passthrough(), req.query);
+    res.json(await auditReport(auditFilter(req), page));
+  }),
+);
+
+staffRouter.get(
+  '/audit-logs/staff',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await auditStaff());
+  }),
+);
+
+staffRouter.get(
+  '/audit-logs/export',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const csv = await auditReportCsv(auditFilter(req));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="audit-logs.csv"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
   }),
 );
 
