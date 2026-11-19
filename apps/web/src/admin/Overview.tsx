@@ -11,6 +11,8 @@ import styles from './admin.module.css';
 
 type OverviewEvent = EventSummary & { liveMatches: number };
 
+const ended = (e: EventSummary) => e.state === 'finished' || e.state === 'cancelled';
+
 function Announcement({ date }: { date: string }) {
   const [text, setText] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -46,7 +48,8 @@ export function Overview() {
   const { can } = useStaff();
   const [date, setDate] = useState(() => dateKey());
   const data = useResource<{ date: string; events: OverviewEvent[] }>(`/staff/overview?date=${date}`, { pollMs: 15000 });
-  const list = data.data?.events ?? [];
+  // 已結束（含已取消）的賽事排到最後，其餘維持原本順序
+  const list = [...(data.data?.events ?? [])].sort((a, b) => Number(ended(a)) - Number(ended(b)));
 
   return (
     <div className="page-wide">
