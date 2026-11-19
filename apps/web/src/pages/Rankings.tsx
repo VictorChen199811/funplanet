@@ -53,6 +53,7 @@ export function Rung({
   detail,
   bar,
   foot,
+  uniform = false,
   className = '',
 }: {
   rank: number;
@@ -64,6 +65,8 @@ export function Rung({
   detail?: ReactNode;
   bar?: RankingBarImage | null;
   foot?: ReactNode;
+  /** 選手榜：每列同高，名字、副標都只佔一行 */
+  uniform?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -83,7 +86,7 @@ export function Rung({
   );
   return (
     <li className={`${rank === 1 ? styles.first : rank >= 1 && rank <= 3 ? styles.top : styles.rung} ${className}`}>
-      <div className={styles.plate}>
+      <div className={[styles.plate, bar && styles.onBar, uniform && styles.uniform].filter(Boolean).join(' ')}>
         {bar && <RankingBarEffect bar={bar} />}
         {href ? (
           <Link to={href} className={styles.head}>
@@ -110,7 +113,7 @@ function playerSub(p: PlayerRanking) {
   if (!p.teamName && medals.length === 0) return null;
   return (
     <>
-      {p.teamName && <span>{p.teamName}</span>}
+      {p.teamName && <span className={styles.team}>{p.teamName}</span>}
       {medals.map((medal) => (
         <span key={medal.label} className={medal.tone}>
           {medal.label} <span className="num">{medal.count}</span>
@@ -132,7 +135,7 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
 
 function FeaturedPlayer({ player, mineId }: { player: PlayerRanking; mineId?: number }) {
   return (
-    <div className={styles.featuredPlayer}>
+    <div className={[styles.featuredPlayer, styles.uniform, player.rankingBar && styles.onBar].filter(Boolean).join(' ')}>
       {player.rankingBar && <RankingBarEffect bar={player.rankingBar} />}
       <Link to={`/players/${player.userId}`} className={styles.featuredLink}>
         <Avatar src={player.avatarUrl} name={player.name} size={44} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
@@ -161,6 +164,7 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
           href={`/players/${p.userId}`}
           bar={p.rankingBar}
           foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
+          uniform
         />
       ))}
     </ol>
@@ -244,10 +248,11 @@ function BoardLadder({ rows, mineId }: { rows: BoardRanking[]; mineId?: number }
             </>
           }
           points={p.points}
-          sub={p.teamName}
+          sub={p.teamName && <span className={styles.team}>{p.teamName}</span>}
           href={`/players/${p.userId}`}
           bar={p.rankingBar}
           foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
+          uniform
         />
       ))}
     </ol>
