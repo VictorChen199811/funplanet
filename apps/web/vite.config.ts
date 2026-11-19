@@ -17,6 +17,8 @@ function adminHomeScreen(): Plugin {
 }
 
 const api = process.env.API_URL ?? 'http://localhost:3000';
+// 指向遠端（例如正式站）時要改 Host，Render 才認得是哪個服務
+const remote = !/^https?:\/\/localhost[:/]/.test(api);
 
 export default defineConfig({
   plugins: [
@@ -54,8 +56,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: api, changeOrigin: false },
-      '/uploads': { target: api, changeOrigin: false },
+      '/api': { target: api, changeOrigin: remote },
+      '/uploads': { target: api, changeOrigin: remote },
     },
   },
 });

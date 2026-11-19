@@ -1,6 +1,6 @@
 import { MatchIdentity } from './MatchIdentity';
 import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
 
@@ -43,7 +43,7 @@ function Side({ player, score, won, done }: { player: MatchView['player1']; scor
   return (
     <span className={won ? styles.winner : done ? styles.loser : styles.side}>
       <RowBar player={player} />
-      <MatchIdentity player={player} hideBar avatar={36} />
+      <MatchIdentity player={player} hideBar avatar={36} compact />
       <span className={`${styles.score} num`}>{!player ? '' : winOnly ? (won ? '勝' : '') : score}</span>
     </span>
   );
@@ -58,7 +58,7 @@ export function MatchCard({ match, href, final = false }: { match: MatchView; hr
         <>
           <span className={styles.winner}>
             <RowBar player={match.player1} />
-            <MatchIdentity player={match.player1} hideBar avatar={36} />
+            <MatchIdentity player={match.player1} hideBar avatar={36} compact />
             <span className={styles.byeNote}>晉級</span>
           </span>
           <span className={styles.loser}>
@@ -109,7 +109,7 @@ function HeatLane({ lane, heat }: { lane: HeatLaneView; heat: HeatView }) {
   return (
     <span className={cls}>
       <RowBar player={lane.player} />
-      <MatchIdentity player={lane.player} hideBar avatar={36} />
+      <MatchIdentity player={lane.player} hideBar avatar={36} compact />
       <span className={styles.heatPlace}>
         {lane.advanced && <span className={styles.byeNote}>晉級</span>}
         {lane.place !== null && <span className={`${styles.score} num`}>{lane.place}</span>}
@@ -147,29 +147,113 @@ export function HeatCard({ heat, href }: { heat: HeatView; href?: string }) {
   );
 }
 
+/** 樹狀賽程的外框：各輪標題另成一列，往下捲時貼在畫面頂端，橫向位置跟著賽程捲動 */
+function BracketFrame({ titles, label, children, overlay, scrollRef }: { titles: string[]; label: string; children: ReactNode; overlay?: ReactNode; scrollRef?: RefObject<HTMLDivElement | null> }) {
+  const track = useRef<HTMLDivElement>(null);
+  return (
+    <div className={styles.bracketFrame}>
+      <div className={styles.stickyHead} aria-hidden="true">
+        <div ref={track} className={styles.headTrack}>
+          <div className={styles.bracketHead}>
+            {titles.map((title, i) => (
+              <span key={i} className={styles.headTitle}>
+                {title}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div
+        ref={scrollRef}
+        className={styles.bracketScroll}
+        onScroll={(event) => {
+          if (track.current) track.current.style.transform = `translateX(${-event.currentTarget.scrollLeft}px)`;
+        }}
+      >
+        {overlay}
+        <ol className={styles.bracket} aria-label={label}>
+          {children}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+type Connector = { d: string; won: boolean };
+
+/** 量出每張卡的位置，畫出「這場的勝者 → 下一輪哪一場」的連接線；已分出勝負的線亮起來 */
+function useConnectors(main: MatchView[]) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState<{ width: number; height: number; paths: Connector[] }>({ width: 0, height: 0, paths: [] });
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const measure = () => {
+      const box = scroller.getBoundingClientRect();
+      const rectOf = (key: string) => {
+        const card = scroller.querySelector(`[data-match="${key}"]`)?.firstElementChild;
+        if (!card) return null;
+        const r = card.getBoundingClientRect();
+        const left = r.left - box.left + scroller.scrollLeft;
+        const top = r.top - box.top + scroller.scrollTop;
+        return { left, right: left + r.width, mid: top + r.height / 2 };
+      };
+      const paths: Connector[] = [];
+      for (const m of main) {
+        const from = rectOf(`${m.round}:${m.slot}`);
+        const to = rectOf(`${m.round + 1}:${Math.floor(m.slot / 2)}`);
+        if (!from || !to) continue;
+        // 轉折點落在目標卡左邊的空隙中間；中間隔著季軍賽那欄時，線從那欄卡片後面穿過去
+        const turn = to.left - Math.min(24, (to.left - from.right) / 2);
+        paths.push({
+          d: `M${from.right} ${from.mid}H${turn}V${to.mid}H${to.left}`,
+          won: m.status === 'done' && m.winnerEntryId !== null,
+        });
+      }
+      const ol = scroller.querySelector('ol');
+      setLines({ width: ol ? ol.getBoundingClientRect().right - box.left + scroller.scrollLeft : 0, height: scroller.scrollHeight, paths });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const ol = scroller.querySelector('ol');
+    if (ol) observer.observe(ol);
+    return () => observer.disconnect();
+  }, [main]);
+  const overlay = (
+    <svg className={styles.connectors} width={lines.width} height={lines.height} aria-hidden="true">
+      {lines.paths.filter((p) => !p.won).map((p, i) => (
+        <path key={`p${i}`} d={p.d} />
+      ))}
+      {lines.paths.filter((p) => p.won).map((p, i) => (
+        <path key={`w${i}`} d={p.d} className={styles.connectorWon} />
+      ))}
+    </svg>
+  );
+  return { scrollRef, overlay };
+}
+
 /** 分組晉級的樹狀圖：每輪一欄，每組一張卡，未確定的位置寫出由哪一組的第幾名晉級 */
 export function HeatTree({ heats, heatHref }: { heats: HeatView[]; heatHref?: HeatHref }) {
   const rounds = [...new Set(heats.map((h) => h.round))].sort((a, b) => a - b);
+  const columns = rounds.map((round) => {
+    const list = heats.filter((h) => h.round === round).sort((a, b) => a.slot - b.slot);
+    return { round, list, title: list[0]?.final ? '決賽' : `第 ${round} 輪` };
+  });
   return (
-    <div className={styles.bracketScroll}>
-      <ol className={styles.bracket} aria-label="分組晉級表">
-        {rounds.map((round) => {
-          const list = heats.filter((h) => h.round === round).sort((a, b) => a.slot - b.slot);
-          return (
-            <li key={round} className={styles.round}>
-              <h3 className={styles.roundTitle}>{list[0]?.final ? '決賽' : `第 ${round} 輪`}</h3>
-              <ul className={styles.roundList}>
-                {list.map((h) => (
-                  <li key={h.id} className={styles.slot}>
-                    <HeatCard heat={h} href={heatHref?.(h)} />
-                  </li>
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+    <BracketFrame titles={columns.map((c) => c.title)} label="分組晉級表">
+      {columns.map(({ round, list, title }) => (
+        <li key={round} className={styles.round}>
+          <h3 className="visually-hidden">{title}</h3>
+          <ul className={styles.roundList}>
+            {list.map((h) => (
+              <li key={h.id} className={styles.slot}>
+                <HeatCard heat={h} href={heatHref?.(h)} />
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </BracketFrame>
   );
 }
 
@@ -368,41 +452,46 @@ function RoundTabs({ matches, matchHref, myEntryIds }: { matches: MatchView[]; m
 }
 
 function BracketTree({ matches, matchHref }: { matches: MatchView[]; matchHref?: MatchHref }) {
-  const main = matches.filter((m) => m.bracket === 'main');
+  const main = useMemo(() => matches.filter((m) => m.bracket === 'main'), [matches]);
   const rounds = [...new Set(main.map((m) => m.round))].sort((a, b) => a - b);
   const third = matches.find((m) => m.bracket === 'p3-4');
   const finalRound = rounds[rounds.length - 1];
+  const columns = rounds.map((round) => {
+    const list = main.filter((m) => m.round === round).sort((a, b) => a.slot - b.slot);
+    return { round, list, title: roundLabel(list.length, round) };
+  });
+  const { scrollRef, overlay } = useConnectors(main);
+  // 季軍賽排在決賽前面，決賽留在最右邊收尾
+  const before = columns.slice(0, -1);
+  const last = columns.slice(-1);
+  const roundColumn = ({ round, list, title }: (typeof columns)[number]) => (
+    <li key={round} className={styles.round}>
+      <h3 className="visually-hidden">{title}</h3>
+      <ul className={styles.roundList}>
+        {list.map((m) => (
+          <li key={m.id} className={styles.slot} data-match={`${m.round}:${m.slot}`}>
+            <MatchCard match={m} href={matchHref?.(m)} final={round === finalRound} />
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
   return (
     <div className="stack">
-      <div className={styles.bracketScroll}>
-        <ol className={styles.bracket} aria-label="賽程表">
-          {rounds.map((round) => {
-            const list = main.filter((m) => m.round === round).sort((a, b) => a.slot - b.slot);
-            return (
-              <li key={round} className={styles.round}>
-                <h3 className={styles.roundTitle}>{roundLabel(list.length, round)}</h3>
-                <ul className={styles.roundList}>
-                  {list.map((m) => (
-                    <li key={m.id} className={styles.slot}>
-                      <MatchCard match={m} href={matchHref?.(m)} final={round === finalRound} />
-                    </li>
-                  ))}
-                </ul>
+      <BracketFrame titles={[...before.map((c) => c.title), ...(third ? ['季軍賽'] : []), ...last.map((c) => c.title)]} label="賽程表" overlay={overlay} scrollRef={scrollRef}>
+        {before.map(roundColumn)}
+        {third && (
+          <li className={styles.round}>
+            <h3 className="visually-hidden">季軍賽</h3>
+            <ul className={styles.roundList}>
+              <li className={styles.slot}>
+                <MatchCard match={third} href={matchHref?.(third)} />
               </li>
-            );
-          })}
-          {third && (
-            <li className={styles.round}>
-              <h3 className={styles.roundTitle}>季軍賽</h3>
-              <ul className={styles.roundList}>
-                <li className={styles.slot}>
-                  <MatchCard match={third} href={matchHref?.(third)} />
-                </li>
-              </ul>
-            </li>
-          )}
-        </ol>
-      </div>
+            </ul>
+          </li>
+        )}
+        {last.map(roundColumn)}
+      </BracketFrame>
       <Placements matches={matches} matchHref={matchHref} />
     </div>
   );

@@ -307,17 +307,31 @@
   flex: none;
 }
 
-/* 副標那一行的裝飾稱號：和文字同高，寬度不夠時先縮圖，戰隊名再截斷 */
-.uniform .sub > .decoration {
-  flex: 0 1 auto;
-  min-width: 3em;
-  margin: 0;
-  font-size: inherit;
-  height: 1.75em;
+/* 等高榜的裝飾稱號放在頭像正下方，和 IG 同一行；比頭像寬時往兩側的空隙延伸 */
+.underAvatar {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+  display: flex;
+  justify-content: center;
+  width: calc(var(--avatar-col) + var(--col-gap) * 2);
+  height: 22px;
+  pointer-events: none;
 }
 
-.uniform .sub > .decoration img {
+.underAvatar :is(picture, img) {
   max-width: 100%;
+  max-height: 100%;
+}
+
+.underAvatar img {
+  object-fit: contain;
+}
+
+.uniform > .instagram {
+  grid-row: 2;
 }
 
 .uniform .sub > .team {

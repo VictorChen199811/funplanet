@@ -47,7 +47,7 @@ export function Rung({
   rank: number;
   avatar: ReactNode;
   name: ReactNode;
-  /** 裝飾稱號圖片牌；一般在名字下方自成一行，等高的榜則放在副標那一行最前面 */
+  /** 裝飾稱號圖片牌；一般在名字下方自成一行，等高的榜則放在頭像正下方 */
   decoration?: ReactNode;
   sub: ReactNode;
   points: number;
@@ -69,13 +69,7 @@ export function Rung({
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
         {decoration && !uniform && <span className={styles.decoration}>{decoration}</span>}
-        {/* 等高的榜不多加一行：裝飾稱號縮到副標那一行最前面 */}
-        {(sub || (uniform && decoration)) && (
-          <span className={styles.sub}>
-            {uniform && decoration && <span className={styles.decoration}>{decoration}</span>}
-            {sub}
-          </span>
-        )}
+        {sub && <span className={styles.sub}>{sub}</span>}
       </span>
       <span className={`${styles.points} num`}>
         {points}
@@ -96,6 +90,8 @@ export function Rung({
             {body}
           </button>
         )}
+        {/* 等高的榜不多加一行：裝飾稱號放在頭像正下方，和 IG 同一行 */}
+        {uniform && decoration && <span className={styles.underAvatar}>{decoration}</span>}
         {foot}
       </div>
       {open && detail && <div className={styles.detail}>{detail}</div>}
@@ -105,17 +101,17 @@ export function Rung({
 
 function playerSub(p: PlayerRanking) {
   const medals = [
-    p.champions > 0 ? { label: '冠軍', count: p.champions, tone: styles.gold } : null,
-    p.runnersUp > 0 ? { label: '亞軍', count: p.runnersUp, tone: styles.silver } : null,
-    p.thirds > 0 ? { label: '季軍', count: p.thirds, tone: styles.bronze } : null,
+    p.champions > 0 ? { label: '冠軍', emoji: '🥇', count: p.champions, tone: styles.gold } : null,
+    p.runnersUp > 0 ? { label: '亞軍', emoji: '🥈', count: p.runnersUp, tone: styles.silver } : null,
+    p.thirds > 0 ? { label: '季軍', emoji: '🥉', count: p.thirds, tone: styles.bronze } : null,
   ].filter((medal) => medal !== null);
   if (!p.teamName && medals.length === 0) return null;
   return (
     <>
       {p.teamName && <span className={styles.team}>{p.teamName}</span>}
       {medals.map((medal) => (
-        <span key={medal.label} className={medal.tone}>
-          {medal.label} <span className="num">{medal.count}</span>
+        <span key={medal.label} className={medal.tone} aria-label={`${medal.label} ${medal.count} 次`}>
+          <span aria-hidden="true">{medal.emoji}</span> <span className="num" aria-hidden="true">{medal.count}</span>
         </span>
       ))}
     </>
