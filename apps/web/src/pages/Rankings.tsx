@@ -85,7 +85,7 @@ export function Rung({
     </>
   );
   return (
-    <li className={`${rank === 1 ? styles.first : rank >= 1 && rank <= 3 ? styles.top : styles.rung} ${className}`}>
+    <li className={`${rank === 1 ? styles.first : rank === 2 ? styles.second : rank === 3 ? styles.third : styles.rung} ${className}`}>
       <div className={[styles.plate, bar && styles.onBar, uniform && styles.uniform].filter(Boolean).join(' ')}>
         {bar && <RankingBarEffect bar={bar} />}
         {href ? (

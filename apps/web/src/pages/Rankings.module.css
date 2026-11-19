@@ -78,8 +78,16 @@
   composes: rung;
 }
 
-/* 榜首只靠金色名次區分，不另加側邊線，排名條才會和其他列同寬 */
+/* 前三名只靠名次數字的金、銀、銅區分，不另加側邊線，排名條才會和其他列同寬 */
 .first {
+  composes: top;
+}
+
+.second {
+  composes: top;
+}
+
+.third {
   composes: top;
 }
 
@@ -167,12 +175,20 @@
   color: #f0cf6a;
 }
 
+.second:not(.teamPodium) > .onBar .rank {
+  color: #bcc7d4;
+}
+
+.third:not(.teamPodium) > .onBar .rank {
+  color: #eaa877;
+}
+
 :not(.teamPodium) > .onBar .gold {
   color: #f0cf6a;
 }
 
 :not(.teamPodium) > .onBar .silver {
-  color: #dfe4ea;
+  color: #bcc7d4;
 }
 
 :not(.teamPodium) > .onBar .bronze {
@@ -207,6 +223,14 @@
 .top .rank {
   font-size: var(--fs-lg);
   color: var(--gold-deep);
+}
+
+.second .rank {
+  color: var(--silver-deep);
+}
+
+.third .rank {
+  color: var(--bronze-deep);
 }
 
 .who {
