@@ -37,13 +37,18 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
   );
 }
 
-function LiveHeats({ heats, loading }: { heats: HeatView[]; loading: boolean }) {
+type CourtsLayout = 'stack' | 'row';
+
+/** row：賽事頁的場上比分在寬螢幕一字排開；stack：首頁賽事卡右側直向疊放 */
+const courtsClass = (layout: CourtsLayout) => (layout === 'row' ? `${styles.courts} ${styles.courtsRow}` : styles.courts);
+
+function LiveHeats({ heats, loading, layout }: { heats: HeatView[]; loading: boolean; layout: CourtsLayout }) {
   const live = heats.filter((h) => h.status === 'live');
   const waiting = heats.filter((h) => h.status === 'ready');
   const shown = live.slice(0, MAX_BOUTS);
   if (shown.length > 0) {
     return (
-      <span className={styles.courts}>
+      <span className={courtsClass(layout)}>
         {shown.map((h) => (
           <span key={h.id} className={styles.court}>
             <span className={styles.round}>{heatLabel(h)}</span>
@@ -69,13 +74,15 @@ export function LiveCourts({
   heats,
   loading = false,
   winOnly = false,
+  layout = 'stack',
 }: {
   matches: MatchView[];
   heats?: HeatView[];
   loading?: boolean;
   winOnly?: boolean;
+  layout?: CourtsLayout;
 }) {
-  if (heats && heats.length > 0) return <LiveHeats heats={heats} loading={loading} />;
+  if (heats && heats.length > 0) return <LiveHeats heats={heats} loading={loading} layout={layout} />;
   const live = matches.filter((m) => m.status === 'live' && !m.isBye);
   const waiting = matches.filter((m) => m.status === 'ready' && !m.isBye);
   const shown = live.slice(0, MAX_BOUTS);
@@ -84,7 +91,7 @@ export function LiveCourts({
   if (first) {
     const sharedRound = shown.every((m) => matchLabel(m) === matchLabel(first));
     return (
-      <span className={styles.courts}>
+      <span className={courtsClass(layout)}>
         {sharedRound && <span className={styles.round}>{matchLabel(first)}</span>}
         {shown.map((m) => (
           <span key={m.id} className={styles.court}>
