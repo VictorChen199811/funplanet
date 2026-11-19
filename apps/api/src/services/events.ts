@@ -4,6 +4,7 @@ import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, eventPhotos, events, heatLanes, heats, matches, teams, users } from '../db/schema.js';
 import { wornCustomFrameIds } from './avatarFrames.js';
+import { eventDecoration } from './eventDecorations.js';
 import { currentSeason, logoUrl } from './config.js';
 import { avatarOf } from './members.js';
 import { wornRankingBars } from './rankingBars.js';
@@ -32,6 +33,7 @@ function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; ch
     format: row.format,
     capacity: row.capacity,
     entryFee: row.entryFee,
+    participationPoints: row.participationPoints,
     confirmed: c.confirmed,
     waitlisted: c.waitlisted,
     checkedIn: c.checkedIn,
@@ -142,7 +144,12 @@ export interface EventDetailBase {
 export async function getEventDetailBase(id: number, options: { includeDrafts?: boolean } = {}): Promise<EventDetailBase> {
   const event = await getEventRow(id);
   if (event.state === 'draft' && !options.includeDrafts) throw notFound('找不到這場賽事');
-  const [summary, rows, photos] = await Promise.all([getEventSummary(id), eventEntries(id), listEventPhotos(id)]);
+  const [summary, rows, photos, participationDecoration] = await Promise.all([
+    getEventSummary(id),
+    eventEntries(id),
+    listEventPhotos(id),
+    eventDecoration(event),
+  ]);
   const states = rows.map((r) => toEntryState(r.entry));
 
   const showRoster = event.publicRoster || options.includeDrafts;
@@ -166,6 +173,7 @@ export async function getEventDetailBase(id: number, options: { includeDrafts?: 
   return {
     detail: {
       ...summary,
+      participationDecoration,
       description: event.description,
       prizes: event.prizes.flatMap((prize) => (prize.name ? [{ name: prize.name }] : [])),
       formatOptions: event.formatOptions,
@@ -249,7 +257,16 @@ export async function getStaffEventDetail(id: number): Promise<StaffEventDetail>
     [...firstRound.flatMap((match) => [match.player1, match.player2]), ...firstHeats.map((lane) => lane.entryId)].filter((entryId) => entryId !== null),
   );
   const participantCount = new Set(rows.filter((row) => participantEntries.has(row.entry.id)).map((row) => row.entry.userId)).size;
-  return { ...detail, participantCount, pointsRule: normalizePointsRule((await getEventRow(id)).pointsRule), entries: list };
+  const row = await getEventRow(id);
+  return {
+    ...detail,
+    participantCount,
+    pointsRule: normalizePointsRule(row.pointsRule),
+    avatarFrameId: row.avatarFrameId,
+    customTitleId: row.customTitleId,
+    rankingBarId: row.rankingBarId,
+    entries: list,
+  };
 }
 
 export async function lockEvent(tx: Executor, id: number): Promise<EventRow> {

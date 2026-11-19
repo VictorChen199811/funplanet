@@ -173,6 +173,12 @@ export const events = pgTable(
       .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 }),
     capacity: integer('capacity').notNull().default(32),
     entryFee: integer('entry_fee').notNull().default(0),
+    /** 完賽結算時每位參賽選手各拿到的商城點數；0 表示不發 */
+    participationPoints: integer('participation_points').notNull().default(0),
+    /** 完賽結算時發給每位參賽選手的裝飾；最多一個，裝飾刪除時自動清空 */
+    avatarFrameId: text('avatar_frame_id').references((): AnyPgColumn => avatarFrames.id, { onDelete: 'set null' }),
+    customTitleId: text('custom_title_id').references((): AnyPgColumn => customTitles.id, { onDelete: 'set null' }),
+    rankingBarId: text('ranking_bar_id').references((): AnyPgColumn => rankingBars.id, { onDelete: 'set null' }),
     prizes: jsonb('prizes').$type<EventPrize[]>().notNull().default([]),
     description: text('description').notNull().default(''),
     registrationOpensAt: ts('registration_opens_at'),
@@ -184,7 +190,10 @@ export const events = pgTable(
     coverPath: text('cover_path'),
     createdAt: createdAt(),
   },
-  (t) => [index('events_starts_idx').on(t.startsAt)],
+  (t) => [
+    index('events_starts_idx').on(t.startsAt),
+    check('events_one_decoration', sql`num_nonnulls(${t.avatarFrameId}, ${t.customTitleId}, ${t.rankingBarId}) <= 1`),
+  ],
 );
 
 export const eventPhotos = pgTable(
