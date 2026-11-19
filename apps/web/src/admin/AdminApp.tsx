@@ -27,6 +27,7 @@ import { RefereeList } from './RefereeList';
 import { Scan } from './Scan';
 import { SeasonPoints } from './SeasonPoints';
 import { Leaderboards, LeaderboardsIndex, StaffBoards } from './StaffBoards';
+import { Ichiban, IchibanDraws, IchibanSettingsPage } from './Ichiban';
 import { SeasonSettings, Settings, VenueSettings } from './Settings';
 import { SiteNoticeSettings } from './SiteNotice';
 import { StaffContext, useStaff } from './staff';
@@ -270,7 +271,10 @@ export default function AdminApp() {
             <Route index element={<LeaderboardsIndex />} />
             <Route path="seasons" element={<Guard role="admin"><SeasonSettings /></Guard>} />
             <Route path="claw" element={<StaffBoards key="claw" board="claw" />} />
-            <Route path="ichiban" element={<StaffBoards key="ichiban" board="ichiban" />} />
+            <Route path="ichiban" element={<Ichiban />}>
+              <Route index element={<IchibanDraws />} />
+              <Route path="settings" element={<Guard role="admin"><IchibanSettingsPage /></Guard>} />
+            </Route>
           </Route>
           <Route path="appearance" element={<Guard role="admin"><Appearance /></Guard>}>
             <Route index element={<Navigate to="frames" replace />} />

@@ -1,6 +1,6 @@
 import { STAFF_BOARD_LABELS, type BoardRanking, type StaffBoard } from '@funplanet/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { db } from '../db/client.js';
+import { db, type Tx } from '../db/client.js';
 import { boardPointAdjustments, pointLedger, seasons, staffAccounts, teams, users } from '../db/schema.js';
 import { badRequest, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
@@ -29,7 +29,11 @@ export async function boardRankings(seasonId: number, board: StaffBoard): Promis
     .from(boardPointAdjustments)
     .where(and(eq(boardPointAdjustments.seasonId, seasonId), eq(boardPointAdjustments.board, board)))
     .groupBy(boardPointAdjustments.userId);
-  const totals = rankBoardTotals(sums);
+  return withPeople(rankBoardTotals(sums));
+}
+
+/** 排好名次的列補上頭像、稱號、外框、排名條等前台顯示資料 */
+export async function withPeople<T extends { userId: number; rank: number; points: number }>(totals: T[]): Promise<(BoardRanking & Omit<T, keyof BoardRanking>)[]> {
   if (totals.length === 0) return [];
   const userIds = totals.map((t) => t.userId);
   const [people, titles, customFrames, bars] = await Promise.all([
@@ -53,8 +57,7 @@ export async function boardRankings(seasonId: number, board: StaffBoard): Promis
   return totals.map((t) => {
     const person = byId.get(t.userId);
     return {
-      userId: t.userId,
-      rank: t.rank,
+      ...t,
       name: person?.name ?? '',
       avatarUrl: person ? avatarOf(person) : null,
       teamName: person?.teamName ?? null,
@@ -62,7 +65,6 @@ export async function boardRankings(seasonId: number, board: StaffBoard): Promis
       equippedFrameId: customFrames.get(t.userId) ?? null,
       rankingBar: bars.get(t.userId) ?? null,
       instagram: person?.instagram ?? '',
-      points: t.points,
     };
   });
 }
@@ -157,6 +159,70 @@ export async function adjustBoardPoints(input: {
       summary: `${STAFF_BOARD_LABELS[input.board]}｜${person.name} ${input.delta > 0 ? '+' : ''}${input.delta} 分${points > 0 ? `，點數 +${points}` : ''}：${reason}`,
       payload: { board: input.board, userId: person.id, delta: input.delta, points, reason, adjustmentId: row!.id },
     });
+  });
+}
+
+async function lockAdjustment(tx: Tx, seasonId: number, board: StaffBoard, adjustmentId: number) {
+  const [row] = await tx
+    .select({ adj: boardPointAdjustments, name: users.displayName })
+    .from(boardPointAdjustments)
+    .innerJoin(users, eq(boardPointAdjustments.userId, users.id))
+    .where(and(eq(boardPointAdjustments.id, adjustmentId), eq(boardPointAdjustments.seasonId, seasonId), eq(boardPointAdjustments.board, board)))
+    .for('update', { of: boardPointAdjustments });
+  if (!row) throw notFound('找不到這筆紀錄');
+  // 鎖住選手，和加減分一樣避免同時操作扣到負數
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, row.adj.userId)).for('update');
+  return row;
+}
+
+/** 改完、刪完之後這位選手的總分不能小於 0 */
+async function assertTotal(tx: Tx, seasonId: number, board: StaffBoard, userId: number) {
+  const [current] = await tx
+    .select({ sum: sql<number>`coalesce(sum(${boardPointAdjustments.delta}), 0)::int` })
+    .from(boardPointAdjustments)
+    .where(and(eq(boardPointAdjustments.seasonId, seasonId), eq(boardPointAdjustments.board, board), eq(boardPointAdjustments.userId, userId)));
+  const total = current?.sum ?? 0;
+  if (total < 0) throw badRequest(`這樣改之後總分會變成 ${total} 分，不能小於 0`);
+}
+
+const signedText = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** 修改分數與原因；當時同步發的點數不會跟著變 */
+export async function updateBoardAdjustment(input: { seasonId: number; board: StaffBoard; adjustmentId: number; delta: number; reason: string; staffId: number }) {
+  const reason = input.reason.trim();
+  if (input.delta === 0) throw badRequest('增減不能是 0');
+  if (!reason) throw badRequest('請填寫調整原因');
+  return db.transaction(async (tx) => {
+    const { adj, name } = await lockAdjustment(tx, input.seasonId, input.board, input.adjustmentId);
+    await tx.update(boardPointAdjustments).set({ delta: input.delta, reason }).where(eq(boardPointAdjustments.id, adj.id));
+    await assertTotal(tx, input.seasonId, input.board, adj.userId);
+    await writeAudit(tx, {
+      staffId: input.staffId,
+      action: 'season.board-points.edit',
+      entityType: 'season',
+      entityId: String(input.seasonId),
+      summary: `${STAFF_BOARD_LABELS[input.board]}｜修改 ${name} 的紀錄：${signedText(adj.delta)} 分「${adj.reason}」→ ${signedText(input.delta)} 分「${reason}」`,
+      payload: { board: input.board, userId: adj.userId, adjustmentId: adj.id, before: { delta: adj.delta, reason: adj.reason }, after: { delta: input.delta, reason } },
+    });
+    return adj.userId;
+  });
+}
+
+/** 刪除紀錄；當時同步發的點數留在點數帳本，不會自動收回 */
+export async function deleteBoardAdjustment(seasonId: number, board: StaffBoard, adjustmentId: number, staffId: number) {
+  return db.transaction(async (tx) => {
+    const { adj, name } = await lockAdjustment(tx, seasonId, board, adjustmentId);
+    await tx.delete(boardPointAdjustments).where(eq(boardPointAdjustments.id, adj.id));
+    await assertTotal(tx, seasonId, board, adj.userId);
+    await writeAudit(tx, {
+      staffId,
+      action: 'season.board-points.delete',
+      entityType: 'season',
+      entityId: String(seasonId),
+      summary: `${STAFF_BOARD_LABELS[board]}｜刪除 ${name} 的紀錄：${signedText(adj.delta)} 分「${adj.reason}」`,
+      payload: { board, userId: adj.userId, adjustmentId: adj.id, deleted: { delta: adj.delta, reason: adj.reason, createdAt: adj.createdAt.toISOString() } },
+    });
+    return adj.userId;
   });
 }
 

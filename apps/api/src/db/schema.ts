@@ -5,6 +5,8 @@ import type {
   EventState,
   FinishType,
   FormatOptions,
+  IchibanHit,
+  IchibanSettings,
   Game,
   MatchBracket,
   MatchStage,
@@ -67,6 +69,8 @@ export const seasons = pgTable('seasons', {
   rankingBanners: jsonb('ranking_banners').$type<RankingBanners>().notNull().default({}),
   rankZeroUserId: integer('rank_zero_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
+  /** 一番賞達人三個子榜單的設定；讀取時用 normalizeIchibanSettings 補齊 */
+  ichibanSettings: jsonb('ichiban_settings').$type<Partial<IchibanSettings>>().notNull().default({}),
   createdAt: createdAt(),
 });
 
@@ -403,6 +407,30 @@ export const boardPointAdjustments = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('board_point_adj_season_board_idx').on(t.seasonId, t.board), index('board_point_adj_user_idx').on(t.userId)],
+);
+
+/** 一番賞達人：每次抽賞登記一筆，歐洲、非洲、課長三個榜都從這裡算 */
+export const ichibanDraws = pgTable(
+  'ichiban_draws',
+  {
+    id: serial('id').primaryKey(),
+    seasonId: integer('season_id')
+      .notNull()
+      .references(() => seasons.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    draws: integer('draws').notNull(),
+    /** 這次消費金額（元） */
+    amount: integer('amount').notNull(),
+    hits: jsonb('hits').$type<IchibanHit[]>().notNull().default([]),
+    note: text('note').notNull().default(''),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ichiban_draws_season_idx').on(t.seasonId), index('ichiban_draws_user_idx').on(t.userId)],
 );
 
 export const auditLogs = pgTable(

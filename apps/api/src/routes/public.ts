@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { GAMES, STAFF_BOARDS } from '@funplanet/shared';
+import { GAMES, ICHIBAN_LISTS, MANUAL_BOARDS } from '@funplanet/shared';
 import { z } from 'zod';
 import { badRequest, handle, idParam, parse } from '../http.js';
 import { currentSeason } from '../services/config.js';
@@ -7,6 +7,7 @@ import { publicCaches } from '../publicCache.js';
 import { getEventDetailBase, listEvents, withViewer } from '../services/events.js';
 import { playerProfile, playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
 import { boardRankings } from '../services/staffBoards.js';
+import { ichibanBoard } from '../services/ichiban.js';
 import { titleBoard } from '../services/titles.js';
 
 const filterSchema = z.object({
@@ -77,9 +78,18 @@ publicRouter.get(
 publicRouter.get(
   '/boards/:board',
   handle(async (req, res) => {
-    const board = parse(z.enum(STAFF_BOARDS), req.params.board);
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
     const q = parse(z.object({ season: z.coerce.number().int().positive().optional() }), req.query);
     res.json(await boardRankings(await resolveSeason(q.season), board));
+  }),
+);
+
+publicRouter.get(
+  '/ichiban/:list',
+  handle(async (req, res) => {
+    const list = parse(z.enum(ICHIBAN_LISTS), req.params.list);
+    const q = parse(z.object({ season: z.coerce.number().int().positive().optional() }), req.query);
+    res.json(await ichibanBoard(await resolveSeason(q.season), list));
   }),
 );
 

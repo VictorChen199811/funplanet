@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, STAFF_BOARDS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -14,7 +14,8 @@ import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAcco
 import { env } from '../env.js';
 import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '../services/heats.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
-import { adjustBoardPoints, boardLedger, recentBoardAdjustments } from '../services/staffBoards.js';
+import { adjustBoardPoints, boardLedger, deleteBoardAdjustment, recentBoardAdjustments, updateBoardAdjustment } from '../services/staffBoards.js';
+import { ichibanLedger, recentIchibanDraws, deleteIchibanDraw, recordIchibanDraw, seasonIchibanSettings, updateIchibanDraw, updateIchibanSettings } from '../services/ichiban.js';
 import { auditReport, auditReportCsv, auditStaff } from '../services/audit.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
@@ -1325,7 +1326,7 @@ staffRouter.get(
   '/seasons/:id/boards/:board/adjustments',
   handle(async (req, res) => {
     requireStaff(req, 'staff');
-    res.json(await recentBoardAdjustments(idParam(req), parse(z.enum(STAFF_BOARDS), req.params.board)));
+    res.json(await recentBoardAdjustments(idParam(req), parse(z.enum(MANUAL_BOARDS), req.params.board)));
   }),
 );
 
@@ -1333,7 +1334,7 @@ staffRouter.get(
   '/seasons/:id/boards/:board/points/:userId',
   handle(async (req, res) => {
     requireStaff(req, 'staff');
-    res.json(await boardLedger(idParam(req), parse(z.enum(STAFF_BOARDS), req.params.board), idParam(req, 'userId')));
+    res.json(await boardLedger(idParam(req), parse(z.enum(MANUAL_BOARDS), req.params.board), idParam(req, 'userId')));
   }),
 );
 
@@ -1341,7 +1342,7 @@ staffRouter.post(
   '/seasons/:id/boards/:board/points',
   handle(async (req, res) => {
     const staff = requireStaff(req, 'staff');
-    const board = parse(z.enum(STAFF_BOARDS), req.params.board);
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
     const body = parse(
       z.object({
         userId: z.number().int().positive(),
@@ -1354,6 +1355,126 @@ staffRouter.post(
     );
     await adjustBoardPoints({ seasonId: idParam(req), board, ...body, staffId: staff.id });
     res.status(201).json(await boardLedger(idParam(req), board, body.userId));
+  }),
+);
+
+staffRouter.patch(
+  '/seasons/:id/boards/:board/points/:adjustmentId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
+    const body = parse(
+      z.object({
+        delta: z.number().int().min(-9999).max(9999).refine((v) => v !== 0, '增減不能是 0'),
+        reason: z.string().trim().min(1).max(200),
+      }),
+      req.body,
+    );
+    const userId = await updateBoardAdjustment({ seasonId: idParam(req), board, adjustmentId: idParam(req, 'adjustmentId'), ...body, staffId: staff.id });
+    res.json(await boardLedger(idParam(req), board, userId));
+  }),
+);
+
+staffRouter.delete(
+  '/seasons/:id/boards/:board/points/:adjustmentId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
+    const userId = await deleteBoardAdjustment(idParam(req), board, idParam(req, 'adjustmentId'), staff.id);
+    res.json(await boardLedger(idParam(req), board, userId));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/ichiban/settings',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await seasonIchibanSettings(idParam(req)));
+  }),
+);
+
+const ichibanSettingsBody = z.object({
+  drawPrice: z.number().int().min(0).max(100000),
+  grades: z
+    .array(
+      z.object({
+        key: z.string().trim().regex(/^[a-z0-9-]{1,24}$/),
+        label: z.string().trim().min(1).max(20),
+        points: z.number().int().min(0).max(1000),
+      }),
+    )
+    .max(20),
+  euro: z.object({ enabled: z.boolean(), metric: z.enum(ICHIBAN_EURO_METRICS), minDraws: z.number().int().min(0).max(10000) }),
+  africa: z.object({ enabled: z.boolean(), metric: z.enum(ICHIBAN_AFRICA_METRICS), minDraws: z.number().int().min(0).max(10000) }),
+  whale: z.object({ enabled: z.boolean(), metric: z.enum(ICHIBAN_WHALE_METRICS) }),
+});
+
+staffRouter.put(
+  '/seasons/:id/ichiban/settings',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    res.json(await updateIchibanSettings(idParam(req), parse(ichibanSettingsBody, req.body), staff.id));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/ichiban/draws',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await recentIchibanDraws(idParam(req)));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/ichiban/players/:userId',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await ichibanLedger(idParam(req), idParam(req, 'userId')));
+  }),
+);
+
+const drawFields = {
+  draws: z.number().int().min(1).max(999),
+  amount: z.number().int().min(0).max(1000000),
+  hits: z.array(z.object({ key: z.string().min(1).max(24), count: z.number().int().min(0).max(999) })).max(20).default([]),
+  note: z.string().max(200).default(''),
+};
+
+staffRouter.post(
+  '/seasons/:id/ichiban/draws',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        ...drawFields,
+        /** 同步發放的商城點數；0 表示不發 */
+        points: z.number().int().min(0).max(1000).default(0),
+      }),
+      req.body,
+    );
+    await recordIchibanDraw({ seasonId: idParam(req), ...body, staffId: staff.id });
+    res.status(201).json(await ichibanLedger(idParam(req), body.userId));
+  }),
+);
+
+
+staffRouter.patch(
+  '/seasons/:id/ichiban/draws/:drawId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(z.object(drawFields), req.body);
+    const userId = await updateIchibanDraw({ seasonId: idParam(req), drawId: idParam(req, 'drawId'), ...body, staffId: staff.id });
+    res.json(await ichibanLedger(idParam(req), userId));
+  }),
+);
+
+staffRouter.delete(
+  '/seasons/:id/ichiban/draws/:drawId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const userId = await deleteIchibanDraw(idParam(req), idParam(req, 'drawId'), staff.id);
+    res.json(await ichibanLedger(idParam(req), userId));
   }),
 );
 
