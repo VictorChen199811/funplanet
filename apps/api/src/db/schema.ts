@@ -200,6 +200,30 @@ export const eventPhotos = pgTable(
   (t) => [index('event_photos_event_idx').on(t.eventId, t.id)],
 );
 
+/** 團體賽的隊伍；現場組隊，只屬於這場賽事。開賽時記下代表這隊進籤表的報名 */
+export const eventSquads = pgTable(
+  'event_squads',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** 籤表與場次上代表這隊的報名（開賽時取隊員中最早的報名）；開賽前為 null */
+    anchorEntryId: integer('anchor_entry_id'),
+    /** 建隊的選手；離隊或取消報名後由最早加入的隊員接任（讀取時判定），工作人員建立的隊伍為 null */
+    captainEntryId: integer('captain_entry_id'),
+    /** 隊友輸入這組代碼加入隊伍 */
+    joinCode: text('join_code').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('event_squads_event_idx').on(t.eventId),
+    uniqueIndex('event_squads_event_name_idx').on(t.eventId, t.name),
+    uniqueIndex('event_squads_event_code_idx').on(t.eventId, t.joinCode),
+  ],
+);
+
 export const entries = pgTable(
   'entries',
   {
@@ -213,6 +237,8 @@ export const entries = pgTable(
     teamId: integer('team_id').references(() => teams.id),
     /** 同一人在這場的第幾次報名（買命），從 1 起算 */
     life: integer('life').notNull().default(1),
+    /** 團體賽所屬隊伍 */
+    squadId: integer('squad_id').references((): AnyPgColumn => eventSquads.id, { onDelete: 'set null' }),
     status: text('status').$type<EntryStatus>().notNull(),
     reserved: boolean('reserved').notNull().default(false),
     checkedInAt: ts('checked_in_at'),
@@ -302,6 +328,8 @@ export const scores = pgTable(
     entryId: integer('entry_id')
       .notNull()
       .references(() => entries.id),
+    /** 團體賽：實際得分的隊員；entryId 為代表隊伍的報名 */
+    memberEntryId: integer('member_entry_id').references(() => entries.id),
     finish: text('finish').$type<FinishType>().notNull(),
     points: integer('points').notNull(),
     staffId: integer('staff_id').references(() => staffAccounts.id),

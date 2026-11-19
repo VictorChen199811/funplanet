@@ -598,3 +598,63 @@
 .recentName {
   font-weight: 600;
 }
+
+/* 團體賽隊伍 */
+
+.squadGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.squadCard {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.squadHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.squadShort {
+  color: var(--live);
+}
+
+.squadSubtitle {
+  margin: var(--space-4) 0 0;
+  font-size: var(--fs-md);
+}
+
+.squadMembers {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.squadMembers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.squadCode {
+  color: var(--ink);
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}

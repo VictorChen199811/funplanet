@@ -11,6 +11,14 @@ export interface RankingFilter {
   game?: Game;
 }
 
+/** 團體賽可以分別關掉個人積分與戰隊積分；其他賽制兩者都計 */
+function teamEventScope(event: typeof events.$inferSelect, teamId: number | null): Pick<EventResult, 'teamId' | 'kind'> {
+  if (event.format !== 'team') return { teamId, kind: 'event' };
+  const individual = event.formatOptions.teamIndividualPoints ?? true;
+  const club = event.formatOptions.teamClubPoints ?? true;
+  return { teamId: club ? teamId : null, kind: individual ? 'event' : 'club' };
+}
+
 export async function seasonResults(filter: RankingFilter, ex: Executor = db): Promise<EventResult[]> {
   const game = filter.game ?? 'beyblade';
   const where: SQL[] = [eq(events.seasonId, filter.seasonId), eq(events.game, game), eq(events.state, 'finished'), isNotNull(entries.finalRank)];
@@ -38,10 +46,9 @@ export async function seasonResults(filter: RankingFilter, ex: Executor = db): P
     venueId: r.event.venueId,
     participants: participants.get(r.event.id) ?? 0,
     userId: r.entry.userId,
-    teamId: r.entry.teamId,
     rank: r.entry.finalRank!,
     points: r.entry.points ?? 0,
-    kind: 'event',
+    ...teamEventScope(r.event, r.entry.teamId),
   }));
 
   const adjRows = await ex

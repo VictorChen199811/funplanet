@@ -15,9 +15,11 @@ vi.mock('./services/events.js', async (original) => ({
   getEventDetailBase: vi.fn(async () => ({
     detail: { id: 1, name: '賽事' },
     entries: [
-      { userId: 7, id: 70, life: 1, status: 'confirmed', position: 1, waitlistPosition: null, checkedIn: false },
-      { userId: 8, id: 80, life: 1, status: 'confirmed', position: 2, waitlistPosition: null, checkedIn: true },
+      { userId: 7, id: 70, life: 1, status: 'confirmed', position: 1, waitlistPosition: null, checkedIn: false, squadId: null },
+      { userId: 8, id: 80, life: 1, status: 'confirmed', position: 2, waitlistPosition: null, checkedIn: true, squadId: null },
     ],
+    squadCodes: new Map(),
+    privateSquads: [],
   })),
 }));
 vi.mock('./auth/session.js', async (original) => ({

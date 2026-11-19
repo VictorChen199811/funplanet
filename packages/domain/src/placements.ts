@@ -1,4 +1,4 @@
-import type { EventFormat } from '@funplanet/shared';
+import { isEliminationFormat, type EventFormat } from '@funplanet/shared';
 import { classificationDepth, eliminationEntrants, eliminationLayout, eliminationPlacements, type MatchResult } from './bracket.js';
 import { heatPlacements, type HeatResult } from './heats.js';
 import { computeStandings, type PlayedMatch } from './standings.js';
@@ -30,7 +30,7 @@ export function finalPlacements(input: PlacementInput): Map<number, number> {
   let ranks: Map<number, number>;
   if (input.format === 'heats') {
     ranks = heatPlacements(input.heats ?? []);
-  } else if (input.format === 'single_elimination') {
+  } else if (isEliminationFormat(input.format)) {
     ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth), input.main);
   } else {
     const standings = computeStandings(input.participants, input.main, { useBuchholz: input.format === 'swiss' });

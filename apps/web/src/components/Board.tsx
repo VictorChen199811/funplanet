@@ -1,5 +1,5 @@
 import { MatchIdentity } from './MatchIdentity';
-import { bracketLabel, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
+import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
@@ -345,7 +345,7 @@ function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (update: (pr
 function BoardContent({ board, matchHref, heatHref }: { board: EventBoard; matchHref?: MatchHref; heatHref?: HeatHref }) {
   if (board.format === 'heats') return <HeatTree heats={board.heats} heatHref={heatHref} />;
   const main = board.matches.filter((m) => m.stage === 'main');
-  if (board.format === 'single_elimination') return <Bracket matches={main} matchHref={matchHref} />;
+  if (isEliminationFormat(board.format)) return <Bracket matches={main} matchHref={matchHref} />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
   return (
     <div className="stack">

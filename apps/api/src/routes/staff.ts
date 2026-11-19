@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -48,6 +48,7 @@ import {
   takeMatch,
 } from '../services/matches.js';
 import { createNotifications, sendPush } from '../services/notify.js';
+import { assignSquad, createSquad, deleteSquad, renameSquad } from '../services/squads.js';
 
 mkdirSync(env.uploadDir, { recursive: true });
 
@@ -171,7 +172,14 @@ const formatOptionsSchema = z.object({
   maxEntries: z.number().int().min(1, '每人至少可報名 1 次').max(10, '每人最多報名 10 次').default(1),
   heatSize: z.number().int().min(2, '每組至少 2 人').max(16, '每組最多 16 人').optional(),
   heatAdvance: z.number().int().min(1, '每組至少 1 人晉級').max(15, '每組最多 15 人晉級').optional(),
+  teamSize: z.number().int().min(MIN_TEAM_SIZE, `每隊至少 ${MIN_TEAM_SIZE} 人`).max(MAX_TEAM_SIZE, `每隊最多 ${MAX_TEAM_SIZE} 人`).optional(),
+  teamIndividualPoints: z.boolean().optional(),
+  teamClubPoints: z.boolean().optional(),
 });
+
+function assertTeamOptions(format: EventFormat, options: { teamSize?: number }) {
+  if (format === 'team' && options.teamSize === undefined) throw badRequest('請設定每隊人數');
+}
 
 function assertHeatOptions(format: EventFormat, options: { heatSize?: number; heatAdvance?: number }) {
   if (format !== 'heats') return;
@@ -264,6 +272,7 @@ staffRouter.post(
     const body = parse(eventSchema, req.body);
     assertGameFormat(body.game, body.format);
     assertHeatOptions(body.format, body.formatOptions);
+    assertTeamOptions(body.format, body.formatOptions);
     assertBuyBack(body.format, body.formatOptions);
     const site = await siteVenue();
     if (!site) throw badRequest('尚未設定場地');
@@ -304,6 +313,7 @@ staffRouter.patch(
     if (event.rosterBuiltAt && body.game !== undefined && body.game !== event.game) throw badRequest('賽程已產生，無法修改遊戲');
     assertGameFormat(body.game ?? event.game, body.format ?? event.format);
     assertHeatOptions(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
+    assertTeamOptions(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     assertBuyBack(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     const { capacity, venueId: _venueId, ...rest } = body;
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
@@ -468,6 +478,51 @@ staffRouter.post(
     const body = parse(z.object({ userId: z.number().int().positive(), reserved: z.boolean().default(false) }), req.body);
     await staffAddEntry(id, body.userId, body.reserved);
     res.status(201).json(await getStaffEventDetail(id));
+  }),
+);
+
+/* ---------- 團體賽隊伍（開賽前現場組隊） ---------- */
+
+const squadNameSchema = z.object({ name: z.string().max(30, '隊名最多 30 個字') });
+
+staffRouter.post(
+  '/events/:id/squads',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await createSquad(id, parse(squadNameSchema, req.body).name);
+    res.status(201).json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.patch(
+  '/events/:id/squads/:squadId',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await renameSquad(id, idParam(req, 'squadId'), parse(squadNameSchema, req.body).name);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.delete(
+  '/events/:id/squads/:squadId',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await deleteSquad(id, idParam(req, 'squadId'));
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.put(
+  '/events/:id/entries/:entryId/squad',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    const body = parse(z.object({ squadId: z.number().int().positive().nullable() }), req.body);
+    await assignSquad(id, idParam(req, 'entryId'), body.squadId);
+    res.json(await getStaffEventDetail(id));
   }),
 );
 
@@ -636,8 +691,11 @@ staffRouter.post(
   handle(async (req, res) => {
     const staff = requireStaff(req);
     const id = idParam(req);
-    const body = parse(z.object({ entryId: z.number().int().positive(), finish: z.enum(FINISH_TYPES) }), req.body);
-    await addScore(id, staff, body.entryId, body.finish);
+    const body = parse(
+      z.object({ entryId: z.number().int().positive(), finish: z.enum(FINISH_TYPES), memberEntryId: z.number().int().positive().nullable().default(null) }),
+      req.body,
+    );
+    await addScore(id, staff, body.entryId, body.finish, body.memberEntryId);
     res.status(201).json(await getMatchDetail(id, staff));
   }),
 );

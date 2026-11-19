@@ -1,4 +1,4 @@
-import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -16,6 +16,7 @@ import { useAction, useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
 import { Rung } from './Rankings';
 import rankStyles from './Rankings.module.css';
+import { SquadPanel } from './SquadPanel';
 import styles from './Event.module.css';
 
 function registrationOpen(e: EventDetail): boolean {
@@ -45,6 +46,16 @@ function formatRule(e: EventDetail): string {
     return `分組晉級，每組最多 ${size} 人、前 ${advance} 名晉級下一輪，直到剩一組決賽。決賽排出全部名次，其餘依止步輪次與組內名次排名，同名次並列。第 1 輪${o.seeding === 'random' ? '隨機分組' : '依報名順序分組'}。${cut}`;
   }
   const win = WIN_ONLY_GAMES.includes(e.game) ? '每場只記勝負' : `先得 ${o.pointsToWin} 分獲勝`;
+  if (e.format === 'team') {
+    const individual = o.teamIndividualPoints ?? true;
+    const club = o.teamClubPoints ?? true;
+    const points =
+      individual && club ? '隊員各自拿隊伍的名次積分，計入個人與所屬戰隊積分。'
+      : individual ? '隊員各自拿隊伍的名次積分，只計入個人積分。'
+      : club ? '隊員的名次積分只計入所屬戰隊積分，不計入個人積分。'
+      : '只記名次，不計積分。';
+    return `團體賽，每隊 ${o.teamSize ?? DEFAULT_TEAM_SIZE} 人，報名後在這頁自己建隊或用隊伍代碼加入，也可以請工作人員現場分隊；隊伍之間打單淘汰，${placingRule(e)}。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，隊伍先得 ${o.pointsToWin} 分獲勝；一輪打完都沒達到，重新排出場順序繼續比賽。${points}${cut}`;
+  }
   if (e.format === 'single_elimination') {
     const buyBack =
       o.maxEntries > 1 ? `開放買命：每人最多報名 ${o.maxEntries} 次，每次報名各占一個籤位、各付一次報名費，首輪不會抽到自己，積分只計最好的名次。` : '';
@@ -134,6 +145,7 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
         {mine.map((entry) => (
           <MyLife key={entry.id} event={event} mine={entry} numbered={mine.length > 1} onChange={onChange} />
         ))}
+        {event.format === 'team' && <SquadPanel event={event} onChange={onChange} />}
         {mine.length > 1 && beforeStart && mine.some((e) => !e.checkedIn) && (
           <p className="muted">
             比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，每次報名各付一次報名費，掃一次就全部報到。
@@ -370,6 +382,7 @@ export function EventPage() {
   }
   const e = event.data;
   const confirmed = e.roster.filter((r) => r.status === 'confirmed');
+  const squadOf = new Map(e.squads.flatMap((squad) => squad.members.map((m) => [m.entryId, squad.name] as const)));
   const waitlist = e.roster.filter((r) => r.status === 'waitlisted');
   // 只顯示前 4 名；獎項超過 4 個時依獎項數
   const shownPlaces = e.formatOptions.classifyTo ?? rankedPlaces(e.prizes);
@@ -444,7 +457,7 @@ export function EventPage() {
                     {r.title && <TitleBadge title={r.title} className={rankStyles.title} />}
                   </>
                 }
-                sub={r.teamName}
+                sub={squadOf.get(r.entryId) ?? r.teamName}
                 points={r.points ?? 0}
                 href={r.userId ? `/players/${r.userId}` : undefined}
                 bar={r.rankingBar}
@@ -485,6 +498,19 @@ export function EventPage() {
         {e.publicRoster && e.state !== 'finished' && (
           <section className="section">
             <h2 className="section-title">報名名單</h2>
+            {e.squads.length > 0 && (
+              <>
+                <h3 className={styles.subTitle}>隊伍 {e.squads.length} 隊</h3>
+                <ul className={styles.squads}>
+                  {e.squads.map((squad) => (
+                    <li key={squad.id}>
+                      <strong>{squad.name}</strong>
+                      <span className="muted">{squad.members.map((m) => m.name).join('、')}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             {confirmed.length === 0 && waitlist.length === 0 && <p className="muted">還沒有人報名。</p>}
             {confirmed.length > 0 && (
               <RosterTable rows={confirmed} caption="已確認報名" />

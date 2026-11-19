@@ -1,0 +1,287 @@
+import { sql } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from './app.js';
+import { checkInCode, hashPassword } from './auth/crypto.js';
+import { db, pool } from './db/client.js';
+import { runMigrations } from './db/migrations.js';
+import { events, notifications, seasons, staffAccounts, teams, venues } from './db/schema.js';
+import type { FormatOptions, MatchView, StaffEventDetail } from '@funplanet/shared';
+
+const app = createApp();
+const PASSWORD = 'test-password-123';
+
+beforeAll(async () => {
+  await runMigrations(db);
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+beforeEach(async () => {
+  await db.execute(
+    sql`truncate user_titles, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_squads, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+  );
+  await db.insert(venues).values({ id: 'taipei', name: '台北' });
+  await db.insert(staffAccounts).values([
+    { username: 'admin', displayName: '站長', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+    { username: 'ref1', displayName: '裁判一', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+  ]);
+});
+
+async function staff(username: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/staff/auth/login').send({ username, password: PASSWORD }).expect(200);
+  return agent;
+}
+
+/** 開一場團體賽，報名並報到所有選手；回傳每位選手的報名 */
+async function teamEvent(names: string[], options: Partial<FormatOptions> = {}, clubId: number | null = null) {
+  const [season] = await db
+    .insert(seasons)
+    .values({ name: '團體賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+    .returning();
+  const [event] = await db
+    .insert(events)
+    .values({
+      name: '團體賽',
+      venueId: 'taipei',
+      seasonId: season!.id,
+      startsAt: new Date(),
+      capacity: names.length,
+      state: 'registration',
+      format: 'team',
+      pointsRule: { bands: [{ maxParticipants: null, table: [5, 3] }] },
+      formatOptions: {
+        seeding: 'registration',
+        thirdPlaceMatch: false,
+        swissRounds: 3,
+        pointsToWin: 4,
+        placings: null,
+        playoffSize: null,
+        maxEntries: 1,
+        teamSize: 2,
+        ...options,
+      },
+    })
+    .returning();
+  const admin = await staff('admin');
+  const players = new Map<string, ReturnType<typeof request.agent>>();
+  for (const name of names) {
+    const agent = request.agent(app);
+    players.set(name, agent);
+    await agent.post('/api/members/dev-login').send({ name }).expect(200);
+    await agent.patch('/api/members/me').send({ displayName: name }).expect(200);
+    if (clubId !== null) await agent.put('/api/members/me/team').send({ teamId: clubId }).expect(200);
+    await agent.post(`/api/members/events/${event!.id}/entries`).expect(201);
+    const me = await agent.get('/api/members/me').expect(200);
+    await admin.post(`/api/staff/events/${event!.id}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);
+  }
+  const detail = (await admin.get(`/api/staff/events/${event!.id}`).expect(200)).body as StaffEventDetail;
+  const entryOf = (name: string) => detail.entries.find((e) => e.name === name)!.id;
+  return { eventId: event!.id, seasonId: season!.id, admin, entryOf, player: (name: string) => players.get(name)! };
+}
+
+async function makeSquad(admin: Awaited<ReturnType<typeof staff>>, eventId: number, name: string, members: number[]) {
+  const created = (await admin.post(`/api/staff/events/${eventId}/squads`).send({ name }).expect(201)).body as StaffEventDetail;
+  const squad = created.squads.find((s) => s.name === name)!;
+  for (const entryId of members) await admin.put(`/api/staff/events/${eventId}/entries/${entryId}/squad`).send({ squadId: squad.id }).expect(200);
+  return squad.id;
+}
+
+describe('團體賽', () => {
+  it('現場組隊、隊伍單淘汰、隊員各自得分累計到隊伍，結算時隊員拿隊伍名次與積分', async () => {
+    const { eventId, seasonId, admin, entryOf } = await teamEvent(['A1', 'A2', 'B1', 'B2']);
+
+    // 沒分隊不能開賽
+    const unassigned = await admin.post(`/api/staff/events/${eventId}/start`).expect(400);
+    expect(unassigned.body.error).toContain('還有選手沒有分隊');
+
+    const red = await makeSquad(admin, eventId, '紅隊', [entryOf('A1'), entryOf('A2')]);
+    await admin.post(`/api/staff/events/${eventId}/squads`).send({ name: '紅隊' }).expect(409);
+    // 每隊上限 teamSize 人
+    const blue = await makeSquad(admin, eventId, '藍隊', [entryOf('B1')]);
+    const full = await admin.put(`/api/staff/events/${eventId}/entries/${entryOf('B2')}/squad`).send({ squadId: red }).expect(400);
+    expect(full.body.error).toContain('每隊最多 2 人');
+    await admin.put(`/api/staff/events/${eventId}/entries/${entryOf('B2')}/squad`).send({ squadId: blue }).expect(200);
+
+    const pub = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(pub.body.squads.map((s: { name: string; members: { name: string }[] }) => [s.name, s.members.map((m) => m.name)])).toEqual([
+      ['紅隊', ['A1', 'A2']],
+      ['藍隊', ['B1', 'B2']],
+    ]);
+
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(4);
+    // 開賽後不能再調整隊伍
+    await admin.put(`/api/staff/events/${eventId}/entries/${entryOf('B2')}/squad`).send({ squadId: null }).expect(400);
+
+    const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.format).toBe('team');
+    expect(board.matches).toHaveLength(1);
+    const final = board.matches[0] as MatchView;
+    expect(final.player1!.name).toBe('紅隊');
+    expect(final.player1!.members!.map((m) => m.name)).toEqual(['A1', 'A2']);
+    expect(final.player2!.name).toBe('藍隊');
+
+    const ref = await staff('ref1');
+    await ref.post(`/api/staff/matches/${final.id}/take`).expect(200);
+    const notes = await db.select().from(notifications);
+    expect(notes).toHaveLength(4);
+    expect(notes.map((n) => n.body)).toContain('「團體賽」紅隊對上藍隊，請全隊到場上準備。');
+
+    const base = `/api/staff/matches/${final.id}/scores`;
+    // 團體賽一定要指定得分隊員，而且要是這一隊的人
+    await ref.post(base).send({ entryId: final.player1!.entryId, finish: 'spin' }).expect(400);
+    await ref.post(base).send({ entryId: final.player1!.entryId, finish: 'spin', memberEntryId: entryOf('B1') }).expect(400);
+    // 第一輪：A1 對 B1 → A1 旋轉 +1；A2 對 B2 → B2 爆裂 +2，沒人到 4 分
+    await ref.post(base).send({ entryId: final.player1!.entryId, finish: 'spin', memberEntryId: entryOf('A1') }).expect(201);
+    await ref.post(base).send({ entryId: final.player2!.entryId, finish: 'burst', memberEntryId: entryOf('B2') }).expect(201);
+    await ref.post(`/api/staff/matches/${final.id}/complete`).expect(400);
+    // 重新排出場順序：A2 對 B1 → A2 極限 +3，紅隊 4 分獲勝
+    const scored = await ref.post(base).send({ entryId: final.player1!.entryId, finish: 'xtreme', memberEntryId: entryOf('A2') }).expect(201);
+    expect(scored.body.score1).toBe(4);
+    expect(scored.body.score2).toBe(2);
+    expect(scored.body.scores.map((s: { memberEntryId: number }) => s.memberEntryId)).toEqual([entryOf('A1'), entryOf('B2'), entryOf('A2')]);
+    const done = await ref.post(`/api/staff/matches/${final.id}/complete`).expect(200);
+    expect(done.body.winnerEntryId).toBe(final.player1!.entryId);
+
+    await ref.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    const result = Object.fromEntries(detail.entries.map((e) => [e.name, [e.finalRank, e.points]]));
+    expect(result).toEqual({ A1: [1, 5], A2: [1, 5], B1: [2, 3], B2: [2, 3] });
+
+    const rankings = await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200);
+    expect(rankings.body.map((r: { name: string; points: number }) => [r.name, r.points]).sort()).toEqual([
+      ['A1', 5],
+      ['A2', 5],
+      ['B1', 3],
+      ['B2', 3],
+    ]);
+  });
+
+  it('可以分別關掉個人積分與戰隊積分', async () => {
+    const [club] = await db.insert(teams).values({ name: '星環戰隊' }).returning();
+    const { eventId, seasonId, admin, entryOf } = await teamEvent(['A1', 'A2', 'B1', 'B2'], { teamIndividualPoints: false, teamClubPoints: true }, club!.id);
+    await makeSquad(admin, eventId, '紅隊', [entryOf('A1'), entryOf('A2')]);
+    await makeSquad(admin, eventId, '藍隊', [entryOf('B1'), entryOf('B2')]);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    const [final] = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body.matches as MatchView[];
+    await admin.post(`/api/staff/matches/${final!.id}/take`).expect(200);
+    await admin
+      .post(`/api/staff/matches/${final!.id}/scores`)
+      .send({ entryId: final!.player2!.entryId, finish: 'xtreme', memberEntryId: entryOf('B1') })
+      .expect(201);
+    await admin
+      .post(`/api/staff/matches/${final!.id}/scores`)
+      .send({ entryId: final!.player2!.entryId, finish: 'spin', memberEntryId: entryOf('B2') })
+      .expect(201);
+    await admin.post(`/api/staff/matches/${final!.id}/complete`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+
+    // 個人排行榜不計，戰隊排行榜計入隊員的名次積分：藍隊 2×5 + 紅隊 2×3
+    expect((await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200)).body).toEqual([]);
+    const clubs = (await request(app).get(`/api/dojo/teams?season=${seasonId}`).expect(200)).body;
+    expect(clubs).toHaveLength(1);
+    expect(clubs[0].points).toBe(16);
+
+    // 兩者都關掉時只記名次
+    await db.update(events).set({ formatOptions: sql`format_options || '{"teamClubPoints": false}'::jsonb` });
+    expect((await request(app).get(`/api/dojo/teams?season=${seasonId}`).expect(200)).body).toEqual([]);
+  });
+
+  it('隊伍人數不符時不能開賽，撤回賽程後可以重新分隊', async () => {
+    const { eventId, admin, entryOf } = await teamEvent(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+    await makeSquad(admin, eventId, '紅隊', [entryOf('A1'), entryOf('A2')]);
+    await makeSquad(admin, eventId, '藍隊', [entryOf('B1'), entryOf('B2'), entryOf('C1')].slice(0, 2));
+    const green = await makeSquad(admin, eventId, '綠隊', [entryOf('C1')]);
+    await admin.put(`/api/staff/events/${eventId}/entries/${entryOf('C2')}/squad`).send({ squadId: null }).expect(200);
+    const short = await admin.post(`/api/staff/events/${eventId}/start`).expect(400);
+    expect(short.body.error).toContain('還有選手沒有分隊：C2');
+    await admin.put(`/api/staff/events/${eventId}/entries/${entryOf('C2')}/squad`).send({ squadId: green }).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    // 3 隊：一隊輪空直接晉級
+    const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.matches.some((m: MatchView) => m.isBye)).toBe(true);
+
+    await admin.post(`/api/staff/events/${eventId}/reopen-check-in`).expect(200);
+    await admin.delete(`/api/staff/events/${eventId}/squads/${green}`).expect(200);
+    const detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(detail.squads.map((s) => s.name)).toEqual(['紅隊', '藍隊']);
+    expect(detail.entries.find((e) => e.name === 'C1')!.squadId).toBeNull();
+  });
+
+  it('選手自己建隊、用代碼加入，隊長可以移出隊員與換代碼，退出時隊長交棒、最後一人退出隊伍解散', async () => {
+    const { eventId, admin, player } = await teamEvent(['A1', 'A2', 'B1', 'B2']);
+    const base = `/api/members/events/${eventId}/squads`;
+
+    const created = await player('A1').post(base).send({ name: '火焰隊' }).expect(201);
+    expect(created.body.mySquad.isCaptain).toBe(true);
+    const code = created.body.mySquad.joinCode as string;
+    expect(code).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
+    await player('A1').post(base).send({ name: '第二隊' }).expect(400);
+
+    // 公開的賽事頁不會帶出代碼；工作人員看得到
+    const pub = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(pub.body.squads[0].joinCode).toBeUndefined();
+    expect(pub.body.mySquad).toBeNull();
+    const staffView = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(staffView.squads[0]!.joinCode).toBe(code);
+
+    // 代碼不分大小寫、可以夾空白或連字號
+    await player('B1').post(`${base}/join`).send({ code: 'ZZZZZZ' }).expect(404);
+    const joined = await player('A2').post(`${base}/join`).send({ code: `${code.slice(0, 3).toLowerCase()}-${code.slice(3)}` }).expect(200);
+    expect(joined.body.mySquad).toMatchObject({ isCaptain: false, joinCode: code });
+    const full = await player('B1').post(`${base}/join`).send({ code }).expect(400);
+    expect(full.body.error).toContain('已經滿了');
+
+    // 只有隊長能移出隊員、換代碼
+    await player('A2').post(`${base}/code`).expect(403);
+    const regenerated = await player('A1').post(`${base}/code`).expect(200);
+    expect(regenerated.body.mySquad.joinCode).not.toBe(code);
+    const a2 = joined.body.mySquad.entryId as number;
+    await player('A2').post(`${base}/remove`).send({ entryId: created.body.mySquad.entryId }).expect(403);
+    await player('A1').post(`${base}/remove`).send({ entryId: a2 }).expect(200);
+    expect((await player('A2').get(`/api/dojo/events/${eventId}`).expect(200)).body.mySquad).toBeNull();
+
+    // 最後一人退出，隊伍解散
+    await player('A1').post(`${base}/leave`).expect(200);
+    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.squads).toEqual([]);
+
+    // 隊長退出時由最早加入的隊員接任
+    const b = await player('B1').post(base).send({ name: '雷霆隊' }).expect(201);
+    await player('B2').post(`${base}/join`).send({ code: b.body.mySquad.joinCode }).expect(200);
+    await player('B1').post(`${base}/leave`).expect(200);
+    const handover = await player('B2').get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(handover.body.mySquad.isCaptain).toBe(true);
+    expect(handover.body.squads.map((s: { name: string; members: unknown[] }) => [s.name, s.members.length])).toEqual([['雷霆隊', 1]]);
+
+    // 取消報名就離開隊伍
+    await player('B1').post(`${base}/join`).send({ code: b.body.mySquad.joinCode }).expect(200);
+    const mine = (await player('B1').get(`/api/dojo/events/${eventId}`).expect(200)).body;
+    await player('B1').post(`/api/members/entries/${mine.myEntries[0].id}/cancel`).expect(200);
+    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.entries.find((e: { name: string }) => e.name === 'B1').squadId).toBeNull();
+  });
+
+  it('沒報名不能組隊，開賽後隊伍鎖定', async () => {
+    const { eventId, admin, player } = await teamEvent(['A1', 'A2', 'B1', 'B2']);
+    const base = `/api/members/events/${eventId}/squads`;
+    const outsider = request.agent(app);
+    await outsider.post('/api/members/dev-login').send({ name: '路人' }).expect(200);
+    await outsider.patch('/api/members/me').send({ displayName: '路人' }).expect(200);
+    const blocked = await outsider.post(base).send({ name: '路人隊' }).expect(400);
+    expect(blocked.body.error).toContain('請先報名');
+
+    const red = await player('A1').post(base).send({ name: '紅隊' }).expect(201);
+    await player('A2').post(`${base}/join`).send({ code: red.body.mySquad.joinCode }).expect(200);
+    const blue = await player('B1').post(base).send({ name: '藍隊' }).expect(201);
+    await player('B2').post(`${base}/join`).send({ code: blue.body.mySquad.joinCode }).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    const locked = await player('A2').post(`${base}/leave`).expect(400);
+    expect(locked.body.error).toContain('隊伍不能再更動');
+    const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.matches.map((m: MatchView) => [m.player1!.name, m.player2!.name])).toEqual([['紅隊', '藍隊']]);
+  });
+});

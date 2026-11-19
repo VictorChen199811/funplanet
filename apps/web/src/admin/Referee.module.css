@@ -271,3 +271,47 @@ button.heatLane:disabled {
     min-height: 48px;
   }
 }
+
+/* 團體賽：先點選這一局得分的隊員，再選得分方式 */
+.members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-2);
+}
+
+.member {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.member[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--white);
+}
+
+.member:disabled {
+  cursor: default;
+}
+
+.member:disabled:not([aria-pressed='true']) {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.teamControls {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}

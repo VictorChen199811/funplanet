@@ -9,7 +9,7 @@ import {
   type TitleStats,
 } from '@funplanet/domain';
 import type { TitleBoard, TitleRef } from '@funplanet/shared';
-import { and, count, countDistinct, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, count, countDistinct, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
 import { badRequest } from '../http.js';
@@ -50,7 +50,7 @@ export async function titleStats(userIds: number[], ex: Executor = db): Promise<
       : await ex
           .select({ userId: entries.userId, eventId: entries.eventId, finish: scores.finish, n: count() })
           .from(scores)
-          .innerJoin(entries, eq(scores.entryId, entries.id))
+          .innerJoin(entries, sql`coalesce(${scores.memberEntryId}, ${scores.entryId}) = ${entries.id}`)
           .where(and(inArray(entries.userId, userIds), inArray(entries.eventId, eventIds)))
           .groupBy(entries.userId, entries.eventId, scores.finish);
   const adjustments = await ex

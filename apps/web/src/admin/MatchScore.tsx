@@ -19,6 +19,9 @@ function SidePanel({
   winOnly,
   picked,
   onPick,
+  memberPoints,
+  scorer,
+  onScorer,
 }: {
   player: MatchPlayer;
   score: number;
@@ -30,9 +33,16 @@ function SidePanel({
   winOnly: boolean;
   picked: boolean;
   onPick: () => void;
+  /** 團體賽：各隊員在這場拿到的分數 */
+  memberPoints: Map<number, number>;
+  /** 團體賽：這一局得分的隊員 */
+  scorer: number | null;
+  onScorer: (entryId: number | null) => void;
 }) {
+  const members = player.members ?? null;
+  const needsScorer = members !== null && scorer === null;
   return (
-    <div className={`${winning ? styles.sideLead : styles.side}${canScore ? ` ${styles.scoring}` : ''}`}>
+    <div className={`${winning ? styles.sideLead : styles.side}${canScore || members ? ` ${styles.scoring}` : ''}`}>
       <div className={styles.sideHead}>
         <span className={styles.sideName}>{player.name}</span>
         <span className={styles.sideTeam} aria-hidden={!player.teamName}>
@@ -49,16 +59,41 @@ function SidePanel({
           {picked ? '已選為勝方' : '判定勝方'}
         </button>
       )}
-      {canScore && !winOnly && (
-        <div className={styles.finishes}>
-          {FINISH_TYPES.map((f) => (
-            <button key={f} type="button" className={styles.finish} disabled={pending} onClick={() => onScore(f)}>
-              {FINISH_LABELS[f]}
-              <span className="num">+{FINISH_POINTS[f]}</span>
-            </button>
-          ))}
+      {members && (
+        <div className={styles.teamControls}>
+          <div className={styles.members} role="group" aria-label={`${player.name} 得分隊員`}>
+            {members.map((member) => (
+              <button
+                key={member.entryId}
+                type="button"
+                className={styles.member}
+                aria-pressed={scorer === member.entryId}
+                disabled={!canScore || pending}
+                onClick={() => onScorer(scorer === member.entryId ? null : member.entryId)}
+              >
+                {member.name}
+                <span className="num">{memberPoints.get(member.entryId) ?? 0} 分</span>
+              </button>
+            ))}
+          </div>
+          {canScore && !winOnly && <p className="field-hint">{needsScorer ? '先選這一局得分的隊員，再選得分方式。' : '選擇得分方式。'}</p>}
+          {canScore && !winOnly && <Finishes pending={pending} disabled={needsScorer} onScore={onScore} />}
         </div>
       )}
+      {canScore && !winOnly && !members && <Finishes pending={pending} disabled={false} onScore={onScore} />}
+    </div>
+  );
+}
+
+function Finishes({ pending, disabled, onScore }: { pending: boolean; disabled: boolean; onScore: (finish: FinishType) => void }) {
+  return (
+    <div className={styles.finishes}>
+      {FINISH_TYPES.map((f) => (
+        <button key={f} type="button" className={styles.finish} disabled={pending || disabled} onClick={() => onScore(f)}>
+          {FINISH_LABELS[f]}
+          <span className="num">+{FINISH_POINTS[f]}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -72,11 +107,13 @@ export function MatchScore() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [offerFinish, setOfferFinish] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
+  const [scorers, setScorers] = useState<Record<number, number | null>>({});
   const navigate = useNavigate();
   const act = useAction(async (fn: () => Promise<MatchDetail>) => {
     const next = await fn();
     res.setData(next);
     setPicked(null);
+    setScorers({});
     return next;
   });
   const finish = useAction((eventId: number) => post(`/staff/events/${eventId}/finish`));
@@ -118,6 +155,9 @@ export function MatchScore() {
   const leader = m.score1 === m.score2 ? null : m.score1 > m.score2 ? p1 : p2;
   const reached = pointsToWin !== undefined && leader !== null && Math.max(m.score1, m.score2) >= pointsToWin;
   const nameOf = (entryId: number) => (entryId === p1.entryId ? p1.name : p2.name);
+  const memberNames = new Map([...(p1.members ?? []), ...(p2.members ?? [])].map((x) => [x.entryId, x.name] as const));
+  const memberPoints = new Map<number, number>();
+  for (const s of m.scores) if (s.memberEntryId !== null) memberPoints.set(s.memberEntryId, (memberPoints.get(s.memberEntryId) ?? 0) + s.points);
   const pickedPlayer = picked === p1.entryId ? p1 : picked === p2.entryId ? p2 : null;
   const sides = [
     { player: p1, score: m.score1 },
@@ -154,7 +194,12 @@ export function MatchScore() {
             winning={done ? m.winnerEntryId === s.player.entryId : winOnly ? picked === s.player.entryId : leader?.entryId === s.player.entryId}
             canScore={mine && !done}
             pending={act.pending}
-            onScore={(finish) => act.run(() => post<MatchDetail>(`${base}/scores`, { entryId: s.player.entryId, finish }))}
+            onScore={(finish) =>
+              act.run(() => post<MatchDetail>(`${base}/scores`, { entryId: s.player.entryId, finish, memberEntryId: scorers[s.player.entryId] ?? null }))
+            }
+            memberPoints={memberPoints}
+            scorer={scorers[s.player.entryId] ?? null}
+            onScorer={(entryId) => setScorers({ [s.player.entryId]: entryId })}
             winOnly={winOnly}
             picked={picked === s.player.entryId}
             onPick={() => setPicked(picked === s.player.entryId ? null : s.player.entryId)}
@@ -267,7 +312,8 @@ export function MatchScore() {
               <li key={s.id}>
                 <span className="num muted">{formatTime(s.createdAt)}</span>
                 <span>
-                  <strong>{nameOf(s.entryId)}</strong> {FINISH_LABELS[s.finish]} <span className="num">+{s.points}</span>
+                  <strong>{nameOf(s.entryId)}</strong>
+                  {s.memberEntryId !== null && <> {memberNames.get(s.memberEntryId)}</>} {FINISH_LABELS[s.finish]} <span className="num">+{s.points}</span>
                 </span>
                 <span className="muted">{s.refereeName}</span>
                 {mine && !done && (
