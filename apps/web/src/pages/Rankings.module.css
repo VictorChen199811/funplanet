@@ -138,6 +138,49 @@
   object-position: center;
 }
 
+/* 個人排名條是上傳的整張圖，常常又亮又花：鋪一層左深右淡的暗幕，文字改白字。
+   戰隊頒獎台的桂冠是透明底、文字放在中間空白處，不加暗幕。 */
+.onBar .effect::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 60%, rgb(0 0 0 / 0.3));
+}
+
+.teamPodium .onBar .effect::after {
+  content: none;
+}
+
+:not(.teamPodium) > .onBar {
+  --on-bar-text: #fff;
+  --on-bar-muted: rgb(255 255 255 / 0.78);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+
+:not(.teamPodium) > .onBar :is(.rank, .name, .instagram, .featuredPoints) {
+  color: var(--on-bar-text);
+}
+
+:not(.teamPodium) > .onBar :is(.sub, .unit) {
+  color: var(--on-bar-muted);
+}
+
+.top:not(.teamPodium) > .onBar .rank {
+  color: #f0cf6a;
+}
+
+:not(.teamPodium) > .onBar .gold {
+  color: #f0cf6a;
+}
+
+:not(.teamPodium) > .onBar .silver {
+  color: #dfe4ea;
+}
+
+:not(.teamPodium) > .onBar .bronze {
+  color: #eaa877;
+}
+
 /* 預留上下桂冠的空間。 */
 .teamPodium .plate {
   min-height: 144px;
@@ -203,6 +246,64 @@
   column-gap: var(--space-3);
   font-size: var(--fs-xs);
   color: var(--gray);
+}
+
+/* 選手榜每列同高：名字與稱號一行、副標（戰隊、獎牌）一行、IG 一行，都不換行，放不下就截斷。
+   沒有 IG 或副標的列一樣高，內容上下置中。 */
+.plate.uniform {
+  min-height: 108px;
+  align-content: center;
+}
+
+.uniform .name {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+/* 名字和稱號同一行：放不下時兩邊都縮，名字至少留幾個字，稱號從尾端截掉 */
+.uniform .name > :first-child {
+  flex: 0 1 auto;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uniform .name > .title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.uniform .name > .youMark {
+  flex: none;
+}
+
+/* 截斷時飾帶仍要整條露出來 */
+.uniform .name [data-nickname-title] {
+  padding-bottom: 0.5em;
+}
+
+.uniform .sub {
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.uniform .sub > * {
+  flex: none;
+}
+
+.uniform .sub > .team {
+  flex: 0 1 auto;
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uniform .instagram {
+  max-width: 100%;
+  white-space: nowrap;
 }
 
 .instagram {
