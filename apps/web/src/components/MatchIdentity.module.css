@@ -19,3 +19,11 @@
 .text .title { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: calc(10px * var(--board-scale, 1)); line-height: 1.3; }
 .text .title img { display: block; height: calc(14px * var(--board-scale, 1)); width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
 .text .members { max-width: 100%; overflow-wrap: anywhere; color: var(--gray); font-size: calc(11px * var(--board-scale, 1)); line-height: 1.3; }
+
+/* 賽程卡：名字、稱號列、隊員都只佔一行，放不下就截斷 */
+.compact .text { width: 100%; }
+.compact .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.badges { display: flex; align-items: center; gap: calc(4px * var(--board-scale, 1)); max-width: 100%; overflow: hidden; white-space: nowrap; }
+.badges > .title { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badges > .title:has(img) { flex: 0 0 auto; }
+.compact .members { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }

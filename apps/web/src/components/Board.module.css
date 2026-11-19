@@ -1,4 +1,5 @@
 .bracketScroll {
+  position: relative;
   overflow-x: auto;
   margin: 0 calc(var(--space-4) * -1);
   padding: 0 var(--space-4) var(--space-3);
@@ -29,17 +30,77 @@
 
 /* 縮放整個賽程（含頭像、姓名條）；橫向捲動容器本身不縮，左右出血才維持一致 */
 .bracket,
+.bracketHead,
 .rounds {
   zoom: var(--board-zoom, 1);
 }
 
+/* 各輪標題列：往下捲時貼在畫面頂端，左右出血與 .bracketScroll 相同，內容由 JS 跟著橫向捲動 */
+.stickyHead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  overflow: hidden;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-4);
+  background: rgb(8 12 24 / 92%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--night-line);
+}
+
+.headTrack {
+  width: max-content;
+  will-change: transform;
+}
+
+.bracketHead {
+  display: flex;
+  gap: calc(var(--space-5) * var(--board-scale, 1));
+}
+
+.headTitle {
+  flex: none;
+  width: calc(14rem * var(--board-scale, 1));
+  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  font-weight: 600;
+  color: var(--gray);
+}
+
+.bracketFrame .bracketScroll {
+  padding-top: var(--space-3);
+}
+
+/* 連接線墊在卡片下面；卡片有實心底色，穿過季軍賽那欄的線會被卡片蓋住 */
+.connectors {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.connectorWon {
+  stroke: var(--gold);
+  stroke-opacity: 0.75;
+  stroke-width: 2;
+}
+
 .bracket {
+  position: relative;
+  z-index: 1;
   display: flex;
   gap: calc(var(--space-5) * var(--board-scale, 1));
   min-width: max-content;
 }
 
 .round {
+  /* 讓欄內隱藏的輪次標題以這欄定位，不會撐寬整頁 */
+  position: relative;
   display: flex;
   flex-direction: column;
   width: calc(14rem * var(--board-scale, 1));
@@ -55,18 +116,20 @@
 .roundList {
   display: flex;
   flex-direction: column;
-  justify-content: space-around;
   flex: 1;
   gap: calc(var(--space-3) * var(--board-scale, 1));
 }
 
+/* 每一格平分整欄高度、卡片置中：下一輪的卡一定落在兩張來源卡的正中間，連接線才對得齊 */
 .slot {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   justify-content: center;
 }
 
 .card {
+  position: relative;
   display: grid;
   gap: calc(var(--space-2) * var(--board-scale, 1));
   padding: calc(var(--space-2) * var(--board-scale, 1)) calc(var(--space-3) * var(--board-scale, 1));
@@ -96,10 +159,25 @@
   border-left-color: var(--gold);
 }
 
-.crown {
+/* 冠軍、進行中都做成貼在卡片右上框線上的小標，不多佔一行，卡片才會一樣高 */
+.crown,
+.live {
+  position: absolute;
+  top: 0;
+  right: calc(var(--space-3) * var(--board-scale, 1));
+  z-index: 2;
+  transform: translateY(-50%);
+  padding: 0 calc(6px * var(--board-scale, 1));
+  border-radius: 999px;
+  background: var(--hull, #fff);
   font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  line-height: 1.6;
   font-weight: 600;
+}
+
+.crown {
   color: var(--gold-deep);
+  border: 1px solid var(--gold);
 }
 
 a.card:hover,
@@ -135,8 +213,9 @@ a.cardFinal:hover {
   align-items: center;
   gap: calc(var(--space-3) * var(--board-scale, 1));
   min-width: 0;
-  /* 每列同高同留白：有沒有姓名條都對齊，條上的邊框特效也落在名字外圍 */
-  min-height: calc(60px + 8px * var(--board-scale, 1));
+  /* 每列同高同留白：有沒有姓名條、稱號幾個都對齊，條上的邊框特效也落在名字外圍 */
+  height: calc(60px + 8px * var(--board-scale, 1));
+  box-sizing: border-box;
   padding-block: calc(4px * var(--board-scale, 1));
   isolation: isolate;
 }
@@ -184,8 +263,17 @@ a.cardFinal:hover {
   color: var(--ink);
 }
 
+.winner > .score {
+  color: var(--gold);
+}
+
+/* 打完的敗方整列淡掉（含頭像與姓名條），只剩晉級的人是亮的 */
 .loser {
   color: var(--gray);
+}
+
+.loser > * {
+  opacity: 0.45;
 }
 
 .player {
@@ -240,8 +328,7 @@ a.cardFinal:hover {
   display: flex;
   align-items: center;
   gap: calc(6px * var(--board-scale, 1));
-  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
-  font-weight: 600;
+  border: 1px solid var(--live);
   color: var(--live);
 }
 
@@ -432,7 +519,13 @@ a.cardFinal:hover {
     padding: 0 var(--space-5) var(--space-3);
   }
 
-  .round {
+  .stickyHead {
+    margin: 0 calc(var(--space-5) * -1);
+    padding-inline: var(--space-5);
+  }
+
+  .round,
+  .headTitle {
     width: calc(15rem * var(--board-scale, 1));
   }
 }
