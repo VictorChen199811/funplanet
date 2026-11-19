@@ -157,7 +157,7 @@
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 }
 
-:not(.teamPodium) > .onBar :is(.rank, .name, .instagram, .featuredPoints) {
+:not(.teamPodium) > .onBar :is(.rank, .name, .instagram) {
   color: var(--on-bar-text);
 }
 
@@ -442,46 +442,9 @@
   max-width: 40em;
 }
 
-.featuredPlayer {
-  position: relative;
+/* 與下方排行榜同一種列，只是包在特別展示框裡 */
+.featuredLadder {
   margin-top: var(--space-3);
-  padding-block: var(--space-3);
-  border-top: 1px solid #668daf;
-}
-
-.featuredLink {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  color: inherit;
-  text-decoration: none;
-}
-
-.featuredLink:hover .name {
-  text-decoration: underline;
-}
-
-.featuredPoints {
-  display: grid;
-  gap: var(--space-1);
-  text-align: right;
-  font-size: var(--fs-xs);
-}
-
-.featuredPoints strong {
-  font-size: var(--fs-lg);
-}
-
-.featuredPoints small {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-}
-
-.featuredPlayer .instagram {
-  margin-top: var(--space-2);
 }
 
 .officialRanking {

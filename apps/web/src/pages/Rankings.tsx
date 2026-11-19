@@ -133,23 +133,6 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
   );
 }
 
-function FeaturedPlayer({ player, mineId }: { player: PlayerRanking; mineId?: number }) {
-  return (
-    <div className={[styles.featuredPlayer, styles.uniform, player.rankingBar && styles.onBar].filter(Boolean).join(' ')}>
-      {player.rankingBar && <RankingBarEffect bar={player.rankingBar} />}
-      <Link to={`/players/${player.userId}`} className={styles.featuredLink}>
-        <Avatar src={player.avatarUrl} name={player.name} size={44} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
-        <span className={styles.who}>
-          <span className={styles.name}><PlayerName player={player} yours={player.userId === mineId} /></span>
-          <span className={styles.sub}>{playerSub(player)}</span>
-        </span>
-        <span className={styles.featuredPoints}><span>實際積分</span><strong className="num">{player.points}<small> 分</small></strong></span>
-      </Link>
-      {player.instagram && <InstagramLink handle={player.instagram} />}
-    </div>
-  );
-}
-
 function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mineId?: number; className?: string }) {
   return (
     <ol className={className ?? styles.ladder}>
@@ -187,7 +170,7 @@ function Yours({ member, loading, row }: { member: Member | null; loading: boole
         </p>
       )}
       {member && !row && <p>這個賽季還沒有你的積分。</p>}
-      {member && row && (row.rank === 0 ? <FeaturedPlayer player={row} mineId={member.id} /> : <PlayerLadder rows={[row]} mineId={member.id} />)}
+      {member && row && <PlayerLadder rows={[row]} mineId={member.id} />}
     </section>
   );
 }
@@ -360,7 +343,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
         <section className={styles.featured} aria-labelledby="featured-player-title">
           <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>
           <p className={styles.featuredNote}>本賽季指定展示選手，同時列於排行榜最前方的第 0 名；保留實際積分，不參與個人正式排名與個人晉級資格。</p>
-          <FeaturedPlayer player={featured} mineId={member?.id} />
+          <PlayerLadder rows={[featured]} mineId={member?.id} className={`${styles.ladder} ${styles.featuredLadder}`} />
         </section>
       )}
       {kind === 'players' && !board && shownPlayers && shownPlayers.length > 0 && (
