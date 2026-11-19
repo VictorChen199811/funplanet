@@ -684,6 +684,47 @@ describe('賽季積分', () => {
     await request(app).get('/api/dojo/players/999999').expect(404);
   });
 
+  it('選手簡介附上各賽季戰績，名次與排行榜一致，新賽季在前', async () => {
+    const day = 86400000;
+    const [old, now] = await db
+      .insert(seasons)
+      .values([
+        { name: '第一季', startsAt: new Date(Date.now() - 60 * day), endsAt: new Date(Date.now() - 30 * day) },
+        { name: '第二季', startsAt: new Date(Date.now() - day), endsAt: new Date(Date.now() + day) },
+      ])
+      .returning();
+    const a = (await (await member('阿光')).get('/api/members/me').expect(200)).body.id as number;
+    const b = (await (await member('小明')).get('/api/members/me').expect(200)).body.id as number;
+    const oldCup = await openEvent(8, 4, { seasonId: old!.id, state: 'finished', name: '舊盃', finalizedAt: new Date() });
+    const nowCup = await openEvent(8, 4, { seasonId: now!.id, state: 'finished', name: '新盃', finalizedAt: new Date() });
+    const coinCup = await openEvent(8, 4, { seasonId: now!.id, state: 'finished', name: '金幣盃', game: 'coin', finalizedAt: new Date() });
+    await db.insert(entries).values([
+      { eventId: oldCup, userId: a, status: 'confirmed', finalRank: 1, points: 5 },
+      { eventId: oldCup, userId: b, status: 'confirmed', finalRank: 2, points: 3 },
+      { eventId: nowCup, userId: a, status: 'confirmed', finalRank: 2, points: 3 },
+      { eventId: nowCup, userId: b, status: 'confirmed', finalRank: 1, points: 5 },
+      { eventId: coinCup, userId: a, status: 'confirmed', finalRank: 3, points: 1 },
+    ]);
+
+    const profile = (await request(app).get(`/api/dojo/players/${a}`).expect(200)).body;
+    expect(profile.currentSeasonId).toBe(now!.id);
+    expect(profile.seasonRecords.map((r: { seasonName: string; game: string }) => `${r.seasonName}:${r.game}`)).toEqual([
+      '第二季:beyblade',
+      '第二季:coin',
+      '第一季:beyblade',
+    ]);
+    expect(profile.seasonRecords[0]).toMatchObject({ rank: 2, points: 3, champions: 0, runnersUp: 1, thirds: 0, events: 1 });
+    expect(profile.seasonRecords[0].records[0]).toMatchObject({ eventId: nowCup, eventName: '新盃', rank: 2, participants: 2 });
+    expect(profile.seasonRecords[1]).toMatchObject({ rank: 1, points: 1, thirds: 1, events: 1 });
+    expect(profile.seasonRecords[2]).toMatchObject({ rank: 1, points: 5, champions: 1, events: 1 });
+
+    const board = (await request(app).get(`/api/dojo/rankings?season=${now!.id}`).expect(200)).body;
+    expect(board.find((r: { userId: number }) => r.userId === a).rank).toBe(profile.seasonRecords[0].rank);
+
+    const newcomer = (await (await member('新人')).get('/api/members/me').expect(200)).body.id as number;
+    expect((await request(app).get(`/api/dojo/players/${newcomer}`).expect(200)).body.seasonRecords).toEqual([]);
+  });
+
   it('負數可以扣回，但不能扣到 0 以下', async () => {
     const admin = await staff('admin');
     const seasonId = (

@@ -266,10 +266,15 @@
   color: var(--gray);
 }
 
-/* 選手榜每列同高：名字與稱號一行、副標（戰隊、獎牌）一行、IG 一行，都不換行，放不下就截斷。
+/* 冠亞季軍次數：戰隊下方自成一行 */
+.medals {
+  margin-top: 2px;
+}
+
+/* 選手榜每列同高：名字與稱號一行、戰隊一行、獎牌一行、IG 一行，都不換行，放不下就截斷。
    沒有 IG 或副標的列一樣高，內容上下置中。 */
 .plate.uniform {
-  min-height: 108px;
+  min-height: 124px;
   align-content: center;
 }
 
