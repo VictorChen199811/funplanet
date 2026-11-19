@@ -91,10 +91,11 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
     .where(eq(users.id, userId));
   if (!person) throw notFound('找不到這位選手');
   const season = await currentSeason();
-  const [titles, frames, customFrames] = await Promise.all([
+  const [titles, frames, customFrames, bars] = await Promise.all([
     equippedTitles([userId]),
     season ? wornTeamFrameRanks([userId], season.id) : Promise.resolve(new Map()),
     wornCustomFrameIds([userId]),
+    wornRankingBars([userId]),
   ]);
   return {
     id: person.id,
@@ -107,6 +108,7 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
     title: titles.get(userId) ?? null,
     teamFrameRank: frames.get(userId) ?? null,
     equippedFrameId: customFrames.get(userId) ?? null,
+    rankingBar: bars.get(userId) ?? null,
   };
 }
 
