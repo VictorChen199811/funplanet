@@ -72,17 +72,23 @@
 
 .rung {
   border-bottom: 1px solid var(--line);
-  border-left: 3px solid transparent;
 }
 
 .top {
   composes: rung;
 }
 
-/* 榜首用左側金線，名次與名字仍與下方各列對齊 */
+/* 前三名只靠名次數字的金、銀、銅區分，不另加側邊線，排名條才會和其他列同寬 */
 .first {
   composes: top;
-  border-left-color: var(--gold);
+}
+
+.second {
+  composes: top;
+}
+
+.third {
+  composes: top;
 }
 
 .rung {
@@ -157,7 +163,7 @@
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 }
 
-:not(.teamPodium) > .onBar :is(.rank, .name, .instagram, .featuredPoints) {
+:not(.teamPodium) > .onBar :is(.rank, .name, .instagram) {
   color: var(--on-bar-text);
 }
 
@@ -169,12 +175,20 @@
   color: #f0cf6a;
 }
 
+.second:not(.teamPodium) > .onBar .rank {
+  color: #bcc7d4;
+}
+
+.third:not(.teamPodium) > .onBar .rank {
+  color: #eaa877;
+}
+
 :not(.teamPodium) > .onBar .gold {
   color: #f0cf6a;
 }
 
 :not(.teamPodium) > .onBar .silver {
-  color: #dfe4ea;
+  color: #bcc7d4;
 }
 
 :not(.teamPodium) > .onBar .bronze {
@@ -209,6 +223,14 @@
 .top .rank {
   font-size: var(--fs-lg);
   color: var(--gold-deep);
+}
+
+.second .rank {
+  color: var(--silver-deep);
+}
+
+.third .rank {
+  color: var(--bronze-deep);
 }
 
 .who {
@@ -414,11 +436,6 @@
   .teamIntro {
     margin-left: 0;
   }
-
-  .first {
-    margin: 0 calc(var(--space-4) * -1);
-    padding: 0 var(--space-4);
-  }
 }
 
 /* Special display is separated from competitive podium styling. */
@@ -442,46 +459,9 @@
   max-width: 40em;
 }
 
-.featuredPlayer {
-  position: relative;
+/* 與下方排行榜同一種列，只是包在特別展示框裡 */
+.featuredLadder {
   margin-top: var(--space-3);
-  padding-block: var(--space-3);
-  border-top: 1px solid #668daf;
-}
-
-.featuredLink {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  color: inherit;
-  text-decoration: none;
-}
-
-.featuredLink:hover .name {
-  text-decoration: underline;
-}
-
-.featuredPoints {
-  display: grid;
-  gap: var(--space-1);
-  text-align: right;
-  font-size: var(--fs-xs);
-}
-
-.featuredPoints strong {
-  font-size: var(--fs-lg);
-}
-
-.featuredPoints small {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-}
-
-.featuredPlayer .instagram {
-  margin-top: var(--space-2);
 }
 
 .officialRanking {
