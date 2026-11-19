@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { checkInCode, hashPassword, missionCode, redemptionCode } from './auth/crypto.js';
+import { checkInCode, hashPassword, missionCode, redemptionCode, singleUseMissionCode } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
@@ -173,6 +173,107 @@ describe('QR 任務', () => {
     const p = await member('阿光');
     for (let i = 0; i < 10; i++) expect((await p.post('/api/members/missions/claim').send({ code: `FPM1.1.bad${i}` })).status).toBe(400);
     expect((await p.post('/api/members/missions/claim').send({ code: 'FPM1.1.bad' })).status).toBe(429);
+  });
+});
+
+describe('一次性 QR 任務', () => {
+  async function singleUse(admin: Agent, count: number, values: Record<string, unknown> = {}) {
+    const res = await admin
+      .post('/api/staff/missions')
+      .send({ kind: 'qr_single_use', title: '集點卡', points: 3, config: { totalLimit: 1 }, ...values })
+      .expect(201);
+    expect(res.body.config).toEqual({});
+    const made = await admin.post(`/api/staff/missions/${res.body.id}/codes`).send({ count }).expect(201);
+    return { id: res.body.id as number, urls: (made.body.codes as { url: string }[]).map((c) => c.url), stats: made.body.stats };
+  }
+
+  it('每張掃一次就失效；同一人掃不同張可以重複領', async () => {
+    const admin = await staff('admin');
+    const { id, urls, stats } = await singleUse(admin, 3);
+    expect(stats).toEqual({ total: 3, claimed: 0, unused: 3, voided: 0 });
+    const a = await member('阿光');
+    const b = await member('小美');
+
+    await a.post('/api/members/missions/claim').send({ code: urls[0] }).expect(200);
+    const second = await a.post('/api/members/missions/claim').send({ code: urls[1] }).expect(200);
+    expect(second.body).toMatchObject({ missionTitle: '集點卡', points: 3, balance: 6 });
+
+    const mine = await a.post('/api/members/missions/claim').send({ code: urls[0] });
+    expect(mine.status).toBe(409);
+    expect(mine.body.error ?? mine.body.message).toMatch(/你已經掃過/);
+    const taken = await b.post('/api/members/missions/claim').send({ code: urls[1] });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error ?? taken.body.message).toMatch(/已經被使用過/);
+
+    const race = await Promise.all([a, b, a, b].map((p) => p.post('/api/members/missions/claim').send({ code: urls[2] })));
+    expect(race.filter((r) => r.status === 200)).toHaveLength(1);
+
+    expect(await balance(a)).toBeGreaterThanOrEqual(6);
+    expect((await balance(a)) + (await balance(b))).toBe(9);
+    expect((await admin.get(`/api/staff/missions/${id}/codes`).expect(200)).body).toEqual({ total: 3, claimed: 3, unused: 0, voided: 0 });
+    expect((await admin.get('/api/staff/missions').expect(200)).body.find((m: { id: number }) => m.id === id)).toMatchObject({ claims: 3, pointsGranted: 9 });
+  });
+
+  it('竄改、別的任務的編號、作廢、停用或期限外的 QR 都領不到', async () => {
+    const admin = await staff('admin');
+    const { id, urls } = await singleUse(admin, 3);
+    const other = await singleUse(admin, 1);
+    const p = await member('阿光');
+    const code = new URL(urls[0]!).searchParams.get('c')!;
+
+    expect((await p.post('/api/members/missions/claim').send({ code: `${code.slice(0, -2)}xx` })).status).toBe(400);
+    const otherCodeId = Number(new URL(other.urls[0]!).searchParams.get('c')!.split('.')[2]);
+    expect((await p.post('/api/members/missions/claim').send({ code: singleUseMissionCode(id, otherCodeId) })).status).toBe(400);
+    expect((await p.post('/api/members/missions/claim').send({ code: singleUseMissionCode(id, 99999) })).status).toBe(400);
+
+    const printed = await admin.get(`/api/staff/missions/${id}/codes/print`).expect(200);
+    expect(printed.body).toHaveLength(3);
+    expect(printed.body[0].svg).toMatch(/^<svg/);
+
+    await p.post('/api/members/missions/claim').send({ code: urls[0] }).expect(200);
+    const voided = await admin.post(`/api/staff/missions/${id}/codes/void`).expect(200);
+    expect(voided.body).toMatchObject({ voided: 2, stats: { total: 3, claimed: 1, unused: 0, voided: 2 } });
+    expect((await p.post('/api/members/missions/claim').send({ code: urls[1] })).status).toBe(400);
+    expect((await admin.get(`/api/staff/missions/${id}/codes/print`).expect(200)).body).toHaveLength(0);
+
+    await admin.patch(`/api/staff/missions/${other.id}`).send({ active: false }).expect(200);
+    expect((await p.post('/api/members/missions/claim').send({ code: other.urls[0] })).status).toBe(400);
+    const expired = await singleUse(admin, 1, { endsAt: new Date(Date.now() - 1000).toISOString() });
+    expect((await p.post('/api/members/missions/claim').send({ code: expired.urls[0] })).status).toBe(400);
+    expect(await balance(p)).toBe(3);
+  });
+
+  it('只有管理員能產生；一般 QR 任務不能產生多張，一次性任務也沒有共用 QR', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const { id } = await singleUse(admin, 1);
+    await desk.post(`/api/staff/missions/${id}/codes`).send({ count: 1 }).expect(403);
+    await admin.post(`/api/staff/missions/${id}/codes`).send({ count: 0 }).expect(400);
+    await admin.post(`/api/staff/missions/${id}/codes`).send({ count: 201 }).expect(400);
+    await admin.get(`/api/staff/missions/${id}/qr`).expect(400);
+    const plain = await qrMission(admin);
+    await admin.post(`/api/staff/missions/${plain.id}/codes`).send({ count: 1 }).expect(400);
+    const shop = await request(app).get('/api/members/shop').expect(200);
+    expect(shop.body.missions.map((m: { kind: string }) => m.kind)).toContain('qr_single_use');
+  });
+
+  it('設成不顯示的任務不出現在商城，但仍然可以掃碼完成', async () => {
+    const admin = await staff('admin');
+    const { id, urls } = await singleUse(admin, 1, { listed: false });
+    const plain = await qrMission(admin, { listed: false });
+    const shown = await qrMission(admin);
+    const ids = async () => (await request(app).get('/api/members/shop').expect(200)).body.missions.map((m: { id: number }) => m.id);
+    expect(await ids()).toEqual([shown.id]);
+    const list = (await admin.get('/api/staff/missions').expect(200)).body as { id: number; listed: boolean }[];
+    expect(list.find((m) => m.id === id)?.listed).toBe(false);
+
+    const p = await member('阿光');
+    await p.post('/api/members/missions/claim').send({ code: urls[0] }).expect(200);
+    await p.post('/api/members/missions/claim').send({ code: plain.url }).expect(200);
+    expect(await balance(p)).toBe(8);
+
+    await admin.patch(`/api/staff/missions/${id}`).send({ listed: true }).expect(200);
+    expect(await ids()).toContain(id);
   });
 });
 

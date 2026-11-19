@@ -8,6 +8,7 @@ function missionRule(m: MissionView): string {
     const cap = 'weeklyCap' in m.config ? m.config.weeklyCap : null;
     return `每完賽一場 +${m.points} 點${cap ? `，每週最多 ${cap} 點` : ''}`;
   }
+  if (m.kind === 'qr_single_use') return `每掃一張任務 QR code +${m.points} 點，每張限用一次，可以重複完成`;
   return `掃描現場的任務 QR code +${m.points} 點，每人一次`;
 }
 

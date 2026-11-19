@@ -239,6 +239,20 @@
       "when": 1794090000000,
       "tag": "0033_ranking_banners",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0034_mission_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794110000000,
+      "tag": "0035_mission_listed",
+      "breakpoints": true
     }
   ]
 }

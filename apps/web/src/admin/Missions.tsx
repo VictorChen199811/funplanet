@@ -1,4 +1,4 @@
-import { MISSION_KIND_LABELS, MISSION_KINDS, type MissionKind, type StaffMission } from '@funplanet/shared';
+import { MISSION_KIND_LABELS, MISSION_KINDS, type MissionCodePrint, type MissionCodeStats, type MissionKind, type StaffMission } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -16,9 +16,10 @@ interface Draft {
   startsAt: string;
   endsAt: string;
   active: boolean;
+  listed: boolean;
 }
 
-const EMPTY: Draft = { kind: 'qr_scan', title: '', description: '', points: '5', limit: '', startsAt: '', endsAt: '', active: true };
+const EMPTY: Draft = { kind: 'qr_scan', title: '', description: '', points: '5', limit: '', startsAt: '', endsAt: '', active: true, listed: true };
 
 function toDraft(m: StaffMission): Draft {
   const limit = 'weeklyCap' in m.config ? m.config.weeklyCap : 'totalLimit' in m.config ? m.config.totalLimit : null;
@@ -31,6 +32,7 @@ function toDraft(m: StaffMission): Draft {
     startsAt: toLocalInput(m.startsAt),
     endsAt: toLocalInput(m.endsAt),
     active: m.active,
+    listed: m.listed,
   };
 }
 
@@ -40,16 +42,18 @@ function payload(d: Draft) {
     title: d.title,
     description: d.description,
     points: Number(d.points),
-    config: d.kind === 'event_participation' ? { weeklyCap: limit } : { totalLimit: limit },
+    config: d.kind === 'event_participation' ? { weeklyCap: limit } : d.kind === 'qr_scan' ? { totalLimit: limit } : {},
     startsAt: fromLocalInput(d.startsAt),
     endsAt: fromLocalInput(d.endsAt),
     active: d.active,
+    listed: d.listed,
   };
 }
 
 function rule(m: StaffMission): string {
   if ('weeklyCap' in m.config) return m.config.weeklyCap ? `每場 +${m.points}，每週上限 ${m.config.weeklyCap}` : `每場 +${m.points}，不限週上限`;
   if ('totalLimit' in m.config) return m.config.totalLimit ? `每人一次 +${m.points}，限 ${m.config.totalLimit} 人` : `每人一次 +${m.points}`;
+  if (m.kind === 'qr_single_use') return `每張 +${m.points}，每張限用一次，可重複完成`;
   return `+${m.points}`;
 }
 
@@ -77,6 +81,12 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
     if (m) onSaved(m);
   };
   const isEvent = draft.kind === 'event_participation';
+  const isSingleUse = draft.kind === 'qr_single_use';
+  const kindHint = isEvent
+    ? '賽事完賽結算時，自動發給有上場的選手。'
+    : isSingleUse
+      ? '產生多張 QR code，每張掃一次就失效；同一人掃不同張可以重複領。'
+      : '產生 QR code 給選手掃描，每人限領一次。';
 
   return (
     <form className={styles.panel} onSubmit={submit}>
@@ -95,7 +105,7 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
               ))}
             </select>
           )}
-          <span className="field-hint">{isEvent ? '賽事完賽結算時，自動發給有上場的選手。' : '產生 QR code 給選手掃描，每人限領一次。'}</span>
+          <span className="field-hint">{kindHint}</span>
         </label>
         <label className="field">
           <span className="field-label">任務名稱</span>
@@ -105,11 +115,13 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
           <span className="field-label">{isEvent ? '每場給幾點' : '掃描給幾點'}</span>
           <input className="input num" type="number" min={1} max={10000} value={draft.points} required onChange={(e) => set({ points: e.target.value })} />
         </label>
-        <label className="field">
-          <span className="field-label">{isEvent ? '每人每週上限（點）' : '總領取人數上限'}</span>
-          <input className="input num" type="number" min={1} value={draft.limit} placeholder="不限" onChange={(e) => set({ limit: e.target.value })} />
-          <span className="field-hint">{isEvent ? '台北時間週一 00:00 起算。留空表示不限。' : '領完就不能再領。留空表示不限。'}</span>
-        </label>
+        {!isSingleUse && (
+          <label className="field">
+            <span className="field-label">{isEvent ? '每人每週上限（點）' : '總領取人數上限'}</span>
+            <input className="input num" type="number" min={1} value={draft.limit} placeholder="不限" onChange={(e) => set({ limit: e.target.value })} />
+            <span className="field-hint">{isEvent ? '台北時間週一 00:00 起算。留空表示不限。' : '領完就不能再領。留空表示不限。'}</span>
+          </label>
+        )}
         <label className="field">
           <span className="field-label">開始時間</span>
           <input className="input" type="datetime-local" value={draft.startsAt} onChange={(e) => set({ startsAt: e.target.value })} />
@@ -133,6 +145,11 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
         <input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.target.checked })} />
         啟用
       </label>
+      <label className="check" style={{ marginTop: 'var(--space-2)' }}>
+        <input type="checkbox" checked={draft.listed} onChange={(e) => set({ listed: e.target.checked })} />
+        顯示在商城的任務列表
+      </label>
+      <span className="field-hint">不顯示時選手在商城看不到這個任務，但仍然可以掃碼或參賽完成。</span>
       <div className="cluster" style={{ marginTop: 'var(--space-4)' }}>
         <button type="submit" className="btn" disabled={save.pending}>
           {editing ? '儲存' : '新增任務'}
@@ -167,6 +184,155 @@ async function printQr(m: StaffMission) {
   doc.body.append(h1, p, box);
   win.focus();
   win.print();
+}
+
+/** 一次性 QR 排成一頁多張，每張旁邊標編號，方便剪開發放 */
+function printCodeSheet(win: Window, m: StaffMission, codes: MissionCodePrint[]) {
+  const doc = win.document;
+  doc.title = `${m.title}（${codes.length} 張）`;
+  const style = doc.createElement('style');
+  style.textContent =
+    'body{font-family:system-ui,sans-serif;margin:0;padding:16px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{border:1px dashed #999;padding:12px;text-align:center;break-inside:avoid}.card h2{font-size:15px;margin:0 0 4px}.card p{font-size:12px;margin:0 0 6px}.card svg{width:100%;height:auto}.no{font-family:ui-monospace,monospace;font-size:11px;color:#555}';
+  doc.head.append(style);
+  const grid = doc.createElement('div');
+  grid.className = 'grid';
+  for (const c of codes) {
+    const card = doc.createElement('div');
+    card.className = 'card';
+    const h2 = doc.createElement('h2');
+    h2.textContent = m.title;
+    const p = doc.createElement('p');
+    p.textContent = `掃描領取 ${m.points} 點・限用一次`;
+    const box = doc.createElement('div');
+    box.innerHTML = c.svg;
+    const no = doc.createElement('div');
+    no.className = 'no';
+    no.textContent = `#${c.id}`;
+    card.append(h2, p, box, no);
+    grid.append(card);
+  }
+  doc.body.append(grid);
+  win.focus();
+  win.print();
+}
+
+/** 先在點擊當下開視窗，避免等 API 回來後被瀏覽器擋掉 */
+function openPrintWindow(): Window {
+  const win = window.open('', '_blank', 'width=900,height=1000');
+  if (!win) throw new Error('瀏覽器擋住了列印視窗，請允許這個網站開啟彈出式視窗');
+  return win;
+}
+
+function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () => void }) {
+  const stats = useResource<MissionCodeStats>(`/staff/missions/${mission.id}/codes`);
+  const [count, setCount] = useState('30');
+  const [confirming, setConfirming] = useState(false);
+  const create = useAction(async () => {
+    const win = openPrintWindow();
+    try {
+      const res = await post<{ stats: MissionCodeStats; codes: MissionCodePrint[] }>(`/staff/missions/${mission.id}/codes`, { count: Number(count) });
+      stats.setData(res.stats);
+      printCodeSheet(win, mission, res.codes);
+    } catch (err) {
+      win.close();
+      throw err;
+    }
+  });
+  const reprint = useAction(async () => {
+    const win = openPrintWindow();
+    try {
+      const codes = await api<MissionCodePrint[]>(`/staff/missions/${mission.id}/codes/print`);
+      if (codes.length === 0) throw new Error('沒有未使用的 QR code');
+      printCodeSheet(win, mission, codes);
+    } catch (err) {
+      win.close();
+      throw err;
+    }
+  });
+  const voidAll = useAction(() => post<{ voided: number; stats: MissionCodeStats }>(`/staff/missions/${mission.id}/codes/void`));
+  const s = stats.data;
+  const error = create.error ?? reprint.error ?? voidAll.error;
+
+  return (
+    <section className={styles.panel} aria-label={`「${mission.title}」的一次性 QR code`}>
+      <div className="stack">
+        <h2 className="section-title">{mission.title}</h2>
+        <p>每張 QR code 掃一次就失效，掃到的人拿 {mission.points} 點。同一位選手掃不同張可以重複領。</p>
+        {stats.error && <ErrorNote message={stats.error} onRetry={stats.reload} />}
+        {s && (
+          <dl className={styles.codeStats}>
+            <div>
+              <dt>已產生</dt>
+              <dd className="num">{s.total}</dd>
+            </div>
+            <div>
+              <dt>已使用</dt>
+              <dd className="num">{s.claimed}</dd>
+            </div>
+            <div>
+              <dt>未使用</dt>
+              <dd className="num">{s.unused}</dd>
+            </div>
+            <div>
+              <dt>已作廢</dt>
+              <dd className="num">{s.voided}</dd>
+            </div>
+          </dl>
+        )}
+        <form
+          className="cluster"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create.run();
+          }}
+        >
+          <label className="field">
+            <span className="field-label">產生張數</span>
+            <input className="input num" type="number" min={1} max={200} required value={count} onChange={(e) => setCount(e.target.value)} />
+            <span className="field-hint">一次最多 200 張，產生後直接開列印。</span>
+          </label>
+          <button type="submit" className="btn" disabled={create.pending}>
+            產生並列印
+          </button>
+        </form>
+        <div className="cluster">
+          <button type="button" className="btn btn-outline" disabled={reprint.pending || !s || s.unused === 0} onClick={() => void reprint.run()}>
+            重印未使用的 QR code
+          </button>
+          {confirming ? (
+            <>
+              <span>未使用的 {s?.unused ?? 0} 張會立刻失效，已發出去的掃了也拿不到點。</span>
+              <button
+                type="button"
+                className="btn btn-outline btn-small"
+                disabled={voidAll.pending}
+                onClick={async () => {
+                  const res = await voidAll.run();
+                  if (res) {
+                    stats.setData(res.stats);
+                    setConfirming(false);
+                  }
+                }}
+              >
+                確定作廢
+              </button>
+              <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
+                取消
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-outline" disabled={!s || s.unused === 0} onClick={() => setConfirming(true)}>
+              作廢未使用的 QR code
+            </button>
+          )}
+          <button type="button" className="btn-link" onClick={onClose}>
+            關閉
+          </button>
+        </div>
+        {error && <ErrorNote message={error} />}
+      </div>
+    </section>
+  );
 }
 
 function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => void }) {
@@ -267,7 +433,8 @@ export function Missions() {
         />
       )}
 
-      {showing && <QrPanel key={showing.id} mission={showing} onClose={() => setShowing(null)} />}
+      {showing?.kind === 'qr_scan' && <QrPanel key={showing.id} mission={showing} onClose={() => setShowing(null)} />}
+      {showing?.kind === 'qr_single_use' && <CodesPanel key={showing.id} mission={showing} onClose={() => setShowing(null)} />}
 
       {list.loading && !list.data && <Loading label="正在載入任務" />}
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
@@ -311,10 +478,13 @@ export function Missions() {
                   <td data-label="已發出" className="num">
                     {m.claims} 次 / {m.pointsGranted} 點
                   </td>
-                  <td data-label="狀態">{m.active ? '啟用中' : '已停用'}</td>
+                  <td data-label="狀態">
+                    {m.active ? '啟用中' : '已停用'}
+                    {!m.listed && <span className="muted">・不顯示在商城</span>}
+                  </td>
                   <td>
                     <div className={styles.rowActions}>
-                      {m.kind === 'qr_scan' && (
+                      {(m.kind === 'qr_scan' || m.kind === 'qr_single_use') && (
                         <button type="button" className="btn btn-outline btn-small" onClick={() => setShowing(m)}>
                           QR code
                         </button>

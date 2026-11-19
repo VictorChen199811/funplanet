@@ -46,5 +46,7 @@ export function normalizeMissionConfig(kind: MissionKind, raw: unknown): Mission
       return { weeklyCap: positiveOrNull(value.weeklyCap) };
     case 'qr_scan':
       return { totalLimit: positiveOrNull(value.totalLimit) };
+    case 'qr_single_use':
+      return {};
   }
 }

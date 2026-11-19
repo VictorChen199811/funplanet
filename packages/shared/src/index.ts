@@ -751,12 +751,13 @@ export interface MatchDetail extends MatchView {
 
 /* ---------- 任務與積分商城（點數與賽季積分分開計算） ---------- */
 
-export const MISSION_KINDS = ['event_participation', 'qr_scan'] as const;
+export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use'] as const;
 export type MissionKind = (typeof MISSION_KINDS)[number];
 
 export const MISSION_KIND_LABELS: Record<MissionKind, string> = {
   event_participation: '參加比賽',
   qr_scan: '掃描 QR code',
+  qr_single_use: '一次性 QR code',
 };
 
 /** 各任務類型自己的設定；新增類型時在這裡加一個欄位 */
@@ -765,6 +766,8 @@ export interface MissionConfigs {
   event_participation: { weeklyCap: number | null };
   /** totalLimit：全部玩家合計最多能領幾次，null 表示不限 */
   qr_scan: { totalLimit: number | null };
+  /** 每張 QR 只能用一次；同一人掃不同張可以重複完成，沒有額外設定 */
+  qr_single_use: Record<never, never>;
 }
 export type MissionConfig = MissionConfigs[MissionKind];
 
@@ -783,10 +786,26 @@ export interface MissionView {
 
 export interface StaffMission extends MissionView {
   active: boolean;
+  /** 是否顯示在選手商城的任務列表 */
+  listed: boolean;
   claims: number;
   pointsGranted: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** 一次性 QR 任務的 QR 使用狀況 */
+export interface MissionCodeStats {
+  total: number;
+  claimed: number;
+  unused: number;
+  voided: number;
+}
+
+export interface MissionCodePrint {
+  id: number;
+  url: string;
+  svg: string;
 }
 
 export interface ShopProduct {
