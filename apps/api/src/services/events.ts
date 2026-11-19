@@ -9,7 +9,7 @@ import { currentSeason, logoUrl } from './config.js';
 import { avatarOf } from './members.js';
 import { wornRankingBars } from './rankingBars.js';
 import { wornTeamFrameRanks } from './teamFrames.js';
-import { equippedTitles } from './titles.js';
+import { equippedTitles, wornOf } from './titles.js';
 import { badRequest, notFound } from '../http.js';
 import { listSquads, squadCodes } from './squads.js';
 
@@ -249,7 +249,7 @@ async function decorateRanked(roster: RosterEntry[], rows: Awaited<ReturnType<ty
       userId: entry.userId,
       points: entry.points,
       avatarUrl: avatars.get(entry.userId) ?? null,
-      title: titles.get(entry.userId) ?? null,
+      ...wornOf(titles, entry.userId),
       teamFrameRank: frames.get(entry.userId) ?? null,
       equippedFrameId: customFrames.get(entry.userId) ?? null,
       rankingBar: bars.get(entry.userId) ?? null,

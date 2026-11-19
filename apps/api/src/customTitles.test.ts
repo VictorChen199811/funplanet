@@ -191,8 +191,8 @@ describe('發送與配戴', () => {
     expect(duplicate.body).toHaveLength(1);
     expect(duplicate.body[0]).toMatchObject({ userId: receiver.id, memberNo: receiver.memberNo });
     let me = (await receiver.agent.get('/api/members/me')).body;
-    expect(me.equippedTitleId).toBeNull();
-    expect(me.title).toBeNull();
+    expect(me.equippedDecorationTitleId).toBeNull();
+    expect(me.decorationTitle).toBeNull();
     expect(me.customTitles.map((row: { id: string }) => row.id)).toEqual([title.id]);
     expect((await other.agent.get('/api/members/me')).body.customTitles).toEqual([]);
     expect(await db.select().from(userTitles).where(eq(userTitles.titleId, title.id))).toEqual([]);
@@ -200,30 +200,35 @@ describe('發送與配戴', () => {
     expect(board.body.titles).toHaveLength(TITLES.length);
     expect(board.body.titles.some((row: { id: string }) => row.id === title.id)).toBe(false);
 
+    const achievement = TITLES.find((row) => row.id !== 'captain')!;
+    await db.insert(userTitles).values({ userId: receiver.id, titleId: achievement.id, unlockedAt: new Date() });
+    await receiver.agent.put('/api/members/me/title').send({ titleId: achievement.id }).expect(200);
     me = (await receiver.agent.put('/api/members/me/title').send({ titleId: title.id }).expect(200)).body;
-    expect(me.equippedTitleId).toBe(title.id);
-    expect(me.title).toEqual({ id: title.id, image: { staticUrl: title.staticUrl, animatedUrl: null } });
+    expect(me.equippedDecorationTitleId).toBe(title.id);
+    expect(me.equippedTitleId).toBe(achievement.id);
+    expect(me.title).toMatchObject({ id: achievement.id, name: achievement.name });
+    expect(me.decorationTitle).toEqual({ id: title.id, image: { staticUrl: title.staticUrl, animatedUrl: null } });
     const [season] = await db.insert(seasons).values({ name: '稱號排名測試', startsAt: new Date(Date.now() - 10000), endsAt: new Date(Date.now() + 86400000) }).returning();
     await admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId: receiver.id, delta: 1, reason: '測試', applyToTeam: false }).expect(201);
-    expect((await request(app).get(`/api/dojo/players/${receiver.id}`)).body.title).toEqual(me.title);
+    expect((await request(app).get(`/api/dojo/players/${receiver.id}`)).body.decorationTitle).toEqual(me.decorationTitle);
     const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
-    expect(ranking.body.find((row: { userId: number }) => row.userId === receiver.id).title).toEqual(me.title);
+    expect(ranking.body.find((row: { userId: number }) => row.userId === receiver.id).decorationTitle).toEqual(me.decorationTitle);
 
     await admin.patch(`${base}/${title.id}`).send({ enabled: false }).expect(200);
     me = (await receiver.agent.get('/api/members/me')).body;
-    expect(me.title).toBeNull();
-    expect(me.equippedTitleId).toBe(title.id);
+    expect(me.decorationTitle).toBeNull();
+    expect(me.equippedDecorationTitleId).toBe(title.id);
     expect(me.customTitles[0].enabled).toBe(false);
-    expect((await request(app).get(`/api/dojo/players/${receiver.id}`)).body.title).toBeNull();
+    expect((await request(app).get(`/api/dojo/players/${receiver.id}`)).body.decorationTitle).toBeNull();
     await receiver.agent.put('/api/members/me/title').send({ titleId: title.id }).expect(400);
     await admin.patch(`${base}/${title.id}`).send({ enabled: true }).expect(200);
-    expect((await request(app).get(`/api/dojo/players/${receiver.id}`)).body.title).toEqual({ id: title.id, image: { staticUrl: title.staticUrl, animatedUrl: null } });
+    expect((await request(app).get(`/api/dojo/players/${receiver.id}`)).body.decorationTitle).toEqual({ id: title.id, image: { staticUrl: title.staticUrl, animatedUrl: null } });
 
     await admin.delete(`${recipients}/${receiver.id}`).expect(200);
     me = (await receiver.agent.get('/api/members/me')).body;
     expect(me.customTitles).toEqual([]);
-    expect(me.equippedTitleId).toBeNull();
-    expect(me.title).toBeNull();
+    expect(me.equippedDecorationTitleId).toBeNull();
+    expect(me.decorationTitle).toBeNull();
     await receiver.agent.put('/api/members/me/title').send({ titleId: title.id }).expect(400);
     const audit = await db.execute(sql`select action from audit_logs where entity_id = ${title.id} and action in ('custom-title.grant', 'custom-title.revoke')`);
     expect(audit.rows.map((row) => row.action).sort()).toEqual(['custom-title.grant', 'custom-title.revoke']);
@@ -238,9 +243,9 @@ describe('發送與配戴', () => {
     const recipient = `${base}/${titleId}/recipients/${receiver.id}`;
     await admin.put(recipient).expect(200);
     await receiver.agent.put('/api/members/me/title').send({ titleId }).expect(200);
-    const removed = await receiver.agent.put('/api/members/me/title').send({ titleId: null }).expect(200);
-    expect(removed.body.title).toBeNull();
-    expect(removed.body.equippedTitleId).toBeNull();
+    const removed = await receiver.agent.put('/api/members/me/title').send({ titleId: null, slot: 'decoration' }).expect(200);
+    expect(removed.body.decorationTitle).toBeNull();
+    expect(removed.body.equippedDecorationTitleId).toBeNull();
     expect(removed.body.customTitles).toHaveLength(1);
     await receiver.agent.put('/api/members/me/title').send({ titleId }).expect(200);
     await Promise.all([
@@ -248,8 +253,8 @@ describe('發送與配戴', () => {
       receiver.agent.put('/api/members/me/title').send({ titleId }),
     ]);
     const me = await receiver.agent.get('/api/members/me').expect(200);
-    expect(me.body.equippedTitleId).toBeNull();
-    expect(me.body.title).toBeNull();
+    expect(me.body.equippedDecorationTitleId).toBeNull();
+    expect(me.body.decorationTitle).toBeNull();
     expect(me.body.customTitles).toEqual([]);
 
     const grantAudit = vi.spyOn(auditService, 'writeAudit').mockRejectedValueOnce(new Error('grant audit failure'));
@@ -273,7 +278,7 @@ describe('發送與配戴', () => {
     await admin.delete(target).expect(200);
     expect((await admin.get(base).expect(200)).body.some((row: { id: string }) => row.id === decoration.id)).toBe(false);
     const me = (await receiver.agent.get('/api/members/me').expect(200)).body;
-    expect(me.equippedTitleId).toBeNull();
+    expect(me.equippedDecorationTitleId).toBeNull();
     expect(me.customTitles.some((row: { id: string }) => row.id === decoration.id)).toBe(false);
     await admin.delete(target).expect(404);
     await admin.put(`${target}/recipients/${receiver.id}`).expect(404);

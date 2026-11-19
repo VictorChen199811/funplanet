@@ -7,14 +7,14 @@ import styles from './MyAvatarFrames.module.css';
 
 export function MyCustomTitles({ member, onSaved }: { member: Member; onSaved: (member: Member) => void }) {
   const equip = useAction(async (titleId: string | null) => {
-    onSaved(await put<Member>('/members/me/title', { titleId }));
+    onSaved(await put<Member>('/members/me/title', { titleId, slot: 'decoration' }));
   });
-  return <section className="section" aria-label="我的稱號">
-    <h2 className="section-title">我的稱號</h2>
-    <p className="field-hint">這裡是管理員發送給你的稱號。配戴後會顯示在個人頁與排名，並換下目前的成就稱號；不會改動頭像框。取下後恢復未配戴。</p>
+  return <section className="section" aria-label="我的裝飾稱號">
+    <h2 className="section-title">我的裝飾稱號</h2>
+    <p className="field-hint">這裡是管理員發送或兌換得到的裝飾稱號。配戴後會以圖片顯示在名字下一行，和成就稱號同時顯示；不會換下成就稱號，也不會改動頭像框。</p>
     {!member.customTitles.length && <p className="muted">尚未收到稱號。</p>}
     <ul className={styles.list}>{member.customTitles.map((title) => {
-      const worn = member.equippedTitleId === title.id;
+      const worn = member.equippedDecorationTitleId === title.id;
       return <li className={styles.row} key={title.id}>
         <span className={styles.name}>
           <strong>{title.name}</strong>

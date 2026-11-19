@@ -158,6 +158,7 @@ function NameOnBar({ member, bar, glint = false }: { member: Member; bar: Rankin
       <span className={styles.plateName}>
         <Nickname name={member.displayName} title={member.title} />
         {member.title ? <TitleBadge key={member.title.id} title={member.title} glint={glint} className={styles.plateTitle} /> : <span className={styles.plateEmpty}>還沒配戴稱號</span>}
+        {member.decorationTitle && <span className={styles.plateDecoration}><TitleBadge title={member.decorationTitle} /></span>}
       </span>
     </>
   );
@@ -224,6 +225,7 @@ function Nameplate({ member, board, glint, busy, barBusy, error, onTeamFrame, on
             ) : (
               <span className={styles.plateEmpty}>還沒配戴稱號</span>
             )}
+            {member.decorationTitle && <span className={styles.plateDecoration}><TitleBadge title={member.decorationTitle} /></span>}
           </p>
         </div>
       )}

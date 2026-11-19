@@ -288,6 +288,13 @@
       "when": 1794160000000,
       "tag": "0040_squad_self_service",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794170000000,
+      "tag": "0041_decoration_title_slot",
+      "breakpoints": true
     }
   ]
 }

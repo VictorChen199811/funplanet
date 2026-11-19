@@ -431,7 +431,8 @@ export interface RosterEntry {
   userId?: number;
   points?: number | null;
   avatarUrl?: string | null;
-  title?: TitleRef | null;
+  title?: EarnedTitleRef | null;
+  decorationTitle?: UploadedTitleRef | null;
   teamFrameRank?: TeamFrameRank | null;
   equippedFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
@@ -464,7 +465,8 @@ export interface MatchView {
 
 export interface MatchPlayer {
   avatarUrl?: string | null;
-  title?: TitleRef | null;
+  title?: EarnedTitleRef | null;
+  decorationTitle?: UploadedTitleRef | null;
   teamFrameRank?: TeamFrameRank | null;
   equippedFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
@@ -514,7 +516,8 @@ export interface PlayerRanking {
   name: string;
   avatarUrl: string | null;
   teamName: string | null;
-  title: TitleRef | null;
+  title: EarnedTitleRef | null;
+  decorationTitle: UploadedTitleRef | null;
   /** 有套用、而且戰隊在所查賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
@@ -675,7 +678,8 @@ export interface BoardRanking {
   name: string;
   avatarUrl: string | null;
   teamName: string | null;
-  title: TitleRef | null;
+  title: EarnedTitleRef | null;
+  decorationTitle: UploadedTitleRef | null;
   equippedFrameId: string | null;
   rankingBar: RankingBarImage | null;
   instagram: string;
@@ -691,7 +695,8 @@ export interface PlayerProfile {
   instagram: string;
   lineCommunity: string;
   teamName: string | null;
-  title: TitleRef | null;
+  title: EarnedTitleRef | null;
+  decorationTitle: UploadedTitleRef | null;
   /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
@@ -838,10 +843,14 @@ export interface Member {
   canChooseTeam: boolean;
   isCaptain: boolean;
   profileComplete: boolean;
-  /** 配戴中、而且目前仍可顯示的稱號 */
-  title: TitleRef | null;
-  /** 目前選定的稱號；停用時 title 為 null，這裡仍保留選定 */
+  /** 配戴中、而且目前仍可顯示的成就稱號 */
+  title: EarnedTitleRef | null;
+  /** 配戴中、而且目前仍可顯示的裝飾稱號；和成就稱號同時顯示 */
+  decorationTitle: UploadedTitleRef | null;
+  /** 目前選定的成就稱號 */
   equippedTitleId: string | null;
+  /** 目前選定的裝飾稱號；停用時 decorationTitle 為 null，這裡仍保留選定 */
+  equippedDecorationTitleId: string | null;
   /** 管理員發送、可自行配戴的稱號 */
   customTitles: CustomTitleConfig[];
   /** 目前選定的排名條；停用時排名不顯示，這裡仍保留選定 */

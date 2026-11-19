@@ -8,8 +8,8 @@ import {
   type TitleEventRecord,
   type TitleStats,
 } from '@funplanet/domain';
-import type { TitleBoard, TitleRef } from '@funplanet/shared';
-import { and, count, countDistinct, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import type { EarnedTitleRef, TitleBoard, UploadedTitleRef } from '@funplanet/shared';
+import { and, count, countDistinct, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
 import { badRequest } from '../http.js';
@@ -171,7 +171,7 @@ export async function titleBoard(userId: number | null): Promise<TitleBoard> {
     userId ? titleStats([userId]).then((s) => evaluateTitles(s.get(userId)!)) : null,
     userId ? heldTitles([userId]).then((h) => h.get(userId)!) : null,
     holderCounts(),
-    userId ? equippedTitles([userId]).then((e) => e.get(userId)) : undefined,
+    userId ? equippedTitles([userId]).then((e) => e.get(userId)?.title) : undefined,
   ]);
   const byId = new Map(progress?.map((p) => [p.id, p] as const));
   return {
@@ -194,31 +194,53 @@ export async function titleBoard(userId: number | null): Promise<TitleBoard> {
   };
 }
 
+/** 選手同時配戴的兩種稱號：成就稱號與裝飾稱號；沒有配戴或目前不能顯示時為 null */
+export interface WornTitles {
+  title: EarnedTitleRef | null;
+  decorationTitle: UploadedTitleRef | null;
+}
+
+export function wornOf(worn: Map<number, WornTitles>, userId: number | null | undefined): WornTitles {
+  return (userId != null ? worn.get(userId) : undefined) ?? { title: null, decorationTitle: null };
+}
+
 /** 選手配戴中、而且目前仍可顯示的稱號；已卸任的職務稱號與停用的管理員稱號略過 */
-export async function equippedTitles(userIds: number[]): Promise<Map<number, TitleRef>> {
-  const shown = new Map<number, TitleRef>();
+export async function equippedTitles(userIds: number[]): Promise<Map<number, WornTitles>> {
+  const shown = new Map<number, WornTitles>();
   if (userIds.length === 0) return shown;
   const wearing = await db
-    .select({ id: users.id, titleId: users.equippedTitleId })
+    .select({ id: users.id, titleId: users.equippedTitleId, decorationId: users.equippedDecorationTitleId })
     .from(users)
-    .where(and(inArray(users.id, userIds), isNotNull(users.equippedTitleId)));
+    .where(and(inArray(users.id, userIds), or(isNotNull(users.equippedTitleId), isNotNull(users.equippedDecorationTitleId))));
   if (wearing.length === 0) return shown;
-  const builtin = wearing.filter((row) => findTitle(row.titleId!));
-  const custom = wearing.filter((row) => !findTitle(row.titleId!));
+  const builtin = wearing.filter((row) => row.titleId && findTitle(row.titleId));
+  const decorated = wearing.filter((row) => row.decorationId);
   const [held, granted] = await Promise.all([
     heldTitles(builtin.map((row) => row.id)),
-    wornCustomTitleRefs(custom.map((row) => ({ userId: row.id, titleId: row.titleId! }))),
+    wornCustomTitleRefs(decorated.map((row) => ({ userId: row.id, titleId: row.decorationId! }))),
   ]);
+  const slot = (userId: number) => {
+    let worn = shown.get(userId);
+    if (!worn) shown.set(userId, (worn = { title: null, decorationTitle: null }));
+    return worn;
+  };
   for (const row of builtin) {
-    const def = findTitle(row.titleId!);
-    if (def && held.get(row.id)!.has(def.id)) shown.set(row.id, titleRef(def));
+    const def = findTitle(row.titleId!)!;
+    if (held.get(row.id)!.has(def.id)) slot(row.id).title = titleRef(def);
   }
-  for (const [userId, title] of granted) shown.set(userId, title);
+  for (const [userId, title] of granted) slot(userId).decorationTitle = title;
   return shown;
 }
 
-export async function equipTitle(userId: number, titleId: string | null) {
+export type TitleSlot = 'achievement' | 'decoration';
+
+/** 配戴或取下一種稱號；另一種稱號不受影響。取下時用 slot 指定哪一種。 */
+export async function equipTitle(userId: number, titleId: string | null, slot: TitleSlot = 'achievement') {
   if (titleId !== null && !findTitle(titleId)) return equipGrantedTitle(userId, titleId);
+  if (titleId === null && slot === 'decoration') {
+    const [updated] = await db.update(users).set({ equippedDecorationTitleId: null }).where(eq(users.id, userId)).returning();
+    return updated!;
+  }
   if (titleId !== null) {
     await grantTitles(db, [userId]);
     if (!(await heldTitles([userId])).get(userId)!.has(titleId)) throw badRequest('還沒取得這個稱號');
