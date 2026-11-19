@@ -72,17 +72,15 @@
 
 .rung {
   border-bottom: 1px solid var(--line);
-  border-left: 3px solid transparent;
 }
 
 .top {
   composes: rung;
 }
 
-/* 榜首用左側金線，名次與名字仍與下方各列對齊 */
+/* 榜首只靠金色名次區分，不另加側邊線，排名條才會和其他列同寬 */
 .first {
   composes: top;
-  border-left-color: var(--gold);
 }
 
 .rung {
@@ -413,11 +411,6 @@
 
   .teamIntro {
     margin-left: 0;
-  }
-
-  .first {
-    margin: 0 calc(var(--space-4) * -1);
-    padding: 0 var(--space-4);
   }
 }
 
