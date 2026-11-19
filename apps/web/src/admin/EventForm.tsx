@@ -1,4 +1,4 @@
-import { type AvatarFrameConfig, type CustomTitleConfig, type RankingBarConfig, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, FORMAT_LABELS, GAME_FORMATS, GAME_LABELS, GAMES, heatLayout, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
+import { type AvatarFrameConfig, type CustomTitleConfig, type RankingBarConfig, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, FORMAT_LABELS, isEliminationFormat, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, heatLayout, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -460,10 +460,19 @@ export function EventForm() {
                   value={form.format}
                   onChange={(e) => {
                     const format = e.target.value as EventFormat;
+                    const options = format === 'single_elimination' ? form.formatOptions : { ...form.formatOptions, maxEntries: 1 };
                     setForm({
                       ...form,
                       format,
-                      formatOptions: format === 'single_elimination' ? form.formatOptions : { ...form.formatOptions, maxEntries: 1 },
+                      formatOptions:
+                        format === 'team'
+                          ? {
+                              ...options,
+                              teamSize: options.teamSize ?? DEFAULT_TEAM_SIZE,
+                              teamIndividualPoints: options.teamIndividualPoints ?? true,
+                              teamClubPoints: options.teamClubPoints ?? true,
+                            }
+                          : options,
                     });
                   }}
                 >
@@ -476,7 +485,7 @@ export function EventForm() {
               </label>
               )}
               {form.game === 'beyblade' && <label className="field">
-                <span className="field-label">先得幾分獲勝</span>
+                <span className="field-label">{form.format === 'team' ? '隊伍先得幾分獲勝' : '先得幾分獲勝'}</span>
                 <input
                   className="input num"
                   type="number"
@@ -516,7 +525,7 @@ export function EventForm() {
                   onChange={(e) => setOpt('placings', optionalNumber(e.target.value))}
                 />
               </label>
-              {form.format !== 'single_elimination' && (
+              {!isEliminationFormat(form.format) && (
                 <label className="field">
                   <span className="field-label">決賽圈人數</span>
                   <span className="field-hint">打完後依戰績取前幾名打單淘汰，前段種子首輪輪空。留空表示不打決賽圈。</span>
@@ -532,16 +541,55 @@ export function EventForm() {
                 </label>
               )}
             </div>
-            {form.format === 'single_elimination' && (
+            {form.format === 'team' && (
+              <>
+                <p className="field-hint">
+                  選手報名後可以在賽事頁自己建隊、用隊伍代碼加入，工作人員也可以在賽事管理頁建立隊伍與分配隊員；隊伍之間打單淘汰。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，
+                  先達到目標分數的隊伍獲勝；一輪打完都沒達到，就重新排出場順序繼續打。
+                </p>
+                <div className="cluster">
+                  <label className="field">
+                    <span className="field-label">每隊人數</span>
+                    <span className="field-hint">開賽時每隊都要剛好這麼多位已報到的隊員。</span>
+                    <input
+                      className="input num"
+                      type="number"
+                      min={MIN_TEAM_SIZE}
+                      max={MAX_TEAM_SIZE}
+                      value={form.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE}
+                      required
+                      onChange={(e) => setOpt('teamSize', Number(e.target.value))}
+                    />
+                  </label>
+                </div>
+                <div className="field">
+                  <span className="field-label">積分</span>
+                  <span className="field-hint">隊員都拿到隊伍的名次，名次積分依隊伍數套用積分表。兩項都不勾時只記名次、不給積分。</span>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={form.formatOptions.teamIndividualPoints ?? true}
+                      onChange={(e) => setOpt('teamIndividualPoints', e.target.checked)}
+                    />
+                    計入個人積分（每位隊員各拿一份）
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={form.formatOptions.teamClubPoints ?? true} onChange={(e) => setOpt('teamClubPoints', e.target.checked)} />
+                    計入戰隊積分（加到隊員各自所屬的戰隊）
+                  </label>
+                </div>
+              </>
+            )}
+            {isEliminationFormat(form.format) && (
               <div className="cluster">
                 <label className="field">
                   <span className="field-label">首輪配對</span>
                   <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
                     <option value="random">隨機</option>
-                    <option value="registration">依報名順序</option>
+                    <option value="registration">{form.format === 'team' ? '依隊伍建立順序' : '依報名順序'}</option>
                   </select>
                 </label>
-                <label className="field">
+                {form.format === 'single_elimination' && <label className="field">
                   <span className="field-label">買命：每人最多報名幾次</span>
                   <span className="field-hint">
                     1 表示不開放。2 以上時同一人可以重複報名，每次報名各占一個籤位、各付一次報名費；首輪不會抽到自己，積分只計最好的名次。
@@ -555,10 +603,10 @@ export function EventForm() {
                     required
                     onChange={(e) => setOpt('maxEntries', Number(e.target.value))}
                   />
-                </label>
+                </label>}
               </div>
             )}
-            {(form.format === 'single_elimination' || form.formatOptions.playoffSize !== null) && (
+            {(isEliminationFormat(form.format) || form.formatOptions.playoffSize !== null) && (
               <p className="field-hint">每場至少分出前 4 名，一定會打季軍賽；獎項超過 4 個時，依獎項數加打排位賽分出名次。</p>
             )}
             </>}

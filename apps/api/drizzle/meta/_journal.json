@@ -274,6 +274,20 @@
       "when": 1794140000000,
       "tag": "0038_event_decoration",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794150000000,
+      "tag": "0039_team_battle",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794160000000,
+      "tag": "0040_squad_self_service",
+      "breakpoints": true
     }
   ]
 }

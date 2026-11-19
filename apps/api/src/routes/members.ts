@@ -18,6 +18,7 @@ import { entries, events, notifications, pushSubscriptions, teams, users } from 
 import { env, googleEnabled } from '../env.js';
 import { badRequest, forbidden, handle, HttpError, idParam, notFound, parse } from '../http.js';
 import { cancelEntry, register } from '../services/entries.js';
+import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
 import { cancelRedemption, claimQrMission, memberLedger, memberRedemption, redeem, shopOverview } from '../services/rewards.js';
@@ -432,5 +433,60 @@ membersRouter.post(
     const body = parse(z.object({ endpoint: z.string().max(1000) }), req.body);
     await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, member.id), eq(pushSubscriptions.endpoint, body.endpoint)));
     res.json({ ok: true });
+  }),
+);
+
+/* ---------- 團體賽：選手自己組隊（開賽前） ---------- */
+
+membersRouter.post(
+  '/events/:id/squads',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const eventId = idParam(req);
+    const body = parse(z.object({ name: z.string().max(30, '隊名最多 30 個字') }), req.body);
+    await memberCreateSquad(eventId, member.id, body.name);
+    res.status(201).json(await getEventDetail(eventId, member.id));
+  }),
+);
+
+membersRouter.post(
+  '/events/:id/squads/join',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const eventId = idParam(req);
+    const body = parse(z.object({ code: z.string().trim().min(1, '請輸入隊伍代碼').max(20) }), req.body);
+    await memberJoinSquad(eventId, member.id, body.code);
+    res.json(await getEventDetail(eventId, member.id));
+  }),
+);
+
+membersRouter.post(
+  '/events/:id/squads/leave',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const eventId = idParam(req);
+    await memberLeaveSquad(eventId, member.id);
+    res.json(await getEventDetail(eventId, member.id));
+  }),
+);
+
+membersRouter.post(
+  '/events/:id/squads/remove',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const eventId = idParam(req);
+    const body = parse(z.object({ entryId: z.number().int().positive() }), req.body);
+    await memberRemoveFromSquad(eventId, member.id, body.entryId);
+    res.json(await getEventDetail(eventId, member.id));
+  }),
+);
+
+membersRouter.post(
+  '/events/:id/squads/code',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const eventId = idParam(req);
+    await memberRegenerateCode(eventId, member.id);
+    res.json(await getEventDetail(eventId, member.id));
   }),
 );

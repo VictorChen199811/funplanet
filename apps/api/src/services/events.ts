@@ -1,5 +1,5 @@
 import { normalizePointsRule, waitlistPosition } from '@funplanet/domain';
-import { lifeName, MAX_EVENT_PHOTOS, type EventDetail, type EventPhoto, type EventSummary, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { lifeName, MAX_EVENT_PHOTOS, type EventDetail, type EventPhoto, type EventSquad, type EventSummary, type MySquad, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, eventPhotos, events, heatLanes, heats, matches, teams, users } from '../db/schema.js';
@@ -11,6 +11,7 @@ import { wornRankingBars } from './rankingBars.js';
 import { wornTeamFrameRanks } from './teamFrames.js';
 import { equippedTitles } from './titles.js';
 import { badRequest, notFound } from '../http.js';
+import { listSquads, squadCodes } from './squads.js';
 
 type EventRow = typeof events.$inferSelect;
 
@@ -137,22 +138,31 @@ export async function deleteEventPhoto(eventId: number, photoId: number): Promis
 
 /** 賽事頁裡對所有人都一樣的部分，加上算 myEntries 需要的報名資料，可以整份快取 */
 export interface EventDetailBase {
-  detail: Omit<EventDetail, 'myEntries'>;
-  entries: (EventDetail['myEntries'][number] & { userId: number })[];
+  detail: Omit<EventDetail, 'myEntries' | 'mySquad'>;
+  entries: (EventDetail['myEntries'][number] & { userId: number; squadId: number | null })[];
+  /** 團體賽各隊的加入代碼；只給隊員自己看，不放進公開資料 */
+  squadCodes: Map<number, string>;
+  /** 團體賽全部隊伍（不論名單是否公開），用來判斷觀眾是不是隊長 */
+  privateSquads: EventSquad[];
 }
 
 export async function getEventDetailBase(id: number, options: { includeDrafts?: boolean } = {}): Promise<EventDetailBase> {
   const event = await getEventRow(id);
   if (event.state === 'draft' && !options.includeDrafts) throw notFound('找不到這場賽事');
-  const [summary, rows, photos, participationDecoration] = await Promise.all([
+  const showRoster = event.publicRoster || options.includeDrafts;
+  const team = event.format === 'team';
+  const [summary, rows, photos, participationDecoration, allSquads, codes] = await Promise.all([
     getEventSummary(id),
     eventEntries(id),
     listEventPhotos(id),
     eventDecoration(event),
+    team ? listSquads(id) : Promise.resolve([]),
+    team ? squadCodes(id) : Promise.resolve(new Map<number, string>()),
   ]);
+  // 不公開名單時只留下隊伍本身給隊員看自己的隊伍，前台不列出
+  const squads = showRoster ? allSquads : [];
   const states = rows.map((r) => toEntryState(r.entry));
 
-  const showRoster = event.publicRoster || options.includeDrafts;
   const roster: RosterEntry[] = showRoster
     ? rows
         .filter((r) => r.entry.status === 'confirmed' || r.entry.status === 'waitlisted')
@@ -179,11 +189,15 @@ export async function getEventDetailBase(id: number, options: { includeDrafts?: 
       formatOptions: event.formatOptions,
       publicRoster: event.publicRoster,
       roster,
+      squads: squads.filter((squad) => squad.members.length > 0 || options.includeDrafts),
       photos,
       coverUrl: logoUrl(event.coverPath),
     },
+    squadCodes: codes,
+    privateSquads: allSquads,
     entries: active.map(({ entry }) => ({
       userId: entry.userId,
+      squadId: entry.squadId,
       id: entry.id,
       life: entry.life,
       status: entry.status,
@@ -196,8 +210,18 @@ export async function getEventDetailBase(id: number, options: { includeDrafts?: 
 
 /** 從共用的賽事資料挑出這位觀眾自己的報名，不再查資料庫 */
 export function withViewer(base: EventDetailBase, viewerUserId: number | null): EventDetail {
-  const myEntries = viewerUserId ? base.entries.filter((e) => e.userId === viewerUserId).map(({ userId: _, ...e }) => e) : [];
-  return { ...base.detail, myEntries };
+  const mine = viewerUserId ? base.entries.filter((e) => e.userId === viewerUserId) : [];
+  const myEntries = mine.map(({ userId: _, squadId: __, ...e }) => e);
+  return { ...base.detail, myEntries, mySquad: mySquad(base, mine) };
+}
+
+function mySquad(base: EventDetailBase, mine: EventDetailBase['entries']): MySquad | null {
+  const entry = mine.find((e) => e.squadId != null);
+  if (!entry) return null;
+  const squad = base.privateSquads.find((s) => s.id === entry.squadId);
+  const joinCode = base.squadCodes.get(entry.squadId!);
+  if (!squad || !joinCode) return null;
+  return { squadId: squad.id, squad, entryId: entry.id, isCaptain: squad.captainEntryId === entry.id, joinCode };
 }
 
 export async function getEventDetail(id: number, viewerUserId: number | null, options: { includeDrafts?: boolean } = {}): Promise<EventDetail> {
@@ -248,6 +272,7 @@ export async function getStaffEventDetail(id: number): Promise<StaffEventDetail>
     reserved: r.entry.reserved,
     finalRank: r.entry.finalRank,
     points: r.entry.points,
+    squadId: r.entry.squadId,
   }));
   const firstRound = await db.select({ player1: matches.player1EntryId, player2: matches.player2EntryId })
     .from(matches).where(and(eq(matches.eventId, id), eq(matches.stage, 'main'), eq(matches.round, 1), eq(matches.bracket, 'main')));
@@ -256,10 +281,17 @@ export async function getStaffEventDetail(id: number): Promise<StaffEventDetail>
   const participantEntries = new Set(
     [...firstRound.flatMap((match) => [match.player1, match.player2]), ...firstHeats.map((lane) => lane.entryId)].filter((entryId) => entryId !== null),
   );
-  const participantCount = new Set(rows.filter((row) => participantEntries.has(row.entry.id)).map((row) => row.entry.userId)).size;
+  // 團體賽籤表上只有各隊的代表報名，同隊已上場的隊員也算
+  const playingSquads = new Set(rows.filter((row) => participantEntries.has(row.entry.id) && row.entry.squadId !== null).map((row) => row.entry.squadId));
+  const playing = (row: (typeof rows)[number]) =>
+    participantEntries.has(row.entry.id) || (row.entry.status === 'confirmed' && playingSquads.has(row.entry.squadId));
+  const participantCount = new Set(rows.filter(playing).map((row) => row.entry.userId)).size;
   const row = await getEventRow(id);
+  const squads = row.format === 'team' ? await listSquads(id, db, { withCodes: true }) : [];
   return {
     ...detail,
+    squads,
+    mySquad: null,
     participantCount,
     pointsRule: normalizePointsRule(row.pointsRule),
     avatarFrameId: row.avatarFrameId,

@@ -22,6 +22,7 @@ export function MatchIdentity({ player, hideBar = false, avatar = 24 }: { player
       <span className={styles.text}>
         <span className={styles.name} title={player.name}>{player.name}</span>
         {player.title && <TitleBadge title={player.title} className={styles.title} />}
+        {player.members && player.members.length > 0 && <span className={styles.members}>{player.members.map((m) => m.name).join('、')}</span>}
       </span>
     </span>
   );

@@ -83,7 +83,7 @@ export async function cancelEntry(entryId: number, actor: { userId?: number; sta
     if (entry.status === 'cancelled') return [];
     await tx
       .update(entries)
-      .set({ status: 'cancelled', cancelledAt: new Date(), checkedInAt: null, reserved: false })
+      .set({ status: 'cancelled', cancelledAt: new Date(), checkedInAt: null, reserved: false, squadId: null })
       .where(eq(entries.id, entryId));
     return applyPromotions(tx, event);
   });

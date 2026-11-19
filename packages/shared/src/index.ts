@@ -1,6 +1,6 @@
 import type { AvatarFrameConfig } from './avatarFrames.js';
 export * from './avatarFrames.js';
-export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats'] as const;
+export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
 /** 賽事的遊戲種類；各遊戲有各自的賽季排行榜 */
@@ -15,7 +15,7 @@ export const GAME_LABELS: Record<Game, string> = {
 
 /** 各遊戲可用的賽制；第一個是預設值 */
 export const GAME_FORMATS: Record<Game, readonly EventFormat[]> = {
-  beyblade: ['single_elimination', 'swiss', 'round_robin'],
+  beyblade: ['single_elimination', 'swiss', 'round_robin', 'team'],
   mini4wd: ['heats'],
   coin: ['single_elimination'],
 };
@@ -25,6 +25,44 @@ export const PLAYABLE_GAMES: readonly Game[] = GAMES;
 
 /** 每場只記勝負、不計得分的遊戲 */
 export const WIN_ONLY_GAMES: readonly Game[] = ['coin'];
+
+/** 用籤表打單淘汰的賽制；團體賽是隊伍之間的單淘汰 */
+export function isEliminationFormat(format: EventFormat): boolean {
+  return format === 'single_elimination' || format === 'team';
+}
+
+/* ---------- 團體賽 ---------- */
+
+export const DEFAULT_TEAM_SIZE = 3;
+export const MIN_TEAM_SIZE = 2;
+export const MAX_TEAM_SIZE = 8;
+
+/** 團體賽的一支隊伍，只屬於這場賽事；選手可以自己建隊、用代碼加入，工作人員也可以現場分隊 */
+export interface EventSquad {
+  id: number;
+  name: string;
+  /** 隊長的報名；隊長離隊後由最早加入的隊員接任。工作人員建立、還沒有隊員的隊伍為 null */
+  captainEntryId: number | null;
+  members: { entryId: number; name: string }[];
+  /** 加入代碼；只在工作人員的賽事資料裡提供 */
+  joinCode?: string;
+}
+
+/** 自己在這場團體賽的隊伍 */
+export interface MySquad {
+  squadId: number;
+  /** 隊伍與隊員；名單不公開時也看得到自己的隊伍 */
+  squad: EventSquad;
+  /** 自己的報名 */
+  entryId: number;
+  isCaptain: boolean;
+  /** 分享給隊友的加入代碼 */
+  joinCode: string;
+}
+
+/** 隊伍代碼：去掉容易看錯的 0、O、1、I */
+export const SQUAD_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const SQUAD_CODE_LENGTH = 6;
 
 /** 列表上顯示的賽制名稱 */
 export function eventFormatLabel(e: { game: Game; format: EventFormat }): string | null {
@@ -127,6 +165,7 @@ export const FORMAT_LABELS: Record<EventFormat, string> = {
   heats: '分組晉級',
   swiss: '瑞士制',
   round_robin: '循環賽',
+  team: '團體賽',
 };
 
 export const STATE_LABELS: Record<EventState, string> = {
@@ -250,6 +289,12 @@ export interface FormatOptions {
   heatSize?: number;
   /** 分組晉級：每組取前幾名進下一輪 */
   heatAdvance?: number;
+  /** 團體賽：每隊幾人 */
+  teamSize?: number;
+  /** 團體賽：隊員各自拿名次積分，計入個人排行榜 */
+  teamIndividualPoints?: boolean;
+  /** 團體賽：隊員的名次積分計入各自所屬戰隊的排行榜 */
+  teamClubPoints?: boolean;
 }
 
 /** 同一人第 2 次以後的報名，名字後面加上「#2」區分 */
@@ -366,6 +411,10 @@ export interface EventDetail extends EventSummary {
   formatOptions: FormatOptions;
   publicRoster: boolean;
   roster: RosterEntry[];
+  /** 團體賽的隊伍；其他賽制或不公開名單時為空 */
+  squads: EventSquad[];
+  /** 自己在這場團體賽的隊伍；沒有隊伍或不是團體賽時為 null */
+  mySquad: MySquad | null;
   /** 自己在這場的報名，依報名先後；買命時會有多筆 */
   myEntries: MyEntry[];
   photos: EventPhoto[];
@@ -422,6 +471,8 @@ export interface MatchPlayer {
   entryId: number;
   name: string;
   teamName: string | null;
+  /** 團體賽：這一方是隊伍，name 為隊名，這裡是出賽隊員 */
+  members?: { entryId: number; name: string }[];
 }
 
 export interface EventBoard {
@@ -849,6 +900,8 @@ export interface StaffEventEntry {
   reserved: boolean;
   finalRank: number | null;
   points: number | null;
+  /** 團體賽所屬隊伍 */
+  squadId: number | null;
 }
 
 export interface StaffEventDetail extends EventDetail {
@@ -875,6 +928,8 @@ export interface CheckInResult {
 export interface ScoreRecord {
   id: number;
   entryId: number;
+  /** 團體賽：實際得分的隊員；entryId 為隊伍那一方 */
+  memberEntryId: number | null;
   finish: FinishType;
   points: number;
   refereeName: string | null;

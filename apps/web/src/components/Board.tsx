@@ -1,5 +1,5 @@
 import { MatchIdentity } from './MatchIdentity';
-import { bracketLabel, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
+import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
@@ -229,7 +229,10 @@ export function Bracket({ matches, matchHref, myEntryIds }: { matches: MatchView
   );
 }
 
-const hasPlayer = (m: MatchView, ids: ReadonlySet<number>) => (m.player1 !== null && ids.has(m.player1.entryId)) || (m.player2 !== null && ids.has(m.player2.entryId));
+/** 團體賽的一方是隊伍，隊員的報名也算在這一方 */
+const sideHas = (p: MatchView['player1'], ids: ReadonlySet<number>) =>
+  p !== null && (ids.has(p.entryId) || (p.members ?? []).some((m) => ids.has(m.entryId)));
+const hasPlayer = (m: MatchView, ids: ReadonlySet<number>) => sideHas(m.player1, ids) || sideHas(m.player2, ids);
 const unfinished = (m: MatchView) => !m.isBye && m.status !== 'done';
 const active = (m: MatchView) => m.status === 'live' || m.status === 'ready';
 
@@ -290,7 +293,9 @@ function RoundTabs({ matches, matchHref, myEntryIds }: { matches: MatchView[]; m
   const myShown = myMatches.some(unfinished) ? myMatches.filter(unfinished) : myMatches.slice(-1);
 
   const q = query.trim().toLowerCase();
-  const found = q ? all.filter((m) => [m.player1, m.player2].some((p) => p?.name.toLowerCase().includes(q))) : [];
+  const found = q
+    ? all.filter((m) => [m.player1, m.player2].some((p) => p && [p.name, ...(p.members ?? []).map((x) => x.name)].some((n) => n.toLowerCase().includes(q))))
+    : [];
   const shown = (q ? found : tab.list).filter((m) => !onlyActive || active(m));
   const card = (m: MatchView, caption?: string) => (
     <li key={m.id}>
@@ -519,7 +524,7 @@ interface BoardProps {
 function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
   if (board.format === 'heats') return <HeatTree heats={board.heats} heatHref={heatHref} />;
   const main = board.matches.filter((m) => m.stage === 'main');
-  if (board.format === 'single_elimination') return <Bracket matches={main} matchHref={matchHref} myEntryIds={myEntryIds} />;
+  if (isEliminationFormat(board.format)) return <Bracket matches={main} matchHref={matchHref} myEntryIds={myEntryIds} />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
   return (
     <div className="stack">
