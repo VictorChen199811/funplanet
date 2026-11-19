@@ -433,6 +433,8 @@ export const missions = pgTable('missions', {
   startsAt: ts('starts_at'),
   endsAt: ts('ends_at'),
   active: boolean('active').notNull().default(true),
+  /** 是否顯示在選手商城的任務列表；不顯示時仍可完成 */
+  listed: boolean('listed').notNull().default(true),
   /** QR 簽章的一部分；重新產生後舊的 QR 失效 */
   qrSecret: text('qr_secret').notNull(),
   createdByStaffId: integer('created_by_staff_id')
@@ -441,6 +443,25 @@ export const missions = pgTable('missions', {
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+/** 一次性 QR 任務的每一張 QR；掃過或作廢後就不能再用 */
+export const missionCodes = pgTable(
+  'mission_codes',
+  {
+    id: serial('id').primaryKey(),
+    missionId: integer('mission_id')
+      .notNull()
+      .references(() => missions.id),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+    claimedByUserId: integer('claimed_by_user_id').references(() => users.id),
+    claimedAt: ts('claimed_at'),
+    voidedAt: ts('voided_at'),
+  },
+  (t) => [index('mission_codes_mission_idx').on(t.missionId, t.id)],
+);
 
 export const products = pgTable('products', {
   avatarFrameId: text('avatar_frame_id').references(() => avatarFrames.id, { onDelete: 'restrict' }),

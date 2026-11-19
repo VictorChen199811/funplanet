@@ -751,12 +751,13 @@ export interface MatchDetail extends MatchView {
 
 /* ---------- 任務與積分商城（點數與賽季積分分開計算） ---------- */
 
-export const MISSION_KINDS = ['event_participation', 'qr_scan'] as const;
+export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use'] as const;
 export type MissionKind = (typeof MISSION_KINDS)[number];
 
 export const MISSION_KIND_LABELS: Record<MissionKind, string> = {
   event_participation: '參加比賽',
   qr_scan: '掃描 QR code',
+  qr_single_use: '一次性 QR code',
 };
 
 /** 各任務類型自己的設定；新增類型時在這裡加一個欄位 */
@@ -765,6 +766,8 @@ export interface MissionConfigs {
   event_participation: { weeklyCap: number | null };
   /** totalLimit：全部玩家合計最多能領幾次，null 表示不限 */
   qr_scan: { totalLimit: number | null };
+  /** 每張 QR 只能用一次；同一人掃不同張可以重複完成，沒有額外設定 */
+  qr_single_use: Record<never, never>;
 }
 export type MissionConfig = MissionConfigs[MissionKind];
 
@@ -783,10 +786,26 @@ export interface MissionView {
 
 export interface StaffMission extends MissionView {
   active: boolean;
+  /** 是否顯示在選手商城的任務列表 */
+  listed: boolean;
   claims: number;
   pointsGranted: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** 一次性 QR 任務的 QR 使用狀況 */
+export interface MissionCodeStats {
+  total: number;
+  claimed: number;
+  unused: number;
+  voided: number;
+}
+
+export interface MissionCodePrint {
+  id: number;
+  url: string;
+  svg: string;
 }
 
 export interface ShopProduct {
@@ -909,4 +928,82 @@ export interface LedgerVerifyResult {
 
 export interface ApiError {
   error: string;
+}
+
+/* ---------- 稽核紀錄 ---------- */
+
+/** 稽核報表的分類；每類對應一組 audit_logs.action */
+export const AUDIT_CATEGORIES = ['season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance'] as const;
+export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
+
+export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
+  'season-points': '賽季積分',
+  'board-points': '排行榜積分',
+  'shop-points': '商城點數',
+  mission: '任務',
+  product: '商品',
+  redemption: '兌換',
+  appearance: '外觀',
+};
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'season.points.adjust': '調整個人賽季積分',
+  'season.team-points.adjust': '調整戰隊賽季積分',
+  'season.board-points.adjust': '調整排行榜積分',
+  'points.adjust': '調整商城點數',
+  'mission.create': '新增任務',
+  'mission.update': '修改任務',
+  'mission.rotate_qr': '重新產生任務 QR',
+  'mission.create_codes': '產生一次性 QR',
+  'mission.void_codes': '作廢一次性 QR',
+  'product.create': '新增商品',
+  'product.update': '修改商品',
+  'redemption.cancel': '取消兌換',
+  'redemption.fulfill': '完成兌換',
+  'avatar-frame.create': '新增頭像框',
+  'avatar-frame.update': '修改頭像框',
+  'avatar-frame.grant': '發放頭像框',
+  'avatar-frame.revoke': '收回頭像框',
+  'avatar-frame.delete': '刪除頭像框',
+  'custom-title.create': '新增稱號',
+  'custom-title.update': '修改稱號',
+  'custom-title.grant': '發放稱號',
+  'custom-title.revoke': '收回稱號',
+  'custom-title.delete': '刪除稱號',
+  'ranking-bar.create': '新增排名條',
+  'ranking-bar.update': '修改排名條',
+  'ranking-bar.grant': '發放排名條',
+  'ranking-bar.revoke': '收回排名條',
+  'ranking-bar.delete': '刪除排名條',
+};
+
+/** 動作屬於哪一類；不認得的動作回傳 null */
+export function auditCategoryOf(action: string): AuditCategory | null {
+  if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
+  if (action === 'season.board-points.adjust') return 'board-points';
+  if (action === 'points.adjust') return 'shop-points';
+  if (action.startsWith('mission.')) return 'mission';
+  if (action.startsWith('product.')) return 'product';
+  if (action.startsWith('redemption.')) return 'redemption';
+  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.')) return 'appearance';
+  return null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  action: string;
+  category: AuditCategory | null;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  staffId: number;
+  staffName: string;
+  createdAt: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
