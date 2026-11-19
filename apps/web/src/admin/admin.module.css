@@ -393,20 +393,40 @@
 }
 
 /* 賽事表單：欄位靠上對齊，整段設定獨占一列。 */
-.main .eventForm {
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
+/* 賽事表單分成幾段，每段各自排版；段內固定兩欄，不跟著工作台的四欄設定 */
+.eventForm {
+  display: grid;
+  gap: var(--space-6, 32px);
 }
 
-.eventForm > *,
 .eventForm :global(.field) {
   min-width: 0;
   align-content: start;
 }
 
-.eventForm > fieldset {
-  grid-column: 1 / -1;
+.eventForm fieldset {
   min-width: 0;
+}
+
+.formSection {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.formSection > :global(.field-hint) {
+  margin: calc(-1 * var(--space-2)) 0 0;
+}
+
+.formSectionTitle {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.main .sectionGrid {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
 }
 
 .pointsEditor {
@@ -463,7 +483,7 @@
 }
 
 @media (min-width: 768px) {
-  .main .eventForm {
+  .main .sectionGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -597,4 +617,12 @@
 
 .recentName {
   font-weight: 600;
+}
+
+.decorationPreview {
+  display: block;
+  max-width: 240px;
+  max-height: 100px;
+  object-fit: contain;
+  margin-top: var(--space-2, 8px);
 }

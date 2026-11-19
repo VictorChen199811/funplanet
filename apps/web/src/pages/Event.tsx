@@ -1,4 +1,4 @@
-import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { DECORATION_KIND_LABELS, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -401,6 +401,12 @@ export function EventPage() {
           <span>{GAME_LABELS[e.game]}</span>
           {eventFormatLabel(e) && <span>{eventFormatLabel(e)}</span>}
           <span>報名費 {formatFee(e.entryFee)}</span>
+          {e.participationPoints > 0 && <span>參賽可得 {e.participationPoints} 點</span>}
+          {e.participationDecoration && (
+            <span>
+              參賽可得{DECORATION_KIND_LABELS[e.participationDecoration.kind]}「{e.participationDecoration.name}」
+            </span>
+          )}
         </div>
         <SeatTrack confirmed={e.confirmed} capacity={e.capacity} waitlisted={e.waitlisted} />
       </header>

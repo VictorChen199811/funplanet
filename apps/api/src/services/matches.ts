@@ -49,7 +49,8 @@ import type { StaffUser } from '../auth/session.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { entriesByIds, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
-import { eventGrantNotices, grantEventMissions } from './rewards.js';
+import { eventGrantNotices, grantEventMissions, grantParticipationPoints, participationNotices } from './rewards.js';
+import { decorationNotices, grantEventDecoration } from './eventDecorations.js';
 import { equippedTitles, grantTitles, titleNotices } from './titles.js';
 import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
@@ -682,6 +683,8 @@ export async function finishEvent(eventId: number) {
     const players = [...new Set(owners.values())];
     const items = [
       ...titleNotices(await grantTitles(tx, players)),
+      ...participationNotices(event, await grantParticipationPoints(tx, event, players)),
+      ...decorationNotices(event, await grantEventDecoration(tx, event, players)),
       ...eventGrantNotices(event, await grantEventMissions(tx, event, players)),
     ];
     await createNotifications(tx, items);

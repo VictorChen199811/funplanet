@@ -393,6 +393,39 @@ export async function grantEventMissions(tx: Tx, event: { id: number; name: stri
   return grants;
 }
 
+/** 完賽結算時呼叫：這場設定的參賽點數，每位選手各發一次（同一人多條命也只發一次） */
+export async function grantParticipationPoints(
+  tx: Tx,
+  event: { id: number; name: string; participationPoints: number },
+  userIds: number[],
+): Promise<EventGrant[]> {
+  const points = event.participationPoints;
+  if (points <= 0) return [];
+  const grants: EventGrant[] = [];
+  for (const userId of [...new Set(userIds)].sort((a, b) => a - b)) {
+    const done = await applyPoints(tx, {
+      userId,
+      delta: points,
+      source: 'event',
+      refKey: `event:${event.id}:user:${userId}`,
+      reason: `參加比賽：${event.name}`,
+      eventId: event.id,
+    });
+    if (done) grants.push({ userId, missionTitle: '參加比賽', points });
+  }
+  return grants;
+}
+
+export function participationNotices(event: { id: number; name: string }, grants: EventGrant[]): NotificationInput[] {
+  return grants.map((g) => ({
+    userId: g.userId,
+    title: '獲得點數',
+    body: `參加「${event.name}」，獲得 ${g.points} 點，可以到積分商城兌換商品。`,
+    eventId: null,
+    url: '/shop',
+  }));
+}
+
 export function eventGrantNotices(event: { id: number; name: string }, grants: EventGrant[]): NotificationInput[] {
   const byUser = new Map<number, number>();
   for (const g of grants) byUser.set(g.userId, (byUser.get(g.userId) ?? 0) + g.points);
