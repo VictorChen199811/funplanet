@@ -702,6 +702,26 @@ export interface PlayerProfile {
   equippedFrameId: string | null;
   /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
   rankingBar: RankingBarImage | null;
+  /** 目前賽季；沒有任何賽季時為 null */
+  currentSeasonId: number | null;
+  /** 每個有成績的賽季 × 遊戲一筆，新賽季在前；名次與積分和該賽季排行榜一致 */
+  seasonRecords: PlayerSeasonRecord[];
+}
+
+export interface PlayerSeasonRecord {
+  seasonId: number;
+  seasonName: string;
+  game: Game;
+  /** 該賽季該遊戲的個人排名；0 為特別展示 */
+  rank: number;
+  points: number;
+  champions: number;
+  runnersUp: number;
+  thirds: number;
+  /** 參加並取得名次的賽事場數，不含積分調整 */
+  events: number;
+  /** 各場成績與積分調整，新的在前 */
+  records: RankingRecord[];
 }
 
 export interface TeamRanking {

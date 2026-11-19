@@ -9,6 +9,7 @@ import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
 import { useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
+import { PlayerRecordTabs } from './PlayerRecords';
 import styles from './Player.module.css';
 
 export function PlayerPage() {
@@ -48,6 +49,8 @@ export function PlayerPage() {
         <h2 className="section-title">自我介紹</h2>
         {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手什麼都沒有留下。</p>}
       </section>
+      {/* 舊版 API 沒有戰績欄位時當作沒有紀錄，頁面不會壞 */}
+      <PlayerRecordTabs rows={p.seasonRecords ?? []} currentSeasonId={p.currentSeasonId ?? null} />
     </div>
   );
 }

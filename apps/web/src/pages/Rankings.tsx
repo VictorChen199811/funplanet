@@ -35,6 +35,7 @@ export function Rung({
   name,
   decoration,
   sub,
+  medals,
   points,
   href,
   detail,
@@ -50,6 +51,8 @@ export function Rung({
   /** 裝飾稱號圖片牌；一般在名字下方自成一行，等高的榜則放在頭像正下方 */
   decoration?: ReactNode;
   sub: ReactNode;
+  /** 冠亞季軍次數，排在戰隊下方自成一行 */
+  medals?: ReactNode;
   points: number;
   href?: string;
   detail?: ReactNode;
@@ -64,12 +67,14 @@ export function Rung({
   const [open, setOpen] = useState(false);
   const body = (
     <>
-      <span className={`${styles.rank} num`}>{rank}</span>
+      {/* 第 0 名是特別展示，不顯示名次數字；欄位保留，頭像才會和其他列對齊 */}
+      <span className={`${styles.rank} num`}>{rank === 0 ? null : rank}</span>
       {avatar}
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
         {decoration && !uniform && <span className={styles.decoration}>{decoration}</span>}
         {sub && <span className={styles.sub}>{sub}</span>}
+        {medals && <span className={`${styles.sub} ${styles.medals}`}>{medals}</span>}
       </span>
       <span className={`${styles.points} num`}>
         {points}
@@ -99,16 +104,15 @@ export function Rung({
   );
 }
 
-function playerSub(p: PlayerRanking) {
+function playerMedals(p: PlayerRanking) {
   const medals = [
     p.champions > 0 ? { label: '冠軍', emoji: '🥇', count: p.champions, tone: styles.gold } : null,
     p.runnersUp > 0 ? { label: '亞軍', emoji: '🥈', count: p.runnersUp, tone: styles.silver } : null,
     p.thirds > 0 ? { label: '季軍', emoji: '🥉', count: p.thirds, tone: styles.bronze } : null,
   ].filter((medal) => medal !== null);
-  if (!p.teamName && medals.length === 0) return null;
+  if (medals.length === 0) return null;
   return (
     <>
-      {p.teamName && <span className={styles.team}>{p.teamName}</span>}
       {medals.map((medal) => (
         <span key={medal.label} className={medal.tone} aria-label={`${medal.label} ${medal.count} 次`}>
           <span aria-hidden="true">{medal.emoji}</span> <span className="num" aria-hidden="true">{medal.count}</span>
@@ -139,7 +143,8 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
           name={<PlayerName player={p} yours={p.userId === mineId} />}
           decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
           points={p.points}
-          sub={playerSub(p)}
+          sub={p.teamName ? <span className={styles.team}>{p.teamName}</span> : null}
+          medals={playerMedals(p)}
           href={`/players/${p.userId}`}
           bar={p.rankingBar}
           foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
