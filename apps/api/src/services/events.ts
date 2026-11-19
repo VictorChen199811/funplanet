@@ -4,6 +4,7 @@ import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, eventPhotos, events, heatLanes, heats, matches, teams, users } from '../db/schema.js';
 import { wornCustomFrameIds } from './avatarFrames.js';
+import { eventDecoration } from './eventDecorations.js';
 import { currentSeason, logoUrl } from './config.js';
 import { avatarOf } from './members.js';
 import { wornRankingBars } from './rankingBars.js';
@@ -33,6 +34,7 @@ function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; ch
     format: row.format,
     capacity: row.capacity,
     entryFee: row.entryFee,
+    participationPoints: row.participationPoints,
     confirmed: c.confirmed,
     waitlisted: c.waitlisted,
     checkedIn: c.checkedIn,
@@ -149,10 +151,11 @@ export async function getEventDetailBase(id: number, options: { includeDrafts?: 
   if (event.state === 'draft' && !options.includeDrafts) throw notFound('找不到這場賽事');
   const showRoster = event.publicRoster || options.includeDrafts;
   const team = event.format === 'team';
-  const [summary, rows, photos, allSquads, codes] = await Promise.all([
+  const [summary, rows, photos, participationDecoration, allSquads, codes] = await Promise.all([
     getEventSummary(id),
     eventEntries(id),
     listEventPhotos(id),
+    eventDecoration(event),
     team ? listSquads(id) : Promise.resolve([]),
     team ? squadCodes(id) : Promise.resolve(new Map<number, string>()),
   ]);
@@ -180,6 +183,7 @@ export async function getEventDetailBase(id: number, options: { includeDrafts?: 
   return {
     detail: {
       ...summary,
+      participationDecoration,
       description: event.description,
       prizes: event.prizes.flatMap((prize) => (prize.name ? [{ name: prize.name }] : [])),
       formatOptions: event.formatOptions,
@@ -284,7 +288,17 @@ export async function getStaffEventDetail(id: number): Promise<StaffEventDetail>
   const participantCount = new Set(rows.filter(playing).map((row) => row.entry.userId)).size;
   const row = await getEventRow(id);
   const squads = row.format === 'team' ? await listSquads(id, db, { withCodes: true }) : [];
-  return { ...detail, squads, mySquad: null, participantCount, pointsRule: normalizePointsRule(row.pointsRule), entries: list };
+  return {
+    ...detail,
+    squads,
+    mySquad: null,
+    participantCount,
+    pointsRule: normalizePointsRule(row.pointsRule),
+    avatarFrameId: row.avatarFrameId,
+    customTitleId: row.customTitleId,
+    rankingBarId: row.rankingBarId,
+    entries: list,
+  };
 }
 
 export async function lockEvent(tx: Executor, id: number): Promise<EventRow> {

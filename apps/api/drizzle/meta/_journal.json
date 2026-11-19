@@ -262,6 +262,20 @@
       "breakpoints": true
     },
     {
+      "idx": 37,
+      "version": "7",
+      "when": 1794130000000,
+      "tag": "0037_event_participation_points",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1794140000000,
+      "tag": "0038_event_decoration",
+      "breakpoints": true
+    },
+    {
       "idx": 39,
       "version": "7",
       "when": 1794150000000,

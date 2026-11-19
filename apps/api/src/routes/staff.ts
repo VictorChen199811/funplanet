@@ -30,6 +30,7 @@ import {
   undoCheckIn,
   updateCapacity,
 } from '../services/entries.js';
+import { assertEventDecoration } from '../services/eventDecorations.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addScore,
@@ -235,6 +236,10 @@ const eventSchema = z.object({
     .transform((v) => new Date(v)),
   capacity: z.number().int().min(2).max(256),
   entryFee: z.number().int().min(0).max(100000),
+  participationPoints: z.number().int().min(0, '參賽點數不能是負數').max(10000, '參賽點數最多 10000').default(0),
+  avatarFrameId: z.string().trim().min(1).max(200).nullable().default(null),
+  customTitleId: z.string().trim().min(1).max(200).nullable().default(null),
+  rankingBarId: z.string().trim().min(1).max(200).nullable().default(null),
   prizes: z
     .array(
       z.object({
@@ -274,6 +279,7 @@ staffRouter.post(
     assertHeatOptions(body.format, body.formatOptions);
     assertTeamOptions(body.format, body.formatOptions);
     assertBuyBack(body.format, body.formatOptions);
+    await assertEventDecoration(db, body);
     const site = await siteVenue();
     if (!site) throw badRequest('尚未設定場地');
     const [created] = await db
@@ -315,6 +321,15 @@ staffRouter.patch(
     assertHeatOptions(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     assertTeamOptions(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     assertBuyBack(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
+    // 只送其中一個欄位時，其餘沿用原本設定；沒換裝飾就不重新檢查，避免裝飾停用後連其他欄位都存不了
+    const decoration = {
+      avatarFrameId: body.avatarFrameId === undefined ? event.avatarFrameId : body.avatarFrameId,
+      customTitleId: body.customTitleId === undefined ? event.customTitleId : body.customTitleId,
+      rankingBarId: body.rankingBarId === undefined ? event.rankingBarId : body.rankingBarId,
+    };
+    const decorationChanged =
+      decoration.avatarFrameId !== event.avatarFrameId || decoration.customTitleId !== event.customTitleId || decoration.rankingBarId !== event.rankingBarId;
+    if (decorationChanged) await assertEventDecoration(db, decoration);
     const { capacity, venueId: _venueId, ...rest } = body;
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
     if (capacity !== undefined && capacity !== event.capacity) await updateCapacity(id, capacity);

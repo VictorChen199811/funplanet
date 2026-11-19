@@ -1,4 +1,4 @@
-import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { DECORATION_KIND_LABELS, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -414,6 +414,12 @@ export function EventPage() {
           <span>{GAME_LABELS[e.game]}</span>
           {eventFormatLabel(e) && <span>{eventFormatLabel(e)}</span>}
           <span>報名費 {formatFee(e.entryFee)}</span>
+          {e.participationPoints > 0 && <span>參賽可得 {e.participationPoints} 點</span>}
+          {e.participationDecoration && (
+            <span>
+              參賽可得{DECORATION_KIND_LABELS[e.participationDecoration.kind]}「{e.participationDecoration.name}」
+            </span>
+          )}
         </div>
         <SeatTrack confirmed={e.confirmed} capacity={e.capacity} waitlisted={e.waitlisted} />
       </header>
@@ -421,7 +427,13 @@ export function EventPage() {
       {live && (
         <div className={styles.now} aria-live="polite" aria-label="場上比分">
           <div className={liveStyles.band}>
-            <LiveCourts matches={board.data?.matches ?? []} heats={board.data?.heats} loading={!board.data && board.loading} winOnly={WIN_ONLY_GAMES.includes(e.game)} />
+            <LiveCourts
+              matches={board.data?.matches ?? []}
+              heats={board.data?.heats}
+              loading={!board.data && board.loading}
+              winOnly={WIN_ONLY_GAMES.includes(e.game)}
+              layout="row"
+            />
           </div>
         </div>
       )}
@@ -438,7 +450,13 @@ export function EventPage() {
             </h2>
             <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>
           </div>
-          {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+          {board.data ? (
+            <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} />
+          ) : board.error ? (
+            <ErrorNote message={board.error} />
+          ) : (
+            <Loading label="正在載入賽程" />
+          )}
         </section>
       )}
 
@@ -470,7 +488,7 @@ export function EventPage() {
       {e.state === 'finished' && (
         <details className={`section ${styles.board}`}>
           <summary className="section-title">賽程結果</summary>
-          {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+          {board.data ? <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
         </details>
       )}
 

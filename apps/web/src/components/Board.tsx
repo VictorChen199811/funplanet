@@ -1,11 +1,20 @@
 import { MatchIdentity } from './MatchIdentity';
 import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
-import { createContext, useContext, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import styles from './Board.module.css';
 
 export function roundLabel(matchCount: number, round: number): string {
-  const names: Record<number, string> = { 1: '決賽', 2: '準決賽', 4: '八強', 8: '十六強', 16: '三十二強', 32: '六十四強' };
+  const names: Record<number, string> = {
+    1: '決賽',
+    2: '準決賽',
+    4: '八強',
+    8: '十六強',
+    16: '三十二強',
+    32: '六十四強',
+    64: '一二八強',
+    128: '二五六強',
+  };
   return names[matchCount] ?? `第 ${round} 輪`;
 }
 
@@ -196,7 +205,169 @@ function Placements({ matches, matchHref }: { matches: MatchView[]; matchHref?: 
   );
 }
 
-export function Bracket({ matches, matchHref }: { matches: MatchView[]; matchHref?: MatchHref }) {
+/** 第一輪達到這麼多場（64 人以上）時，樹狀圖會長到好幾個畫面，改成依輪次分頁 */
+const LARGE_FIRST_ROUND = 32;
+
+export function Bracket({ matches, matchHref, myEntryIds }: { matches: MatchView[]; matchHref?: MatchHref; myEntryIds?: number[] }) {
+  const [tree, setTree] = useState(false);
+  const firstRound = matches.filter((m) => m.bracket === 'main' && m.round === 1).length;
+  if (firstRound < LARGE_FIRST_ROUND) return <BracketTree matches={matches} matchHref={matchHref} />;
+  return (
+    <div className="stack">
+      <div className={styles.viewSwitch}>
+        <button type="button" className="btn btn-outline btn-small" onClick={() => setTree((t) => !t)}>
+          {tree ? '改為依輪次查看' : '顯示完整樹狀圖'}
+        </button>
+      </div>
+      {/* 切去看樹狀圖時只隱藏，回來時選的輪次與搜尋字還在 */}
+      <div className="stack" hidden={tree}>
+        <RoundTabs matches={matches} matchHref={matchHref} myEntryIds={myEntryIds ?? []} />
+        <Placements matches={matches} matchHref={matchHref} />
+      </div>
+      {tree && <BracketTree matches={matches} matchHref={matchHref} />}
+    </div>
+  );
+}
+
+/** 團體賽的一方是隊伍，隊員的報名也算在這一方 */
+const sideHas = (p: MatchView['player1'], ids: ReadonlySet<number>) =>
+  p !== null && (ids.has(p.entryId) || (p.members ?? []).some((m) => ids.has(m.entryId)));
+const hasPlayer = (m: MatchView, ids: ReadonlySet<number>) => sideHas(m.player1, ids) || sideHas(m.player2, ids);
+const unfinished = (m: MatchView) => !m.isBye && m.status !== 'done';
+const active = (m: MatchView) => m.status === 'live' || m.status === 'ready';
+
+interface RoundTab {
+  key: string;
+  label: string;
+  list: MatchView[];
+}
+
+/** 大型單淘汰：一次看一輪，加上自己的場次、搜尋選手、只看進行中與待開打 */
+function RoundTabs({ matches, matchHref, myEntryIds }: { matches: MatchView[]; matchHref?: MatchHref; myEntryIds: number[] }) {
+  const main = matches.filter((m) => m.bracket === 'main');
+  const rounds = [...new Set(main.map((m) => m.round))].sort((a, b) => a - b);
+  const finalRound = rounds[rounds.length - 1];
+  const third = matches.find((m) => m.bracket === 'p3-4');
+  const tabs: RoundTab[] = rounds.map((round) => {
+    const list = main.filter((m) => m.round === round).sort((a, b) => a.slot - b.slot);
+    return { key: `r${round}`, label: roundLabel(list.length, round), list };
+  });
+  if (third) tabs.push({ key: 'p3-4', label: '季軍賽', list: [third] });
+  const labelOf = new Map(tabs.flatMap((t) => t.list.map((m) => [m.id, t.label] as const)));
+
+  // 沒手動選輪次時跟著賽事走：停在最早還有場次沒打完的那一輪
+  const [picked, setPicked] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [onlyActive, setOnlyActive] = useState(false);
+  const current = tabs.find((t) => t.list.some(unfinished)) ?? tabs[tabs.length - 1]!;
+  const tab = tabs.find((t) => t.key === picked) ?? current;
+
+  const tabList = useRef<HTMLDivElement>(null);
+  // 頁籤列放不下時左右淡出，提示還能滑；滑到底的那一側就不淡出
+  const [fade, setFade] = useState<{ start: boolean; end: boolean }>({ start: false, end: false });
+  const updateFade = () => {
+    const box = tabList.current;
+    if (!box) return;
+    const start = box.scrollLeft > 1;
+    const end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+    setFade((f) => (f.start === start && f.end === end ? f : { start, end }));
+  };
+  useLayoutEffect(() => {
+    // 手機上頁籤會橫向捲動；把選中的那一個捲到中間（只捲頁籤列，不動整頁）
+    const box = tabList.current;
+    const selected = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (box && selected) box.scrollLeft = selected.offsetLeft - box.clientWidth / 2 + selected.offsetWidth / 2;
+    updateFade();
+  }, [tab.key, query]);
+  useLayoutEffect(() => {
+    const box = tabList.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateFade);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [query]);
+
+  const all = tabs.flatMap((t) => t.list);
+  const mine = new Set(myEntryIds);
+  const myMatches = all.filter((m) => !m.isBye && hasPlayer(m, mine));
+  const myShown = myMatches.some(unfinished) ? myMatches.filter(unfinished) : myMatches.slice(-1);
+
+  const q = query.trim().toLowerCase();
+  const found = q
+    ? all.filter((m) => [m.player1, m.player2].some((p) => p && [p.name, ...(p.members ?? []).map((x) => x.name)].some((n) => n.toLowerCase().includes(q))))
+    : [];
+  const shown = (q ? found : tab.list).filter((m) => !onlyActive || active(m));
+  const card = (m: MatchView, caption?: string) => (
+    <li key={m.id}>
+      {caption && <span className={styles.cardCaption}>{caption}</span>}
+      <MatchCard match={m} href={matchHref?.(m)} final={m.bracket === 'main' && m.round === finalRound} />
+    </li>
+  );
+
+  return (
+    <div className="stack">
+      {myShown.length > 0 && (
+        <section className={styles.rounds} aria-labelledby="my-matches">
+          <div>
+            <h3 id="my-matches" className={styles.roundTitle}>
+              我的場次
+            </h3>
+            <ul className={styles.grid}>{myShown.map((m) => card(m, labelOf.get(m.id)))}</ul>
+          </div>
+        </section>
+      )}
+
+      <div className={styles.finder}>
+        <input
+          className="input"
+          type="search"
+          value={query}
+          placeholder="搜尋選手"
+          aria-label="搜尋選手"
+          autoComplete="off"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button type="button" className={styles.onlyActive} aria-pressed={onlyActive} onClick={() => setOnlyActive((v) => !v)}>
+          <span className={styles.onlyActiveDot} aria-hidden="true" />
+          只看進行中／待開打
+        </button>
+      </div>
+
+      {!q && (
+        <div
+          className={styles.roundTabs}
+          data-fade-start={fade.start || undefined}
+          data-fade-end={fade.end || undefined}
+          role="tablist"
+          aria-label="輪次"
+          ref={tabList}
+          onScroll={updateFade}
+        >
+          {tabs.map((t) => (
+            <button key={t.key} type="button" role="tab" className={styles.roundTab} aria-selected={t.key === tab.key} onClick={() => setPicked(t.key)}>
+              {t.list.some((m) => m.status === 'live') && <span className={styles.tabLive} title="有場次進行中" aria-label="有場次進行中" />}
+              {t.label}
+              <span className={`${styles.tabCount} num`}>{t.list.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* 空狀態放在縮放範圍外，賽程縮小時提示文字不會跟著變小 */}
+      {shown.length === 0 ? (
+        <p className="muted">{q ? `找不到「${query.trim()}」的場次。` : onlyActive ? '這一輪目前沒有進行中或待開打的場次。' : '這一輪還沒有場次。'}</p>
+      ) : (
+        <div className={styles.rounds}>
+          <ul className={styles.grid} aria-label={q ? '搜尋結果' : tab.label}>
+            {shown.map((m) => card(m, q ? labelOf.get(m.id) : undefined))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BracketTree({ matches, matchHref }: { matches: MatchView[]; matchHref?: MatchHref }) {
   const main = matches.filter((m) => m.bracket === 'main');
   const rounds = [...new Set(main.map((m) => m.round))].sort((a, b) => a - b);
   const third = matches.find((m) => m.bracket === 'p3-4');
@@ -342,17 +513,25 @@ function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (update: (pr
   );
 }
 
-function BoardContent({ board, matchHref, heatHref }: { board: EventBoard; matchHref?: MatchHref; heatHref?: HeatHref }) {
+interface BoardProps {
+  board: EventBoard;
+  matchHref?: MatchHref;
+  heatHref?: HeatHref;
+  /** 看賽程的選手自己的報名，用來在大型賽程裡列出「我的場次」 */
+  myEntryIds?: number[];
+}
+
+function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
   if (board.format === 'heats') return <HeatTree heats={board.heats} heatHref={heatHref} />;
   const main = board.matches.filter((m) => m.stage === 'main');
-  if (isEliminationFormat(board.format)) return <Bracket matches={main} matchHref={matchHref} />;
+  if (isEliminationFormat(board.format)) return <Bracket matches={main} matchHref={matchHref} myEntryIds={myEntryIds} />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
   return (
     <div className="stack">
       {playoff.length > 0 && (
         <section className="stack">
           <h3 className={styles.roundTitle}>決賽圈</h3>
-          <Bracket matches={playoff} matchHref={matchHref} />
+          <Bracket matches={playoff} matchHref={matchHref} myEntryIds={myEntryIds} />
         </section>
       )}
       <Standings board={board} />
@@ -361,14 +540,14 @@ function BoardContent({ board, matchHref, heatHref }: { board: EventBoard; match
   );
 }
 
-export function BoardView({ board, matchHref, heatHref }: { board: EventBoard; matchHref?: MatchHref; heatHref?: HeatHref }) {
+export function BoardView({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
   const [zoom, setZoom] = useBoardZoom();
   if (board.matches.length === 0 && board.heats.length === 0) return <p className="muted">尚未產生賽程。</p>;
   return (
     <WinOnly.Provider value={WIN_ONLY_GAMES.includes(board.game)}>
       <div className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
         <ZoomControls zoom={zoom} onChange={setZoom} />
-        <BoardContent board={board} matchHref={matchHref} heatHref={heatHref} />
+        <BoardContent board={board} matchHref={matchHref} heatHref={heatHref} myEntryIds={myEntryIds} />
       </div>
     </WinOnly.Provider>
   );

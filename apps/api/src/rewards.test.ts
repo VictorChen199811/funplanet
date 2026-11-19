@@ -69,7 +69,7 @@ async function product(admin: Agent, values: Record<string, unknown> = {}) {
 }
 
 /** 4 人單淘汰，跑完並結算 */
-async function playEvent(admin: Agent, players: Agent[], startsAt = new Date()) {
+async function playEvent(admin: Agent, players: Agent[], startsAt = new Date(), participationPoints = 0, extra: Partial<typeof events.$inferInsert> = {}) {
   const [event] = await db
     .insert(events)
     .values({
@@ -78,6 +78,8 @@ async function playEvent(admin: Agent, players: Agent[], startsAt = new Date()) 
       startsAt,
       capacity: players.length,
       state: 'registration',
+      participationPoints,
+      ...extra,
       formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin: 3, placings: null, playoffSize: null, maxEntries: 1 },
     })
     .returning();
@@ -294,6 +296,93 @@ describe('參賽任務', () => {
 
     const notes = await players[0]!.get('/api/members/notifications').expect(200);
     expect(notes.body.filter((n: { title: string }) => n.title === '獲得點數')).toHaveLength(2);
+  });
+});
+
+describe('參賽點數', () => {
+  it('完賽結算時每位選手各發一次，和參賽任務分開計算，並寫入帳本', async () => {
+    const admin = await staff('admin');
+    await admin
+      .post('/api/staff/missions')
+      .send({ kind: 'event_participation', title: '參加比賽', points: 3, config: { weeklyCap: null } })
+      .expect(201);
+    const players = await Promise.all(['A', 'B', 'C', 'D'].map(member));
+    const eventId = await playEvent(admin, players, new Date(), 7);
+    expect(await Promise.all(players.map(balance))).toEqual([10, 10, 10, 10]);
+
+    const rows = await db.select().from(pointLedger).where(eq(pointLedger.source, 'event'));
+    expect(rows).toHaveLength(4);
+    expect(rows.every((r) => r.delta === 7 && r.eventId === eventId)).toBe(true);
+    const notes = await players[0]!.get('/api/members/notifications').expect(200);
+    expect(notes.body.filter((n: { title: string }) => n.title === '獲得點數')).toHaveLength(2);
+
+    const detail = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(detail.body.participationPoints).toBe(7);
+  });
+
+  it('後台建立、修改賽事時可以設定參賽點數，不能是負數', async () => {
+    const admin = await staff('admin');
+    const base = { name: '點數賽', venueId: 'taipei', seasonId: null, startsAt: new Date().toISOString(), capacity: 8, entryFee: 0, format: 'single_elimination', formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 } };
+    const created = await admin.post('/api/staff/events').send({ ...base, participationPoints: 5 }).expect(201);
+    expect(created.body.participationPoints).toBe(5);
+    const fallback = await admin.post('/api/staff/events').send(base).expect(201);
+    expect(fallback.body.participationPoints).toBe(0);
+    await admin.post('/api/staff/events').send({ ...base, participationPoints: -1 }).expect(400);
+    const updated = await admin.patch(`/api/staff/events/${created.body.id}`).send({ participationPoints: 12 }).expect(200);
+    expect(updated.body.participationPoints).toBe(12);
+  });
+});
+
+describe('參賽裝飾', () => {
+  it('完賽結算時發給還沒有的選手，不自動套用，並發通知', async () => {
+    const admin = await staff('admin');
+    const barId = `event-bar-${Date.now()}`;
+    await db.insert(rankingBars).values({ id: barId, name: '週末賽姓名條', staticPath: 'event-bar.png' });
+    const players = await Promise.all(['A', 'B', 'C', 'D'].map(member));
+    const ids = await Promise.all(players.map(async (p) => (await p.get('/api/members/me').expect(200)).body.id as number));
+    // A 已經有這條姓名條，不會重複取得也不會收到通知
+    await db.insert(userRankingBars).values({ userId: ids[0]!, barId });
+
+    const eventId = await playEvent(admin, players, new Date(), 0, { rankingBarId: barId });
+    const owners = await db.select().from(userRankingBars).where(eq(userRankingBars.barId, barId));
+    expect(owners.map((o) => o.userId).sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
+    const worn = await db.select({ bar: users.equippedRankingBarId }).from(users);
+    expect(worn.every((u) => u.bar === null)).toBe(true);
+
+    const noteTitles = async (p: Agent) => ((await p.get('/api/members/notifications').expect(200)).body as { title: string }[]).map((n) => n.title);
+    expect(await noteTitles(players[0]!)).not.toContain('獲得裝飾');
+    expect(await noteTitles(players[1]!)).toContain('獲得裝飾');
+
+    const detail = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(detail.body.participationDecoration).toEqual({ kind: 'rankingBar', id: barId, name: '週末賽姓名條', staticUrl: '/uploads/event-bar.png' });
+  });
+
+  it('後台只能設定一個已啟用的裝飾；裝飾停用後仍能修改其他欄位', async () => {
+    const admin = await staff('admin');
+    const titleId = `event-title-${Date.now()}`;
+    const barId = `event-bar2-${Date.now()}`;
+    await db.insert(customTitles).values({ id: titleId, name: '參賽稱號', staticPath: 'event-title.png' });
+    await db.insert(rankingBars).values({ id: barId, name: '停用姓名條', staticPath: 'off.png', enabled: false });
+    const base = {
+      name: '裝飾賽',
+      venueId: 'taipei',
+      seasonId: null,
+      startsAt: new Date().toISOString(),
+      capacity: 8,
+      entryFee: 0,
+      format: 'single_elimination',
+      formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 },
+    };
+    await admin.post('/api/staff/events').send({ ...base, customTitleId: titleId, rankingBarId: barId }).expect(400);
+    await admin.post('/api/staff/events').send({ ...base, rankingBarId: barId }).expect(400);
+    const created = await admin.post('/api/staff/events').send({ ...base, customTitleId: titleId }).expect(201);
+    expect(created.body).toMatchObject({ customTitleId: titleId, participationDecoration: { kind: 'customTitle', name: '參賽稱號' } });
+
+    await db.update(customTitles).set({ enabled: false }).where(eq(customTitles.id, titleId));
+    const renamed = await admin.patch(`/api/staff/events/${created.body.id}`).send({ name: '改名', customTitleId: titleId, avatarFrameId: null, rankingBarId: null }).expect(200);
+    expect(renamed.body).toMatchObject({ name: '改名', customTitleId: titleId, participationDecoration: null });
+    const cleared = await admin.patch(`/api/staff/events/${created.body.id}`).send({ customTitleId: null }).expect(200);
+    expect(cleared.body.customTitleId).toBeNull();
   });
 });
 

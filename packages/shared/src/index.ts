@@ -344,6 +344,8 @@ export interface EventSummary {
   format: EventFormat;
   capacity: number;
   entryFee: number;
+  /** 完賽後每位參賽選手可獲得的商城點數；0 表示不發 */
+  participationPoints: number;
   confirmed: number;
   waitlisted: number;
   checkedIn: number;
@@ -385,7 +387,25 @@ export function prizePlace(index: number): string {
   return `第${words}名`;
 }
 
+export type DecorationKind = 'avatarFrame' | 'customTitle' | 'rankingBar';
+
+export const DECORATION_KIND_LABELS: Record<DecorationKind, string> = {
+  avatarFrame: '頭像框',
+  customTitle: '稱號',
+  rankingBar: '姓名條',
+};
+
+/** 參加這場比賽可以拿到的裝飾 */
+export interface EventDecoration {
+  kind: DecorationKind;
+  id: string;
+  name: string;
+  staticUrl: string;
+}
+
 export interface EventDetail extends EventSummary {
+  /** 完賽後每位參賽選手可獲得的裝飾；沒設定或裝飾已停用時為 null */
+  participationDecoration: EventDecoration | null;
   description: string;
   prizes: EventPrize[];
   formatOptions: FormatOptions;
@@ -888,6 +908,10 @@ export interface StaffEventDetail extends EventDetail {
   /** 已排入賽程的實際人數，同一人的多次報名只計一次 */
   participantCount: number;
   pointsRule: { bands: { maxParticipants: number | null; table: number[] }[] };
+  /** 參賽裝飾的原始設定；裝飾停用時 participationDecoration 為 null，這裡仍保留 id */
+  avatarFrameId: string | null;
+  customTitleId: string | null;
+  rankingBarId: string | null;
   entries: StaffEventEntry[];
 }
 
@@ -1037,11 +1061,12 @@ export interface StaffRedemption extends Redemption {
   cancelledByName: string | null;
 }
 
-export const POINT_SOURCES = ['mission', 'redemption', 'refund', 'adjust'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   mission: '任務',
+  event: '參加比賽',
   redemption: '兌換',
   refund: '退點',
   adjust: '手動調整',

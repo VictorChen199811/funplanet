@@ -275,6 +275,151 @@ a.cardFinal:hover {
   gap: calc(var(--space-5) * var(--board-scale, 1));
 }
 
+/* 大型單淘汰：依輪次分頁 */
+.viewSwitch {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.finder :global(.input) {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+/* 輪次與篩選都用膠囊按鈕；選中時反白（前台深色主題 --ink 是亮色、--paper 是底色，後台反過來，兩邊都對比清楚） */
+.roundTab,
+.onlyActive {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--hull, #fff);
+  color: var(--gray);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.roundTab:hover,
+.onlyActive:hover {
+  color: var(--text);
+  border-color: var(--gray);
+}
+
+.roundTab:focus-visible,
+.onlyActive:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.roundTab[aria-selected='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.onlyActive {
+  min-height: 44px;
+}
+
+.onlyActiveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.onlyActive[aria-pressed='true'] {
+  border-color: var(--live);
+  color: var(--text);
+}
+
+.onlyActive[aria-pressed='true'] .onlyActiveDot {
+  border-color: var(--live);
+  background: var(--live);
+}
+
+.roundTabs {
+  display: flex;
+  gap: var(--space-2);
+  /* 留一點邊讓焦點框不被裁掉（上下的留白也剛好隔開下方卡片） */
+  padding: 4px 2px;
+  margin: 0 -2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+.roundTabs::-webkit-scrollbar {
+  display: none;
+}
+
+.roundTabs[data-fade-start] {
+  mask-image: linear-gradient(to right, transparent, #000 32px);
+}
+
+.roundTabs[data-fade-end] {
+  mask-image: linear-gradient(to left, transparent, #000 32px);
+}
+
+.roundTabs[data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+
+.tabCount {
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--wash);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+  color: inherit;
+}
+
+.roundTab[aria-selected='true'] .tabCount {
+  /* 反白時用半透明底，數字仍看得出來是附屬資訊 */
+  background: color-mix(in srgb, var(--paper) 18%, transparent);
+}
+
+.tabLive {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabLive {
+    animation: none;
+  }
+}
+
+.cardCaption {
+  display: block;
+  margin-bottom: calc(var(--space-1) * var(--board-scale, 1));
+  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  color: var(--gray);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(14rem * var(--board-scale, 1))), 1fr));
