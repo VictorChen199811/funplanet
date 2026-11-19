@@ -4,6 +4,7 @@ import { Avatar } from '../components/Avatar';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
+import { RankingBarEffect } from '../components/RankingBarEffect';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
 import { useResource } from '../lib/hooks';
@@ -23,6 +24,7 @@ export function PlayerPage() {
       <Link to="/rankings" className={styles.back}>
         回到排名
       </Link>
+      {p.rankingBar && <RankingBarEffect bar={p.rankingBar} className={styles.banner} />}
       <header className={styles.identity}>
         <Avatar src={p.avatarUrl} name={p.name} size={96} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
         <div>

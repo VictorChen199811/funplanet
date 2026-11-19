@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { teamRankingBar } from '../components/teamRankingBars';
+import { RankingBarEffect } from '../components/RankingBarEffect';
 import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
@@ -25,21 +26,6 @@ function InstagramLink({ handle }: { handle: string }) {
       <InstagramMark className={styles.igIcon} />
       <span>@{handle}</span>
     </a>
-  );
-}
-
-function RankingBarEffect({ bar }: { bar: RankingBarImage }) {
-  return (
-    <picture className={styles.effect} aria-hidden="true">
-      {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
-      <img
-        src={bar.animatedUrl ?? bar.staticUrl}
-        alt=""
-        onError={(event) => {
-          if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
-        }}
-      />
-    </picture>
   );
 }
 
@@ -87,7 +73,7 @@ export function Rung({
   return (
     <li className={`${rank === 1 ? styles.first : rank === 2 ? styles.second : rank === 3 ? styles.third : styles.rung} ${className}`}>
       <div className={[styles.plate, bar && styles.onBar, uniform && styles.uniform].filter(Boolean).join(' ')}>
-        {bar && <RankingBarEffect bar={bar} />}
+        {bar && <RankingBarEffect bar={bar} className={styles.effect} />}
         {href ? (
           <Link to={href} className={styles.head}>
             {body}

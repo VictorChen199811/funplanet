@@ -508,6 +508,8 @@ export interface PlayerProfile {
   /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
+  rankingBar: RankingBarImage | null;
 }
 
 export interface TeamRanking {
