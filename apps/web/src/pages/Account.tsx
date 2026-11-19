@@ -701,10 +701,14 @@ export function AccountPage() {
             <MyAvatarFrames member={member} onSaved={setMember} />
             <div className="field">
               <span className="field-label">稱號</span>
-              <span className="field-hint">成就稱號會一併套用專屬頭像框與暱稱特效。管理員發送的稱號顯示上傳的圖片，頭像框與暱稱特效維持不變。</span>
+              <span className="field-hint">成就稱號和裝飾稱號可以同時配戴：成就稱號接在名字後面，並套用專屬頭像框與暱稱特效；裝飾稱號以圖片顯示在名字下一行。</span>
               <p>
-                {member.title ? <TitleBadge title={member.title} /> : <span className="muted">還沒配戴稱號</span>}　<Link to="/titles">選擇稱號</Link>
+                成就稱號　{member.title ? <TitleBadge title={member.title} /> : <span className="muted">還沒配戴</span>}
               </p>
+              <p>
+                裝飾稱號　{member.decorationTitle ? <TitleBadge title={member.decorationTitle} /> : <span className="muted">還沒配戴</span>}
+              </p>
+              <p><Link to="/titles">選擇稱號</Link></p>
             </div>
           </div>
         </div>

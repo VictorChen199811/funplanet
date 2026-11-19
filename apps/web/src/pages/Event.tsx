@@ -475,6 +475,7 @@ export function EventPage() {
                     {r.title && <TitleBadge title={r.title} className={rankStyles.title} />}
                   </>
                 }
+                decoration={r.decorationTitle && <TitleBadge title={r.decorationTitle} />}
                 sub={squadOf.get(r.entryId) ?? r.teamName}
                 points={r.points ?? 0}
                 href={r.userId ? `/players/${r.userId}` : undefined}

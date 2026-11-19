@@ -15,6 +15,14 @@
   text-align: center;
 }
 
+/* 裝飾稱號放在成就稱號下一行 */
+.decoration {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-2);
+  font-size: var(--fs-md);
+}
+
 /* 96px 頭像的框會往外各長 32px。置中後左右空間足夠，只需讓出上方與名字之間的距離。 */
 .identity:has([data-avatar-frame]) {
   --frame-out: calc((96px / 0.6 - 96px) / 2);

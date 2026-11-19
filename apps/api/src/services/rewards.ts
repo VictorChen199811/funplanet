@@ -668,7 +668,7 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
     }
     if (p.customTitleId) {
       await tx.insert(userCustomTitles).values({ userId, titleId: p.customTitleId });
-      await tx.update(users).set({ equippedTitleId: p.customTitleId }).where(eq(users.id, userId));
+      await tx.update(users).set({ equippedDecorationTitleId: p.customTitleId }).where(eq(users.id, userId));
     }
     if (p.rankingBarId) {
       await tx.insert(userRankingBars).values({ userId, barId: p.rankingBarId });

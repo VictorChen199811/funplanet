@@ -32,6 +32,7 @@ export function PlayerPage() {
             <Nickname name={p.name} title={p.title} />
           </h1>
           {p.title && <TitleBadge title={p.title} />}
+          {p.decorationTitle && <p className={styles.decoration}><TitleBadge title={p.decorationTitle} /></p>}
           {p.teamName && <p className={styles.team}>{p.teamName}</p>}
         </div>
       </header>

@@ -19,16 +19,6 @@
   overflow-wrap: anywhere;
 }
 
-/* 飾帶用內距留白，不能算進這一行的對齊高度，否則稱號會沉到名字下方 */
-.plateName [data-nickname-title] {
-  margin-bottom: -0.4em;
-}
-
-.plateHero:has([data-nickname-title]) {
-  margin-bottom: 0.55em;
-  font-size: var(--fs-xl);
-}
-
 .plateHero {
   display: flex;
   align-items: center;
@@ -44,6 +34,15 @@
 .plateTitle,
 .plateEmpty {
   font-size: var(--fs-md);
+}
+
+/* 裝飾稱號自成一行，排在名字和成就稱號下面 */
+.plateDecoration {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+  font-size: var(--fs-md);
+  line-height: 1;
 }
 
 .plateEmpty {
@@ -447,8 +446,7 @@
     padding: var(--space-5) 0;
   }
 
-  .plateName,
-  .plateHero:has([data-nickname-title]) {
+  .plateName {
     font-size: var(--fs-2xl);
   }
 

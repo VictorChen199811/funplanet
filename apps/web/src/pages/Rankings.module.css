@@ -249,17 +249,17 @@
   font-size: var(--fs-md);
 }
 
-/* 飾帶的內距不算進這一行，否則稱號會沉到名字下方；留白改放在名字列底部 */
-.name [data-nickname-title] {
-  margin-bottom: -0.4em;
-}
-
-.name:has([data-nickname-title]) {
-  padding-bottom: 0.55em;
-}
-
 .top .name {
   font-size: var(--fs-lg);
+}
+
+/* 裝飾稱號自成一行，不和名字搶寬度 */
+.decoration {
+  display: flex;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  margin-block: 0.35em 0.25em;
 }
 
 .sub {
@@ -300,11 +300,6 @@
   flex: none;
 }
 
-/* 截斷時飾帶仍要整條露出來 */
-.uniform .name [data-nickname-title] {
-  padding-bottom: 0.5em;
-}
-
 .uniform .sub {
   flex-wrap: nowrap;
   align-items: center;
@@ -314,6 +309,19 @@
 
 .uniform .sub > * {
   flex: none;
+}
+
+/* 副標那一行的裝飾稱號：和文字同高，寬度不夠時先縮圖，戰隊名再截斷 */
+.uniform .sub > .decoration {
+  flex: 0 1 auto;
+  min-width: 3em;
+  margin: 0;
+  font-size: inherit;
+  height: 1.75em;
+}
+
+.uniform .sub > .decoration img {
+  max-width: 100%;
 }
 
 .uniform .sub > .team {

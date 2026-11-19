@@ -8,7 +8,7 @@ import { applyPoints } from './rewards.js';
 import { wornCustomFrameIds } from './avatarFrames.js';
 import { avatarOf } from './members.js';
 import { wornRankingBars } from './rankingBars.js';
-import { equippedTitles } from './titles.js';
+import { equippedTitles, wornOf } from './titles.js';
 
 /** 這筆排行榜調整同步發出的點數（帳本 ref_key 是 board:<id>） */
 const grantedPoints = eq(pointLedger.refKey, sql`'board:' || ${boardPointAdjustments.id}`);
@@ -61,7 +61,7 @@ export async function withPeople<T extends { userId: number; rank: number; point
       name: person?.name ?? '',
       avatarUrl: person ? avatarOf(person) : null,
       teamName: person?.teamName ?? null,
-      title: titles.get(t.userId) ?? null,
+      ...wornOf(titles, t.userId),
       equippedFrameId: customFrames.get(t.userId) ?? null,
       rankingBar: bars.get(t.userId) ?? null,
       instagram: person?.instagram ?? '',

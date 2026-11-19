@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { customTitleRef, type CustomTitleConfig, type CustomTitleRecipient, type TitleRef } from '@funplanet/shared';
+import { customTitleRef, type CustomTitleConfig, type CustomTitleRecipient, type UploadedTitleRef } from '@funplanet/shared';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { products, customTitles, userCustomTitles, users } from '../db/schema.js';
@@ -78,7 +78,7 @@ export async function grantCustomTitle(staffId: number, id: string, userId: numb
     const changed = revoke
       ? await tx.delete(userCustomTitles).where(condition).returning()
       : await tx.insert(userCustomTitles).values({ userId, titleId: id, grantedBy: staffId }).onConflictDoNothing().returning();
-    if (revoke && user.equippedTitleId === id) await tx.update(users).set({ equippedTitleId: null }).where(eq(users.id, userId));
+    if (revoke && user.equippedDecorationTitleId === id) await tx.update(users).set({ equippedDecorationTitleId: null }).where(eq(users.id, userId));
     if (changed.length) await writeAudit(tx, {
       staffId, action: revoke ? 'custom-title.revoke' : 'custom-title.grant', entityType: 'custom-title', entityId: id,
       summary: `${revoke ? '收回' : '發送'}稱號：${user.memberNo} ${user.displayName}`, payload: { userId },
@@ -94,15 +94,15 @@ export async function equipGrantedTitle(userId: number, titleId: string) {
     if (!title.enabled) throw badRequest('這個稱號目前無法配戴');
     const [grant] = await tx.select().from(userCustomTitles).where(and(eq(userCustomTitles.userId, userId), eq(userCustomTitles.titleId, titleId)));
     if (!grant) throw badRequest('還沒取得這個稱號');
-    const [user] = await tx.update(users).set({ equippedTitleId: titleId }).where(eq(users.id, userId)).returning();
+    const [user] = await tx.update(users).set({ equippedDecorationTitleId: titleId }).where(eq(users.id, userId)).returning();
     if (!user) throw notFound('找不到這位會員');
     return user;
   });
 }
 
 /** 已配戴、仍擁有、且啟用中的管理員稱號 */
-export async function wornCustomTitleRefs(wearing: { userId: number; titleId: string }[]): Promise<Map<number, TitleRef>> {
-  const shown = new Map<number, TitleRef>();
+export async function wornCustomTitleRefs(wearing: { userId: number; titleId: string }[]): Promise<Map<number, UploadedTitleRef>> {
+  const shown = new Map<number, UploadedTitleRef>();
   if (!wearing.length) return shown;
   const rows = await db.select({ userId: userCustomTitles.userId, title: customTitles }).from(userCustomTitles)
     .innerJoin(customTitles, and(eq(customTitles.id, userCustomTitles.titleId), eq(customTitles.enabled, true)))
@@ -121,7 +121,7 @@ export async function deleteCustomTitle(staffId: number, id: string) {
     if (!before) throw notFound('找不到稱號');
     const [product] = await tx.select({ id: products.id }).from(products).where(eq(products.customTitleId, id)).limit(1);
     if (product) throw badRequest('此裝飾正在使用中，請先移除積分兌換');
-    await tx.update(users).set({ equippedTitleId: null }).where(eq(users.equippedTitleId, id));
+    await tx.update(users).set({ equippedDecorationTitleId: null }).where(eq(users.equippedDecorationTitleId, id));
     await tx.delete(customTitles).where(eq(customTitles.id, id));
     await writeAudit(tx, { staffId, action: 'custom-title.delete', entityType: 'custom-title', entityId: id,
       summary: '刪除稱號', payload: { before } });

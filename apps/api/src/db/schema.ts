@@ -102,8 +102,10 @@ export const users = pgTable('users', {
   teamId: integer('team_id').references(() => teams.id),
   /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
   teamChosenAt: ts('team_chosen_at'),
-  /** 成就稱號或管理員發送的稱號；顯示前會再確認仍可配戴 */
+  /** 成就稱號；顯示前會再確認仍持有 */
   equippedTitleId: text('equipped_title_id'),
+  /** 管理員發送或兌換得到的裝飾稱號，和成就稱號分開配戴、同時顯示 */
+  equippedDecorationTitleId: text('equipped_decoration_title_id'),
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
   teamFrame: boolean('team_frame').notNull().default(false),
   equippedFrameId: text('equipped_frame_id'),

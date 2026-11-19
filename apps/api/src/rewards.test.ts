@@ -463,7 +463,7 @@ describe('兌換', () => {
     expect(redemption.fulfilledAt).toBeTruthy();
     expect(await balance(player)).toBe(7);
     const [user] = await db.select().from(users).where(eq(users.id, userId));
-    expect(user!.equippedTitleId).toBe(id);
+    expect(user!.equippedDecorationTitleId).toBe(id);
     expect(await db.select().from(userCustomTitles).where(eq(userCustomTitles.userId, userId))).toHaveLength(1);
     await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
@@ -525,7 +525,7 @@ describe('兌換', () => {
     const [p] = await db.select().from(products).where(eq(products.id, productId));
     expect(p!.stock).toBe(1);
     const [user] = await db.select().from(users).where(eq(users.id, userId));
-    expect(user!.equippedTitleId).toBeNull();
+    expect(user!.equippedDecorationTitleId).toBeNull();
   });
 
   it('點數或庫存不足、未上架、超過每人上限時不能兌換', async () => {

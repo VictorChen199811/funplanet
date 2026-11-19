@@ -52,7 +52,7 @@ import { entriesByIds, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 import { eventGrantNotices, grantEventMissions, grantParticipationPoints, participationNotices } from './rewards.js';
 import { decorationNotices, grantEventDecoration } from './eventDecorations.js';
-import { equippedTitles, grantTitles, titleNotices } from './titles.js';
+import { equippedTitles, grantTitles, titleNotices , wornOf } from './titles.js';
 import { clearSquadAnchors, lockSquadsForStart, squadsByAnchor, type SquadSide } from './squads.js';
 import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
@@ -322,7 +322,7 @@ export async function playerViews(entryIds: (number | null)[]): Promise<(id: num
     return p ? {
       entryId: id, name: p.name, teamName: p.teamName,
       avatarUrl: avatarById.get(p.userId) ?? null,
-      title: titles.get(p.userId) ?? null,
+      ...wornOf(titles, p.userId),
       teamFrameRank: frames.get(p.userId) ?? null,
       equippedFrameId: customFrames.get(p.userId) ?? null,
       rankingBar: bars.get(p.userId) ?? null,

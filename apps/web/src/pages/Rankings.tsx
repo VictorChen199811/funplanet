@@ -33,6 +33,7 @@ export function Rung({
   rank,
   avatar,
   name,
+  decoration,
   sub,
   points,
   href,
@@ -46,6 +47,8 @@ export function Rung({
   rank: number;
   avatar: ReactNode;
   name: ReactNode;
+  /** 裝飾稱號圖片牌；一般在名字下方自成一行，等高的榜則放在副標那一行最前面 */
+  decoration?: ReactNode;
   sub: ReactNode;
   points: number;
   href?: string;
@@ -65,7 +68,14 @@ export function Rung({
       {avatar}
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
-        {sub && <span className={styles.sub}>{sub}</span>}
+        {decoration && !uniform && <span className={styles.decoration}>{decoration}</span>}
+        {/* 等高的榜不多加一行：裝飾稱號縮到副標那一行最前面 */}
+        {(sub || (uniform && decoration)) && (
+          <span className={styles.sub}>
+            {uniform && decoration && <span className={styles.decoration}>{decoration}</span>}
+            {sub}
+          </span>
+        )}
       </span>
       <span className={`${styles.points} num`}>
         {points}
@@ -131,6 +141,7 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
           rank={p.rank}
           avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
           name={<PlayerName player={p} yours={p.userId === mineId} />}
+          decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
           points={p.points}
           sub={playerSub(p)}
           href={`/players/${p.userId}`}
@@ -221,6 +232,7 @@ function BoardLadder({ rows, mineId, unit }: { rows: (BoardRanking | IchibanRow)
               {p.userId === mineId && <span className={styles.youMark}>你</span>}
             </>
           }
+          decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
           points={p.points}
           unit={unit}
           sub={

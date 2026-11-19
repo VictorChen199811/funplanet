@@ -11,7 +11,7 @@ import { currentSeason, logoUrl, toSeason } from './config.js';
 import { avatarOf } from './members.js';
 import { seasonResults, type RankingFilter } from './seasonResults.js';
 import { wornTeamFrameRanks } from './teamFrames.js';
-import { equippedTitles } from './titles.js';
+import { equippedTitles, wornOf } from './titles.js';
 
 export type { RankingFilter };
 
@@ -51,7 +51,7 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
       name: person?.name ?? '',
       avatarUrl: person ? avatarOf(person) : null,
       teamName: person?.teamName ?? null,
-      title: titles.get(t.userId) ?? null,
+      ...wornOf(titles, t.userId),
       teamFrameRank: frames.get(t.userId) ?? null,
       equippedFrameId: customFrames.get(t.userId) ?? null,
       rankingBar: bars.get(t.userId) ?? null,
@@ -105,7 +105,7 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
     instagram: person.instagram,
     lineCommunity: person.lineCommunity,
     teamName: person.teamName,
-    title: titles.get(userId) ?? null,
+    ...wornOf(titles, userId),
     teamFrameRank: frames.get(userId) ?? null,
     equippedFrameId: customFrames.get(userId) ?? null,
     rankingBar: bars.get(userId) ?? null,
