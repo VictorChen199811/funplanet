@@ -174,6 +174,8 @@ export interface Season {
   /** 排名頁最上方的圖片，依排名選項分開；沒上傳的選項不顯示 */
   rankingBanners: RankingBanners;
   qualifiers: SeasonQualifiers;
+  /** 這個賽季前台有開放的一番賞子榜單 */
+  ichibanLists: IchibanList[];
 }
 
 /** 季後賽晉級名額 */
@@ -465,8 +467,122 @@ export const STAFF_BOARD_LABELS: Record<StaffBoard, string> = {
   ichiban: '一番賞達人',
 };
 
+/** 工作人員直接加減分的排行榜；一番賞改用抽賞登記，另外計算三個子榜單 */
+export const MANUAL_BOARDS = ['claw'] as const;
+
 export function parseStaffBoard(value: unknown): StaffBoard | null {
   return typeof value === 'string' && (STAFF_BOARDS as readonly string[]).includes(value) ? (value as StaffBoard) : null;
+}
+
+/** 一番賞達人底下的三個子榜單 */
+export const ICHIBAN_LISTS = ['euro', 'africa', 'whale'] as const;
+export type IchibanList = (typeof ICHIBAN_LISTS)[number];
+
+export const ICHIBAN_LIST_LABELS: Record<IchibanList, string> = {
+  euro: '歐洲榜',
+  africa: '非洲榜',
+  whale: '課長榜',
+};
+
+export function parseIchibanList(value: unknown): IchibanList | null {
+  return typeof value === 'string' && (ICHIBAN_LISTS as readonly string[]).includes(value) ? (value as IchibanList) : null;
+}
+
+/** 算進歐洲榜的大賞，每抽中一個給幾分 */
+export interface IchibanGrade {
+  key: string;
+  label: string;
+  points: number;
+}
+
+/** 歐洲榜：points＝賽季大賞分數合計；rate＝每 10 抽平均大賞分數 */
+export const ICHIBAN_EURO_METRICS = ['points', 'rate'] as const;
+/** 非洲榜：total＝整季沒中大賞的抽數合計；streak＝最後一次中大賞之後連續槓龜的抽數 */
+export const ICHIBAN_AFRICA_METRICS = ['total', 'streak'] as const;
+/** 課長榜：draws＝總抽數；amount＝總消費金額 */
+export const ICHIBAN_WHALE_METRICS = ['draws', 'amount'] as const;
+
+export interface IchibanSettings {
+  /** 單抽價格（元），登記時用來預填消費金額 */
+  drawPrice: number;
+  grades: IchibanGrade[];
+  euro: { enabled: boolean; metric: (typeof ICHIBAN_EURO_METRICS)[number]; minDraws: number };
+  africa: { enabled: boolean; metric: (typeof ICHIBAN_AFRICA_METRICS)[number]; minDraws: number };
+  whale: { enabled: boolean; metric: (typeof ICHIBAN_WHALE_METRICS)[number] };
+}
+
+export const DEFAULT_ICHIBAN_SETTINGS: IchibanSettings = {
+  drawPrice: 300,
+  grades: [
+    { key: 'a', label: 'A 賞', points: 10 },
+    { key: 'b', label: 'B 賞', points: 6 },
+    { key: 'c', label: 'C 賞', points: 3 },
+    { key: 'last', label: '最後賞', points: 8 },
+  ],
+  euro: { enabled: true, metric: 'points', minDraws: 0 },
+  africa: { enabled: true, metric: 'total', minDraws: 10 },
+  whale: { enabled: true, metric: 'draws' },
+};
+
+/** 資料庫裡的設定可能是舊版或缺欄位，一律補成完整設定 */
+export function normalizeIchibanSettings(raw: unknown): IchibanSettings {
+  const d = DEFAULT_ICHIBAN_SETTINGS;
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const int = (v: unknown, fallback: number, max: number) =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : fallback;
+  const pick = <T extends string>(v: unknown, options: readonly T[], fallback: T) => (options.includes(v as T) ? (v as T) : fallback);
+  const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+  const grades = Array.isArray(r.grades)
+    ? r.grades
+        .filter((g: any) => g && typeof g.key === 'string' && g.key && typeof g.label === 'string' && g.label.trim())
+        .map((g: any) => ({ key: g.key, label: g.label.trim(), points: int(g.points, 0, 1000) }))
+    : d.grades;
+  return {
+    drawPrice: int(r.drawPrice, d.drawPrice, 100000),
+    grades,
+    euro: { enabled: bool(r.euro?.enabled, d.euro.enabled), metric: pick(r.euro?.metric, ICHIBAN_EURO_METRICS, d.euro.metric), minDraws: int(r.euro?.minDraws, d.euro.minDraws, 10000) },
+    africa: { enabled: bool(r.africa?.enabled, d.africa.enabled), metric: pick(r.africa?.metric, ICHIBAN_AFRICA_METRICS, d.africa.metric), minDraws: int(r.africa?.minDraws, d.africa.minDraws, 10000) },
+    whale: { enabled: bool(r.whale?.enabled, d.whale.enabled), metric: pick(r.whale?.metric, ICHIBAN_WHALE_METRICS, d.whale.metric) },
+  };
+}
+
+/** 前台榜單下方的計算說明，後台設定頁也拿來預覽 */
+export function ichibanNote(list: IchibanList, settings: IchibanSettings): string {
+  const grades = settings.grades.map((g) => `${g.label} ${g.points} 分`).join('、');
+  const threshold = (min: number) => (min > 0 ? `本季累計滿 ${min} 抽才列入。` : '');
+  switch (list) {
+    case 'euro':
+      return (
+        (settings.euro.metric === 'rate' ? '依每 10 抽平均抽到的大賞分數排名，' : '依本季抽到的大賞分數合計排名，') +
+        (grades ? `大賞計分：${grades}。` : '目前沒有設定大賞。') +
+        threshold(settings.euro.minDraws)
+      );
+    case 'africa':
+      return (
+        (settings.africa.metric === 'streak'
+          ? '依最後一次抽中大賞之後、連續沒中的抽數排名，抽中大賞就歸零。'
+          : '依本季沒抽中任何大賞的抽數合計排名。') + threshold(settings.africa.minDraws)
+      );
+    case 'whale':
+      return settings.whale.metric === 'amount' ? '依本季一番賞消費金額合計排名。' : '依本季一番賞總抽數排名。';
+  }
+}
+
+/** 一筆抽賞登記裡抽中的大賞；label 留存當時的名稱，之後改名或刪掉也看得懂 */
+export interface IchibanHit {
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** 一番賞子榜單：數值依設定不同，可能是分、抽或元 */
+export interface IchibanBoard {
+  list: IchibanList;
+  enabled: boolean;
+  unit: string;
+  /** 前台說明這個榜怎麼算 */
+  note: string;
+  rows: (BoardRanking & { draws: number; hits: number })[];
 }
 
 /** 排名頁的每個選項：個人（各遊戲與工作人員排行榜）、戰隊（各遊戲） */
@@ -952,6 +1068,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'season.points.adjust': '調整個人賽季積分',
   'season.team-points.adjust': '調整戰隊賽季積分',
   'season.board-points.adjust': '調整排行榜積分',
+  'season.board-points.edit': '修改排行榜積分紀錄',
+  'season.board-points.delete': '刪除排行榜積分紀錄',
+  'season.ichiban.draw': '登記一番賞',
+  'season.ichiban.edit': '修改一番賞登記',
+  'season.ichiban.delete': '刪除一番賞登記',
+  'season.ichiban.settings': '修改一番賞榜單設定',
   'points.adjust': '調整商城點數',
   'mission.create': '新增任務',
   'mission.update': '修改任務',
@@ -982,7 +1104,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 /** 動作屬於哪一類；不認得的動作回傳 null */
 export function auditCategoryOf(action: string): AuditCategory | null {
   if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
-  if (action === 'season.board-points.adjust') return 'board-points';
+  if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
   if (action === 'points.adjust') return 'shop-points';
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.')) return 'product';

@@ -46,7 +46,7 @@ function categoryWhere(category: AuditCategory): SQL {
     case 'season-points':
       return inArray(auditLogs.action, ['season.points.adjust', 'season.team-points.adjust']);
     case 'board-points':
-      return eq(auditLogs.action, 'season.board-points.adjust');
+      return or(like(auditLogs.action, 'season.board-points.%'), like(auditLogs.action, 'season.ichiban.%'))!;
     case 'shop-points':
       return eq(auditLogs.action, 'points.adjust');
     case 'mission':

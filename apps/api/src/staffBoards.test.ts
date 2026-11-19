@@ -51,7 +51,7 @@ it('同分同名次，0 分不上榜', () => {
   ]);
 });
 
-it('工作人員可以替選手加減夾娃娃、一番賞積分，兩個榜互不影響', async () => {
+it('工作人員可以替選手加減夾娃娃積分；一番賞改用抽賞登記，不能再直接加分', async () => {
   const [season] = await db
     .insert(seasons)
     .values({ name: '測試賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
@@ -64,7 +64,7 @@ it('工作人員可以替選手加減夾娃娃、一番賞積分，兩個榜互�
 
   expect((await send('claw', a, 3)).body).toMatchObject({ total: 3 });
   await send('claw', b, 5).expect(201);
-  await send('ichiban', a, 7).expect(201);
+  await send('ichiban', a, 7).expect(400);
   expect((await send('claw', a, -1)).body.total).toBe(2);
   const over = await send('claw', a, -10);
   expect(over.status).toBe(400);
@@ -76,9 +76,7 @@ it('工作人員可以替選手加減夾娃娃、一番賞積分，兩個榜互�
     ['小美', 1, 5],
     ['阿光', 2, 2],
   ]);
-  const ichiban = await request(app).get(`/api/dojo/boards/ichiban?season=${season!.id}`).expect(200);
-  expect(ichiban.body).toHaveLength(1);
-  expect(ichiban.body[0]).toMatchObject({ name: '阿光', points: 7, rank: 1 });
+  await request(app).get(`/api/dojo/boards/ichiban?season=${season!.id}`).expect(400);
 
   // 不會影響原本的個人積分排行
   expect((await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200)).body).toEqual([]);
@@ -127,4 +125,39 @@ it('掃會員碼找選手，加分時可以另外同步發點數', async () => {
 
   const recent = await clerk.get(`/api/staff/seasons/${season!.id}/boards/claw/adjustments`).expect(200);
   expect(recent.body.map((r: { points: number | null }) => r.points)).toEqual([null, 15]);
+});
+
+it('夾娃娃紀錄可以修改與刪除，總分不能因此變成負的', async () => {
+  const [season] = await db
+    .insert(seasons)
+    .values({ name: '修改賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+    .returning();
+  const a = await member('阿光');
+  const clerk = await staff('clerk');
+  const base = `/api/staff/seasons/${season!.id}/boards/claw/points`;
+  await clerk.post(base).send({ userId: a, delta: 5, reason: '夾到 5 隻' }).expect(201);
+  const ledger = (await clerk.post(base).send({ userId: a, delta: -3, reason: '兌換' }).expect(201)).body;
+  const [minus, plus] = ledger.adjustments as { id: number; delta: number }[];
+  expect([minus!.delta, plus!.delta]).toEqual([-3, 5]);
+
+  const edited = (await clerk.patch(`${base}/${plus!.id}`).send({ delta: 4, reason: '其實夾到 4 隻' }).expect(200)).body;
+  expect(edited.total).toBe(1);
+  expect(edited.adjustments[1]).toMatchObject({ delta: 4, reason: '其實夾到 4 隻' });
+
+  // 改成 2 分或刪掉加分那筆都會讓總分變負，擋下來
+  expect((await clerk.patch(`${base}/${plus!.id}`).send({ delta: 2, reason: '改' })).body.error).toBe('這樣改之後總分會變成 -1 分，不能小於 0');
+  await clerk.delete(`${base}/${plus!.id}`).expect(400);
+
+  const afterDelete = (await clerk.delete(`${base}/${minus!.id}`).expect(200)).body;
+  expect(afterDelete.total).toBe(4);
+  expect(afterDelete.adjustments).toHaveLength(1);
+  await clerk.delete(`${base}/${minus!.id}`).expect(404);
+  // 一番賞不走這裡
+  await clerk.delete(`/api/staff/seasons/${season!.id}/boards/ichiban/points/${plus!.id}`).expect(400);
+
+  const ref = await staff('ref');
+  await ref.delete(`${base}/${plus!.id}`).expect(403);
+
+  const board = (await request(app).get(`/api/dojo/boards/claw?season=${season!.id}`).expect(200)).body;
+  expect(board[0]).toMatchObject({ name: '阿光', points: 4 });
 });
