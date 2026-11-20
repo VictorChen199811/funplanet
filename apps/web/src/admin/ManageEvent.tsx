@@ -19,7 +19,7 @@ interface PlayerHit {
 
 function Counts({ e }: { e: StaffEventDetail }) {
   const items = [
-    { label: '正取', value: `${e.confirmed}/${e.capacity}` },
+    { label: '正取', value: e.teamSize ? `${e.confirmed}/${e.seats} 人（${e.capacity} 隊）` : `${e.confirmed}/${e.capacity}` },
     { label: '候補', value: e.waitlisted },
     { label: '已報到', value: e.checkedIn },
     { label: '保留席位', value: e.entries.filter((x) => x.reserved && x.status === 'confirmed').length },

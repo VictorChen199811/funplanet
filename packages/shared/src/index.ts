@@ -37,6 +37,14 @@ export const DEFAULT_TEAM_SIZE = 3;
 export const MIN_TEAM_SIZE = 2;
 export const MAX_TEAM_SIZE = 8;
 
+/**
+ * 賽事可以收幾筆正取報名。團體賽的 capacity 是隊伍數，報名仍是一人一筆，
+ * 所以能收的人數是隊伍數乘上每隊人數；其他賽制的 capacity 就是人數。
+ */
+export function seatCount(format: EventFormat, capacity: number, teamSize: number | undefined): number {
+  return format === 'team' ? capacity * (teamSize ?? DEFAULT_TEAM_SIZE) : capacity;
+}
+
 /** 團體賽的一支隊伍，只屬於這場賽事；選手可以自己建隊、用代碼加入，工作人員也可以現場分隊 */
 export interface EventSquad {
   id: number;
@@ -342,7 +350,12 @@ export interface EventSummary {
   state: EventState;
   game: Game;
   format: EventFormat;
+  /** 名額：團體賽是隊伍數，其他賽制是人數 */
   capacity: number;
+  /** 可收的正取報名人數；團體賽是 capacity × 每隊人數，其他賽制等於 capacity */
+  seats: number;
+  /** 團體賽每隊人數；其他賽制為 null */
+  teamSize: number | null;
   entryFee: number;
   /** 完賽後每位參賽選手可獲得的商城點數；0 表示不發 */
   participationPoints: number;

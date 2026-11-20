@@ -1,5 +1,5 @@
 import { normalizePointsRule, waitlistPosition } from '@funplanet/domain';
-import { lifeName, MAX_EVENT_PHOTOS, type EventDetail, type EventPhoto, type EventSquad, type EventSummary, type MySquad, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { DEFAULT_TEAM_SIZE, lifeName, MAX_EVENT_PHOTOS, seatCount, type EventDetail, type EventPhoto, type EventSquad, type EventSummary, type MySquad, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, eventPhotos, events, heatLanes, heats, matches, teams, users } from '../db/schema.js';
@@ -21,6 +21,11 @@ const counts = {
   checkedIn: sql<number>`(count(${entries.id}) filter (where ${entries.checkedInAt} is not null and ${entries.status} in ('confirmed', 'waitlisted')))::int`,
 };
 
+/** 這場能收幾筆正取報名；團體賽的名額是隊伍數 */
+export function eventSeats(row: Pick<EventRow, 'format' | 'capacity' | 'formatOptions'>): number {
+  return seatCount(row.format, row.capacity, row.formatOptions.teamSize);
+}
+
 function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; checkedIn: number }): EventSummary {
   return {
     coverUrl: logoUrl(row.coverPath),
@@ -33,6 +38,8 @@ function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; ch
     game: row.game,
     format: row.format,
     capacity: row.capacity,
+    seats: eventSeats(row),
+    teamSize: row.format === 'team' ? row.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE : null,
     entryFee: row.entryFee,
     participationPoints: row.participationPoints,
     confirmed: c.confirmed,

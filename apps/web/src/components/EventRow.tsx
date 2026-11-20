@@ -24,7 +24,7 @@ export function EventRow({ event, href = `/events/${event.id}`, extra }: { event
           </span>
         </span>
         <span className={styles.seats}>
-          <SeatTrack dense confirmed={event.confirmed} capacity={event.capacity} waitlisted={event.waitlisted} />
+          <SeatTrack dense event={event} />
         </span>
       </Link>
     </li>

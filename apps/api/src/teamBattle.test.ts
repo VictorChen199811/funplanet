@@ -37,7 +37,7 @@ async function staff(username: string) {
 }
 
 /** 開一場團體賽，報名並報到所有選手；回傳每位選手的報名 */
-async function teamEvent(names: string[], options: Partial<FormatOptions> = {}, clubId: number | null = null) {
+async function teamEvent(names: string[], options: Partial<FormatOptions> = {}, clubId: number | null = null, teams = names.length) {
   const [season] = await db
     .insert(seasons)
     .values({ name: '團體賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
@@ -49,7 +49,7 @@ async function teamEvent(names: string[], options: Partial<FormatOptions> = {}, 
       venueId: 'taipei',
       seasonId: season!.id,
       startsAt: new Date(),
-      capacity: names.length,
+      capacity: teams,
       state: 'registration',
       format: 'team',
       pointsRule: { bands: [{ maxParticipants: null, table: [5, 3] }] },
@@ -91,6 +91,37 @@ async function makeSquad(admin: Awaited<ReturnType<typeof staff>>, eventId: numb
 }
 
 describe('團體賽', () => {
+  it('名額以隊伍計：可收人數是隊伍數乘每隊人數，超過才列候補', async () => {
+    // 1 隊、每隊 2 人；用 helper 報名的 2 人剛好填滿
+    const { eventId, admin } = await teamEvent(['阿光', '小明'], {}, null, 1);
+    const summary = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(summary).toMatchObject({ capacity: 1, seats: 2, teamSize: 2, confirmed: 2 });
+
+    const late = request.agent(app);
+    await late.post('/api/members/dev-login').send({ name: '小華' }).expect(200);
+    await late.patch('/api/members/me').send({ displayName: '小華' }).expect(200);
+    await late.post(`/api/members/events/${eventId}/entries`).expect(201);
+    let detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(detail.entries.find((e) => e.name === '小華')?.status).toBe('waitlisted');
+
+    // 每隊改 3 人，1 隊就收得下 3 人，候補立刻轉正取
+    await admin.patch(`/api/staff/events/${eventId}`).send({ formatOptions: { ...detail.formatOptions, teamSize: 3 } }).expect(200);
+    detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(detail).toMatchObject({ capacity: 1, seats: 3, confirmed: 3, waitlisted: 0 });
+
+    // 改回每隊 2 人、維持 1 隊只收得下 2 人，少於目前 3 位正取，要擋下來且不改動設定
+    const bad = await admin.patch(`/api/staff/events/${eventId}`).send({ formatOptions: { ...detail.formatOptions, teamSize: 2 } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toContain('至少要 2 隊名額');
+    detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(detail.formatOptions.teamSize).toBe(3);
+
+    // 同時改成 2 隊就可以
+    await admin.patch(`/api/staff/events/${eventId}`).send({ capacity: 2, formatOptions: { ...detail.formatOptions, teamSize: 2 } }).expect(200);
+    detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(detail).toMatchObject({ capacity: 2, seats: 4, confirmed: 3 });
+  });
+
   it('現場組隊、隊伍單淘汰、隊員各自得分累計到隊伍，結算時隊員拿隊伍名次與積分', async () => {
     const { eventId, seasonId, admin, entryOf } = await teamEvent(['A1', 'A2', 'B1', 'B2']);
 

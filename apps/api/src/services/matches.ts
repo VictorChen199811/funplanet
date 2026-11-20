@@ -48,7 +48,7 @@ import { db, type Executor, type Tx } from '../db/client.js';
 import { entries, events, matches, scores, staffAccounts, users } from '../db/schema.js';
 import type { StaffUser } from '../auth/session.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
-import { entriesByIds, lockEvent, toEntryState } from './events.js';
+import { entriesByIds, eventSeats, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 import { eventGrantNotices, grantEventMissions, grantParticipationPoints, participationNotices } from './rewards.js';
 import { decorationNotices, grantEventDecoration } from './eventDecorations.js';
@@ -132,7 +132,7 @@ export async function startEvent(eventId: number) {
     if (!BEFORE_START.includes(event.state) || event.rosterBuiltAt) throw badRequest('這場賽事無法開賽');
     if (!PLAYABLE_GAMES.includes(event.game)) throw badRequest(`${GAME_LABELS[event.game]}賽事尚未開放開賽`);
     const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
-    const plan = buildRoster(rows.map(toEntryState), event.capacity);
+    const plan = buildRoster(rows.map(toEntryState), eventSeats(event));
     if (plan.participants.length < 2) throw badRequest('目前沒有足夠的已付款報到或保留席位選手，至少需要 2 位');
 
     if (plan.noShows.length) await tx.update(entries).set({ status: 'no_show' }).where(inArray(entries.id, plan.noShows));

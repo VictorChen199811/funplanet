@@ -29,9 +29,10 @@ import {
   staffAddEntry,
   undoCheckIn,
   updateCapacity,
+  assertSeatsFit,
 } from '../services/entries.js';
 import { assertEventDecoration } from '../services/eventDecorations.js';
-import { addEventPhotos, deleteEventPhoto, eventEntries, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
+import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addScore,
   canFinish,
@@ -331,8 +332,12 @@ staffRouter.patch(
       decoration.avatarFrameId !== event.avatarFrameId || decoration.customTitleId !== event.customTitleId || decoration.rankingBarId !== event.rankingBarId;
     if (decorationChanged) await assertEventDecoration(db, decoration);
     const { capacity, venueId: _venueId, ...rest } = body;
+    // 團體賽的名額是隊伍數，改賽制或每隊人數也會改變能收的人數，要先確認放得下目前的正取
+    const next = { format: body.format ?? event.format, formatOptions: body.formatOptions ?? event.formatOptions, capacity: capacity ?? event.capacity };
+    const seatsChanged = eventSeats(next) !== eventSeats(event);
+    if (seatsChanged && !event.rosterBuiltAt) await assertSeatsFit(db, id, next);
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
-    if (capacity !== undefined && capacity !== event.capacity) await updateCapacity(id, capacity);
+    if ((capacity !== undefined && capacity !== event.capacity) || seatsChanged) await updateCapacity(id, next.capacity);
     res.json(await getStaffEventDetail(id));
   }),
 );
@@ -615,10 +620,11 @@ staffRouter.get(
     const lines = [`FUNPLANET ${Number(month)}/${Number(day)} 今日賽事`, ''];
     if (list.length === 0) lines.push('今日暫無賽事');
     for (const e of list) {
-      const open = e.capacity - e.confirmed;
+      const open = e.seats - e.confirmed;
       const seat = open > 0 ? `尚有 ${open} 個名額` : `已額滿，候補 ${e.waitlisted} 人`;
+      const quota = e.teamSize ? `名額 ${e.capacity} 隊（每隊 ${e.teamSize} 人）　正取 ${e.confirmed}/${e.seats} 人` : `正取 ${e.confirmed}/${e.capacity}`;
       lines.push(
-        `${e.name}　正取 ${e.confirmed}/${e.capacity}　${seat}`,
+        `${e.name}　${quota}　${seat}`,
         `報名連結：${env.publicUrl}/events/${e.id}`,
       );
       if (e !== list[list.length - 1]) lines.push('');
