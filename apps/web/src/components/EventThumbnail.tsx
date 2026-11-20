@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Mark } from './Logo';
 import styles from './EventThumbnail.module.css';
 
 export function EventThumbnail({ url }: { url: string | null }) {
@@ -7,7 +8,7 @@ export function EventThumbnail({ url }: { url: string | null }) {
     <span className={styles.thumbnail}>
       {url && url !== failedUrl
         ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} />
-        : <span className={styles.placeholder}>尚無活動圖</span>}
+        : <span className={styles.placeholder} aria-hidden="true"><Mark className={styles.mark} /></span>}
     </span>
   );
 }
