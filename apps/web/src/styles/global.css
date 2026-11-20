@@ -369,6 +369,23 @@ button:disabled {
   resize: vertical;
 }
 
+/* iOS Safari 的原生日期欄位有自己的最小寬高，會撐破容器、比其他欄位高；
+   關掉原生外觀後才會照 width 和高度排版，點下去仍會跳出日期選擇器 */
+.input[type='date'],
+.input[type='datetime-local'],
+.input[type='time'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  height: 44px;
+}
+
+.input::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
 .input:focus,
 .select:focus,
 .textarea:focus {
