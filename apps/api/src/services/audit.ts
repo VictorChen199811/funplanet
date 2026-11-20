@@ -56,7 +56,7 @@ function categoryWhere(category: AuditCategory): SQL {
     case 'redemption':
       return like(auditLogs.action, 'redemption.%');
     case 'appearance':
-      return or(like(auditLogs.action, 'avatar-frame.%'), like(auditLogs.action, 'custom-title.%'), like(auditLogs.action, 'ranking-bar.%'))!;
+      return or(like(auditLogs.action, 'avatar-frame.%'), like(auditLogs.action, 'custom-title.%'), like(auditLogs.action, 'ranking-bar.%'), like(auditLogs.action, 'team-ranking-bar.%'))!;
   }
 }
 

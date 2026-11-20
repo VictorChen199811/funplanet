@@ -68,6 +68,7 @@ function entityLink(r: AuditLogEntry) {
     case 'custom-title':
       return { to: '/admin/appearance/titles', label: '稱號' };
     case 'ranking-bar':
+    case 'team-ranking-bar':
       return { to: '/admin/appearance/bars', label: '排名條' };
     default:
       return null;

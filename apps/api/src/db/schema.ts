@@ -654,6 +654,15 @@ export const rankingBars = pgTable('ranking_bars', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 戰隊排行前三名的姓名條；沒有資料列或沒有圖片時使用內建圖片 */
+export const teamRankingBars = pgTable('team_ranking_bars', {
+  rank: integer('rank').primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  staticPath: text('static_path'),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const userRankingBars = pgTable('user_ranking_bars', {
   userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   barId: text('bar_id').notNull().references(() => rankingBars.id, { onDelete: 'cascade' }),

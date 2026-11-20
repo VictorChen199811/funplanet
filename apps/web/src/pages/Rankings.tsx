@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
-import { teamRankingBar } from '../components/teamRankingBars';
+import { useTeamRankingBar } from '../components/teamRankingBars';
 import { RankingBarEffect } from '../components/RankingBarEffect';
 import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
@@ -178,6 +178,7 @@ function Yours({ member, loading, row }: { member: Member | null; loading: boole
 }
 
 function TeamLadder({ rows }: { rows: TeamRanking[] }) {
+  const teamRankingBar = useTeamRankingBar();
   return (
     <ol className={styles.ladder}>
       {rows.map((t) => (

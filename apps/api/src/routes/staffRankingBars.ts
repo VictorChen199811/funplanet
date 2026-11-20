@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
 import { badRequest, handle, parse } from '../http.js';
+import { listTeamRankingBars, updateTeamRankingBar } from '../services/teamRankingBars.js';
 import { deleteRankingBar, createRankingBar, getRankingBar, grantRankingBar, listRankingBars, rankingBarRecipients, updateRankingBar } from '../services/rankingBars.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 1 } });
@@ -138,4 +139,36 @@ staffRankingBarsRouter.delete('/ranking-bars/:id', handle(async (req, res) => {
   const before = await deleteRankingBar(requireStaff(req, 'admin').id, String(req.params.id));
   await cleanup([before.staticPath, before.animatedPath]);
   res.json({ ok: true });
+}));
+
+// 戰隊排行前三名的姓名條：可更換圖片、還原內建圖片或停用
+const teamBase = '/team-ranking-bars';
+const rankSchema = z.coerce.number().int().min(1).max(3).transform((rank) => rank as 1 | 2 | 3);
+staffRankingBarsRouter.use(teamBase, (req, _res, next) => {
+  try { requireStaff(req, 'admin'); next(); } catch (error) { next(error); }
+});
+staffRankingBarsRouter.get(teamBase, handle(async (_req, res) => { res.json(await listTeamRankingBars()); }));
+
+staffRankingBarsRouter.patch(`${teamBase}/:rank`, handle(async (req, res) => {
+  const rank = parse(rankSchema, req.params.rank);
+  const body = parse(z.object({ enabled: z.boolean() }).strict(), req.body);
+  const result = await updateTeamRankingBar(requireStaff(req, 'admin').id, rank, body);
+  res.json(result.bar);
+}));
+
+staffRankingBarsRouter.put(`${teamBase}/:rank/assets`, upload.single('image'), handle(async (req, res) => {
+  const rank = parse(rankSchema, req.params.rank);
+  const bar = await saveImage(req.file, async (assets) => {
+    const result = await updateTeamRankingBar(requireStaff(req, 'admin').id, rank, assets);
+    await cleanup([result.before.staticPath, result.before.animatedPath]);
+    return result.bar;
+  });
+  res.json(bar);
+}));
+
+staffRankingBarsRouter.delete(`${teamBase}/:rank/assets`, handle(async (req, res) => {
+  const rank = parse(rankSchema, req.params.rank);
+  const result = await updateTeamRankingBar(requireStaff(req, 'admin').id, rank, { staticPath: null, animatedPath: null });
+  await cleanup([result.before.staticPath, result.before.animatedPath]);
+  res.json(result.bar);
 }));

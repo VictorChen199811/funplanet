@@ -1,6 +1,6 @@
 import { RankingBarRecipients } from './RankingBarRecipients';
 import { RankingBarPrompt } from './RankingBarPrompt';
-import type { RankingBarConfig, RankingBarImage } from '@funplanet/shared';
+import type { RankingBarConfig, RankingBarImage, TeamRankingBarConfig } from '@funplanet/shared';
 import { useEffect, useState } from 'react';
 import { ErrorNote, Loading } from '../components/marks';
 import { del, patch, post, put } from '../lib/api';
@@ -19,15 +19,15 @@ function useFileUrl(file: File | null) {
   return url;
 }
 
-function Preview({ bar }: { bar: RankingBarImage | null }) {
+function Preview({ bar, rank = 1, name = '星際選手', sub = '戰隊名' }: { bar: RankingBarImage | null; rank?: number; name?: string; sub?: string }) {
   return (
     <div className={styles.preview} aria-hidden="true">
       {bar && <img className={styles.previewImage} src={bar.animatedUrl ?? bar.staticUrl} alt="" />}
-      <span className={styles.previewRank}>1</span>
-      <span className={styles.previewFace}>選</span>
+      <span className={styles.previewRank}>{rank}</span>
+      <span className={styles.previewFace}>{name.slice(0, 1)}</span>
       <span>
-        <strong>星際選手</strong>
-        <small>戰隊名</small>
+        <strong>{name}</strong>
+        <small>{sub}</small>
       </span>
       <span className={styles.previewPoints}>6 分</span>
     </div>
@@ -121,6 +121,75 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
   );
 }
 
+function TeamBarEditor({ bar, onUpdate }: { bar: TeamRankingBarConfig; onUpdate: (bar: TeamRankingBarConfig, message: string) => void }) {
+  const [image, setImage] = useState<File | null>(null);
+  const imageUrl = useFileUrl(image);
+  const preview = imageUrl ? { staticUrl: imageUrl, animatedUrl: null } : bar;
+  const action = useAction(async (kind: 'assets' | 'toggle' | 'reset') => {
+    const base = `/staff/team-ranking-bars/${bar.rank}`;
+    let result: TeamRankingBarConfig;
+    if (kind === 'assets') {
+      if (!image) throw new Error('請先選擇姓名條圖片');
+      if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
+      const body = new FormData();
+      body.append('image', image);
+      result = await put<TeamRankingBarConfig>(`${base}/assets`, body);
+    } else if (kind === 'reset') {
+      result = await del<TeamRankingBarConfig>(`${base}/assets`);
+    } else {
+      result = await patch<TeamRankingBarConfig>(base, { enabled: !bar.enabled });
+    }
+    onUpdate(result, kind === 'assets' ? '圖片已更新' : kind === 'reset' ? '已還原內建圖片' : result.enabled ? '姓名條已啟用' : '姓名條已停用');
+  });
+  return (
+    <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
+      <Preview bar={preview} rank={bar.rank} name="星際戰隊" sub="5 位隊員得分" />
+      <p className="field-hint">預覽不受啟用狀態影響。實際排名列會保持戰隊名稱、隊徽與分數在圖片上方。</p>
+      <fieldset disabled={action.pending} className={frameStyles.fields}>
+        <label className="field">
+          <span className="field-label">更換姓名條圖片</span>
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
+        </label>
+        <p className="field-hint">橫向 PNG、JPG、WebP 或 GIF，寬度要大於高度，檔案不超過 2MB，建議 3:1（例如 1200×400）。超過 2400×480 會自動等比例縮小。GIF 會保留動畫，系統會自動產生減少動態效果時使用的靜態圖。</p>
+        <div className={frameStyles.actions}>
+          <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
+          <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用姓名條' : '啟用姓名條'}</button>
+          <button className="btn-link" type="button" disabled={!bar.custom} onClick={() => void action.run('reset')}>還原內建圖片</button>
+        </div>
+      </fieldset>
+      <p className="field-hint">停用後戰隊排行第 {bar.rank} 名改回一般樣式。還原圖片不會改變啟用狀態。</p>
+      {action.error && <ErrorNote message={action.error} />}
+    </form>
+  );
+}
+
+function TeamBars({ onNotice }: { onNotice: (message: string) => void }) {
+  const resource = useResource<TeamRankingBarConfig[]>('/staff/team-ranking-bars');
+  const [selected, setSelected] = useState<number | null>(null);
+  return (
+    <section className="section">
+      <h2 className="section-title">戰隊前三名姓名條</h2>
+      <p className="muted">戰隊排行第 1～3 名自動套用，不需要發送。</p>
+      {!resource.data ? (resource.error ? <ErrorNote message={resource.error} onRetry={resource.reload} /> : <Loading />) : (
+        <ul className={frameStyles.list}>{resource.data.map((bar) => <li key={bar.rank} className={frameStyles.item}>
+          <button type="button" className={frameStyles.row} aria-expanded={selected === bar.rank} aria-controls={`team-bar-editor-${bar.rank}`} onClick={() => { setSelected(selected === bar.rank ? null : bar.rank); onNotice(''); }}>
+            <img className={styles.thumb} src={bar.staticUrl} alt="" />
+            <span className={frameStyles.name}>{bar.name}<small>戰隊第 {bar.rank} 名</small></span>
+            <span className={`${frameStyles.status} ${styles.status}`}>{bar.enabled ? '啟用中' : '已停用'}<small>{bar.custom ? '自訂圖片' : '內建圖片'}</small></span>
+            <span>{selected === bar.rank ? '收合' : '編輯'}</span>
+          </button>
+          <div id={`team-bar-editor-${bar.rank}`} hidden={selected !== bar.rank}>
+            {selected === bar.rank && <TeamBarEditor key={`${bar.rank}-${bar.updatedAt}`} bar={bar} onUpdate={(next, message) => {
+              resource.setData(resource.data!.map((row) => row.rank === next.rank ? next : row));
+              onNotice(`${next.name}：${message}`);
+            }} />}
+          </div>
+        </li>)}</ul>
+      )}
+    </section>
+  );
+}
+
 export function RankingBars() {
   const resource = useResource<RankingBarConfig[]>('/staff/ranking-bars');
   const [selected, setSelected] = useState<string | null>(null);
@@ -160,6 +229,7 @@ export function RankingBars() {
           </div>
         </li>)}</ul>
       </section>
+      <TeamBars onNotice={setNotice} />
     </>
   );
 }

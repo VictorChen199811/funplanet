@@ -269,6 +269,7 @@ export interface StaffSiteNotice extends SiteNotice {
 
 export interface PublicConfig {
   avatarFrames: AvatarFrameConfig[];
+  teamRankingBars: TeamRankingBarConfig[];
   venues: Venue[];
   seasons: Season[];
   currentSeasonId: number | null;
@@ -850,6 +851,22 @@ export interface RankingBarConfig extends RankingBarImage {
   enabled: boolean;
   updatedAt: string;
 }
+
+/** 戰隊排行前三名的姓名條，後台可更換圖片或停用 */
+export interface TeamRankingBarConfig extends RankingBarImage {
+  rank: TeamFrameRank;
+  name: string;
+  enabled: boolean;
+  /** 是否使用後台上傳的圖片 */
+  custom: boolean;
+  updatedAt: string | null;
+}
+
+export const BUILTIN_TEAM_RANKING_BARS: readonly (RankingBarImage & { rank: TeamFrameRank; name: string })[] = [
+  { rank: 1, name: '冠軍金色姓名條', staticUrl: '/team-ranking-bars/champion-gold.png', animatedUrl: '/team-ranking-bars/champion-gold.gif' },
+  { rank: 2, name: '亞軍銀色姓名條', staticUrl: '/team-ranking-bars/runner-up-silver.png', animatedUrl: '/team-ranking-bars/runner-up-silver.gif' },
+  { rank: 3, name: '季軍銅色姓名條', staticUrl: '/team-ranking-bars/third-place-bronze.png', animatedUrl: '/team-ranking-bars/third-place-bronze.gif' },
+];
 
 export interface RankingBarRecipient {
   userId: number;
