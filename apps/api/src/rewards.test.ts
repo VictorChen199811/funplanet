@@ -1,7 +1,7 @@
 import type { MatchView } from '@funplanet/shared';
 import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
 import { checkInCode, hashPassword, missionCode, redemptionCode, singleUseMissionCode } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
@@ -104,6 +104,59 @@ async function playEvent(admin: Agent, players: Agent[], startsAt = new Date(), 
 }
 
 describe('QR 任務', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('每天一次的任務同一天只能領一次，隔天可以再領，商城只標今天已完成', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-20T23:30:00+08:00'));
+    const admin = await staff('admin');
+    const { id, url } = await qrMission(admin, { config: { repeat: 'daily' } });
+    const p = await member('阿光');
+    const completed = async () => ((await p.get('/api/members/shop').expect(200)).body.missions as { id: number; completed: boolean }[]).find((m) => m.id === id)!.completed;
+
+    await p.post('/api/members/missions/claim').send({ code: url }).expect(200);
+    const again = await p.post('/api/members/missions/claim').send({ code: url });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toBe('你今日已經領過這個任務的點數');
+    expect(await completed()).toBe(true);
+
+    // 台北時間過午夜就是新的一天
+    vi.setSystemTime(new Date('2026-11-21T00:30:00+08:00'));
+    expect(await completed()).toBe(false);
+    await p.post('/api/members/missions/claim').send({ code: url }).expect(200);
+    expect(await balance(p)).toBe(10);
+    const keys = (await db.select({ refKey: pointLedger.refKey }).from(pointLedger).where(eq(pointLedger.missionId, id))).map((r) => r.refKey).sort();
+    expect(keys).toEqual([`mission:${id}:user:${(await p.get('/api/members/me')).body.id}:d:2026-11-20`, expect.stringMatching(/:d:2026-11-21$/)]);
+  });
+
+  it('每週一次的任務總領取上限算的是次數', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-20T12:00:00+08:00'));
+    const admin = await staff('admin');
+    const { url } = await qrMission(admin, { config: { repeat: 'weekly', totalLimit: 2 } });
+    const p = await member('阿光');
+    await p.post('/api/members/missions/claim').send({ code: url }).expect(200);
+    expect((await p.post('/api/members/missions/claim').send({ code: url })).body.error).toBe('你本週已經領過這個任務的點數');
+    vi.setSystemTime(new Date('2026-11-23T09:00:00+08:00'));
+    await p.post('/api/members/missions/claim').send({ code: url }).expect(200);
+    vi.setSystemTime(new Date('2026-11-30T09:00:00+08:00'));
+    const full = await p.post('/api/members/missions/claim').send({ code: url });
+    expect(full.status).toBe(400);
+    expect(full.body.error).toBe('這個任務的名額已經領完了');
+  });
+
+  it('其他活動任務只顯示在列表，沒有 QR code，也不會標成完成', async () => {
+    const admin = await staff('admin');
+    const created = await admin.post('/api/staff/missions').send({ kind: 'manual', title: '夾娃娃達人', points: 10, config: { repeat: 'daily', totalLimit: 3 } }).expect(201);
+    expect(created.body.config).toEqual({});
+    expect((await admin.get(`/api/staff/missions/${created.body.id}/qr`)).status).toBe(400);
+    const p = await member('阿光');
+    const shown = ((await p.get('/api/members/shop').expect(200)).body.missions as { id: number; kind: string; completed: boolean }[]).find((m) => m.id === created.body.id);
+    expect(shown).toMatchObject({ kind: 'manual', completed: false });
+  });
+
   it('同一人重複掃只加一次；網址或代碼都能領', async () => {
     const admin = await staff('admin');
     const { url } = await qrMission(admin);

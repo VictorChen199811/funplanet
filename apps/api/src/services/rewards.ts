@@ -1,4 +1,5 @@
-import { cappedGrant, missionOpen, normalizeMissionConfig, taipeiWeekStart } from '@funplanet/domain';
+import { cappedGrant, missionClaimKey, missionOpen, normalizeMissionConfig, taipeiWeekStart } from '@funplanet/domain';
+import { MISSION_REPEAT_PERIODS } from '@funplanet/shared';
 import type {
   LedgerProblem,
   LedgerVerifyResult,
@@ -471,8 +472,9 @@ export async function claimQrMission(userId: number, raw: string): Promise<Missi
   return db.transaction(async (tx) => {
     const [m] = await tx.select().from(missions).where(eq(missions.id, parsed.missionId)).for('update');
     if (!m || m.kind !== 'qr_scan' || !verifyMissionCode(parsed.code, m.id, m.qrSecret)) throw badRequest(INVALID_CODE);
-    if (!missionOpen(m, new Date())) throw badRequest('這個任務目前不在進行期間');
-    const { totalLimit } = normalizeMissionConfig('qr_scan', m.config);
+    const now = new Date();
+    if (!missionOpen(m, now)) throw badRequest('這個任務目前不在進行期間');
+    const { totalLimit, repeat } = normalizeMissionConfig('qr_scan', m.config);
     if (totalLimit !== null) {
       const [claimed] = await tx.select({ n: count() }).from(pointLedger).where(eq(pointLedger.missionId, m.id));
       if ((claimed?.n ?? 0) >= totalLimit) throw badRequest('這個任務的名額已經領完了');
@@ -481,11 +483,11 @@ export async function claimQrMission(userId: number, raw: string): Promise<Missi
       userId,
       delta: m.points,
       source: 'mission',
-      refKey: `mission:${m.id}:user:${userId}`,
+      refKey: missionClaimKey(m.id, userId, repeat, now),
       reason: m.title,
       missionId: m.id,
     });
-    if (!done) throw conflict('你已經領過這個任務的點數');
+    if (!done) throw conflict(repeat === 'none' ? '你已經領過這個任務的點數' : `你${MISSION_REPEAT_PERIODS[repeat]}已經領過這個任務的點數`);
     return { missionTitle: m.title, points: m.points, balance: done.balance };
   });
 }
@@ -779,22 +781,24 @@ export async function listStaffRedemptions(filter: { status?: RedemptionStatus; 
 export async function shopOverview(userId: number | null): Promise<ShopOverview> {
   const [items, active, user, mine] = await Promise.all([
     productRows().where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
-    Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan'), openMissions(db, 'qr_single_use')]),
+    Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan'), openMissions(db, 'qr_single_use'), openMissions(db, 'manual')]),
     userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
   ]);
   const counts = new Map<number, number>();
   for (const r of mine) if (r.status !== 'cancelled') counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
-  const listed = active.flat().filter((m) => m.listed);
-  // 只有「每人一次」的掃碼任務會做完；參賽和一次性 QR 任務都能重複完成
-  const onceIds = listed.filter((m) => m.kind === 'qr_scan').map((m) => m.id);
+  const listed = [...active[0], ...active[1], ...active[2], ...active[3]].filter((m) => m.listed);
+  // 只有掃碼任務會做完：不重複的領過就算，重複的看這一期領過沒；參賽、一次性 QR、其他活動都不算
+  const scans = active[1].filter((m) => m.listed);
   const done = new Set<number>();
-  if (userId && onceIds.length > 0) {
+  if (userId && scans.length > 0) {
+    const now = new Date();
+    const keys = new Map(scans.map((m) => [missionClaimKey(m.id, userId, m.config.repeat, now), m.id]));
     const rows = await db
-      .selectDistinct({ missionId: pointLedger.missionId })
+      .select({ refKey: pointLedger.refKey })
       .from(pointLedger)
-      .where(and(eq(pointLedger.userId, userId), inArray(pointLedger.missionId, onceIds)));
-    for (const r of rows) if (r.missionId !== null) done.add(r.missionId);
+      .where(and(eq(pointLedger.userId, userId), inArray(pointLedger.refKey, [...keys.keys()])));
+    for (const r of rows) done.add(keys.get(r.refKey)!);
   }
   return {
     signedIn: userId !== null,

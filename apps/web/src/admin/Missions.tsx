@@ -1,4 +1,4 @@
-import { MISSION_KIND_LABELS, MISSION_KINDS, type MissionCodePrint, type MissionCodeStats, type MissionKind, type StaffMission } from '@funplanet/shared';
+import { MISSION_KIND_LABELS, MISSION_KINDS, MISSION_REPEAT_LABELS, MISSION_REPEATS, type MissionCodePrint, type MissionCodeStats, type MissionKind, type MissionRepeat, type StaffMission } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -13,13 +13,14 @@ interface Draft {
   description: string;
   points: string;
   limit: string;
+  repeat: MissionRepeat;
   startsAt: string;
   endsAt: string;
   active: boolean;
   listed: boolean;
 }
 
-const EMPTY: Draft = { kind: 'qr_scan', title: '', description: '', points: '5', limit: '', startsAt: '', endsAt: '', active: true, listed: true };
+const EMPTY: Draft = { kind: 'qr_scan', title: '', description: '', points: '5', limit: '', repeat: 'none', startsAt: '', endsAt: '', active: true, listed: true };
 
 function toDraft(m: StaffMission): Draft {
   const limit = 'weeklyCap' in m.config ? m.config.weeklyCap : 'totalLimit' in m.config ? m.config.totalLimit : null;
@@ -29,6 +30,7 @@ function toDraft(m: StaffMission): Draft {
     description: m.description,
     points: String(m.points),
     limit: limit ? String(limit) : '',
+    repeat: 'repeat' in m.config ? m.config.repeat : 'none',
     startsAt: toLocalInput(m.startsAt),
     endsAt: toLocalInput(m.endsAt),
     active: m.active,
@@ -42,7 +44,7 @@ function payload(d: Draft) {
     title: d.title,
     description: d.description,
     points: Number(d.points),
-    config: d.kind === 'event_participation' ? { weeklyCap: limit } : d.kind === 'qr_scan' ? { totalLimit: limit } : {},
+    config: d.kind === 'event_participation' ? { weeklyCap: limit } : d.kind === 'qr_scan' ? { totalLimit: limit, repeat: d.repeat } : {},
     startsAt: fromLocalInput(d.startsAt),
     endsAt: fromLocalInput(d.endsAt),
     active: d.active,
@@ -52,8 +54,13 @@ function payload(d: Draft) {
 
 function rule(m: StaffMission): string {
   if ('weeklyCap' in m.config) return m.config.weeklyCap ? `每場 +${m.points}，每週上限 ${m.config.weeklyCap}` : `每場 +${m.points}，不限週上限`;
-  if ('totalLimit' in m.config) return m.config.totalLimit ? `每人一次 +${m.points}，限 ${m.config.totalLimit} 人` : `每人一次 +${m.points}`;
+  if ('totalLimit' in m.config) {
+    const each = m.config.repeat === 'none' ? '每人一次' : `每人${MISSION_REPEAT_LABELS[m.config.repeat]}`;
+    const cap = m.config.totalLimit ? `，總共限 ${m.config.totalLimit} ${m.config.repeat === 'none' ? '人' : '次'}` : '';
+    return `${each} +${m.points}${cap}`;
+  }
   if (m.kind === 'qr_single_use') return `每張 +${m.points}，每張限用一次，可重複完成`;
+  if (m.kind === 'manual') return `只顯示，+${m.points} 由其他功能發點`;
   return `+${m.points}`;
 }
 
@@ -82,11 +89,15 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
   };
   const isEvent = draft.kind === 'event_participation';
   const isSingleUse = draft.kind === 'qr_single_use';
+  const isManual = draft.kind === 'manual';
+  const isScan = draft.kind === 'qr_scan';
   const kindHint = isEvent
     ? '賽事完賽結算時，自動發給有上場的選手。'
     : isSingleUse
       ? '產生多張 QR code，每張掃一次就失效；同一人掃不同張可以重複領。'
-      : '產生 QR code 給選手掃描，每人限領一次。';
+      : isManual
+        ? '只顯示在選手的任務列表，不會自動發點；點數由一番賞達人、夾娃娃等其他功能發。'
+        : '產生 QR code 給選手掃描，可以設定每人只能領一次，或每天、每週、每月可以再領。';
 
   return (
     <form className={styles.panel} onSubmit={submit}>
@@ -97,7 +108,7 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
           {editing ? (
             <span className={styles.fixed}>{MISSION_KIND_LABELS[draft.kind]}</span>
           ) : (
-            <select className="select" value={draft.kind} onChange={(e) => set({ kind: e.target.value as MissionKind, limit: '' })}>
+            <select className="select" value={draft.kind} onChange={(e) => set({ kind: e.target.value as MissionKind, limit: '', repeat: 'none' })}>
               {MISSION_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {MISSION_KIND_LABELS[k]}
@@ -112,14 +123,27 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
           <input className="input" value={draft.title} maxLength={40} required onChange={(e) => set({ title: e.target.value })} />
         </label>
         <label className="field">
-          <span className="field-label">{isEvent ? '每場給幾點' : '掃描給幾點'}</span>
+          <span className="field-label">{isEvent ? '每場給幾點' : isManual ? '顯示的點數' : '掃描給幾點'}</span>
           <input className="input num" type="number" min={1} max={10000} value={draft.points} required onChange={(e) => set({ points: e.target.value })} />
         </label>
-        {!isSingleUse && (
+        {isScan && (
           <label className="field">
-            <span className="field-label">{isEvent ? '每人每週上限（點）' : '總領取人數上限'}</span>
+            <span className="field-label">重複</span>
+            <select className="select" value={draft.repeat} onChange={(e) => set({ repeat: e.target.value as MissionRepeat })}>
+              {MISSION_REPEATS.map((r) => (
+                <option key={r} value={r}>
+                  {MISSION_REPEAT_LABELS[r]}
+                </option>
+              ))}
+            </select>
+            <span className="field-hint">以台北時間計：每天 00:00 換日、每週一換週、每月 1 日換月，換期後同一人可以再領。</span>
+          </label>
+        )}
+        {(isEvent || isScan) && (
+          <label className="field">
+            <span className="field-label">{isEvent ? '每人每週上限（點）' : draft.repeat === 'none' ? '總領取人數上限' : '總領取次數上限'}</span>
             <input className="input num" type="number" min={1} value={draft.limit} placeholder="不限" onChange={(e) => set({ limit: e.target.value })} />
-            <span className="field-hint">{isEvent ? '台北時間週一 00:00 起算。留空表示不限。' : '領完就不能再領。留空表示不限。'}</span>
+            <span className="field-hint">{isEvent ? '台北時間週一 00:00 起算。留空表示不限。' : '所有選手合計，領完就不能再領。留空表示不限。'}</span>
           </label>
         )}
         <label className="field">

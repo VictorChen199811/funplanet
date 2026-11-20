@@ -990,23 +990,44 @@ export interface MatchDetail extends MatchView {
 
 /* ---------- 任務與點數商城（點數與賽季積分分開計算） ---------- */
 
-export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use'] as const;
+export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use', 'manual'] as const;
 export type MissionKind = (typeof MISSION_KINDS)[number];
 
 export const MISSION_KIND_LABELS: Record<MissionKind, string> = {
   event_participation: '參加比賽',
   qr_scan: '掃描 QR code',
   qr_single_use: '一次性 QR code',
+  manual: '其他活動（只顯示）',
+};
+
+/** 掃描 QR code 任務多久可以再領一次；週以台北時間週一、月以每月 1 日起算 */
+export const MISSION_REPEATS = ['none', 'daily', 'weekly', 'monthly'] as const;
+export type MissionRepeat = (typeof MISSION_REPEATS)[number];
+
+export const MISSION_REPEAT_LABELS: Record<MissionRepeat, string> = {
+  none: '不重複（每人一次）',
+  daily: '每天一次',
+  weekly: '每週一次',
+  monthly: '每月一次',
+};
+
+/** 這一期的稱呼：今日、本週、本月 */
+export const MISSION_REPEAT_PERIODS: Record<Exclude<MissionRepeat, 'none'>, string> = {
+  daily: '今日',
+  weekly: '本週',
+  monthly: '本月',
 };
 
 /** 各任務類型自己的設定；新增類型時在這裡加一個欄位 */
 export interface MissionConfigs {
   /** weeklyCap：每人每週（台北時間週一起算）最多從這個任務拿幾點，null 表示不限 */
   event_participation: { weeklyCap: number | null };
-  /** totalLimit：全部玩家合計最多能領幾次，null 表示不限 */
-  qr_scan: { totalLimit: number | null };
+  /** totalLimit：全部玩家合計最多能領幾次，null 表示不限；repeat：每人多久可以再領一次 */
+  qr_scan: { totalLimit: number | null; repeat: MissionRepeat };
   /** 每張 QR 只能用一次；同一人掃不同張可以重複完成，沒有額外設定 */
   qr_single_use: Record<never, never>;
+  /** 只顯示在任務列表，點數由其他功能發（例如一番賞達人、夾娃娃），沒有額外設定 */
+  manual: Record<never, never>;
 }
 export type MissionConfig = MissionConfigs[MissionKind];
 
@@ -1023,7 +1044,7 @@ export interface MissionView {
   endsAt: string | null;
 }
 
-/** 選手自己看到的任務；completed 只有「每人一次」的掃碼任務領過後才會是 true */
+/** 選手自己看到的任務；completed 是掃碼任務在這一期（不重複的就是永遠）已經領過 */
 export interface MemberMissionView extends MissionView {
   completed: boolean;
 }
