@@ -1,8 +1,15 @@
+import { randomUUID } from 'node:crypto';
+import { copyFile, mkdir, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { aggregateTeams } from '@funplanet/domain';
 import { BUILTIN_TEAM_RANKING_BARS, type TeamFrameRank, type TeamRankingBarConfig } from '@funplanet/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { teamRankingBars } from '../db/schema.js';
+import { rankingBars, seasons, teamRankingBars, userRankingBars, users } from '../db/schema.js';
+import { env } from '../env.js';
 import { writeAudit } from './audit.js';
+import { seasonResults } from './seasonResults.js';
 
 type Row = typeof teamRankingBars.$inferSelect;
 
@@ -38,4 +45,75 @@ export async function updateTeamRankingBar(staffId: number, rank: TeamFrameRank,
     });
     return { before: before!, bar };
   });
+}
+
+// 內建圖片在正式環境位於 web/dist，開發時位於 web/public
+const BUILTIN_ROOTS = ['../../../web/dist/', '../../../web/public/'].map((dir) => fileURLToPath(new URL(dir, import.meta.url)));
+const PLACE: Record<TeamFrameRank, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
+
+/** 把目前的姓名條圖片複製一份成新檔，之後後台換圖也不影響已發出的姓名條 */
+async function copyImage(url: string): Promise<string> {
+  const target = `bar-${randomUUID()}${path.extname(url)}`;
+  const sources = url.startsWith('/uploads/')
+    ? [path.join(env.uploadDir, path.basename(url))]
+    : BUILTIN_ROOTS.map((root) => path.join(root, url));
+  await mkdir(env.uploadDir, { recursive: true });
+  for (const source of sources) {
+    try {
+      await copyFile(source, path.join(env.uploadDir, target));
+      return target;
+    } catch { /* 試下一個位置 */ }
+  }
+  throw new Error(`找不到姓名條圖片 ${url}`);
+}
+
+async function removeFiles(paths: (string | null)[]) {
+  await Promise.all(paths.filter((item): item is string => Boolean(item)).map((item) => unlink(path.join(env.uploadDir, item)).catch(() => {})));
+}
+
+/**
+ * 賽季結束後，把當季戰隊前三名的姓名條變成個人姓名條，發給當下仍在該戰隊的隊員。
+ * 每個賽季只發一次；停用中的名次不發。
+ */
+export async function awardSeasonTeamBars(seasonId: number) {
+  const ranks = new Map<TeamFrameRank, number[]>();
+  for (const team of aggregateTeams(await seasonResults({ seasonId }))) {
+    if (team.rank === 1 || team.rank === 2 || team.rank === 3) ranks.set(team.rank, [...(ranks.get(team.rank) ?? []), team.teamId]);
+  }
+  const bars = (await listTeamRankingBars()).filter((bar) => bar.enabled && ranks.has(bar.rank));
+  const copies: { bar: TeamRankingBarConfig; staticPath: string; animatedPath: string | null }[] = [];
+  try {
+    for (const bar of bars) {
+      const staticPath = await copyImage(bar.staticUrl);
+      copies.push({ bar, staticPath, animatedPath: null });
+      if (bar.animatedUrl) copies.at(-1)!.animatedPath = await copyImage(bar.animatedUrl);
+    }
+    const awarded = await db.transaction(async (tx) => {
+      const [season] = await tx.select().from(seasons).where(eq(seasons.id, seasonId)).for('update');
+      if (!season || season.teamBarsAwardedAt) return false;
+      for (const { bar, staticPath, animatedPath } of copies) {
+        const name = `${season.name} 戰隊${PLACE[bar.rank]}姓名條`.slice(0, 40);
+        const [created] = await tx.insert(rankingBars).values({ id: `bar-${randomUUID()}`, name, staticPath, animatedPath, seasonId, teamRank: bar.rank }).returning();
+        const members = await tx.select({ id: users.id }).from(users).where(inArray(users.teamId, ranks.get(bar.rank)!));
+        if (members.length) {
+          await tx.insert(userRankingBars).values(members.map((member) => ({ userId: member.id, barId: created!.id }))).onConflictDoNothing();
+        }
+      }
+      await tx.update(seasons).set({ teamBarsAwardedAt: new Date() }).where(eq(seasons.id, seasonId));
+      return true;
+    });
+    if (!awarded) await removeFiles(copies.flatMap((copy) => [copy.staticPath, copy.animatedPath]));
+    return awarded;
+  } catch (error) {
+    await removeFiles(copies.flatMap((copy) => [copy.staticPath, copy.animatedPath]));
+    throw error;
+  }
+}
+
+/** 所有已結束、還沒發放的賽季 */
+export async function awardEndedSeasonTeamBars(now = new Date()) {
+  const due = await db.select({ id: seasons.id }).from(seasons).where(and(isNull(seasons.teamBarsAwardedAt), lt(seasons.endsAt, now)));
+  let count = 0;
+  for (const season of due) if (await awardSeasonTeamBars(season.id)) count += 1;
+  return count;
 }

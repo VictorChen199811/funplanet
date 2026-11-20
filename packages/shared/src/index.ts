@@ -850,6 +850,8 @@ export interface RankingBarConfig extends RankingBarImage {
   id: string;
   enabled: boolean;
   updatedAt: string;
+  /** 賽季結束自動發放的戰隊前三名姓名條；一般姓名條為 null。seasonId 在賽季刪除後為 null */
+  seasonAward: { seasonId: number | null; rank: TeamFrameRank } | null;
 }
 
 /** 戰隊排行前三名的姓名條，後台可更換圖片或停用 */

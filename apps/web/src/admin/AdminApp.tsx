@@ -1,5 +1,5 @@
 import { Appearance } from './Appearance';
-import { RankingBars } from './RankingBars';
+import { RankingBars, SeasonRankingBars } from './RankingBars';
 import { AvatarFrames } from './AvatarFrames';
 import { CustomTitles } from './CustomTitles';
 import type { StaffMe, StaffRole } from '@funplanet/shared';
@@ -310,6 +310,7 @@ export default function AdminApp() {
             <Route path="frames" element={<AvatarFrames />} />
             <Route path="titles" element={<CustomTitles />} />
             <Route path="bars" element={<RankingBars />} />
+            <Route path="season-bars" element={<SeasonRankingBars />} />
           </Route>
           <Route path="avatar-frames" element={<Navigate to="/admin/appearance/frames" replace />} />
           <Route path="titles" element={<Navigate to="/admin/appearance/titles" replace />} />

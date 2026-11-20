@@ -17,6 +17,7 @@ function toConfig(row: Row): RankingBarConfig {
     staticUrl: `/uploads/${row.staticPath}`,
     animatedUrl: row.animatedPath ? `/uploads/${row.animatedPath}` : null,
     updatedAt: row.updatedAt.toISOString(),
+    seasonAward: row.teamRank === 1 || row.teamRank === 2 || row.teamRank === 3 ? { seasonId: row.seasonId, rank: row.teamRank } : null,
   };
 }
 

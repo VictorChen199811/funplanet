@@ -302,6 +302,20 @@
       "when": 1794180000000,
       "tag": "0042_team_ranking_bars",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794190000000,
+      "tag": "0043_season_team_bars",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794200000000,
+      "tag": "0044_ranking_bar_season",
+      "breakpoints": true
     }
   ]
 }
