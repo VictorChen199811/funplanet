@@ -17,12 +17,26 @@ function missionRule(m: MemberMissionView): string {
   return `掃描現場的任務 QR code +${m.points} 點，每人一次`;
 }
 
-const KIND_TAGS: Record<MemberMissionView['kind'], string> = {
-  event_participation: '參賽任務',
-  qr_scan: '現場掃碼',
-  qr_single_use: '現場掃碼',
-  manual: '其他活動',
+/** 選手看到的任務分類：兩種 QR 任務都算現場掃碼 */
+export const MISSION_CATEGORIES = [
+  { value: 'event', label: '參賽任務' },
+  { value: 'scan', label: '現場掃碼' },
+  { value: 'other', label: '其他活動' },
+] as const;
+export type MissionCategory = (typeof MISSION_CATEGORIES)[number]['value'];
+
+const CATEGORY_OF: Record<MemberMissionView['kind'], MissionCategory> = {
+  event_participation: 'event',
+  qr_scan: 'scan',
+  qr_single_use: 'scan',
+  manual: 'other',
 };
+
+export function missionCategory(m: MemberMissionView): MissionCategory {
+  return CATEGORY_OF[m.kind];
+}
+
+const CATEGORY_LABELS = Object.fromEntries(MISSION_CATEGORIES.map((c) => [c.value, c.label])) as Record<MissionCategory, string>;
 
 /** 已完成的標籤與說明：重複任務是「今日已完成」，下一期還能再領 */
 function doneCopy(m: MemberMissionView): { tag: string; rule: string } {
@@ -63,7 +77,7 @@ export function MissionList({ missions }: { missions: MemberMissionView[] }) {
             )}
             <div className={styles.missionCopy}>
               <p className={styles.missionKind}>
-                {KIND_TAGS[m.kind]}
+                {CATEGORY_LABELS[missionCategory(m)]}
                 {m.completed && <span className={styles.missionDoneTag}>{doneCopy(m).tag}</span>}
               </p>
               <div className={styles.missionHead}>
