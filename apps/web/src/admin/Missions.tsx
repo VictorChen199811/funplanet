@@ -138,7 +138,7 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
       </div>
       <label className="field" style={{ marginTop: 'var(--space-4)' }}>
         <span className="field-label">說明</span>
-        <span className="field-hint">顯示在選手的積分商城。</span>
+        <span className="field-hint">顯示在選手的點數商城。</span>
         <textarea className="textarea" value={draft.description} maxLength={300} onChange={(e) => set({ description: e.target.value })} />
       </label>
       <label className="check" style={{ marginTop: 'var(--space-4)' }}>
@@ -347,7 +347,7 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
         <img className={styles.qr} src={`/api/staff/missions/${mission.id}/qr.svg?v=${version}`} alt={`「${mission.title}」的任務 QR code`} />
         <div className="stack">
           <h2 className="section-title">{mission.title}</h2>
-          <p>選手用手機相機或積分商城的掃描功能掃這張 QR code，就會領到 {mission.points} 點。</p>
+          <p>選手用手機相機或點數商城的掃描功能掃這張 QR code，就會領到 {mission.points} 點。</p>
           {link.data && <p className={styles.url}>{link.data.url}</p>}
           <div className="cluster">
             <button type="button" className="btn" disabled={printing.pending} onClick={() => void printing.run()}>
@@ -413,7 +413,7 @@ export function Missions() {
     <div className="page-wide">
       <h1 className="page-title">任務</h1>
       <p className="page-lede">
-        選手完成任務會拿到點數，可以在積分商城兌換商品。每次發點都記在<Link to="/admin/shop/ledger">點數</Link>裡。
+        選手完成任務會拿到點數，可以在點數商城兌換商品。每次發點都記在<Link to="/admin/shop/ledger">點數</Link>裡。
       </p>
 
       {editing === null && (

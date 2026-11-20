@@ -18,7 +18,7 @@ import type {
   StaffProduct,
   StaffRedemption,
 } from '@funplanet/shared';
-import { and, asc, count, desc, eq, gte, getTableColumns, ilike, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, getTableColumns, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
 import { db, type Executor, type Tx } from '../db/client.js';
@@ -420,7 +420,7 @@ export function participationNotices(event: { id: number; name: string }, grants
   return grants.map((g) => ({
     userId: g.userId,
     title: '獲得點數',
-    body: `參加「${event.name}」，獲得 ${g.points} 點，可以到積分商城兌換商品。`,
+    body: `參加「${event.name}」，獲得 ${g.points} 點，可以到點數商城兌換商品。`,
     eventId: null,
     url: '/shop',
   }));
@@ -432,7 +432,7 @@ export function eventGrantNotices(event: { id: number; name: string }, grants: E
   return [...byUser].map(([userId, points]) => ({
     userId,
     title: '獲得點數',
-    body: `參加「${event.name}」完成任務，獲得 ${points} 點，可以到積分商城兌換商品。`,
+    body: `參加「${event.name}」完成任務，獲得 ${points} 點，可以到點數商城兌換商品。`,
     eventId: null,
     url: '/shop',
   }));
@@ -785,11 +785,22 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
   ]);
   const counts = new Map<number, number>();
   for (const r of mine) if (r.status !== 'cancelled') counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
+  const listed = active.flat().filter((m) => m.listed);
+  // 只有「每人一次」的掃碼任務會做完；參賽和一次性 QR 任務都能重複完成
+  const onceIds = listed.filter((m) => m.kind === 'qr_scan').map((m) => m.id);
+  const done = new Set<number>();
+  if (userId && onceIds.length > 0) {
+    const rows = await db
+      .selectDistinct({ missionId: pointLedger.missionId })
+      .from(pointLedger)
+      .where(and(eq(pointLedger.userId, userId), inArray(pointLedger.missionId, onceIds)));
+    for (const r of rows) if (r.missionId !== null) done.add(r.missionId);
+  }
   return {
     signedIn: userId !== null,
     balance: user[0]?.balance ?? 0,
     products: items.map((p) => ({ ...toShopProduct(p), mine: counts.get(p.id) ?? 0 })),
-    missions: active.flat().filter((m) => m.listed).map(toMissionView),
+    missions: listed.map((m) => ({ ...toMissionView(m), completed: done.has(m.id) })),
     redemptions: mine.map(toRedemption),
   };
 }

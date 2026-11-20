@@ -882,7 +882,7 @@ export interface Member {
   /** 所屬戰隊在本賽季的前三名；不是前三名或沒有戰隊時為 null */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
-  /** 積分商城可用點數 */
+  /** 點數商城可用點數 */
   pointBalance: number;
 }
 
@@ -975,7 +975,7 @@ export interface MatchDetail extends MatchView {
   canCorrect: boolean;
 }
 
-/* ---------- 任務與積分商城（點數與賽季積分分開計算） ---------- */
+/* ---------- 任務與點數商城（點數與賽季積分分開計算） ---------- */
 
 export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use'] as const;
 export type MissionKind = (typeof MISSION_KINDS)[number];
@@ -1008,6 +1008,11 @@ export interface MissionView {
   config: MissionConfig;
   startsAt: string | null;
   endsAt: string | null;
+}
+
+/** 選手自己看到的任務；completed 只有「每人一次」的掃碼任務領過後才會是 true */
+export interface MemberMissionView extends MissionView {
+  completed: boolean;
 }
 
 export interface StaffMission extends MissionView {
@@ -1128,7 +1133,7 @@ export interface ShopOverview {
   signedIn: boolean;
   balance: number;
   products: ShopProductView[];
-  missions: MissionView[];
+  missions: MemberMissionView[];
   redemptions: Redemption[];
 }
 

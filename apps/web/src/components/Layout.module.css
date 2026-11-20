@@ -242,8 +242,8 @@
   flex: 1;
   /* 至少滿一屏，換頁或載入時頁尾才不會提早進畫面、把導覽列往上頂 */
   min-height: calc(100dvh - var(--nav-height));
-  /* 貼底導覽列會蓋住最後一列，留出同等高度才捲得到 */
-  padding-bottom: var(--nav-height);
+  /* 貼底導覽列和右下角的商城按鈕會蓋住最後一段，留出高度才捲得到 */
+  padding-bottom: calc(var(--nav-height) + 72px);
 }
 
 .enter {
@@ -260,61 +260,57 @@
   }
 }
 
-/* 積分商城入口：手機放在頂部列右側，桌機放在主內容右上角 */
-.shopTop,
-.shopMain {
+/* 點數商城入口：全站最重要的功能，手機懸浮在右下角（導覽列上方），桌機在側欄最上面 */
+.shopFab {
+  position: absolute;
+  right: calc(var(--space-4) + env(safe-area-inset-right));
+  bottom: calc(100% + var(--space-3));
+  z-index: 40;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 40px;
-  padding: 0 var(--space-3);
-  border: 1px solid rgb(122 215 240 / 45%);
-  border-radius: var(--radius);
-  color: var(--starlight);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  max-width: calc(100vw - 2 * var(--space-4));
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 2px solid rgb(8 12 24);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe9a8, var(--gold) 55%, #b8862a);
+  color: #1a1204;
+  font-size: var(--fs-sm);
+  font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+  box-shadow: 0 0 0 1px rgb(228 197 106 / 60%), 0 8px 22px rgb(0 0 0 / 50%), 0 4px 16px rgb(228 197 106 / 30%);
   touch-action: manipulation;
   cursor: pointer;
-  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+  transition: transform 160ms ease, filter 200ms ease;
 }
 
-.shopTop {
-  flex: 0 1 auto;
-  max-width: 52%;
-  min-width: 0;
+.shopFab:hover {
+  filter: brightness(1.08);
+}
+
+.shopFab:active {
+  transform: scale(0.96);
+}
+
+.shopStar {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background: currentColor;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+/* 桌機側欄的版本：實心亮色，排在導覽最上面 */
+.shopSide {
+  display: none;
 }
 
 .shopLabel {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.shopTop::before,
-.shopMain::before {
-  content: '';
-  width: 10px;
-  height: 10px;
-  flex: none;
-  background: var(--gold);
-  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
-}
-
-.shopTop:hover,
-.shopMain:hover {
-  background: rgb(122 215 240 / 12%);
-  border-color: var(--ion);
-}
-
-.shopHere,
-.shopHere:hover,
-.shopTop.shopHere,
-.shopTop.shopHere:hover {
-  background: var(--ion);
-  color: #04141c;
-  border-color: var(--ion);
 }
 
 .shopPoints {
@@ -327,8 +323,10 @@
   font-weight: 600;
 }
 
-.mainBar {
-  display: none;
+@media (prefers-reduced-motion: reduce) {
+  .shopFab {
+    transition: none;
+  }
 }
 
 .footer {
@@ -574,23 +572,56 @@
     margin-top: auto;
   }
 
-  .shopTop {
-    display: none;
-  }
-
   .main {
     min-height: 0;
     padding-bottom: 0;
   }
 
-  .mainBar {
-    display: flex;
-    justify-content: flex-end;
-    padding: var(--space-4) var(--space-5) 0;
+  .shopFab {
+    display: none;
   }
 
-  .shopMain {
+  .shopSide {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    margin-bottom: var(--space-2);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, #ffe9a8, var(--gold) 60%, #c99636);
+    color: #1a1204;
+    font-size: var(--fs-md);
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgb(244 197 92 / 25%);
+    transition: box-shadow 200ms ease, filter 200ms ease;
+  }
+
+  .shopSide::before {
+    content: '';
+    width: 12px;
+    height: 12px;
+    flex: none;
+    background: currentColor;
+    clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  }
+
+  .shopSide:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 8px 24px rgb(244 197 92 / 40%);
+  }
+
+  .shopSide .shopPoints {
+    margin-left: auto;
     font-size: var(--fs-sm);
+  }
+
+  .shopSide.shopHere {
+    background: var(--ion);
+    color: #04141c;
+    box-shadow: 0 6px 18px rgb(122 215 240 / 30%);
   }
 
   .footer {

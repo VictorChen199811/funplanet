@@ -299,7 +299,7 @@ export function IchibanDraws() {
                   </label>
                 )}
               </div>
-              {!editing && <p className="field-hint">點數是積分商城用的，一次最多 1000 點。目前餘額 {shown.user.pointBalance} 點。</p>}
+              {!editing && <p className="field-hint">點數是點數商城用的，一次最多 1000 點。目前餘額 {shown.user.pointBalance} 點。</p>}
               <div className="cluster">
                 <button type="submit" className="btn" disabled={save.pending || !valid}>
                   {editing ? '儲存修改' : `登記 ${drawCount > 0 ? `${drawCount} 抽` : ''}`}

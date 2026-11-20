@@ -1,5 +1,7 @@
 import {
+  DECORATION_KIND_LABELS,
   POINT_SOURCE_LABELS,
+  type DecorationKind,
   REDEMPTION_STATUS_LABELS,
   type PointLedgerEntry,
   type Redemption,
@@ -24,7 +26,27 @@ const PRODUCT_FILTERS = [
 type ProductFilter = (typeof PRODUCT_FILTERS)[number]['value'];
 
 function productType(product: ShopProductView): Exclude<ProductFilter, 'all'> {
-  return product.avatarFrameId || product.customTitleId || product.rankingBarId ? 'decoration' : 'physical';
+  return decorationKind(product) ? 'decoration' : 'physical';
+}
+
+/** 裝飾再細分：頭像框、稱號、姓名條；實體商品回傳 null */
+function decorationKind(product: ShopProductView): DecorationKind | null {
+  if (product.avatarFrameId) return 'avatarFrame';
+  if (product.customTitleId) return 'customTitle';
+  if (product.rankingBarId) return 'rankingBar';
+  return null;
+}
+
+const DECORATION_FILTERS: { value: DecorationKind | 'all'; label: string }[] = [
+  { value: 'all', label: '全部' },
+  ...(Object.keys(DECORATION_KIND_LABELS) as DecorationKind[]).map((value) => ({ value, label: DECORATION_KIND_LABELS[value] })),
+];
+type DecorationFilter = (typeof DECORATION_FILTERS)[number]['value'];
+
+/** 商品卡上的分類標籤 */
+function productTypeLabel(product: ShopProductView): string {
+  const kind = decorationKind(product);
+  return kind ? DECORATION_KIND_LABELS[kind] : '實體商品';
 }
 
 /** 為什麼不能兌換；null 表示可以 */
@@ -62,7 +84,7 @@ function ProductCard({
       </button>
       <div className={styles.productBody}>
         <div className={styles.productHeading}>
-          <span className={styles.productType}>{decoration ? '裝飾' : '實體商品'}</span>
+          <span className={styles.productType}>{productTypeLabel(product)}</span>
           <h3 className={styles.productName}><button type="button" className={styles.productNameButton} aria-haspopup="dialog" onClick={() => previewRef.current?.showModal()}>{product.name}</button></h3>
         </div>
         <p className={styles.cost}>
@@ -117,7 +139,7 @@ function ProductCard({
       }}>
         <div className={styles.productPreviewContent}>
           <h2 className="section-title">{product.name}</h2>
-          <p className={styles.productType}>{decoration ? '裝飾' : '實體商品'} · {product.cost.toLocaleString('zh-TW')} 點</p>
+          <p className={styles.productType}>{productTypeLabel(product)} · {product.cost.toLocaleString('zh-TW')} 點</p>
           {product.imageUrl ? <img className={styles.productPreviewImage} src={product.imageUrl} alt={product.name} /> : <p className="muted">此商品尚未提供圖片。</p>}
           {product.description && <p>{product.description}</p>}
           <p className="muted">{decoration ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。'}</p>
@@ -220,8 +242,16 @@ export function ShopPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [ledgerKey, setLedgerKey] = useState(0);
   const [productFilter, setProductFilter] = useState<ProductFilter>('all');
+  const [decorationFilter, setDecorationFilter] = useState<DecorationFilter>('all');
   const data = shop.data;
-  const visibleProducts = (data?.products ?? []).filter((p) => productFilter === 'all' || productType(p) === productFilter);
+  const decorations = (data?.products ?? []).filter((p) => productType(p) === 'decoration');
+  const visibleProducts = (data?.products ?? []).filter(
+    (p) =>
+      (productFilter === 'all' || productType(p) === productFilter) &&
+      (productFilter !== 'decoration' || decorationFilter === 'all' || decorationKind(p) === decorationFilter),
+  );
+  const emptyLabel =
+    productFilter === 'physical' ? '實體商品' : productFilter === 'decoration' && decorationFilter !== 'all' ? DECORATION_KIND_LABELS[decorationFilter] : '裝飾';
   const signedIn = Boolean(member && data?.signedIn);
 
   const refresh = async () => {
@@ -252,7 +282,7 @@ export function ShopPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">積分商城</h1>
+      <h1 className="page-title">點數商城</h1>
       <p className="page-lede">參加比賽、完成任務就能累積點數，兌換實體商品或個人裝飾。點數和賽季排名積分分開計算。</p>
 
       {(shop.loading || memberLoading) && !data && <Loading label="正在載入商城" />}
@@ -306,15 +336,29 @@ export function ShopPage() {
           <div className={styles.productFilters} role="group" aria-label="商品分類">
             {PRODUCT_FILTERS.map((filter) => (
               <button key={filter.value} type="button" className={styles.productOption}
-                aria-pressed={productFilter === filter.value} aria-controls="shop-product-results" onClick={() => setProductFilter(filter.value)}>
+                aria-pressed={productFilter === filter.value} aria-controls="shop-product-results" onClick={() => {
+                  setProductFilter(filter.value);
+                  setDecorationFilter('all');
+                }}>
                 <span>{filter.label}</span>
                 <span className={`${styles.optionCount} num`}>{data.products.filter((p) => filter.value === 'all' || productType(p) === filter.value).length}</span>
               </button>
             ))}
           </div>
+          {productFilter === 'decoration' && (
+            <div className={styles.subFilters} role="group" aria-label="裝飾分類">
+              {DECORATION_FILTERS.map((filter) => (
+                <button key={filter.value} type="button" className={styles.subOption}
+                  aria-pressed={decorationFilter === filter.value} aria-controls="shop-product-results" onClick={() => setDecorationFilter(filter.value)}>
+                  <span>{filter.label}</span>
+                  <span className={`${styles.optionCount} num`}>{decorations.filter((p) => filter.value === 'all' || decorationKind(p) === filter.value).length}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div id="shop-product-results">
             {visibleProducts.length === 0 ? (
-              <p className="muted" role="status">{productFilter === 'all' ? '目前沒有上架的商品，之後再來看看。' : `目前沒有上架的${productFilter === 'physical' ? '實體商品' : '裝飾'}，之後再來看看。`}</p>
+              <p className="muted" role="status">{productFilter === 'all' ? '目前沒有上架的商品，之後再來看看。' : `目前沒有上架的${emptyLabel}，之後再來看看。`}</p>
             ) : (
               <ul className={styles.products}>
                 {visibleProducts.map((p) => (
@@ -326,12 +370,12 @@ export function ShopPage() {
         </section>
       )}
 
-      {data && data.missions.length > 0 && (
+      {data && data.missions.some((m) => !m.completed) && (
         <section className="section" aria-labelledby="shop-missions">
           <h2 id="shop-missions" className="section-title">
             賺點數
           </h2>
-          <MissionList missions={data.missions} />
+          <MissionList missions={data.missions.filter((m) => !m.completed)} />
         </section>
       )}
 

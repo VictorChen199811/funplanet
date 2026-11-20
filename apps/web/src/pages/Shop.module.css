@@ -116,6 +116,45 @@
 .productOption:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .optionCount { font-size: var(--fs-xs); }
 
+/* 裝飾的細分類：選了「裝飾」才出現，用一排較輕的膠囊，和上面的主分類分出層級 */
+.subFilters {
+  display: flex;
+  gap: var(--space-2);
+  margin: calc(-1 * var(--space-3)) 0 var(--space-5);
+  /* 窄螢幕排成一列左右滑，不換行 */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.subFilters::-webkit-scrollbar { display: none; }
+
+.subOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.subOption:hover { background: var(--wash); }
+.subOption[aria-pressed='true'] {
+  border-color: var(--ion, var(--ink));
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 600;
+}
+.subOption:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
 .productHeading {
   display: grid;
   justify-items: start;
@@ -306,6 +345,16 @@
 
 .missionUnit { font-size: var(--fs-xs); font-weight: 400; }
 .missionKind { font-size: var(--fs-xs); color: var(--text); }
+
+/* 已完成的任務：淡一點，和還能做的任務分開 */
+.missionDone { opacity: 0.6; }
+.missionDoneTag {
+  margin-left: var(--space-2);
+  padding: 1px var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-weight: 600;
+}
 
 @media (max-width: 480px) {
   .missionHead { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }

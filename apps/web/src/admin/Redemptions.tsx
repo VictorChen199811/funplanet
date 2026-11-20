@@ -76,7 +76,7 @@ export function Redemptions() {
 
   return (
     <>
-      <p className="page-lede">選手兌換時已經扣點。掃描選手在積分商城出示的領取碼，確認後交付商品。</p>
+      <p className="page-lede">選手兌換時已經扣點。掃描選手在點數商城出示的領取碼，確認後交付商品。</p>
 
       <div className={scan.result} aria-live="assertive">
         {outcome?.kind === 'ok' && (
@@ -94,7 +94,7 @@ export function Redemptions() {
             <span>{outcome.message}</span>
           </div>
         )}
-        {!outcome && <p className="muted">請選手打開「積分商城」，出示待領取的領取碼。</p>}
+        {!outcome && <p className="muted">請選手打開「點數商城」，出示待領取的領取碼。</p>}
       </div>
 
       <ScannerCamera onCode={submit} />

@@ -277,6 +277,24 @@ describe('一次性 QR 任務', () => {
     await admin.patch(`/api/staff/missions/${id}`).send({ listed: true }).expect(200);
     expect(await ids()).toContain(id);
   });
+
+  it('每人一次的掃碼任務領過後標成已完成，可重複的任務不會', async () => {
+    const admin = await staff('admin');
+    const once = await qrMission(admin);
+    const repeat = await singleUse(admin, 2);
+    const p = await member('阿光');
+    const other = await member('小明');
+    const completed = async (agent: Agent) =>
+      Object.fromEntries(((await agent.get('/api/members/shop').expect(200)).body.missions as { id: number; completed: boolean }[]).map((m) => [m.id, m.completed]));
+
+    expect(await completed(p)).toMatchObject({ [once.id]: false, [repeat.id]: false });
+    await p.post('/api/members/missions/claim').send({ code: once.url }).expect(200);
+    await p.post('/api/members/missions/claim').send({ code: repeat.urls[0] }).expect(200);
+    expect(await completed(p)).toMatchObject({ [once.id]: true, [repeat.id]: false });
+    expect(await completed(other)).toMatchObject({ [once.id]: false });
+    const guest = (await request(app).get('/api/members/shop').expect(200)).body.missions as { completed: boolean }[];
+    expect(guest.every((m) => !m.completed)).toBe(true);
+  });
 });
 
 describe('參賽任務', () => {

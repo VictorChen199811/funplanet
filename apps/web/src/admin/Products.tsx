@@ -173,7 +173,7 @@ export function Products() {
   return (
     <>
       <p className="page-lede">
-        上架的商品會出現在選手的積分商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
+        上架的商品會出現在選手的點數商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
       </p>
 
       {editing === null && (
