@@ -22,7 +22,7 @@ async function seasonPointTotal(ex: Executor, seasonId: number, userId: number, 
   return eventRows.reduce((sum, r) => sum + (r.points ?? 0), 0) + (adjusted?.sum ?? 0);
 }
 
-/** 排名實際計入的那一筆：買命時只取最好的名次 */
+/** 這場計入排名的積分：買命時每條命的積分加總，戰隊取最好名次那條命的 */
 async function countedEventPoints(ex: Executor, seasonId: number, userId: number, eventId: number) {
   const rows = await ex
     .select({
@@ -44,7 +44,24 @@ async function countedEventPoints(ex: Executor, seasonId: number, userId: number
     .filter((r) => r.rank !== null)
     .sort((a, b) => a.rank! - b.rank! || a.id - b.id)[0];
   if (!scored) return null;
-  return { points: scored.points ?? 0, teamId: scored.teamId, eventName: row.eventName, game: row.game };
+  const points = rows.reduce((sum, r) => sum + (r.points ?? 0), 0);
+  return { points, teamId: scored.teamId, eventName: row.eventName, game: row.game };
+}
+
+/** 買命的多條命併成一列：積分加總，名次與戰隊取最好的那條命 */
+function mergeLives<R extends { eventId: number; rank: number | null; points: number | null }>(rows: R[]): R[] {
+  const byEvent = new Map<number, R>();
+  for (const r of rows) {
+    const prev = byEvent.get(r.eventId);
+    if (!prev) {
+      byEvent.set(r.eventId, { ...r });
+      continue;
+    }
+    const points = (prev.points ?? 0) + (r.points ?? 0);
+    const better = r.rank !== null && (prev.rank === null || r.rank < prev.rank);
+    byEvent.set(r.eventId, { ...(better ? r : prev), points });
+  }
+  return [...byEvent.values()];
 }
 
 export async function playerSeasonLedger(seasonId: number, userId: number, game: Game = 'beyblade') {
@@ -103,7 +120,7 @@ export async function playerSeasonLedger(seasonId: number, userId: number, game:
     eventPoints,
     adjusted,
     total: eventPoints + adjusted,
-    events: eventRows
+    events: mergeLives(eventRows)
       .map((r) => ({
         eventId: r.eventId,
         eventName: r.eventName,

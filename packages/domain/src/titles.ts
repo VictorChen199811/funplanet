@@ -59,7 +59,7 @@ export function titleRef(def: TitleDef): EarnedTitleRef {
   return { id: def.id, name: def.name, category: def.category, tier: def.tier };
 }
 
-/** 一位選手在一場已結算賽事的成績；買命時取最好的名次、得分合計 */
+/** 一位選手在一場已結算賽事的成績；買命時取最好的名次（積分另外每條命加總） */
 export interface TitleEventRecord {
   eventId: number;
   date: string;

@@ -14,7 +14,6 @@ import {
   eliminationEntrants,
   eliminationLayout,
   expectedEliminationPlayers,
-  bestLives,
   normalizePointsRule,
   finalPlacements,
   matchKey,
@@ -727,13 +726,12 @@ export async function finishEvent(eventId: number) {
         (r) => [r.id, r.userId] as const,
       ),
     );
-    const scoring = bestLives(participants, owners, placements);
     const people = new Set(owners.values()).size;
     for (const entryId of participants) {
       const rank = placements.get(entryId) ?? null;
       await tx
         .update(entries)
-        .set({ finalRank: rank, points: rank === null || !scoring.has(entryId) ? 0 : pointsForRank(rank, people, rule) })
+        .set({ finalRank: rank, points: rank === null ? 0 : pointsForRank(rank, people, rule) })
         .where(eq(entries.id, entryId));
     }
     return closeEvent(tx, event, [...new Set(owners.values())]);
