@@ -147,13 +147,16 @@ export function HomePage() {
       {member && passOpen && <CheckInPass member={member} onClose={() => setPassOpen(false)} />}
 
       <div className={`page ${styles.events}`}>
-        <GameTabs value={game} onChange={setGame} includeAll />
-        <div className="tabs" role="tablist" aria-label="依狀態篩選">
-          {FILTERS.map((f) => (
-            <button key={f.id} type="button" role="tab" className="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
-              {f.label}
-            </button>
-          ))}
+        {/* 桌面：遊戲與狀態兩組頁籤合成一列，左右各一組 */}
+        <div className={styles.filterBar}>
+          <GameTabs value={game} onChange={setGame} includeAll />
+          <div className="tabs" role="tablist" aria-label="依狀態篩選">
+            {FILTERS.map((f) => (
+              <button key={f.id} type="button" role="tab" className="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {events.loading && !events.data && <Loading label="正在載入賽事" />}
@@ -172,20 +175,25 @@ export function HomePage() {
           </div>
         )}
 
-        {upcoming.map(([day, list]) => (
-          <section key={day} className={styles.day} aria-label={formatDay(list[0]!.startsAt)}>
-            <h2 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h2>
-            <ul>
-              {list.map((e) => (
-                <EventRow key={e.id} event={e} />
-              ))}
-            </ul>
+        {upcoming.length > 0 && (
+          <section className={styles.upcoming}>
+            <h2 className={styles.groupTitle}>即將開始</h2>
+            {upcoming.map(([day, list]) => (
+              <div key={day} className={styles.day}>
+                <h3 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h3>
+                <ul>
+                  {list.map((e) => (
+                    <EventRow key={e.id} event={e} />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </section>
-        ))}
+        )}
 
         {past.length > 0 && (
           <section className={styles.past}>
-            <h2 className={styles.pastTitle}>已結束</h2>
+            <h2 className={`${styles.groupTitle} ${styles.pastTitle}`}>已結束</h2>
             {past.map(([day, list]) => (
               <div key={day} className={styles.day}>
                 <h3 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h3>

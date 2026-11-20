@@ -51,6 +51,11 @@
   --radius: 2px;
   --nav-height: 64px;
   --measure: 46rem;
+  --page-wide: 68rem;
+  /* 姓名條（排名條）的標準框：最寬 380px、3:1，和正式環境手機排行榜一列相同（約 380×124）。
+     排行榜、選手頁、稱號頁與後台預覽都用這個框；桌面排行榜整欄等比例放大，比例不變 */
+  --name-bar-width: 380px;
+  --name-bar-ratio: 3 / 1;
 
   color: var(--text);
   background: var(--paper);
@@ -169,8 +174,15 @@ button:disabled {
 }
 
 .page-wide {
-  max-width: 68rem;
+  max-width: var(--page-wide);
   padding: var(--space-4) var(--space-4) var(--space-6);
+}
+
+/* 桌面版所有選手頁用同一個寬度，換頁時內容寬度不跳動；長段文字另外用 .page-lede 等限制行寬 */
+@media (min-width: 900px) {
+  .page {
+    max-width: var(--page-wide);
+  }
 }
 
 /* 稱號徽章與稱號頁的列共用：deep 給文字，star 給四角星與刻度，wash 給淡底，solid 給最高稀有度的實底 */
@@ -225,6 +237,14 @@ button:disabled {
 .section-title {
   font-size: var(--fs-lg);
   margin-bottom: var(--space-4);
+}
+
+/* 區段說明：比欄位提示大一級、顏色較深，長段落也讀得清楚 */
+.section-note {
+  max-width: 40em;
+  margin-bottom: var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
 }
 
 .stack > * + * {
@@ -302,6 +322,11 @@ button:disabled {
   text-decoration: underline;
   text-underline-offset: 0.25em;
   cursor: pointer;
+}
+
+/* 停用、下架這類會讓東西從前台消失的操作，用紅色和一般操作區分 */
+.btn-link-danger {
+  color: var(--live);
 }
 
 .btn-link:disabled {

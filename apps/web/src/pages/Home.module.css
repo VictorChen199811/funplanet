@@ -1,5 +1,5 @@
 .home :global(.page) {
-  max-width: none;
+  max-width: var(--page-wide);
 }
 
 .banner {
@@ -167,8 +167,19 @@
   margin-top: var(--space-8);
 }
 
-.pastTitle {
+/* 現在、即將開始、已結束三個區段用同一級標題，日期是下一層 */
+.groupTitle {
+  margin-bottom: var(--space-2);
   font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.upcoming {
+  margin-top: var(--space-5);
+}
+
+.pastTitle {
   color: var(--dust, var(--gray));
 }
 
@@ -198,5 +209,23 @@
 
   .lede {
     font-size: var(--fs-md);
+  }
+}
+
+@media (min-width: 900px) {
+  .filterBar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 0 var(--space-7);
+    margin-bottom: var(--space-5);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .filterBar > :global(.tabs) {
+    margin: 0;
+    padding: 0;
+    border-bottom: 0;
   }
 }

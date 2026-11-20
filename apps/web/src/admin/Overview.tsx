@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { EventRow } from '../components/EventRow';
 import { ErrorNote, Loading } from '../components/marks';
 import { api } from '../lib/api';
-import { dateKey } from '../lib/format';
+import { dateKey, formatDay } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { useStaff } from './staff';
 import styles from './admin.module.css';
@@ -12,6 +12,46 @@ import styles from './admin.module.css';
 type OverviewEvent = EventSummary & { liveMatches: number };
 
 const ended = (e: EventSummary) => e.state === 'finished' || e.state === 'cancelled';
+
+const UPCOMING_DAYS = 7;
+
+/** 台北時區 YYYY-MM-DD 往後推幾天 */
+function addDays(date: string, days: number): string {
+  return dateKey(new Date(new Date(`${date}T00:00:00+08:00`).getTime() + days * 24 * 60 * 60 * 1000));
+}
+
+/** 選的那天沒有賽事時，列出接下來幾天的賽事，不必一天一天換日期找 */
+function Upcoming({ date }: { date: string }) {
+  const all = useResource<EventSummary[]>('/staff/events');
+  const last = addDays(date, UPCOMING_DAYS);
+  const days = new Map<string, EventSummary[]>();
+  for (const e of all.data ?? []) {
+    const key = dateKey(e.startsAt);
+    if (key <= date || key > last || ended(e)) continue;
+    days.set(key, [...(days.get(key) ?? []), e]);
+  }
+  if (all.loading && !all.data) return <Loading label="正在載入接下來的賽事" />;
+  if (all.error) return <ErrorNote message={all.error} onRetry={all.reload} />;
+  return (
+    <section className="section">
+      <h2 className="section-title">接下來 {UPCOMING_DAYS} 天</h2>
+      {days.size === 0 ? (
+        <p className="muted">接下來 {UPCOMING_DAYS} 天也沒有賽事。</p>
+      ) : (
+        [...days].map(([day, list]) => (
+          <div key={day} className={styles.upcomingDay}>
+            <h3 className={styles.upcomingDayTitle}>{formatDay(list[0]!.startsAt)}</h3>
+            <ul>
+              {list.map((e) => (
+                <EventRow key={e.id} event={e} href={`/admin/events/${e.id}`} />
+              ))}
+            </ul>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
 
 function Announcement({ date }: { date: string }) {
   const [text, setText] = useState<string | null>(null);
@@ -75,7 +115,7 @@ export function Overview() {
       {data.error && <ErrorNote message={data.error} onRetry={data.reload} />}
 
       <section className="section">
-        {list.length === 0 ? (
+        {data.data && list.length === 0 ? (
           <p className="muted">這天沒有賽事。</p>
         ) : (
           <ul>
@@ -94,8 +134,10 @@ export function Overview() {
             ))}
           </ul>
         )}
-        {can('staff') && <Announcement date={date} />}
+        {/* 公告是把當天賽事整理成文字，沒有賽事時沒有東西可以複製 */}
+        {can('staff') && list.length > 0 && <Announcement date={date} />}
       </section>
+      {data.data && list.length === 0 && <Upcoming date={date} />}
     </div>
   );
 }

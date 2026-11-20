@@ -59,7 +59,7 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
           <span className="field-label">排名條圖片</span>
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" required onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
         </label>
-        <p className="field-hint">圖片會鋪滿個人排名的整列。請上傳橫向 PNG、JPG、WebP 或 GIF（建議透明 PNG），寬度要大於高度，最多 2MB。超過 2400×480 會自動等比例縮小；GIF 會自動產生減少動態效果時使用的靜態圖。</p>
+        <p className="field-hint">圖片會鋪滿個人排名的整列。請上傳橫向 PNG、JPG、WebP 或 GIF（建議透明 PNG），寬度要大於高度，最多 2MB。建議 3:1（例如 1200×400），排行榜、選手頁與稱號頁都以 3:1 完整顯示。超過 2400×480 會自動等比例縮小；GIF 會自動產生減少動態效果時使用的靜態圖。</p>
         <div><button type="submit" className="btn" disabled={!image}>{create.pending ? '建立中…' : '建立排名條'}</button></div>
       </fieldset>
       {create.error && <ErrorNote message={create.error} />}
@@ -108,7 +108,7 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
           <span className="field-label">更換排名條圖片</span>
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
         </label>
-        <p className="field-hint">橫向 PNG、JPG、WebP 或 GIF，寬度要大於高度，檔案不超過 2MB。超過 2400×480 會自動等比例縮小。GIF 會保留動畫，系統會自動產生減少動態效果時使用的靜態圖。</p>
+        <p className="field-hint">橫向 PNG、JPG、WebP 或 GIF，寬度要大於高度，檔案不超過 2MB，建議 3:1（例如 1200×400）。超過 2400×480 會自動等比例縮小。GIF 會保留動畫，系統會自動產生減少動態效果時使用的靜態圖。</p>
         <div className={frameStyles.actions}>
           <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
           <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用排名條' : '啟用排名條'}</button>

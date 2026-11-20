@@ -76,7 +76,7 @@ function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member)
 
   return (
     <form
-      className="form-grid"
+      className={`form-grid ${styles.profileForm}`}
       onSubmit={async (e) => {
         e.preventDefault();
         setSaved(false);
@@ -362,7 +362,7 @@ function TeamIntroForm({ description, onSaved }: { description: string; onSaved:
 
   return (
     <form
-      className="form-grid"
+      className={`form-grid ${styles.profileForm}`}
       onSubmit={async (e) => {
         e.preventDefault();
         setSaved(false);

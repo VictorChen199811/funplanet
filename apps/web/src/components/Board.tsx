@@ -150,6 +150,27 @@ export function HeatCard({ heat, href }: { heat: HeatView; href?: string }) {
 /** 樹狀賽程的外框：各輪標題另成一列，往下捲時貼在畫面頂端，橫向位置跟著賽程捲動 */
 function BracketFrame({ titles, label, children, overlay, scrollRef }: { titles: string[]; label: string; children: ReactNode; overlay?: ReactNode; scrollRef?: RefObject<HTMLDivElement | null> }) {
   const track = useRef<HTMLDivElement>(null);
+  const ownRef = useRef<HTMLDivElement>(null);
+  const scroller = scrollRef ?? ownRef;
+  // 賽程比畫面寬時左右淡出，提示右邊還有後面的輪次；捲到底的那一側就不淡出
+  const [fade, setFade] = useState<{ start: boolean; end: boolean }>({ start: false, end: false });
+  const updateFade = () => {
+    const box = scroller.current;
+    if (!box) return;
+    const start = box.scrollLeft > 1;
+    const end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+    setFade((f) => (f.start === start && f.end === end ? f : { start, end }));
+  };
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    updateFade();
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateFade);
+    observer.observe(box);
+    const ol = box.querySelector('ol');
+    if (ol) observer.observe(ol);
+    return () => observer.disconnect();
+  }, []);
   return (
     <div className={styles.bracketFrame}>
       <div className={styles.stickyHead} aria-hidden="true">
@@ -164,10 +185,13 @@ function BracketFrame({ titles, label, children, overlay, scrollRef }: { titles:
         </div>
       </div>
       <div
-        ref={scrollRef}
+        ref={scroller}
         className={styles.bracketScroll}
+        data-fade-start={fade.start || undefined}
+        data-fade-end={fade.end || undefined}
         onScroll={(event) => {
           if (track.current) track.current.style.transform = `translateX(${-event.currentTarget.scrollLeft}px)`;
+          updateFade();
         }}
       >
         {overlay}
@@ -559,19 +583,23 @@ const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 1.5;
 const ZOOM_STEP = 0.1;
 
-function readZoom(): number {
+/** 桌面自動縮小賽程時最多縮到這裡，再小字就看不清楚，剩下的交給橫向捲動 */
+const ZOOM_FIT_MIN = 0.8;
+
+function readStoredZoom(): number | null {
   try {
-    const v = Number(localStorage.getItem(ZOOM_KEY));
-    if (v >= ZOOM_MIN && v <= ZOOM_MAX) return v;
+    const raw = localStorage.getItem(ZOOM_KEY);
+    const v = Number(raw);
+    if (raw !== null && v >= ZOOM_MIN && v <= ZOOM_MAX) return v;
   } catch {
     /* 無痕模式等情況讀不到就用預設值 */
   }
-  return 1;
+  return null;
 }
 
 /** 賽程縮放比例；記在瀏覽器裡，下次打開沿用 */
 function useBoardZoom() {
-  const [zoom, setZoomState] = useState(readZoom);
+  const [zoom, setZoomState] = useState(() => readStoredZoom() ?? 1);
   const setZoom = (update: (prev: number) => number) => {
     setZoomState((prev) => {
       const v = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, update(prev))) * 10) / 10;
@@ -583,7 +611,26 @@ function useBoardZoom() {
       return v;
     });
   };
-  return [zoom, setZoom] as const;
+  /** 只調這次畫面的比例，不寫進瀏覽器；使用者自己按過縮放才記住 */
+  const fitZoom = (v: number) => setZoomState(v);
+  return [zoom, setZoom, fitZoom] as const;
+}
+
+/**
+ * 桌面寬螢幕、使用者沒自己調過縮放時，把太寬的樹狀賽程縮到放得下（最多縮到 ZOOM_FIT_MIN），
+ * 後面的輪次至少露出一部分，不會整欄藏在捲動範圍外。
+ */
+function useFitBracket(container: RefObject<HTMLDivElement | null>, fitZoom: (v: number) => void, key: unknown) {
+  useLayoutEffect(() => {
+    if (readStoredZoom() !== null || !window.matchMedia('(min-width: 900px)').matches) return;
+    const box = container.current?.querySelector<HTMLElement>(`.${styles.bracketScroll}`);
+    const ol = box?.querySelector('ol');
+    if (!box || !ol) return;
+    const pad = box.scrollWidth - ol.scrollWidth;
+    const ratio = (box.clientWidth - pad) / ol.scrollWidth;
+    if (ratio >= 1) return;
+    fitZoom(Math.max(ZOOM_FIT_MIN, Math.floor(ratio * 10) / 10));
+  }, [key]);
 }
 
 function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (update: (prev: number) => number) => void }) {
@@ -630,11 +677,13 @@ function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
 }
 
 export function BoardView({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
-  const [zoom, setZoom] = useBoardZoom();
+  const [zoom, setZoom, fitZoom] = useBoardZoom();
+  const container = useRef<HTMLDivElement>(null);
+  useFitBracket(container, fitZoom, `${board.format}:${board.matches.length}:${board.heats.length}`);
   if (board.matches.length === 0 && board.heats.length === 0) return <p className="muted">尚未產生賽程。</p>;
   return (
     <WinOnly.Provider value={WIN_ONLY_GAMES.includes(board.game)}>
-      <div className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
+      <div ref={container} className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
         <ZoomControls zoom={zoom} onChange={setZoom} />
         <BoardContent board={board} matchHref={matchHref} heatHref={heatHref} myEntryIds={myEntryIds} />
       </div>

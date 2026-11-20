@@ -19,3 +19,19 @@
   fill: #d5e6ff;
   opacity: 0.16;
 }
+
+/* 桌面內容區寬，置中的浮水印會壓在列表與賽程後面；移到右下角並再淡一點 */
+@media (min-width: 900px) {
+  .watermark {
+    top: auto;
+    left: auto;
+    right: var(--space-5);
+    bottom: var(--space-5);
+    width: 120px;
+    transform: none;
+  }
+
+  :global(body:has([data-cosmos])) .mark {
+    opacity: 0.1;
+  }
+}

@@ -27,3 +27,8 @@
 .promptGuide summary { padding: 16px 0; font-weight: 600; cursor: pointer; }
 .promptBody { display: grid; gap: 16px; padding: 0 0 24px; max-width: 48rem; }
 .promptText { width: 100%; resize: vertical; min-height: 16rem; line-height: 1.7; }
+
+/* 桌面：名稱和狀態、編輯不要隔一整個寬螢幕；列表限寬，展開的編輯區也跟著 */
+@media (min-width: 900px) {
+  .list { max-width: 48rem; }
+}

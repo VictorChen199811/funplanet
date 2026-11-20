@@ -73,6 +73,29 @@
   display: none;
 }
 
+.navGroup {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+}
+
+/* 組與組之間一條短分隔線 */
+.navGroup + .navGroup {
+  position: relative;
+  padding-left: var(--space-4);
+}
+
+.navGroup + .navGroup::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 1px;
+  height: 1em;
+  background: var(--line);
+  transform: translateY(-50%);
+}
+
 .navLink,
 .navActive {
   padding: var(--space-2) 0;
@@ -282,11 +305,12 @@
   color: var(--gray);
 }
 
+/* 操作一律靠左排：每列的「編輯」都在同一個位置，不會因為某列多一個操作就整排往左移 */
 .rowActions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .pager {
@@ -685,4 +709,89 @@
   max-height: 100px;
   object-fit: contain;
   margin-top: var(--space-2, 8px);
+}
+
+/* ---------- 賽事管理頁 ---------- */
+
+/* 寬螢幕分兩欄：報到、賽程與名單在左，頂端圖片與活動圖放右側欄 */
+@media (min-width: 1100px) {
+  .manageLayout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: var(--space-7);
+    align-items: start;
+  }
+
+  .manageAside {
+    padding-left: var(--space-5);
+    border-left: 1px solid var(--line);
+  }
+
+  .manageAside > :global(.section):first-child {
+    margin-top: var(--space-6);
+  }
+}
+
+/* ---------- 今日：沒有賽事時的接下來幾天 ---------- */
+
+.upcomingDay + .upcomingDay {
+  margin-top: var(--space-5);
+}
+
+.upcomingDayTitle {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--gray);
+}
+
+/* ---------- 表單寬度與對齊 ---------- */
+
+/* 單欄長表單（公告）不要拉滿整個寬螢幕，眼睛來回距離太長 */
+.formMeasure {
+  max-width: 48rem;
+}
+
+@media (min-width: 900px) {
+  /* 賽事表單兩欄限寬，標題、說明這類整列欄位也不會拉到一千多 px */
+  .eventForm {
+    max-width: 64rem;
+  }
+
+  /* 兩欄並排的 cluster 兩欄等寬，不留第三欄空位，右欄才和上面的欄位對齊 */
+  .main .sectionGrid.sectionGrid > :global(.cluster) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+    align-items: start;
+  }
+
+  /* 輸入欄的說明移到輸入框下方：同一列有的有說明、有的沒有時，輸入框仍在同一高度 */
+  .main :global(.field):has(> :global(.input), > :global(.select)) > :global(.field-hint) {
+    order: 1;
+  }
+
+  /* 說明改到下方後，fieldset 裡的欄位改為頂端對齊，標題與輸入框才在同一高度 */
+  .main :global(fieldset.form-grid) {
+    align-items: flex-start;
+  }
+
+  .main :global(fieldset) > :global(.cluster),
+  .main :global(.form-grid) > :global(.cluster):not(:has(:global(.btn))) {
+    align-items: start;
+  }
+}
+
+/* ---------- 戰隊 ---------- */
+
+.teamLogo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--wash);
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  font-weight: 700;
 }

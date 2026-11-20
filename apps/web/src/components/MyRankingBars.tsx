@@ -11,7 +11,7 @@ export function MyRankingBars({ member, onSaved }: { member: Member; onSaved: (m
   return (
     <section className="section" aria-label="我的排名條">
       <h2 className="section-title">我的排名條</h2>
-      <p className="field-hint">這裡是管理員發送給你的排名效果。配戴後會鋪在個人排名的整列上，不會改動頭像框或稱號。取下後恢復原本的排名列。</p>
+      <p className="section-note">這裡是管理員發送給你的排名效果。配戴後會鋪在個人排名的整列上，不會改動頭像框或稱號。取下後恢復原本的排名列。</p>
       {!member.rankingBars.length && <p className="muted">尚未收到排名條。</p>}
       <ul className={styles.list}>{member.rankingBars.map((bar) => {
         const worn = member.equippedRankingBarId === bar.id;

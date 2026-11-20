@@ -92,7 +92,7 @@ export function Layout() {
             <ShopTab variant="side" />
             {items}
           </nav>
-          <p className={styles.who}>{member ? <>已登入：{member.displayName}</> : <Link to="/account">登入或加入</Link>}</p>
+          <p className={styles.who}>{member ? <Link to="/account">已登入：{member.displayName}</Link> : <Link to="/account">登入或加入</Link>}</p>
         </header>
         <main id="main" className={styles.main}>
           <div key={pathname} className={styles.enter}>

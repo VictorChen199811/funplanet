@@ -39,7 +39,7 @@ export function SiteNoticeSettings() {
       </h2>
       <p className="page-lede">選手打開前台會看到這則公告。關掉之後，下次進站還會出現。登入的會員可以選今日不再顯示，當天就不再跳出；公告一改，當天也會再出現。</p>
       <form
-        className="stack"
+        className={`stack ${styles.formMeasure}`}
         onSubmit={async (event) => {
           event.preventDefault();
           const next = await save.run();
