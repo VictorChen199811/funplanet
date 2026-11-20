@@ -5,6 +5,7 @@ import { db } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { seedDemoData } from './db/seed.js';
 import { env, googleEnabled, pushEnabled } from './env.js';
+import { awardEndedSeasonTeamBars } from './services/teamRankingBars.js';
 import { backfillTitles } from './services/titles.js';
 
 await runMigrations(db);
@@ -40,3 +41,12 @@ app.listen(env.port, () => {
 setInterval(() => {
   purgeExpiredSessions().catch((err) => console.warn('清除過期登入失敗', err));
 }, 60 * 60 * 1000).unref();
+
+// 賽季結束後自動發放戰隊前三名姓名條
+const awardTeamBars = () => {
+  awardEndedSeasonTeamBars()
+    .then((count) => { if (count > 0) console.log(`已發放 ${count} 個賽季的戰隊前三名姓名條`); })
+    .catch((err) => console.warn('發放戰隊前三名姓名條失敗', err));
+};
+awardTeamBars();
+setInterval(awardTeamBars, 60 * 60 * 1000).unref();

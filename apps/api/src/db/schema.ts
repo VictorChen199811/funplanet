@@ -71,6 +71,8 @@ export const seasons = pgTable('seasons', {
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   /** 一番賞達人三個子榜單的設定；讀取時用 normalizeIchibanSettings 補齊 */
   ichibanSettings: jsonb('ichiban_settings').$type<Partial<IchibanSettings>>().notNull().default({}),
+  /** 賽季結束後已把戰隊前三名姓名條發給隊員的時間 */
+  teamBarsAwardedAt: ts('team_bars_awarded_at'),
   createdAt: createdAt(),
 });
 
@@ -651,6 +653,9 @@ export const rankingBars = pgTable('ranking_bars', {
   enabled: boolean('enabled').notNull().default(true),
   staticPath: text('static_path').notNull(),
   animatedPath: text('animated_path'),
+  /** 賽季結束自動發放的戰隊姓名條：來源賽季（賽季刪除後為 null）與名次；一般姓名條兩者皆為 null */
+  seasonId: integer('season_id').references((): AnyPgColumn => seasons.id, { onDelete: 'set null' }),
+  teamRank: integer('team_rank'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

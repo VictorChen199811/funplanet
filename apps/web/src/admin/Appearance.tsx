@@ -4,6 +4,7 @@ const TABS = [
   { to: 'frames', label: '頭像框' },
   { to: 'titles', label: '稱號' },
   { to: 'bars', label: '排名條' },
+  { to: 'season-bars', label: '賽季姓名條' },
 ] as const;
 
 export function Appearance() {

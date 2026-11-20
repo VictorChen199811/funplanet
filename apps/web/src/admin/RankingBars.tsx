@@ -3,6 +3,7 @@ import { RankingBarPrompt } from './RankingBarPrompt';
 import type { RankingBarConfig, RankingBarImage, TeamRankingBarConfig } from '@funplanet/shared';
 import { useEffect, useState } from 'react';
 import { ErrorNote, Loading } from '../components/marks';
+import { useApp } from '../lib/app';
 import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import frameStyles from './AvatarFrames.module.css';
@@ -169,7 +170,7 @@ function TeamBars({ onNotice }: { onNotice: (message: string) => void }) {
   return (
     <section className="section">
       <h2 className="section-title">戰隊前三名姓名條</h2>
-      <p className="muted">戰隊排行第 1～3 名自動套用，不需要發送。</p>
+      <p className="muted">戰隊排行第 1～3 名自動套用，不需要發送。賽季結束後，系統會把當季的姓名條複製成個人姓名條，自動發給季末仍在前三名戰隊的隊員（停用中的名次不發），發出的姓名條在「賽季姓名條」頁籤管理。發放完成後再換下一季的新圖即可。</p>
       {!resource.data ? (resource.error ? <ErrorNote message={resource.error} onRetry={resource.reload} /> : <Loading />) : (
         <ul className={frameStyles.list}>{resource.data.map((bar) => <li key={bar.rank} className={frameStyles.item}>
           <button type="button" className={frameStyles.row} aria-expanded={selected === bar.rank} aria-controls={`team-bar-editor-${bar.rank}`} onClick={() => { setSelected(selected === bar.rank ? null : bar.rank); onNotice(''); }}>
@@ -200,6 +201,8 @@ export function RankingBars() {
     resource.setData(resource.data!.some((row) => row.id === bar.id) ? resource.data!.map((row) => row.id === bar.id ? bar : row) : [bar, ...resource.data!]);
     setNotice(message);
   };
+  // 賽季結束自動發放的姓名條放在「賽季姓名條」頁籤
+  const bars = resource.data.filter((bar) => !bar.seasonAward);
   return (
     <>
       <p className="page-lede">上傳排名條圖片，發送給指定會員。會員配戴後，個人排名的整列會鋪上這張效果。</p>
@@ -209,8 +212,8 @@ export function RankingBars() {
       {creating && <CreateBar onCreated={(bar) => { onUpdate(bar, '已建立，請選擇會員發送'); setCreating(false); setSelected(bar.id); }} />}
       <section className="section">
         <h2 className="section-title">排名條</h2>
-        {!resource.data.length && <p className="muted">尚未建立排名條。</p>}
-        <ul className={frameStyles.list}>{resource.data.map((bar) => <li key={bar.id} className={frameStyles.item}>
+        {!bars.length && <p className="muted">尚未建立排名條。</p>}
+        <ul className={frameStyles.list}>{bars.map((bar) => <li key={bar.id} className={frameStyles.item}>
           <button type="button" className={frameStyles.row} aria-expanded={selected === bar.id} aria-controls={`bar-editor-${bar.id}`} onClick={() => { setSelected(selected === bar.id ? null : bar.id); setNotice(''); }}>
             <img className={styles.thumb} src={bar.staticUrl} alt="" />
             <strong>{bar.name}</strong>
@@ -230,6 +233,63 @@ export function RankingBars() {
         </li>)}</ul>
       </section>
       <TeamBars onNotice={setNotice} />
+    </>
+  );
+}
+
+const PLACE: Record<1 | 2 | 3, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
+
+/** 賽季結束後自動發給前三名戰隊隊員的姓名條，依賽季分組，和一般排名條分開以免誤改 */
+export function SeasonRankingBars() {
+  const { config } = useApp();
+  const resource = useResource<RankingBarConfig[]>('/staff/ranking-bars');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  if (!resource.data) return resource.error ? <ErrorNote message={resource.error} onRetry={resource.reload} /> : <Loading />;
+  const awarded = resource.data.filter((bar) => bar.seasonAward);
+  // 賽季設定已依開始時間由新到舊排序；已刪除的賽季放最後
+  const order = (seasonId: number | null) => {
+    const index = config.seasons.findIndex((season) => season.id === seasonId);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const groups = new Map<number | null, RankingBarConfig[]>();
+  for (const bar of [...awarded].sort((a, b) => order(a.seasonAward!.seasonId) - order(b.seasonAward!.seasonId) || a.seasonAward!.rank - b.seasonAward!.rank)) {
+    const key = bar.seasonAward!.seasonId;
+    groups.set(key, [...(groups.get(key) ?? []), bar]);
+  }
+  const seasonName = (seasonId: number | null) => config.seasons.find((season) => season.id === seasonId)?.name ?? '已刪除的賽季';
+  const replace = (bar: RankingBarConfig, message: string) => {
+    resource.setData(resource.data!.map((row) => row.id === bar.id ? bar : row));
+    setNotice(`${bar.name}：${message}`);
+  };
+  return (
+    <>
+      <p className="page-lede">賽季結束後，系統自動把當季的戰隊前三名姓名條發給季末仍在該戰隊的隊員。這裡的修改會影響所有已取得的隊員；下一季的新圖請到「排名條」頁籤的戰隊前三名姓名條更換。</p>
+      <p role="status" className={notice ? 'notice' : undefined}>{notice}</p>
+      {!awarded.length && <p className="muted">還沒有賽季發放過戰隊姓名條。</p>}
+      {[...groups.entries()].map(([seasonId, bars]) => (
+        <section className="section" key={seasonId ?? 'deleted'}>
+          <h2 className="section-title">{seasonName(seasonId)}</h2>
+          <ul className={frameStyles.list}>{bars.map((bar) => <li key={bar.id} className={frameStyles.item}>
+            <button type="button" className={frameStyles.row} aria-expanded={selected === bar.id} aria-controls={`season-bar-editor-${bar.id}`} onClick={() => { setSelected(selected === bar.id ? null : bar.id); setNotice(''); }}>
+              <img className={styles.thumb} src={bar.staticUrl} alt="" />
+              <span className={frameStyles.name}>{bar.name}<small>戰隊{PLACE[bar.seasonAward!.rank]}</small></span>
+              <span className={`${frameStyles.status} ${styles.status}`}>{bar.enabled ? '啟用中' : '已停用'}</span>
+              <span>{selected === bar.id ? '收合' : '編輯'}</span>
+            </button>
+            <div id={`season-bar-editor-${bar.id}`} hidden={selected !== bar.id}>
+              {selected === bar.id && <>
+                <Editor key={`${bar.id}-${bar.updatedAt}`} bar={bar} onUpdate={replace} onDelete={() => {
+                  resource.setData(resource.data!.filter((row) => row.id !== bar.id));
+                  setSelected(null);
+                  setNotice('姓名條已刪除');
+                }} />
+                <RankingBarRecipients bar={bar} />
+              </>}
+            </div>
+          </li>)}</ul>
+        </section>
+      ))}
     </>
   );
 }
