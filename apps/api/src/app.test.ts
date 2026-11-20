@@ -466,7 +466,7 @@ describe('名次與決賽圈', () => {
     expect(ids(all.filter((m) => m.stage === 'playoff' && m.round === 1))).toContain(resting);
   });
 
-  it('買命：同一人可報名到上限，一次掃碼全部報到，首輪不打自己，只計最好名次的積分', async () => {
+  it('買命：同一人可報名到上限，一次掃碼全部報到，首輪不打自己，每條命的積分都加總', async () => {
     const eventId = await openEvent(8, 3, {}, { maxEntries: 2 });
     const admin = await staff('admin');
     const a = await member('A');
@@ -499,8 +499,8 @@ describe('名次與決賽圈', () => {
     const rows = await db.select().from(entries).where(eq(entries.eventId, eventId));
     const lives = rows.filter((r) => r.userId === me.body.id).sort((x, y) => x.life - y.life);
     expect(lives.map((r) => r.finalRank)).toEqual([1, 2]);
-    expect(lives[0]!.points).toBeGreaterThan(0);
-    expect(lives[1]!.points).toBe(0);
+    expect(lives[0]!.points).toBeGreaterThan(lives[1]!.points!);
+    expect(lives[1]!.points).toBeGreaterThan(0);
   });
 
   it('8 人賽事結算後解鎖稱號，可以配戴並顯示在排名；未取得的不能配戴', async () => {

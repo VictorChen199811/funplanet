@@ -596,7 +596,7 @@ export function EventForm() {
                 {form.format === 'single_elimination' && <label className="field">
                   <span className="field-label">買命：每人最多報名幾次</span>
                   <span className="field-hint">
-                    1 表示不開放。2 以上時同一人可以重複報名，每次報名各占一個籤位、各付一次報名費；首輪不會抽到自己，積分只計最好的名次。
+                    1 表示不開放。2 以上時同一人可以重複報名，每次報名各占一個籤位、各付一次報名費；首輪不會抽到自己，每條命的積分都會加總。
                   </span>
                   <input
                     className="input num"
