@@ -1,7 +1,11 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, prizePlace, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { DECORATION_KIND_LABELS, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
+import { Avatar } from '../components/Avatar';
 import { BoardView } from '../components/Board';
+import { Nickname } from '../components/Nickname';
+import { TitleBadge } from '../components/TitleBadge';
+import { teamRankFrame } from '../components/teamFrames';
 import { LiveCourts } from '../components/LiveCourt';
 import { ErrorNote, Loading, SeatTrack, StatusMark } from '../components/marks';
 import liveStyles from '../components/LiveCourt.module.css';
@@ -10,6 +14,9 @@ import { useApp } from '../lib/app';
 import { formatDay, formatFee, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
+import { Rung } from './Rankings';
+import rankStyles from './Rankings.module.css';
+import { SquadPanel } from './SquadPanel';
 import styles from './Event.module.css';
 
 function registrationOpen(e: EventDetail): boolean {
@@ -20,21 +27,41 @@ function registrationOpen(e: EventDetail): boolean {
   return true;
 }
 
-function placingRule(o: EventDetail['formatOptions']): string {
-  const third = o.thirdPlaceMatch || (o.placings ?? 0) >= 3 ? '進行季軍賽' : '準決賽敗者並列第三';
-  const classification = (o.placings ?? 0) > 4 ? `，前 ${o.placings} 名內同輪淘汰的選手加打排位賽分出名次` : '';
+function placingRule(e: EventDetail): string {
+  const o = e.formatOptions;
+  // 開賽前沒有鎖定名次數的舊賽事，照當時的設定說明
+  const legacy = (e.state === 'running' || e.state === 'finished') && o.classifyTo == null;
+  const depth = Math.max(o.placings ?? 0, legacy ? 0 : (o.classifyTo ?? rankedPlaces(e.prizes)));
+  const third = !legacy || o.thirdPlaceMatch || depth >= 3 ? '進行季軍賽' : '準決賽敗者並列第三';
+  const classification = depth > 4 ? `，前 ${depth} 名內同輪淘汰的選手加打排位賽分出名次` : '';
   return `${third}${classification}`;
 }
 
 function formatRule(e: EventDetail): string {
   const o = e.formatOptions;
-  const cut = o.placings ? `取前 ${o.placings} 名記錄名次與積分。` : '';
+  const cut = o.placings ? `取前 ${Math.max(o.placings, o.classifyTo ?? rankedPlaces(e.prizes))} 名記錄名次與積分。` : '';
+  if (e.format === 'heats') {
+    const size = o.heatSize ?? DEFAULT_HEAT_SIZE;
+    const advance = o.heatAdvance ?? DEFAULT_HEAT_ADVANCE;
+    return `分組晉級，每組最多 ${size} 人、前 ${advance} 名晉級下一輪，直到剩一組決賽。決賽排出全部名次，其餘依止步輪次與組內名次排名，同名次並列。第 1 輪${o.seeding === 'random' ? '隨機分組' : '依報名順序分組'}。${cut}`;
+  }
+  const win = WIN_ONLY_GAMES.includes(e.game) ? '每場只記勝負' : `先得 ${o.pointsToWin} 分獲勝`;
+  if (e.format === 'team') {
+    const individual = o.teamIndividualPoints ?? true;
+    const club = o.teamClubPoints ?? true;
+    const points =
+      individual && club ? '隊員各自拿隊伍的名次積分，計入個人與所屬戰隊積分。'
+      : individual ? '隊員各自拿隊伍的名次積分，只計入個人積分。'
+      : club ? '隊員的名次積分只計入所屬戰隊積分，不計入個人積分。'
+      : '只記名次，不計積分。';
+    return `團體賽，每隊 ${o.teamSize ?? DEFAULT_TEAM_SIZE} 人，報名後在這頁自己建隊或用隊伍代碼加入，也可以請工作人員現場分隊；隊伍之間打單淘汰，${placingRule(e)}。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，隊伍先得 ${o.pointsToWin} 分獲勝；一輪打完都沒達到，重新排出場順序繼續比賽。${points}${cut}`;
+  }
   if (e.format === 'single_elimination') {
     const buyBack =
       o.maxEntries > 1 ? `開放買命：每人最多報名 ${o.maxEntries} 次，每次報名各占一個籤位、各付一次報名費，首輪不會抽到自己，積分只計最好的名次。` : '';
-    return `單淘汰，先得 ${o.pointsToWin} 分獲勝，${placingRule(o)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
+    return `單淘汰，${win}，${placingRule(e)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
   }
-  const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(o)}。` : '';
+  const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(e)}。` : '';
   if (e.format === 'swiss') return `瑞士制 ${o.swissRounds} 輪，先得 ${o.pointsToWin} 分獲勝。人數為奇數時，輪空計 1 勝。${playoff}${cut}`;
   return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。${playoff}${cut}`;
 }
@@ -118,6 +145,7 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
         {mine.map((entry) => (
           <MyLife key={entry.id} event={event} mine={entry} numbered={mine.length > 1} onChange={onChange} />
         ))}
+        {event.format === 'team' && <SquadPanel event={event} onChange={onChange} />}
         {mine.length > 1 && beforeStart && mine.some((e) => !e.checkedIn) && (
           <p className="muted">
             比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，每次報名各付一次報名費，掃一次就全部報到。
@@ -305,6 +333,39 @@ function PrizeList({ prizes }: { prizes: EventPrize[] }) {
   );
 }
 
+
+type RosterRow = EventDetail['roster'][number];
+
+function RosterTable({ rows, caption, waitlisted = false }: { rows: RosterRow[]; caption: string; waitlisted?: boolean }) {
+  return (
+    <div className="table-scroll">
+      <table className={`table ${styles.roster}`}>
+        <caption className="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={styles.rosterNo}>
+              #
+            </th>
+            <th scope="col">暱稱</th>
+            <th scope="col">戰隊</th>
+            <th scope="col">報到狀態</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={r.entryId}>
+              <td className={`num muted ${styles.rosterNo}`}>{i + 1}</td>
+              <td>{r.name}</td>
+              <td className="muted">{r.teamName ?? '—'}</td>
+              <td>{waitlisted ? <span className="muted">候補中</span> : r.checkedIn ? <span className={styles.tag}>已報到</span> : <span className="muted">未報到</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function EventPage() {
   const { id } = useParams();
   const { config } = useApp();
@@ -321,8 +382,12 @@ export function EventPage() {
   }
   const e = event.data;
   const confirmed = e.roster.filter((r) => r.status === 'confirmed');
+  const squadOf = new Map(e.squads.flatMap((squad) => squad.members.map((m) => [m.entryId, squad.name] as const)));
   const waitlist = e.roster.filter((r) => r.status === 'waitlisted');
-  const ranked = e.state === 'finished' ? [...confirmed].filter((r) => r.finalRank).sort((a, b) => a.finalRank! - b.finalRank!) : [];
+  // 只顯示前 4 名；獎項超過 4 個時依獎項數
+  const shownPlaces = e.formatOptions.classifyTo ?? rankedPlaces(e.prizes);
+  const ranked =
+    e.state === 'finished' ? [...confirmed].filter((r) => r.finalRank && r.finalRank <= shownPlaces).sort((a, b) => a.finalRank! - b.finalRank!) : [];
 
   return (
     <div className="page-wide">
@@ -346,8 +411,15 @@ export function EventPage() {
         <h1 className={styles.title}>{e.name}</h1>
         <div className={styles.facts}>
           <StatusMark state={e.state} />
-          <span>{FORMAT_LABELS[e.format]}</span>
+          <span>{GAME_LABELS[e.game]}</span>
+          {eventFormatLabel(e) && <span>{eventFormatLabel(e)}</span>}
           <span>報名費 {formatFee(e.entryFee)}</span>
+          {e.participationPoints > 0 && <span>參賽可得 {e.participationPoints} 點</span>}
+          {e.participationDecoration && (
+            <span>
+              參賽可得{DECORATION_KIND_LABELS[e.participationDecoration.kind]}「{e.participationDecoration.name}」
+            </span>
+          )}
         </div>
         <SeatTrack confirmed={e.confirmed} capacity={e.capacity} waitlisted={e.waitlisted} />
       </header>
@@ -355,7 +427,13 @@ export function EventPage() {
       {live && (
         <div className={styles.now} aria-live="polite" aria-label="場上比分">
           <div className={liveStyles.band}>
-            <LiveCourts matches={board.data?.matches ?? []} loading={!board.data && board.loading} />
+            <LiveCourts
+              matches={board.data?.matches ?? []}
+              heats={board.data?.heats}
+              loading={!board.data && board.loading}
+              winOnly={WIN_ONLY_GAMES.includes(e.game)}
+              layout="row"
+            />
           </div>
         </div>
       )}
@@ -364,33 +442,55 @@ export function EventPage() {
 
       <EntryPanel event={e} onChange={event.setData} />
 
-      {(e.state === 'running' || e.state === 'finished') && (
+      {live && (
         <section className={`section ${styles.board}`} aria-labelledby="board-title">
           <div className={styles.boardHead}>
             <h2 id="board-title" className="section-title">
-              {e.state === 'running' ? '即時賽程' : '賽程結果'}
+              即時賽程
             </h2>
-            {live && <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>}
+            <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>
           </div>
-          {board.data ? <BoardView board={board.data} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+          {board.data ? (
+            <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} />
+          ) : board.error ? (
+            <ErrorNote message={board.error} />
+          ) : (
+            <Loading label="正在載入賽程" />
+          )}
         </section>
       )}
 
       {ranked.length > 0 && (
         <section className="section">
           <h2 className="section-title">名次</h2>
-          <ol className={styles.podium}>
-            {ranked.slice(0, 8).map((r) => (
-              <li key={r.entryId} className={r.finalRank === 1 ? styles.champion : r.finalRank! <= 3 ? styles.medal : undefined}>
-                <span className={`${styles.rank} num`}>{r.finalRank}</span>
-                <span>
-                  <strong>{r.name}</strong>
-                  {r.teamName && <span className="muted">　{r.teamName}</span>}
-                </span>
-              </li>
+          <ol className={rankStyles.ladder}>
+            {ranked.map((r) => (
+              <Rung
+                key={r.entryId}
+                rank={r.finalRank!}
+                avatar={<Avatar src={r.avatarUrl ?? null} name={r.name} size={44} title={r.title} customFrameId={r.equippedFrameId} frame={teamRankFrame(r.teamFrameRank)} />}
+                name={
+                  <>
+                    <Nickname name={r.name} title={r.title ?? null} />
+                    {r.title && <TitleBadge title={r.title} className={rankStyles.title} />}
+                  </>
+                }
+                decoration={r.decorationTitle && <TitleBadge title={r.decorationTitle} />}
+                sub={squadOf.get(r.entryId) ?? r.teamName}
+                points={r.points ?? 0}
+                href={r.userId ? `/players/${r.userId}` : undefined}
+                bar={r.rankingBar}
+              />
             ))}
           </ol>
         </section>
+      )}
+
+      {e.state === 'finished' && (
+        <details className={`section ${styles.board}`}>
+          <summary className="section-title">賽程結果</summary>
+          {board.data ? <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+        </details>
       )}
 
       {e.prizes.length > 0 && (
@@ -417,31 +517,29 @@ export function EventPage() {
         {e.publicRoster && e.state !== 'finished' && (
           <section className="section">
             <h2 className="section-title">報名名單</h2>
+            {e.squads.length > 0 && (
+              <>
+                <h3 className={styles.subTitle}>隊伍 {e.squads.length} 隊</h3>
+                <ul className={styles.squads}>
+                  {e.squads.map((squad) => (
+                    <li key={squad.id}>
+                      <strong>{squad.name}</strong>
+                      <span className="muted">{squad.members.map((m) => m.name).join('、')}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             {confirmed.length === 0 && waitlist.length === 0 && <p className="muted">還沒有人報名。</p>}
             {confirmed.length > 0 && (
-              <ol className={styles.roster}>
-                {confirmed.map((r) => (
-                  <li key={r.entryId}>
-                    <span>{r.name}</span>
-                    {r.teamName && <span className="muted">{r.teamName}</span>}
-                    {r.checkedIn && <span className={styles.tag}>已報到</span>}
-                  </li>
-                ))}
-              </ol>
+              <RosterTable rows={confirmed} caption="已確認報名" />
             )}
             {waitlist.length > 0 && (
               <>
                 <h3 className={styles.subTitle}>
                   {ENTRY_STATUS_LABELS.waitlisted} {waitlist.length} 人
                 </h3>
-                <ol className={styles.roster}>
-                  {waitlist.map((r) => (
-                    <li key={r.entryId}>
-                      <span>{r.name}</span>
-                      {r.teamName && <span className="muted">{r.teamName}</span>}
-                    </li>
-                  ))}
-                </ol>
+                <RosterTable rows={waitlist} caption={ENTRY_STATUS_LABELS.waitlisted} waitlisted />
               </>
             )}
           </section>

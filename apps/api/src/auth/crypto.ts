@@ -66,6 +66,7 @@ export function verifyCheckInCode(code: string): number | null {
 }
 
 const MISSION_PREFIX = 'FPM1';
+const SINGLE_USE_PREFIX = 'FPM2';
 const REDEMPTION_PREFIX = 'FPR1';
 
 /** 任務 QR：簽章包含任務的 qr_secret，換掉 secret 後舊碼就驗不過 */
@@ -73,8 +74,21 @@ export function missionCode(missionId: number, qrSecret: string): string {
   return `${MISSION_PREFIX}.${missionId}.${sign(`${MISSION_PREFIX}.${missionId}.${qrSecret}`).slice(0, 22)}`;
 }
 
+/** 一次性任務 QR：每張有自己的 id，掃過或作廢由資料庫記錄 */
+export function singleUseMissionCode(missionId: number, codeId: number): string {
+  const body = `${SINGLE_USE_PREFIX}.${missionId}.${codeId}`;
+  return `${body}.${sign(body).slice(0, 22)}`;
+}
+
+export type ParsedMissionCode = { missionId: number; code: string; codeId: null } | { missionId: number; code: string; codeId: number };
+
+const positiveId = (value: string | undefined) => {
+  const n = Number(value);
+  return value && Number.isInteger(n) && n > 0 ? n : null;
+};
+
 /** 掃到的可能是整個網址（手機相機開啟）或只有代碼 */
-export function parseMissionCode(raw: string): { missionId: number; code: string } | null {
+export function parseMissionCode(raw: string): ParsedMissionCode | null {
   let code = raw.trim();
   if (/^https?:\/\//i.test(code)) {
     try {
@@ -83,11 +97,18 @@ export function parseMissionCode(raw: string): { missionId: number; code: string
       return null;
     }
   }
-  const [prefix, id, sig, extra] = code.split('.');
+  const parts = code.split('.');
+  if (parts[0] === SINGLE_USE_PREFIX && parts.length === 4) {
+    const missionId = positiveId(parts[1]);
+    const codeId = positiveId(parts[2]);
+    if (!missionId || !codeId || !safeEqual(code, singleUseMissionCode(missionId, codeId))) return null;
+    return { missionId, code, codeId };
+  }
+  const [prefix, id, sig, extra] = parts;
   if (prefix !== MISSION_PREFIX || !id || !sig || extra !== undefined) return null;
-  const missionId = Number(id);
-  if (!Number.isInteger(missionId) || missionId <= 0) return null;
-  return { missionId, code };
+  const missionId = positiveId(id);
+  if (!missionId) return null;
+  return { missionId, code, codeId: null };
 }
 
 export function verifyMissionCode(code: string, missionId: number, qrSecret: string): boolean {

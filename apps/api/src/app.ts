@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAdminDocument, rewriteAdminIndexHtml } from '../../web/src/homeScreenHtml.js';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { loadSessions } from './auth/session.js';
@@ -14,6 +15,10 @@ import { staffAvatarFramesRouter } from './routes/staffAvatarFrames.js';
 import { staffCustomTitlesRouter } from './routes/staffCustomTitles.js';
 import { staffRankingBarsRouter } from './routes/staffRankingBars.js';
 import { staffRewardsRouter } from './routes/staffRewards.js';
+import { createPublicCaches } from './publicCache.js';
+import { getBoard } from './services/matches.js';
+import { getPublicConfig } from './services/config.js';
+import { handle, idParam } from './http.js';
 
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
@@ -34,8 +39,32 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // board 這類 JSON 壓縮後約剩 1/15，輪詢流量大幅下降
+  app.use(compression());
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+  const caches = createPublicCaches();
+  app.locals.publicCaches = caches;
+  app.use('/api', (req, res, next) => {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      res.on('finish', () => {
+        if (res.statusCode < 400) caches.clear();
+      });
+    }
+    next();
+  });
+  // This response is public and identical for all viewers; no session lookup needed.
+  app.get('/api/dojo/events/:id/board', handle(async (req, res) => {
+    // no-cache：瀏覽器每次都回來確認，資料沒變時 Express 依 ETag 回 304，不重傳整份 JSON
+    res.set('cache-control', 'no-cache');
+    const id = idParam(req);
+    res.json(await caches.boards.get(id, () => getBoard(id)));
+  }));
+  app.get('/api/dojo/config', handle(async (_req, res) => {
+    // config 每次要 6 個查詢、會佔滿整個連線池；內容對所有人都一樣
+    res.set('cache-control', 'no-cache');
+    res.json(await caches.config.get('config', getPublicConfig));
+  }));
   app.use('/api', sameOrigin, loadSessions);
   app.use('/api/dojo', publicRouter);
   app.use('/api/members', membersRouter);

@@ -77,6 +77,16 @@
   grid-area: seats;
 }
 
+/* 遊戲種類：比其他資訊略重，方便在列表裡一眼分辨 */
+.game {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.rowEnded .game {
+  color: inherit;
+}
+
 @media (min-width: 640px) {
   .row {
     grid-template-columns: 6rem minmax(0, 1fr) auto;

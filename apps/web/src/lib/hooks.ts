@@ -20,22 +20,30 @@ export function useResource<T>(path: string | null, options: { pollMs?: number }
   const [status, setStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(path !== null);
   const current = useRef(path);
+  const pending = useRef<{ path: string; signal?: AbortSignal } | null>(null);
+  const latest = useRef(0);
   current.current = path;
 
+  /** poll 為 true 時，若同路徑請求還在跑就略過；reload 一律重抓，只採用最新一次的結果 */
   const load = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, poll = false) => {
       if (!path) return;
+      if (poll && pending.current?.path === path && !pending.current.signal?.aborted) return;
+      const request = { path, signal };
+      pending.current = request;
+      const seq = ++latest.current;
       try {
         const result = await api<T>(path, { signal });
-        if (current.current !== path) return;
+        if (current.current !== path || seq !== latest.current) return;
         setData(result);
         setError(null);
         setStatus(200);
       } catch (err) {
-        if ((err as Error).name === 'AbortError' || current.current !== path) return;
+        if ((err as Error).name === 'AbortError' || current.current !== path || seq !== latest.current) return;
         setError(errorMessage(err));
         setStatus(err instanceof ApiError ? err.status : null);
       } finally {
+        if (pending.current === request) pending.current = null;
         if (current.current === path) setLoading(false);
       }
     },
@@ -56,7 +64,7 @@ export function useResource<T>(path: string | null, options: { pollMs?: number }
   useEffect(() => {
     if (!path || !options.pollMs) return;
     const tick = () => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible') void load(undefined, true);
     };
     const id = window.setInterval(tick, options.pollMs);
     document.addEventListener('visibilitychange', tick);

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { EVENT_FORMATS, FINISH_TYPES, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -12,7 +12,11 @@ import { endSession, endStaffSessions, requireStaff, startSession, type StaffUse
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
+import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '../services/heats.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
+import { adjustBoardPoints, boardLedger, deleteBoardAdjustment, recentBoardAdjustments, updateBoardAdjustment } from '../services/staffBoards.js';
+import { ichibanLedger, recentIchibanDraws, deleteIchibanDraw, recordIchibanDraw, seasonIchibanSettings, updateIchibanDraw, updateIchibanSettings } from '../services/ichiban.js';
+import { auditReport, auditReportCsv, auditStaff } from '../services/audit.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
@@ -26,10 +30,12 @@ import {
   undoCheckIn,
   updateCapacity,
 } from '../services/entries.js';
+import { assertEventDecoration } from '../services/eventDecorations.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addScore,
   canFinish,
+  cancelMatch,
   completeMatch,
   deleteScore,
   finishEvent,
@@ -38,10 +44,12 @@ import {
   releaseMatch,
   reopenCheckIn,
   reopenMatch,
+  setWinner,
   startEvent,
   takeMatch,
 } from '../services/matches.js';
 import { createNotifications, sendPush } from '../services/notify.js';
+import { assignSquad, createSquad, deleteSquad, renameSquad } from '../services/squads.js';
 
 mkdirSync(env.uploadDir, { recursive: true });
 
@@ -81,10 +89,6 @@ function dayRange(date: string) {
 
 function taipeiDate(d = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(d);
-}
-
-function taipeiTime(d: Date): string {
-  return new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 }
 
 /* ---------- 登入 ---------- */
@@ -141,7 +145,7 @@ staffRouter.post(
     const staff = req.staff;
     if (!staff) throw unauthorized('請先登入工作人員帳號');
     const body = parse(
-      z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(10, '新密碼至少 10 個字元').max(200) }),
+      z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8, '新密碼至少 8 個字元').max(200) }),
       req.body,
     );
     if (!(await verifyPassword(body.currentPassword, staff.passwordHash))) throw badRequest('目前密碼不正確');
@@ -167,7 +171,28 @@ const formatOptionsSchema = z.object({
   placings: z.number().int().min(1, '取前幾名至少為 1').max(64, '取前幾名最多 64').nullable().default(null),
   playoffSize: z.number().int().min(2, '決賽圈至少 2 人').max(64, '決賽圈最多 64 人').nullable().default(null),
   maxEntries: z.number().int().min(1, '每人至少可報名 1 次').max(10, '每人最多報名 10 次').default(1),
+  heatSize: z.number().int().min(2, '每組至少 2 人').max(16, '每組最多 16 人').optional(),
+  heatAdvance: z.number().int().min(1, '每組至少 1 人晉級').max(15, '每組最多 15 人晉級').optional(),
+  teamSize: z.number().int().min(MIN_TEAM_SIZE, `每隊至少 ${MIN_TEAM_SIZE} 人`).max(MAX_TEAM_SIZE, `每隊最多 ${MAX_TEAM_SIZE} 人`).optional(),
+  teamIndividualPoints: z.boolean().optional(),
+  teamClubPoints: z.boolean().optional(),
 });
+
+function assertTeamOptions(format: EventFormat, options: { teamSize?: number }) {
+  if (format === 'team' && options.teamSize === undefined) throw badRequest('請設定每隊人數');
+}
+
+function assertHeatOptions(format: EventFormat, options: { heatSize?: number; heatAdvance?: number }) {
+  if (format !== 'heats') return;
+  if (options.heatSize === undefined || options.heatAdvance === undefined) throw badRequest('請設定每組人數與晉級人數');
+  if (options.heatAdvance >= options.heatSize) throw badRequest('每組晉級人數要少於每組人數');
+}
+
+const gameQuery = (query: unknown): Game => parse(z.object({ game: z.enum(GAMES).default('beyblade') }), query).game;
+
+function assertGameFormat(game: Game, format: EventFormat) {
+  if (!GAME_FORMATS[game].includes(format)) throw badRequest(`${GAME_LABELS[game]}不能使用${FORMAT_LABELS[format]}賽制`);
+}
 
 function assertBuyBack(format: string, options: { maxEntries: number }) {
   if (options.maxEntries > 1 && format !== 'single_elimination') throw badRequest('只有單淘汰可以開放買命');
@@ -211,6 +236,10 @@ const eventSchema = z.object({
     .transform((v) => new Date(v)),
   capacity: z.number().int().min(2).max(256),
   entryFee: z.number().int().min(0).max(100000),
+  participationPoints: z.number().int().min(0, '參賽點數不能是負數').max(10000, '參賽點數最多 10000').default(0),
+  avatarFrameId: z.string().trim().min(1).max(200).nullable().default(null),
+  customTitleId: z.string().trim().min(1).max(200).nullable().default(null),
+  rankingBarId: z.string().trim().min(1).max(200).nullable().default(null),
   prizes: z
     .array(
       z.object({
@@ -220,6 +249,7 @@ const eventSchema = z.object({
     .max(20, '最多 20 個獎項')
     .optional(),
   description: z.string().max(2000).default(''),
+  game: z.enum(GAMES).default('beyblade'),
   format: z.enum(EVENT_FORMATS),
   formatOptions: formatOptionsSchema,
   registrationOpensAt: optionalDate,
@@ -245,7 +275,11 @@ staffRouter.post(
   handle(async (req, res) => {
     requireStaff(req, 'staff');
     const body = parse(eventSchema, req.body);
+    assertGameFormat(body.game, body.format);
+    assertHeatOptions(body.format, body.formatOptions);
+    assertTeamOptions(body.format, body.formatOptions);
     assertBuyBack(body.format, body.formatOptions);
+    await assertEventDecoration(db, body);
     const site = await siteVenue();
     if (!site) throw badRequest('尚未設定場地');
     const [created] = await db
@@ -282,7 +316,20 @@ staffRouter.patch(
     if (event.rosterBuiltAt && (body.format !== undefined || body.formatOptions !== undefined)) {
       throw badRequest('賽程已產生，無法修改賽制');
     }
+    if (event.rosterBuiltAt && body.game !== undefined && body.game !== event.game) throw badRequest('賽程已產生，無法修改遊戲');
+    assertGameFormat(body.game ?? event.game, body.format ?? event.format);
+    assertHeatOptions(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
+    assertTeamOptions(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
     assertBuyBack(body.format ?? event.format, body.formatOptions ?? event.formatOptions);
+    // 只送其中一個欄位時，其餘沿用原本設定；沒換裝飾就不重新檢查，避免裝飾停用後連其他欄位都存不了
+    const decoration = {
+      avatarFrameId: body.avatarFrameId === undefined ? event.avatarFrameId : body.avatarFrameId,
+      customTitleId: body.customTitleId === undefined ? event.customTitleId : body.customTitleId,
+      rankingBarId: body.rankingBarId === undefined ? event.rankingBarId : body.rankingBarId,
+    };
+    const decorationChanged =
+      decoration.avatarFrameId !== event.avatarFrameId || decoration.customTitleId !== event.customTitleId || decoration.rankingBarId !== event.rankingBarId;
+    if (decorationChanged) await assertEventDecoration(db, decoration);
     const { capacity, venueId: _venueId, ...rest } = body;
     if (Object.keys(rest).length) await db.update(events).set(rest).where(eq(events.id, id));
     if (capacity !== undefined && capacity !== event.capacity) await updateCapacity(id, capacity);
@@ -449,6 +496,51 @@ staffRouter.post(
   }),
 );
 
+/* ---------- 團體賽隊伍（開賽前現場組隊） ---------- */
+
+const squadNameSchema = z.object({ name: z.string().max(30, '隊名最多 30 個字') });
+
+staffRouter.post(
+  '/events/:id/squads',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await createSquad(id, parse(squadNameSchema, req.body).name);
+    res.status(201).json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.patch(
+  '/events/:id/squads/:squadId',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await renameSquad(id, idParam(req, 'squadId'), parse(squadNameSchema, req.body).name);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.delete(
+  '/events/:id/squads/:squadId',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await deleteSquad(id, idParam(req, 'squadId'));
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.put(
+  '/events/:id/entries/:entryId/squad',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    const body = parse(z.object({ squadId: z.number().int().positive().nullable() }), req.body);
+    await assignSquad(id, idParam(req, 'entryId'), body.squadId);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
 staffRouter.post(
   '/events/:id/check-in',
   handle(async (req, res) => {
@@ -517,14 +609,19 @@ staffRouter.get(
     const date = q.date ?? taipeiDate();
     const venue = await siteVenue();
     if (!venue) throw notFound('尚未設定場地');
-    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled');
+    // 公告只列還能報名或報到的賽事；已取消、進行中、已結束的都不貼
+    const list = (await listEvents({ ...dayRange(date) })).filter((e) => e.state !== 'cancelled' && e.state !== 'running' && e.state !== 'finished');
     const [, month, day] = date.split('-');
     const lines = [`FUNPLANET ${Number(month)}/${Number(day)} 今日賽事`, ''];
     if (list.length === 0) lines.push('今日暫無賽事');
     for (const e of list) {
       const open = e.capacity - e.confirmed;
       const seat = open > 0 ? `尚有 ${open} 個名額` : `已額滿，候補 ${e.waitlisted} 人`;
-      lines.push(`${taipeiTime(new Date(e.startsAt))} ${e.name}　正取 ${e.confirmed}/${e.capacity}　${seat}`);
+      lines.push(
+        `${e.name}　正取 ${e.confirmed}/${e.capacity}　${seat}`,
+        `報名連結：${env.publicUrl}/events/${e.id}`,
+      );
+      if (e !== list[list.length - 1]) lines.push('');
     }
     lines.push('', '名額已滿時依序候補，取消或未到會依候補順序補位。');
     res.json({ text: lines.join('\n'), date, events: list });
@@ -565,7 +662,9 @@ staffRouter.get(
           eventId: event.id,
           eventName: event.name,
           venueId: event.venueId,
+          game: event.game,
           matches: board.matches.filter((m) => m.status === 'ready' || m.status === 'live'),
+          heats: board.heats.filter((h) => h.status === 'ready' || h.status === 'live'),
         };
       }),
     );
@@ -607,8 +706,11 @@ staffRouter.post(
   handle(async (req, res) => {
     const staff = requireStaff(req);
     const id = idParam(req);
-    const body = parse(z.object({ entryId: z.number().int().positive(), finish: z.enum(FINISH_TYPES) }), req.body);
-    await addScore(id, staff, body.entryId, body.finish);
+    const body = parse(
+      z.object({ entryId: z.number().int().positive(), finish: z.enum(FINISH_TYPES), memberEntryId: z.number().int().positive().nullable().default(null) }),
+      req.body,
+    );
+    await addScore(id, staff, body.entryId, body.finish, body.memberEntryId);
     res.status(201).json(await getMatchDetail(id, staff));
   }),
 );
@@ -633,12 +735,82 @@ staffRouter.post(
   }),
 );
 
+staffRouter.get(
+  '/heats/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    res.json(await getHeatDetail(idParam(req), staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/take',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await takeHeat(id, staff);
+    res.json(await getHeatDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/release',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await releaseHeat(id, staff);
+    res.json(await getHeatDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/result',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    const body = parse(z.object({ order: z.array(z.number().int().positive()).min(1).max(16) }), req.body);
+    await submitHeat(id, staff, body.order);
+    res.json(await getHeatDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/heats/:id/reopen',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await reopenHeat(id, staff);
+    res.json(await getHeatDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/winner',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    const body = parse(z.object({ entryId: z.number().int().positive() }), req.body);
+    await setWinner(id, staff, body.entryId);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
 staffRouter.post(
   '/matches/:id/reopen',
   handle(async (req, res) => {
     const staff = requireStaff(req);
     const id = idParam(req);
     await reopenMatch(id, staff);
+    res.json(await getMatchDetail(id, staff));
+  }),
+);
+
+staffRouter.post(
+  '/matches/:id/cancel',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await cancelMatch(id, staff);
     res.json(await getMatchDetail(id, staff));
   }),
 );
@@ -1100,8 +1272,13 @@ staffRouter.delete(
   }),
 );
 
+/** 換掉或移除某個選項的排名圖後，沒有其他選項還在用的舊檔才刪 */
+async function dropUnusedBanner(file: string | undefined, banners: RankingBanners) {
+  if (file && !Object.values(banners).includes(file)) await unlink(path.join(env.uploadDir, file)).catch(() => {});
+}
+
 staffRouter.post(
-  '/seasons/:id/ranking',
+  '/seasons/:id/ranking/:slot',
   (req, _res, next) => {
     try {
       requireStaff(req, 'admin');
@@ -1115,26 +1292,33 @@ staffRouter.post(
     const id = idParam(req);
     const file = req.file;
     if (!file) throw badRequest('請選擇圖片');
+    const slot = RANKING_SLOT_KEYS.find((s) => s === req.params.slot);
     const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
-    if (!season) {
+    if (!season || !slot) {
       await unlink(file.path).catch(() => {});
-      throw notFound('找不到這個賽季');
+      throw notFound(season ? '沒有這個排名選項' : '找不到這個賽季');
     }
-    const [updated] = await db.update(seasons).set({ rankingPath: file.filename }).where(eq(seasons.id, id)).returning();
-    if (season.rankingPath) await unlink(path.join(env.uploadDir, season.rankingPath)).catch(() => {});
+    const previous = season.rankingBanners[slot];
+    const banners = { ...season.rankingBanners, [slot]: file.filename };
+    const [updated] = await db.update(seasons).set({ rankingBanners: banners }).where(eq(seasons.id, id)).returning();
+    await dropUnusedBanner(previous, banners);
     res.json(seasonView(updated!));
   }),
 );
 
 staffRouter.delete(
-  '/seasons/:id/ranking',
+  '/seasons/:id/ranking/:slot',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
     const id = idParam(req);
+    const slot = parse(z.enum(RANKING_SLOT_KEYS), req.params.slot);
     const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
     if (!season) throw notFound('找不到這個賽季');
-    const [updated] = await db.update(seasons).set({ rankingPath: null }).where(eq(seasons.id, id)).returning();
-    if (season.rankingPath) await unlink(path.join(env.uploadDir, season.rankingPath)).catch(() => {});
+    const previous = season.rankingBanners[slot];
+    const banners = { ...season.rankingBanners };
+    delete banners[slot];
+    const [updated] = await db.update(seasons).set({ rankingBanners: banners }).where(eq(seasons.id, id)).returning();
+    await dropUnusedBanner(previous, banners);
     res.json(seasonView(updated!));
   }),
 );
@@ -1143,7 +1327,7 @@ staffRouter.get(
   '/seasons/:id/points/:userId',
   handle(async (req, res) => {
     requireStaff(req, 'staff');
-    res.json(await playerSeasonLedger(idParam(req), idParam(req, 'userId')));
+    res.json(await playerSeasonLedger(idParam(req), idParam(req, 'userId'), gameQuery(req.query)));
   }),
 );
 
@@ -1158,11 +1342,12 @@ staffRouter.post(
         reason: z.string().trim().min(1).max(200),
         applyToTeam: z.boolean().default(true),
         eventId: z.number().int().positive().optional(),
+        game: z.enum(GAMES).default('beyblade'),
       }),
       req.body,
     );
     await adjustSeasonPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
-    res.status(201).json(await playerSeasonLedger(idParam(req), body.userId));
+    res.status(201).json(await playerSeasonLedger(idParam(req), body.userId, body.game));
   }),
 );
 
@@ -1170,7 +1355,7 @@ staffRouter.get(
   '/seasons/:id/teams/:teamId/points',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    res.json(await teamSeasonLedger(idParam(req), idParam(req, 'teamId')));
+    res.json(await teamSeasonLedger(idParam(req), idParam(req, 'teamId'), gameQuery(req.query)));
   }),
 );
 
@@ -1183,11 +1368,186 @@ staffRouter.post(
         teamId: z.number().int().positive(),
         delta: z.number().int().min(-100).max(100).refine((v) => v !== 0, '增減不能是 0'),
         reason: z.string().trim().min(1).max(200),
+        game: z.enum(GAMES).default('beyblade'),
       }),
       req.body,
     );
     await adjustTeamPoints({ seasonId: idParam(req), ...body, staffId: staff.id });
-    res.status(201).json(await teamSeasonLedger(idParam(req), body.teamId));
+    res.status(201).json(await teamSeasonLedger(idParam(req), body.teamId, body.game));
+  }),
+);
+
+/** 掃選手「我的」頁面上的會員碼找出是誰 */
+staffRouter.post(
+  '/players/lookup',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
+    const userId = verifyCheckInCode(body.code);
+    if (userId === null) throw badRequest('無法辨識這個會員碼，請選手重新整理後再掃');
+    const [row] = await db
+      .select({ id: users.id, memberNo: users.memberNo, displayName: users.displayName, teamName: teams.name })
+      .from(users)
+      .leftJoin(teams, eq(users.teamId, teams.id))
+      .where(eq(users.id, userId));
+    if (!row) throw notFound('找不到這位選手');
+    res.json(row);
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/boards/:board/adjustments',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await recentBoardAdjustments(idParam(req), parse(z.enum(MANUAL_BOARDS), req.params.board)));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/boards/:board/points/:userId',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await boardLedger(idParam(req), parse(z.enum(MANUAL_BOARDS), req.params.board), idParam(req, 'userId')));
+  }),
+);
+
+staffRouter.post(
+  '/seasons/:id/boards/:board/points',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        delta: z.number().int().min(-9999).max(9999).refine((v) => v !== 0, '增減不能是 0'),
+        reason: z.string().trim().min(1).max(200),
+        /** 同步發放的商城點數，和積分分開設定；0 表示不發 */
+        points: z.number().int().min(0).max(1000).default(0),
+      }),
+      req.body,
+    );
+    await adjustBoardPoints({ seasonId: idParam(req), board, ...body, staffId: staff.id });
+    res.status(201).json(await boardLedger(idParam(req), board, body.userId));
+  }),
+);
+
+staffRouter.patch(
+  '/seasons/:id/boards/:board/points/:adjustmentId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
+    const body = parse(
+      z.object({
+        delta: z.number().int().min(-9999).max(9999).refine((v) => v !== 0, '增減不能是 0'),
+        reason: z.string().trim().min(1).max(200),
+      }),
+      req.body,
+    );
+    const userId = await updateBoardAdjustment({ seasonId: idParam(req), board, adjustmentId: idParam(req, 'adjustmentId'), ...body, staffId: staff.id });
+    res.json(await boardLedger(idParam(req), board, userId));
+  }),
+);
+
+staffRouter.delete(
+  '/seasons/:id/boards/:board/points/:adjustmentId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
+    const userId = await deleteBoardAdjustment(idParam(req), board, idParam(req, 'adjustmentId'), staff.id);
+    res.json(await boardLedger(idParam(req), board, userId));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/ichiban/settings',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await seasonIchibanSettings(idParam(req)));
+  }),
+);
+
+const ichibanSettingsBody = z.object({
+  drawPrice: z.number().int().min(0).max(100000),
+  grades: z
+    .array(
+      z.object({
+        key: z.string().trim().regex(/^[a-z0-9-]{1,24}$/),
+        label: z.string().trim().min(1).max(20),
+        points: z.number().int().min(0).max(1000),
+      }),
+    )
+    .max(20),
+  euro: z.object({ enabled: z.boolean(), metric: z.enum(ICHIBAN_EURO_METRICS), minDraws: z.number().int().min(0).max(10000) }),
+  africa: z.object({ enabled: z.boolean(), metric: z.enum(ICHIBAN_AFRICA_METRICS), minDraws: z.number().int().min(0).max(10000) }),
+  whale: z.object({ enabled: z.boolean(), metric: z.enum(ICHIBAN_WHALE_METRICS) }),
+});
+
+staffRouter.put(
+  '/seasons/:id/ichiban/settings',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    res.json(await updateIchibanSettings(idParam(req), parse(ichibanSettingsBody, req.body), staff.id));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/ichiban/draws',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await recentIchibanDraws(idParam(req)));
+  }),
+);
+
+staffRouter.get(
+  '/seasons/:id/ichiban/players/:userId',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await ichibanLedger(idParam(req), idParam(req, 'userId')));
+  }),
+);
+
+const drawFields = {
+  draws: z.number().int().min(1).max(999),
+  amount: z.number().int().min(0).max(1000000),
+  hits: z.array(z.object({ key: z.string().min(1).max(24), count: z.number().int().min(0).max(999) })).max(20).default([]),
+  note: z.string().max(200).default(''),
+};
+
+staffRouter.post(
+  '/seasons/:id/ichiban/draws',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        ...drawFields,
+        /** 同步發放的商城點數；0 表示不發 */
+        points: z.number().int().min(0).max(1000).default(0),
+      }),
+      req.body,
+    );
+    await recordIchibanDraw({ seasonId: idParam(req), ...body, staffId: staff.id });
+    res.status(201).json(await ichibanLedger(idParam(req), body.userId));
+  }),
+);
+
+
+staffRouter.patch(
+  '/seasons/:id/ichiban/draws/:drawId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(z.object(drawFields), req.body);
+    const userId = await updateIchibanDraw({ seasonId: idParam(req), drawId: idParam(req, 'drawId'), ...body, staffId: staff.id });
+    res.json(await ichibanLedger(idParam(req), userId));
+  }),
+);
+
+staffRouter.delete(
+  '/seasons/:id/ichiban/draws/:drawId',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const userId = await deleteIchibanDraw(idParam(req), idParam(req, 'drawId'), staff.id);
+    res.json(await ichibanLedger(idParam(req), userId));
   }),
 );
 
@@ -1195,8 +1555,54 @@ staffRouter.get(
   '/seasons/:id/audit-logs',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    const q = parse(z.object({ page: z.coerce.number().int().positive().default(1) }), req.query);
-    res.json(await seasonPointAudit(idParam(req), q.page));
+    const q = parse(
+      z.object({ page: z.coerce.number().int().positive().default(1), pageSize: z.coerce.number().int().min(1).max(50).optional() }),
+      req.query,
+    );
+    res.json(await seasonPointAudit(idParam(req), q.page, q.pageSize));
+  }),
+);
+
+const auditFilterQuery = z.object({
+  category: z.enum(AUDIT_CATEGORIES).optional(),
+  staffId: z.coerce.number().int().positive().optional(),
+  seasonId: z.coerce.number().int().positive().optional(),
+  q: z.string().trim().max(60).optional(),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+});
+
+function auditFilter(req: Request) {
+  const q = parse(auditFilterQuery, req.query);
+  return { ...q, q: q.q || undefined, from: q.from ? new Date(q.from) : undefined, to: q.to ? new Date(q.to) : undefined };
+}
+
+staffRouter.get(
+  '/audit-logs',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const { page } = parse(z.object({ page: z.coerce.number().int().positive().default(1) }).passthrough(), req.query);
+    res.json(await auditReport(auditFilter(req), page));
+  }),
+);
+
+staffRouter.get(
+  '/audit-logs/staff',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.json(await auditStaff());
+  }),
+);
+
+staffRouter.get(
+  '/audit-logs/export',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const csv = await auditReportCsv(auditFilter(req));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="audit-logs.csv"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
   }),
 );
 

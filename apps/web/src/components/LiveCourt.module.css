@@ -113,17 +113,19 @@
   color: var(--gray);
 }
 
+/* 左選手 | 中點 | 右選手：兩側等寬，比分貼著中點，每一列的比分都對齊 */
 .bout {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  column-gap: var(--space-3);
 }
 
 .side,
 .sideRight {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
   min-width: 0;
 }
@@ -134,12 +136,13 @@
 
 .player {
   display: flex;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 8rem;
   font-size: var(--fs-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.score {
+  flex: none;
 }
 
 .score {
@@ -199,8 +202,50 @@
     column-gap: var(--space-6);
   }
 
-  .courts,
-  .wait {
+  /* 只有首頁的賽事卡（左名稱、右比分）要靠右；賽事頁的場上比分直接接在標題下方，維持靠左 */
+  .event .courts,
+  .event .wait {
     justify-self: end;
   }
+
+  /* 賽事頁：同時進行的場次一字排開，欄寬固定，一場時也不會拉滿整列 */
+  .courtsRow {
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    column-gap: var(--space-6);
+  }
+
+  .courtsRow > .more {
+    grid-column: 1 / -1;
+  }
+
+  /* 每場都用左側直線框起來；中寬螢幕換行時也一致，不會有落單的分隔線 */
+  .courtsRow > .court,
+  .courtsRow > .court + .court {
+    padding: 0 0 0 var(--space-4);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  /* 名字吃掉剩下的寬度、超出時以刪節號收尾，比分固定貼著中間的紅點 */
+  .courtsRow .bout {
+    flex-wrap: nowrap;
+  }
+
+  .courtsRow .side,
+  .courtsRow .sideRight {
+    flex: 1 1 0;
+  }
+
+  .courtsRow .player {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+}
+
+/* 四驅車一組有多位選手，換行排列 */
+.heatPlayers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
 }

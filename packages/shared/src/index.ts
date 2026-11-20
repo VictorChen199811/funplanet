@@ -1,7 +1,141 @@
 import type { AvatarFrameConfig } from './avatarFrames.js';
 export * from './avatarFrames.js';
-export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin'] as const;
+export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
+
+/** 賽事的遊戲種類；各遊戲有各自的賽季排行榜 */
+export const GAMES = ['beyblade', 'mini4wd', 'coin'] as const;
+export type Game = (typeof GAMES)[number];
+
+export const GAME_LABELS: Record<Game, string> = {
+  beyblade: '戰鬥陀螺',
+  mini4wd: '四驅車',
+  coin: '逆轉金幣',
+};
+
+/** 各遊戲可用的賽制；第一個是預設值 */
+export const GAME_FORMATS: Record<Game, readonly EventFormat[]> = {
+  beyblade: ['single_elimination', 'swiss', 'round_robin', 'team'],
+  mini4wd: ['heats'],
+  coin: ['single_elimination'],
+};
+
+/** 目前已經可以開賽、記錄成績的遊戲 */
+export const PLAYABLE_GAMES: readonly Game[] = GAMES;
+
+/** 每場只記勝負、不計得分的遊戲 */
+export const WIN_ONLY_GAMES: readonly Game[] = ['coin'];
+
+/** 用籤表打單淘汰的賽制；團體賽是隊伍之間的單淘汰 */
+export function isEliminationFormat(format: EventFormat): boolean {
+  return format === 'single_elimination' || format === 'team';
+}
+
+/* ---------- 團體賽 ---------- */
+
+export const DEFAULT_TEAM_SIZE = 3;
+export const MIN_TEAM_SIZE = 2;
+export const MAX_TEAM_SIZE = 8;
+
+/** 團體賽的一支隊伍，只屬於這場賽事；選手可以自己建隊、用代碼加入，工作人員也可以現場分隊 */
+export interface EventSquad {
+  id: number;
+  name: string;
+  /** 隊長的報名；隊長離隊後由最早加入的隊員接任。工作人員建立、還沒有隊員的隊伍為 null */
+  captainEntryId: number | null;
+  members: { entryId: number; name: string }[];
+  /** 加入代碼；只在工作人員的賽事資料裡提供 */
+  joinCode?: string;
+}
+
+/** 自己在這場團體賽的隊伍 */
+export interface MySquad {
+  squadId: number;
+  /** 隊伍與隊員；名單不公開時也看得到自己的隊伍 */
+  squad: EventSquad;
+  /** 自己的報名 */
+  entryId: number;
+  isCaptain: boolean;
+  /** 分享給隊友的加入代碼 */
+  joinCode: string;
+}
+
+/** 隊伍代碼：去掉容易看錯的 0、O、1、I */
+export const SQUAD_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const SQUAD_CODE_LENGTH = 6;
+
+/** 列表上顯示的賽制名稱 */
+export function eventFormatLabel(e: { game: Game; format: EventFormat }): string | null {
+  return FORMAT_LABELS[e.format];
+}
+
+/* ---------- 分組晉級（四驅車） ---------- */
+
+export const DEFAULT_HEAT_SIZE = 4;
+export const DEFAULT_HEAT_ADVANCE = 2;
+
+export interface HeatRoundLayout {
+  /** 每組人數 */
+  groupSizes: number[];
+  /** 每組晉級人數；決賽組為 0 */
+  advances: number[];
+}
+
+/**
+ * 分組晉級的整棵樹：人數超過一組上限就平均分組，各組取前 advance 名進下一輪，
+ * 直到剩下一組決賽。每組至少淘汰 1 人，保證會收斂。
+ */
+export function heatLayout(players: number, size: number, advance: number): HeatRoundLayout[] {
+  const rounds: HeatRoundLayout[] = [];
+  let n = players;
+  if (n < 1 || size < 2 || advance < 1) return rounds;
+  while (n > size) {
+    const groups = Math.ceil(n / size);
+    const groupSizes = Array.from({ length: groups }, (_, i) => Math.floor(n / groups) + (i < n % groups ? 1 : 0));
+    const advances = groupSizes.map((s) => Math.min(advance, s - 1));
+    rounds.push({ groupSizes, advances });
+    n = advances.reduce((sum, a) => sum + a, 0);
+  }
+  rounds.push({ groupSizes: [n], advances: [0] });
+  return rounds;
+}
+
+export function heatLabel(h: { round: number; slot: number; final: boolean }): string {
+  return h.final ? '決賽' : `第 ${h.round} 輪 第 ${h.slot + 1} 組`;
+}
+
+export interface HeatLaneView {
+  lane: number;
+  player: MatchPlayer | null;
+  /** 還沒確定選手時，這個位置由哪一組的第幾名晉級，例如「第 1 輪 第 2 組 第 1 名」 */
+  source: string | null;
+  place: number | null;
+  advanced: boolean;
+}
+
+export interface HeatView {
+  id: number;
+  round: number;
+  slot: number;
+  final: boolean;
+  /** 這組取前幾名晉級；決賽組為 0 */
+  advance: number;
+  status: MatchStatus;
+  lanes: HeatLaneView[];
+  refereeName: string | null;
+}
+
+export interface HeatDetail extends HeatView {
+  eventId: number;
+  eventName: string;
+  lockedByStaffId: number | null;
+  lockedByName: string | null;
+  canCorrect: boolean;
+}
+
+export function parseGame(value: unknown): Game {
+  return typeof value === 'string' && (GAMES as readonly string[]).includes(value) ? (value as Game) : 'beyblade';
+}
 
 export const EVENT_STATES = ['draft', 'registration', 'check_in', 'running', 'finished', 'cancelled'] as const;
 export type EventState = (typeof EVENT_STATES)[number];
@@ -28,8 +162,10 @@ export const FINISH_LABELS: Record<FinishType, string> = {
 
 export const FORMAT_LABELS: Record<EventFormat, string> = {
   single_elimination: '單淘汰',
+  heats: '分組晉級',
   swiss: '瑞士制',
   round_robin: '循環賽',
+  team: '團體賽',
 };
 
 export const STATE_LABELS: Record<EventState, string> = {
@@ -74,9 +210,11 @@ export interface Season {
   announcement: string;
   /** 活動頁公告圖；沒上傳時為 null */
   posterUrl: string | null;
-  /** 排名頁最上方的圖片，個人與戰隊排名共用；沒上傳時為 null */
-  rankingUrl: string | null;
+  /** 排名頁最上方的圖片，依排名選項分開；沒上傳的選項不顯示 */
+  rankingBanners: RankingBanners;
   qualifiers: SeasonQualifiers;
+  /** 這個賽季前台有開放的一番賞子榜單 */
+  ichibanLists: IchibanList[];
 }
 
 /** 季後賽晉級名額 */
@@ -145,6 +283,18 @@ export interface FormatOptions {
   playoffSize: number | null;
   /** 每人最多報名幾次（買命）。只有單淘汰可以大於 1，每次報名在籤表上各占一個位置 */
   maxEntries: number;
+  /** 開賽時鎖定：這場至少要分出前幾名（取 4 與獎項數較大者），淘汰賽依此加打季軍賽與排位賽 */
+  classifyTo?: number | null;
+  /** 分組晉級：每組最多幾人 */
+  heatSize?: number;
+  /** 分組晉級：每組取前幾名進下一輪 */
+  heatAdvance?: number;
+  /** 團體賽：每隊幾人 */
+  teamSize?: number;
+  /** 團體賽：隊員各自拿名次積分，計入個人排行榜 */
+  teamIndividualPoints?: boolean;
+  /** 團體賽：隊員的名次積分計入各自所屬戰隊的排行榜 */
+  teamClubPoints?: boolean;
 }
 
 /** 同一人第 2 次以後的報名，名字後面加上「#2」區分 */
@@ -190,9 +340,12 @@ export interface EventSummary {
   seasonId: number | null;
   startsAt: string;
   state: EventState;
+  game: Game;
   format: EventFormat;
   capacity: number;
   entryFee: number;
+  /** 完賽後每位參賽選手可獲得的商城點數；0 表示不發 */
+  participationPoints: number;
   confirmed: number;
   waitlisted: number;
   checkedIn: number;
@@ -217,6 +370,14 @@ const PRIZE_PLACES = ['冠軍', '亞軍', '季軍', '殿軍'] as const;
 const PRIZE_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
 
 /** 第 index 筆獎項的名次。0 起算：冠軍、亞軍、季軍、殿軍，其後為第五名、第六名 */
+/** 每場至少分出的名次數 */
+export const MIN_RANKED_PLACES = 4;
+
+/** 每場要分出並顯示的名次數：至少前 4 名，獎項超過 4 個時依獎項數 */
+export function rankedPlaces(prizes: readonly { name: string }[]): number {
+  return Math.max(MIN_RANKED_PLACES, prizes.filter((prize) => prize.name.trim()).length);
+}
+
 export function prizePlace(index: number): string {
   if (index < PRIZE_PLACES.length) return PRIZE_PLACES[index]!;
   const place = index + 1;
@@ -226,12 +387,34 @@ export function prizePlace(index: number): string {
   return `第${words}名`;
 }
 
+export type DecorationKind = 'avatarFrame' | 'customTitle' | 'rankingBar';
+
+export const DECORATION_KIND_LABELS: Record<DecorationKind, string> = {
+  avatarFrame: '頭像框',
+  customTitle: '稱號',
+  rankingBar: '姓名條',
+};
+
+/** 參加這場比賽可以拿到的裝飾 */
+export interface EventDecoration {
+  kind: DecorationKind;
+  id: string;
+  name: string;
+  staticUrl: string;
+}
+
 export interface EventDetail extends EventSummary {
+  /** 完賽後每位參賽選手可獲得的裝飾；沒設定或裝飾已停用時為 null */
+  participationDecoration: EventDecoration | null;
   description: string;
   prizes: EventPrize[];
   formatOptions: FormatOptions;
   publicRoster: boolean;
   roster: RosterEntry[];
+  /** 團體賽的隊伍；其他賽制或不公開名單時為空 */
+  squads: EventSquad[];
+  /** 自己在這場團體賽的隊伍；沒有隊伍或不是團體賽時為 null */
+  mySquad: MySquad | null;
   /** 自己在這場的報名，依報名先後；買命時會有多筆 */
   myEntries: MyEntry[];
   photos: EventPhoto[];
@@ -244,6 +427,15 @@ export interface RosterEntry {
   status: EntryStatus;
   checkedIn: boolean;
   finalRank: number | null;
+  /** 以下只在賽事結束、有名次的選手才有值，供前台名次套用裝飾 */
+  userId?: number;
+  points?: number | null;
+  avatarUrl?: string | null;
+  title?: EarnedTitleRef | null;
+  decorationTitle?: UploadedTitleRef | null;
+  teamFrameRank?: TeamFrameRank | null;
+  equippedFrameId?: string | null;
+  rankingBar?: RankingBarImage | null;
 }
 
 export interface MyEntry {
@@ -273,21 +465,27 @@ export interface MatchView {
 
 export interface MatchPlayer {
   avatarUrl?: string | null;
-  title?: TitleRef | null;
+  title?: EarnedTitleRef | null;
+  decorationTitle?: UploadedTitleRef | null;
   teamFrameRank?: TeamFrameRank | null;
   equippedFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
   entryId: number;
   name: string;
   teamName: string | null;
+  /** 團體賽：這一方是隊伍，name 為隊名，這裡是出賽隊員 */
+  members?: { entryId: number; name: string }[];
 }
 
 export interface EventBoard {
   eventId: number;
   state: EventState;
+  game: Game;
   format: EventFormat;
   pointsToWin: number;
   matches: MatchView[];
+  /** 分組晉級賽事的各組；其他賽制為空 */
+  heats: HeatView[];
   standings: StandingRow[];
   updatedAt: string;
 }
@@ -318,7 +516,8 @@ export interface PlayerRanking {
   name: string;
   avatarUrl: string | null;
   teamName: string | null;
-  title: TitleRef | null;
+  title: EarnedTitleRef | null;
+  decorationTitle: UploadedTitleRef | null;
   /** 有套用、而且戰隊在所查賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
@@ -333,6 +532,160 @@ export interface PlayerRanking {
   records: RankingRecord[];
 }
 
+/** 由工作人員手動給分的額外排行榜，不連動賽事與戰隊積分 */
+export const STAFF_BOARDS = ['claw', 'ichiban'] as const;
+export type StaffBoard = (typeof STAFF_BOARDS)[number];
+
+export const STAFF_BOARD_LABELS: Record<StaffBoard, string> = {
+  claw: '夾娃娃高手',
+  ichiban: '一番賞達人',
+};
+
+/** 工作人員直接加減分的排行榜；一番賞改用抽賞登記，另外計算三個子榜單 */
+export const MANUAL_BOARDS = ['claw'] as const;
+
+export function parseStaffBoard(value: unknown): StaffBoard | null {
+  return typeof value === 'string' && (STAFF_BOARDS as readonly string[]).includes(value) ? (value as StaffBoard) : null;
+}
+
+/** 一番賞達人底下的三個子榜單 */
+export const ICHIBAN_LISTS = ['euro', 'africa', 'whale'] as const;
+export type IchibanList = (typeof ICHIBAN_LISTS)[number];
+
+export const ICHIBAN_LIST_LABELS: Record<IchibanList, string> = {
+  euro: '歐洲榜',
+  africa: '非洲榜',
+  whale: '課長榜',
+};
+
+export function parseIchibanList(value: unknown): IchibanList | null {
+  return typeof value === 'string' && (ICHIBAN_LISTS as readonly string[]).includes(value) ? (value as IchibanList) : null;
+}
+
+/** 算進歐洲榜的大賞，每抽中一個給幾分 */
+export interface IchibanGrade {
+  key: string;
+  label: string;
+  points: number;
+}
+
+/** 歐洲榜：points＝賽季大賞分數合計；rate＝每 10 抽平均大賞分數 */
+export const ICHIBAN_EURO_METRICS = ['points', 'rate'] as const;
+/** 非洲榜：total＝整季沒中大賞的抽數合計；streak＝最後一次中大賞之後連續槓龜的抽數 */
+export const ICHIBAN_AFRICA_METRICS = ['total', 'streak'] as const;
+/** 課長榜：draws＝總抽數；amount＝總消費金額 */
+export const ICHIBAN_WHALE_METRICS = ['draws', 'amount'] as const;
+
+export interface IchibanSettings {
+  /** 單抽價格（元），登記時用來預填消費金額 */
+  drawPrice: number;
+  grades: IchibanGrade[];
+  euro: { enabled: boolean; metric: (typeof ICHIBAN_EURO_METRICS)[number]; minDraws: number };
+  africa: { enabled: boolean; metric: (typeof ICHIBAN_AFRICA_METRICS)[number]; minDraws: number };
+  whale: { enabled: boolean; metric: (typeof ICHIBAN_WHALE_METRICS)[number] };
+}
+
+export const DEFAULT_ICHIBAN_SETTINGS: IchibanSettings = {
+  drawPrice: 300,
+  grades: [
+    { key: 'a', label: 'A 賞', points: 10 },
+    { key: 'b', label: 'B 賞', points: 6 },
+    { key: 'c', label: 'C 賞', points: 3 },
+    { key: 'last', label: '最後賞', points: 8 },
+  ],
+  euro: { enabled: true, metric: 'points', minDraws: 0 },
+  africa: { enabled: true, metric: 'total', minDraws: 10 },
+  whale: { enabled: true, metric: 'draws' },
+};
+
+/** 資料庫裡的設定可能是舊版或缺欄位，一律補成完整設定 */
+export function normalizeIchibanSettings(raw: unknown): IchibanSettings {
+  const d = DEFAULT_ICHIBAN_SETTINGS;
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const int = (v: unknown, fallback: number, max: number) =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : fallback;
+  const pick = <T extends string>(v: unknown, options: readonly T[], fallback: T) => (options.includes(v as T) ? (v as T) : fallback);
+  const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+  const grades = Array.isArray(r.grades)
+    ? r.grades
+        .filter((g: any) => g && typeof g.key === 'string' && g.key && typeof g.label === 'string' && g.label.trim())
+        .map((g: any) => ({ key: g.key, label: g.label.trim(), points: int(g.points, 0, 1000) }))
+    : d.grades;
+  return {
+    drawPrice: int(r.drawPrice, d.drawPrice, 100000),
+    grades,
+    euro: { enabled: bool(r.euro?.enabled, d.euro.enabled), metric: pick(r.euro?.metric, ICHIBAN_EURO_METRICS, d.euro.metric), minDraws: int(r.euro?.minDraws, d.euro.minDraws, 10000) },
+    africa: { enabled: bool(r.africa?.enabled, d.africa.enabled), metric: pick(r.africa?.metric, ICHIBAN_AFRICA_METRICS, d.africa.metric), minDraws: int(r.africa?.minDraws, d.africa.minDraws, 10000) },
+    whale: { enabled: bool(r.whale?.enabled, d.whale.enabled), metric: pick(r.whale?.metric, ICHIBAN_WHALE_METRICS, d.whale.metric) },
+  };
+}
+
+/** 前台榜單下方的計算說明，後台設定頁也拿來預覽 */
+export function ichibanNote(list: IchibanList, settings: IchibanSettings): string {
+  const grades = settings.grades.map((g) => `${g.label} ${g.points} 分`).join('、');
+  const threshold = (min: number) => (min > 0 ? `本季累計滿 ${min} 抽才列入。` : '');
+  switch (list) {
+    case 'euro':
+      return (
+        (settings.euro.metric === 'rate' ? '依每 10 抽平均抽到的大賞分數排名，' : '依本季抽到的大賞分數合計排名，') +
+        (grades ? `大賞計分：${grades}。` : '目前沒有設定大賞。') +
+        threshold(settings.euro.minDraws)
+      );
+    case 'africa':
+      return (
+        (settings.africa.metric === 'streak'
+          ? '依最後一次抽中大賞之後、連續沒中的抽數排名，抽中大賞就歸零。'
+          : '依本季沒抽中任何大賞的抽數合計排名。') + threshold(settings.africa.minDraws)
+      );
+    case 'whale':
+      return settings.whale.metric === 'amount' ? '依本季一番賞消費金額合計排名。' : '依本季一番賞總抽數排名。';
+  }
+}
+
+/** 一筆抽賞登記裡抽中的大賞；label 留存當時的名稱，之後改名或刪掉也看得懂 */
+export interface IchibanHit {
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** 一番賞子榜單：數值依設定不同，可能是分、抽或元 */
+export interface IchibanBoard {
+  list: IchibanList;
+  enabled: boolean;
+  unit: string;
+  /** 前台說明這個榜怎麼算 */
+  note: string;
+  rows: (BoardRanking & { draws: number; hits: number })[];
+}
+
+/** 排名頁的每個選項：個人（各遊戲與工作人員排行榜）、戰隊（各遊戲） */
+export type RankingSlot = `players:${Game}` | `players:${StaffBoard}` | `teams:${Game}`;
+
+export const RANKING_SLOTS: readonly { slot: RankingSlot; label: string }[] = [
+  ...GAMES.map((g) => ({ slot: `players:${g}` as RankingSlot, label: `個人｜${GAME_LABELS[g]}` })),
+  ...STAFF_BOARDS.map((b) => ({ slot: `players:${b}` as RankingSlot, label: `個人｜${STAFF_BOARD_LABELS[b]}` })),
+  ...GAMES.map((g) => ({ slot: `teams:${g}` as RankingSlot, label: `戰隊｜${GAME_LABELS[g]}` })),
+];
+
+export const RANKING_SLOT_KEYS = RANKING_SLOTS.map((s) => s.slot) as [RankingSlot, ...RankingSlot[]];
+
+export type RankingBanners = Partial<Record<RankingSlot, string>>;
+
+export interface BoardRanking {
+  userId: number;
+  rank: number;
+  name: string;
+  avatarUrl: string | null;
+  teamName: string | null;
+  title: EarnedTitleRef | null;
+  decorationTitle: UploadedTitleRef | null;
+  equippedFrameId: string | null;
+  rankingBar: RankingBarImage | null;
+  instagram: string;
+  points: number;
+}
+
 /** 公開的個人簡介，不含信箱、點數與報到資訊 */
 export interface PlayerProfile {
   id: number;
@@ -342,10 +695,33 @@ export interface PlayerProfile {
   instagram: string;
   lineCommunity: string;
   teamName: string | null;
-  title: TitleRef | null;
+  title: EarnedTitleRef | null;
+  decorationTitle: UploadedTitleRef | null;
   /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
+  rankingBar: RankingBarImage | null;
+  /** 目前賽季；沒有任何賽季時為 null */
+  currentSeasonId: number | null;
+  /** 每個有成績的賽季 × 遊戲一筆，新賽季在前；名次與積分和該賽季排行榜一致 */
+  seasonRecords: PlayerSeasonRecord[];
+}
+
+export interface PlayerSeasonRecord {
+  seasonId: number;
+  seasonName: string;
+  game: Game;
+  /** 該賽季該遊戲的個人排名；0 為特別展示 */
+  rank: number;
+  points: number;
+  champions: number;
+  runnersUp: number;
+  thirds: number;
+  /** 參加並取得名次的賽事場數，不含積分調整 */
+  events: number;
+  /** 各場成績與積分調整，新的在前 */
+  records: RankingRecord[];
 }
 
 export interface TeamRanking {
@@ -487,10 +863,14 @@ export interface Member {
   canChooseTeam: boolean;
   isCaptain: boolean;
   profileComplete: boolean;
-  /** 配戴中、而且目前仍可顯示的稱號 */
-  title: TitleRef | null;
-  /** 目前選定的稱號；停用時 title 為 null，這裡仍保留選定 */
+  /** 配戴中、而且目前仍可顯示的成就稱號 */
+  title: EarnedTitleRef | null;
+  /** 配戴中、而且目前仍可顯示的裝飾稱號；和成就稱號同時顯示 */
+  decorationTitle: UploadedTitleRef | null;
+  /** 目前選定的成就稱號 */
   equippedTitleId: string | null;
+  /** 目前選定的裝飾稱號；停用時 decorationTitle 為 null，這裡仍保留選定 */
+  equippedDecorationTitleId: string | null;
   /** 管理員發送、可自行配戴的稱號 */
   customTitles: CustomTitleConfig[];
   /** 目前選定的排名條；停用時排名不顯示，這裡仍保留選定 */
@@ -549,12 +929,18 @@ export interface StaffEventEntry {
   reserved: boolean;
   finalRank: number | null;
   points: number | null;
+  /** 團體賽所屬隊伍 */
+  squadId: number | null;
 }
 
 export interface StaffEventDetail extends EventDetail {
   /** 已排入賽程的實際人數，同一人的多次報名只計一次 */
   participantCount: number;
   pointsRule: { bands: { maxParticipants: number | null; table: number[] }[] };
+  /** 參賽裝飾的原始設定；裝飾停用時 participationDecoration 為 null，這裡仍保留 id */
+  avatarFrameId: string | null;
+  customTitleId: string | null;
+  rankingBarId: string | null;
   entries: StaffEventEntry[];
 }
 
@@ -571,6 +957,8 @@ export interface CheckInResult {
 export interface ScoreRecord {
   id: number;
   entryId: number;
+  /** 團體賽：實際得分的隊員；entryId 為隊伍那一方 */
+  memberEntryId: number | null;
   finish: FinishType;
   points: number;
   refereeName: string | null;
@@ -580,6 +968,7 @@ export interface ScoreRecord {
 export interface MatchDetail extends MatchView {
   eventId: number;
   eventName: string;
+  game: Game;
   lockedByStaffId: number | null;
   lockedByName: string | null;
   scores: ScoreRecord[];
@@ -588,12 +977,13 @@ export interface MatchDetail extends MatchView {
 
 /* ---------- 任務與積分商城（點數與賽季積分分開計算） ---------- */
 
-export const MISSION_KINDS = ['event_participation', 'qr_scan'] as const;
+export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use'] as const;
 export type MissionKind = (typeof MISSION_KINDS)[number];
 
 export const MISSION_KIND_LABELS: Record<MissionKind, string> = {
   event_participation: '參加比賽',
   qr_scan: '掃描 QR code',
+  qr_single_use: '一次性 QR code',
 };
 
 /** 各任務類型自己的設定；新增類型時在這裡加一個欄位 */
@@ -602,6 +992,8 @@ export interface MissionConfigs {
   event_participation: { weeklyCap: number | null };
   /** totalLimit：全部玩家合計最多能領幾次，null 表示不限 */
   qr_scan: { totalLimit: number | null };
+  /** 每張 QR 只能用一次；同一人掃不同張可以重複完成，沒有額外設定 */
+  qr_single_use: Record<never, never>;
 }
 export type MissionConfig = MissionConfigs[MissionKind];
 
@@ -620,10 +1012,26 @@ export interface MissionView {
 
 export interface StaffMission extends MissionView {
   active: boolean;
+  /** 是否顯示在選手商城的任務列表 */
+  listed: boolean;
   claims: number;
   pointsGranted: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** 一次性 QR 任務的 QR 使用狀況 */
+export interface MissionCodeStats {
+  total: number;
+  claimed: number;
+  unused: number;
+  voided: number;
+}
+
+export interface MissionCodePrint {
+  id: number;
+  url: string;
+  svg: string;
 }
 
 export interface ShopProduct {
@@ -682,11 +1090,12 @@ export interface StaffRedemption extends Redemption {
   cancelledByName: string | null;
 }
 
-export const POINT_SOURCES = ['mission', 'redemption', 'refund', 'adjust'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   mission: '任務',
+  event: '參加比賽',
   redemption: '兌換',
   refund: '退點',
   adjust: '手動調整',
@@ -746,4 +1155,88 @@ export interface LedgerVerifyResult {
 
 export interface ApiError {
   error: string;
+}
+
+/* ---------- 稽核紀錄 ---------- */
+
+/** 稽核報表的分類；每類對應一組 audit_logs.action */
+export const AUDIT_CATEGORIES = ['season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance'] as const;
+export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
+
+export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
+  'season-points': '賽季積分',
+  'board-points': '排行榜積分',
+  'shop-points': '商城點數',
+  mission: '任務',
+  product: '商品',
+  redemption: '兌換',
+  appearance: '外觀',
+};
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'season.points.adjust': '調整個人賽季積分',
+  'season.team-points.adjust': '調整戰隊賽季積分',
+  'season.board-points.adjust': '調整排行榜積分',
+  'season.board-points.edit': '修改排行榜積分紀錄',
+  'season.board-points.delete': '刪除排行榜積分紀錄',
+  'season.ichiban.draw': '登記一番賞',
+  'season.ichiban.edit': '修改一番賞登記',
+  'season.ichiban.delete': '刪除一番賞登記',
+  'season.ichiban.settings': '修改一番賞榜單設定',
+  'points.adjust': '調整商城點數',
+  'mission.create': '新增任務',
+  'mission.update': '修改任務',
+  'mission.rotate_qr': '重新產生任務 QR',
+  'mission.create_codes': '產生一次性 QR',
+  'mission.void_codes': '作廢一次性 QR',
+  'product.create': '新增商品',
+  'product.update': '修改商品',
+  'redemption.cancel': '取消兌換',
+  'redemption.fulfill': '完成兌換',
+  'avatar-frame.create': '新增頭像框',
+  'avatar-frame.update': '修改頭像框',
+  'avatar-frame.grant': '發放頭像框',
+  'avatar-frame.revoke': '收回頭像框',
+  'avatar-frame.delete': '刪除頭像框',
+  'custom-title.create': '新增稱號',
+  'custom-title.update': '修改稱號',
+  'custom-title.grant': '發放稱號',
+  'custom-title.revoke': '收回稱號',
+  'custom-title.delete': '刪除稱號',
+  'ranking-bar.create': '新增排名條',
+  'ranking-bar.update': '修改排名條',
+  'ranking-bar.grant': '發放排名條',
+  'ranking-bar.revoke': '收回排名條',
+  'ranking-bar.delete': '刪除排名條',
+};
+
+/** 動作屬於哪一類；不認得的動作回傳 null */
+export function auditCategoryOf(action: string): AuditCategory | null {
+  if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
+  if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
+  if (action === 'points.adjust') return 'shop-points';
+  if (action.startsWith('mission.')) return 'mission';
+  if (action.startsWith('product.')) return 'product';
+  if (action.startsWith('redemption.')) return 'redemption';
+  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.')) return 'appearance';
+  return null;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  action: string;
+  category: AuditCategory | null;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  staffId: number;
+  staffName: string;
+  createdAt: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
 }

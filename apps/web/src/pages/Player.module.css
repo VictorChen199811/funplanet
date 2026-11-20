@@ -5,20 +5,50 @@
   color: var(--gray);
 }
 
+/* 個人頁：頭像、名字、稱號、戰隊置中排成一欄 */
 .identity {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   margin-bottom: var(--space-5);
+  text-align: center;
 }
 
-/* 96px 頭像的框會往外各長 32px。頁面留白只有 16px，補上差額，手機上才不會被螢幕切掉。 */
-.identity:has(:global(picture)) {
+/* 裝飾稱號放在成就稱號下一行 */
+.decoration {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-2);
+  font-size: var(--fs-md);
+}
+
+/* 96px 頭像的框會往外各長 32px。置中後左右空間足夠，只需讓出上方與名字之間的距離。 */
+.identity:has([data-avatar-frame]) {
   --frame-out: calc((96px / 0.6 - 96px) / 2);
-  gap: calc(var(--frame-out) + var(--space-1));
+  gap: calc(var(--frame-out) + var(--space-2));
   margin-top: calc(var(--frame-out) - var(--space-4));
-  margin-inline-start: calc(var(--frame-out) - var(--space-4) + var(--space-1));
-  margin-bottom: calc(var(--frame-out) + var(--space-2));
+}
+
+/* 配戴中的排名條放在頭像上方當一條橫幅，不疊文字，不必加暗幕 */
+.banner {
+  display: block;
+  margin-bottom: var(--space-5);
+  aspect-ratio: 3 / 1;
+  overflow: hidden;
+}
+
+.banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* 頭像框往上長的部分不能壓到上方的排名條 */
+.banner + .identity:has([data-avatar-frame]) {
+  margin-top: calc(var(--frame-out) + var(--space-3));
 }
 
 .identity :global(.page-title) {
@@ -31,8 +61,12 @@
   font-size: var(--fs-sm);
 }
 
+/* 聯絡方式跟著頭像置中；自我介紹是段落，維持靠左 */
 .instagram {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
   align-items: center;
   gap: var(--space-2);
   color: var(--text);
@@ -65,6 +99,7 @@
 
 .lineCommunity {
   margin-top: var(--space-3);
+  text-align: center;
   font-size: var(--fs-sm);
 }
 
@@ -72,4 +107,196 @@
   max-width: 34em;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+/* 戰績：本賽季與歷史各一段，數字卡在上、各場列表在下 */
+.records {
+  margin-top: var(--space-6);
+}
+
+.recordPanel {
+  margin-top: var(--space-3);
+}
+
+.sectionNote {
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--gray);
+}
+
+.recordCard {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--hull, transparent);
+}
+
+.recordCard + .recordCard {
+  margin-top: var(--space-3);
+}
+
+.gameLabel {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--gray);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.stat dt {
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.stat dd {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.medals {
+  display: flex;
+  gap: var(--space-4);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.medalNone {
+  opacity: 0.4;
+}
+
+.eventList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+/* 每場一列：日期、賽事名稱一行，名次與得分一行靠右 */
+.eventRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name points'
+    'date place';
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.eventRow:last-child {
+  border-bottom: 0;
+}
+
+.eventDate {
+  grid-area: date;
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.eventName {
+  grid-area: name;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.eventName a {
+  color: inherit;
+}
+
+.eventPlace {
+  grid-area: place;
+  justify-self: end;
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+.eventOf {
+  color: var(--gray);
+}
+
+.eventPoints {
+  grid-area: points;
+  justify-self: end;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.seasonList {
+  display: grid;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.season {
+  border-bottom: 1px solid var(--line);
+}
+
+.seasonHead {
+  display: grid;
+  /* 賽季名、名次、積分、場數、箭頭 */
+  grid-template-columns: minmax(0, 1fr) auto auto auto 10px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.seasonHead::-webkit-details-marker {
+  display: none;
+}
+
+/* 可以點開的小箭頭 */
+.seasonHead::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 1.5px solid var(--gray);
+  border-bottom: 1.5px solid var(--gray);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s;
+}
+
+.season[open] > .seasonHead::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.seasonName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.seasonGame {
+  margin-left: var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--gray);
+}
+
+.season .eventList {
+  margin-bottom: var(--space-3);
 }

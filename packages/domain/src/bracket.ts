@@ -70,9 +70,9 @@ export interface EliminationLayout {
   placements: PlacementRule[];
 }
 
-/** 名次在這個數字以內的同輪敗者要加打排位賽；有季軍賽時至少到第 3 名 */
-export function classificationDepth(options: { thirdPlaceMatch: boolean; placings: number | null }): number {
-  return Math.max(options.placings ?? 0, options.thirdPlaceMatch ? 3 : 0);
+/** 名次在這個數字以內的同輪敗者要加打排位賽；有季軍賽時至少到第 3 名，開賽時鎖定的 classifyTo 也要分出來 */
+export function classificationDepth(options: { thirdPlaceMatch: boolean; placings: number | null; classifyTo?: number | null }): number {
+  return Math.max(options.placings ?? 0, options.thirdPlaceMatch ? 3 : 0, options.classifyTo ?? 0);
 }
 
 /**

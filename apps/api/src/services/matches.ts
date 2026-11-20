@@ -29,9 +29,15 @@ import {
 } from '@funplanet/domain';
 import {
   FINISH_POINTS,
+  GAME_LABELS,
+  isEliminationFormat,
+  PLAYABLE_GAMES,
+  WIN_ONLY_GAMES,
+  rankedPlaces,
   type EventBoard,
   type FinishType,
   type MatchDetail,
+  type MatchPlayer,
   type MatchStage,
   type MatchStatus,
   type MatchView,
@@ -44,8 +50,11 @@ import type { StaffUser } from '../auth/session.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { entriesByIds, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
-import { eventGrantNotices, grantEventMissions } from './rewards.js';
-import { equippedTitles, grantTitles, titleNotices } from './titles.js';
+import { eventGrantNotices, grantEventMissions, grantParticipationPoints, participationNotices } from './rewards.js';
+import { decorationNotices, grantEventDecoration } from './eventDecorations.js';
+import { equippedTitles, grantTitles, titleNotices , wornOf } from './titles.js';
+import { clearSquadAnchors, lockSquadsForStart, squadsByAnchor, type SquadSide } from './squads.js';
+import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
 type MatchRow = typeof matches.$inferSelect;
 type EventRow = typeof events.$inferSelect;
@@ -121,6 +130,7 @@ export async function startEvent(eventId: number) {
   await db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (!BEFORE_START.includes(event.state) || event.rosterBuiltAt) throw badRequest('這場賽事無法開賽');
+    if (!PLAYABLE_GAMES.includes(event.game)) throw badRequest(`${GAME_LABELS[event.game]}賽事尚未開放開賽`);
     const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
     const plan = buildRoster(rows.map(toEntryState), event.capacity);
     if (plan.participants.length < 2) throw badRequest('目前沒有足夠的已付款報到或保留席位選手，至少需要 2 位');
@@ -128,9 +138,14 @@ export async function startEvent(eventId: number) {
     if (plan.noShows.length) await tx.update(entries).set({ status: 'no_show' }).where(inArray(entries.id, plan.noShows));
     if (plan.promoted.length) await tx.update(entries).set({ status: 'confirmed' }).where(inArray(entries.id, plan.promoted));
 
-    const opts = event.formatOptions;
+    const opts = { ...event.formatOptions, classifyTo: rankedPlaces(event.prizes) };
     let inserts: NewMatch[] = [];
-    if (event.format === 'single_elimination') {
+    if (event.format === 'heats') {
+      await createHeats(tx, event, plan.participants);
+    } else if (event.format === 'team') {
+      const anchors = await lockSquadsForStart(tx, event, plan.participants);
+      inserts = eliminationInserts(eventId, 'main', singleEliminationPlan(anchors, { seeding: opts.seeding, depth: classificationDepth(opts) }));
+    } else if (event.format === 'single_elimination') {
       const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
       inserts = eliminationInserts(
         eventId,
@@ -151,8 +166,8 @@ export async function startEvent(eventId: number) {
         return newMatch(eventId, { round: p.round, slot, player1EntryId: p.player1, player2EntryId: p.player2 });
       });
     }
-    await tx.insert(matches).values(inserts);
-    await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date() }).where(eq(events.id, eventId));
+    if (inserts.length) await tx.insert(matches).values(inserts);
+    await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date(), formatOptions: opts }).where(eq(events.id, eventId));
   });
 }
 
@@ -163,8 +178,10 @@ export async function reopenCheckIn(eventId: number) {
     if (event.state !== 'running') throw badRequest('只有進行中的賽事可以重新開放報到');
     const rows = await tx.select().from(matches).where(eq(matches.eventId, eventId));
     const played = rows.some((m) => !m.isBye && (m.winnerEntryId !== null || m.score1 + m.score2 > 0));
-    if (played) throw badRequest('已有場次開始判分，無法重新開放報到');
+    if (played || (await heatsStarted(tx, eventId))) throw badRequest('已有場次開始判分，無法重新開放報到');
     await tx.delete(matches).where(eq(matches.eventId, eventId));
+    await deleteHeats(tx, eventId);
+    await clearSquadAnchors(tx, eventId);
     await tx.update(entries).set({ status: 'confirmed' }).where(and(eq(entries.eventId, eventId), eq(entries.status, 'no_show')));
     await tx.update(events).set({ state: 'check_in', rosterBuiltAt: null }).where(eq(events.id, eventId));
   });
@@ -181,7 +198,7 @@ async function eventMatches(ex: Executor, eventId: number) {
 const inStage = (rows: MatchRow[], stage: MatchStage) => rows.filter((m) => m.stage === stage);
 
 function isElimination(event: EventRow, stage: MatchStage): boolean {
-  return stage === 'playoff' || event.format === 'single_elimination';
+  return stage === 'playoff' || isEliminationFormat(event.format);
 }
 
 function layoutFor(event: EventRow, stageRows: MatchRow[]) {
@@ -233,7 +250,7 @@ function groupStageDone(event: EventRow, mainRows: MatchRow[]): boolean {
 /** 瑞士制／循環賽打完後，依戰績取前幾名產生決賽圈，名次即種子順序 */
 async function maybeStartPlayoff(tx: Tx, event: EventRow) {
   const size = event.formatOptions.playoffSize;
-  if (event.format === 'single_elimination' || !size) return;
+  if (isEliminationFormat(event.format) || !size) return;
   const rows = await eventMatches(tx, event.id);
   if (rows.some((m) => m.stage === 'playoff')) return;
   const mainRows = inStage(rows, 'main');
@@ -267,29 +284,27 @@ async function advanceSwiss(tx: Tx, event: EventRow) {
   await tx.insert(matches).values(inserts);
 }
 
+/** 主賽程的所有選手；循環賽人數為奇數時有人第一輪休息、沒有場次，所以要看每一輪 */
 function participantIds(rows: MatchRow[]): number[] {
   const ids = new Set<number>();
   for (const m of rows) {
-    if (m.stage !== 'main' || m.round !== 1 || m.bracket !== 'main') continue;
+    if (m.stage !== 'main' || m.bracket !== 'main') continue;
     if (m.player1EntryId !== null) ids.add(m.player1EntryId);
     if (m.player2EntryId !== null) ids.add(m.player2EntryId);
   }
   return [...ids].sort((a, b) => a - b);
 }
 
-async function staffNames(ids: (number | null)[]): Promise<Map<number, string>> {
+export async function staffNames(ids: (number | null)[]): Promise<Map<number, string>> {
   const unique = [...new Set(ids.filter((id): id is number => id !== null))];
   if (unique.length === 0) return new Map();
   const rows = await db.select({ id: staffAccounts.id, name: staffAccounts.displayName }).from(staffAccounts).where(inArray(staffAccounts.id, unique));
   return new Map(rows.map((r) => [r.id, r.name] as const));
 }
 
-async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
-  const entryIds = rows.flatMap((m) => [m.player1EntryId, m.player2EntryId]).filter((id): id is number => id !== null);
-  const [people, referees] = await Promise.all([
-    entriesByIds([...new Set(entryIds)]),
-    staffNames(rows.flatMap((m) => [m.lockedByStaffId, m.judgedByStaffId])),
-  ]);
+/** 對戰表上顯示的選手資料（頭像、稱號、頭像框、排名條） */
+export async function playerViews(entryIds: (number | null)[]): Promise<(id: number | null) => MatchPlayer | null> {
+  const people = await entriesByIds([...new Set(entryIds.filter((id): id is number => id !== null))]);
   const userIds = [...new Set(people.map((p) => p.userId))];
   const season = userIds.length ? await currentSeason() : null;
   const [avatars, titles, frames, customFrames, bars] = await Promise.all([
@@ -301,17 +316,39 @@ async function toViews(rows: MatchRow[]): Promise<MatchView[]> {
   ]);
   const avatarById = new Map(avatars.map((person) => [person.id, avatarOf(person)]));
   const byId = new Map(people.map((p) => [p.id, p] as const));
-  const player = (id: number | null) => {
+  return (id: number | null) => {
     if (id === null) return null;
     const p = byId.get(id);
     return p ? {
       entryId: id, name: p.name, teamName: p.teamName,
       avatarUrl: avatarById.get(p.userId) ?? null,
-      title: titles.get(p.userId) ?? null,
+      ...wornOf(titles, p.userId),
       teamFrameRank: frames.get(p.userId) ?? null,
       equippedFrameId: customFrames.get(p.userId) ?? null,
       rankingBar: bars.get(p.userId) ?? null,
     } : null;
+  };
+}
+
+/** 團體賽的一方顯示為隊伍：隊名，隊員列在下方 */
+function squadPlayer(anchor: number, squad: SquadSide): MatchPlayer {
+  return {
+    entryId: anchor,
+    name: squad.name,
+    teamName: squad.members.map((m) => m.name).join('、'),
+    members: squad.members.map((m) => ({ entryId: m.entryId, name: m.name })),
+  };
+}
+
+async function toViews(event: EventRow, rows: MatchRow[]): Promise<MatchView[]> {
+  const [individual, referees, squads] = await Promise.all([
+    playerViews(rows.flatMap((m) => [m.player1EntryId, m.player2EntryId])),
+    staffNames(rows.flatMap((m) => [m.lockedByStaffId, m.judgedByStaffId])),
+    event.format === 'team' ? squadsByAnchor(event.id) : Promise.resolve(new Map<number, SquadSide>()),
+  ]);
+  const player = (id: number | null) => {
+    const squad = id === null ? undefined : squads.get(id);
+    return squad ? squadPlayer(id!, squad) : individual(id);
   };
   return rows.map((m) => ({
     id: m.id,
@@ -334,10 +371,10 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event || event.state === 'draft') throw notFound('找不到這場賽事');
   const rows = await eventMatches(db, eventId);
-  const views = await toViews(rows);
+  const views = await toViews(event, rows);
 
   let standings: StandingRow[] = [];
-  if (event.format !== 'single_elimination' && rows.length) {
+  if (!isEliminationFormat(event.format) && rows.length) {
     const table = computeStandings(participantIds(rows), inStage(rows, 'main').map(toResult), { useBuchholz: event.format === 'swiss' });
     const people = new Map((await entriesByIds(table.map((s) => s.entryId))).map((p) => [p.id, p] as const));
     standings = table.map((s) => ({
@@ -351,19 +388,22 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
     }));
   }
 
-  const updated = rows.reduce((max, m) => (m.updatedAt > max ? m.updatedAt : max), event.rosterBuiltAt ?? event.createdAt);
+  const heatRows = event.format === 'heats' ? await loadHeats(db, eventId) : [];
+  const updated = [...rows, ...heatRows].reduce((max, m) => (m.updatedAt > max ? m.updatedAt : max), event.rosterBuiltAt ?? event.createdAt);
   return {
     eventId,
     state: event.state,
+    game: event.game,
     format: event.format,
     pointsToWin: event.formatOptions.pointsToWin,
     matches: views,
+    heats: await heatViews(heatRows),
     standings,
     updatedAt: updated.toISOString(),
   };
 }
 
-async function requireRunning(tx: Tx, eventId: number): Promise<EventRow> {
+export async function requireRunning(tx: Tx, eventId: number): Promise<EventRow> {
   const event = await lockEvent(tx, eventId);
   if (event.state !== 'running') throw badRequest('賽事不在進行中');
   return event;
@@ -409,7 +449,7 @@ export async function getMatchDetail(matchId: number, staff: StaffUser): Promise
   const [m] = await db.select().from(matches).where(eq(matches.id, matchId));
   if (!m) throw notFound('找不到這個場次');
   const [event] = await db.select().from(events).where(eq(events.id, m.eventId));
-  const [view] = await toViews([m]);
+  const [view] = await toViews(event!, [m]);
   const scoreRows = await db.select().from(scores).where(eq(scores.matchId, matchId)).orderBy(asc(scores.id));
   const names = await staffNames([m.lockedByStaffId, ...scoreRows.map((s) => s.staffId)]);
   return {
@@ -421,11 +461,13 @@ export async function getMatchDetail(matchId: number, staff: StaffUser): Promise
     scores: scoreRows.map((s) => ({
       id: s.id,
       entryId: s.entryId,
+      memberEntryId: s.memberEntryId,
       finish: s.finish,
       points: s.points,
       refereeName: s.staffId ? (names.get(s.staffId) ?? null) : null,
       createdAt: s.createdAt.toISOString(),
     })),
+    game: event!.game,
     canCorrect: event!.state === 'running' ? await correctionContext(db, event!, m, staff) : false,
   };
 }
@@ -446,6 +488,7 @@ export async function takeMatch(matchId: number, staff: StaffUser) {
       .set({ lockedByStaffId: staff.id, lockedAt: new Date(), status: 'live', updatedAt: new Date() })
       .where(eq(matches.id, matchId));
     if (!starting) return [];
+    if (event.format === 'team') return squadStartNotices(tx, event, m);
     const rows = await tx
       .select({ id: entries.id, userId: entries.userId, name: users.displayName })
       .from(entries)
@@ -466,6 +509,28 @@ export async function takeMatch(matchId: number, staff: StaffUser) {
     return items;
   });
   await sendPush(pushes);
+}
+
+async function squadStartNotices(tx: Tx, event: EventRow, m: MatchRow): Promise<NotificationInput[]> {
+  const squads = await squadsByAnchor(event.id, tx);
+  const items: NotificationInput[] = [];
+  for (const [mine, other] of [
+    [m.player1EntryId, m.player2EntryId],
+    [m.player2EntryId, m.player1EntryId],
+  ] as const) {
+    const squad = squads.get(mine!);
+    const opponent = squads.get(other!)?.name;
+    for (const member of squad?.members ?? []) {
+      items.push({
+        userId: member.userId,
+        title: '開始對戰',
+        body: opponent ? `「${event.name}」${squad!.name}對上${opponent}，請全隊到場上準備。` : `「${event.name}」你的隊伍開始對戰了，請到場上準備。`,
+        eventId: event.id,
+      });
+    }
+  }
+  await createNotifications(tx, items);
+  return items;
 }
 
 /** 放棄判分；clearScores 時一併清除本場得分 */
@@ -489,13 +554,25 @@ async function retally(tx: Tx, m: MatchRow) {
   await tx.update(matches).set({ score1, score2, lockedAt: new Date(), updatedAt: new Date() }).where(eq(matches.id, m.id));
 }
 
-export async function addScore(matchId: number, staff: StaffUser, entryId: number, finish: FinishType) {
+/**
+ * 記一球得分。團體賽每對只打一局：entryId 是得分的隊伍那一方，memberEntryId 是實際得分的隊員，
+ * 分數累加到隊伍，先達到目標分的隊伍獲勝。
+ */
+export async function addScore(matchId: number, staff: StaffUser, entryId: number, finish: FinishType, memberEntryId: number | null = null) {
   await db.transaction(async (tx) => {
-    const { m } = await lockForScoring(tx, matchId);
+    const { event, m } = await lockForScoring(tx, matchId);
+    if (WIN_ONLY_GAMES.includes(event.game)) throw badRequest('這場只記勝負，請直接判定勝方');
     requireLockHolder(m, staff);
     if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
     if (entryId !== m.player1EntryId && entryId !== m.player2EntryId) throw badRequest('得分選手不在這場');
-    await tx.insert(scores).values({ matchId, entryId, finish, points: FINISH_POINTS[finish], staffId: staff.id });
+    let member: number | null = null;
+    if (event.format === 'team') {
+      if (memberEntryId === null) throw badRequest('請選擇得分的隊員');
+      const squad = (await squadsByAnchor(event.id, tx)).get(entryId);
+      if (!squad?.members.some((p) => p.entryId === memberEntryId)) throw badRequest('得分的隊員不在這一隊');
+      member = memberEntryId;
+    }
+    await tx.insert(scores).values({ matchId, entryId, memberEntryId: member, finish, points: FINISH_POINTS[finish], staffId: staff.id });
     await retally(tx, m);
   });
 }
@@ -516,24 +593,43 @@ export async function completeMatch(matchId: number, staff: StaffUser) {
     const { event, m } = await lockForScoring(tx, matchId);
     requireLockHolder(m, staff);
     if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
+    if (WIN_ONLY_GAMES.includes(event.game)) throw badRequest('這場只記勝負，請直接判定勝方');
     const winner = decidedWinner(m.score1, m.score2, event.formatOptions.pointsToWin, m.player1EntryId, m.player2EntryId);
     if (winner === null) throw badRequest(`需有一方達到 ${event.formatOptions.pointsToWin} 分且不可平手`);
-    await tx
-      .update(matches)
-      .set({
-        winnerEntryId: winner,
-        status: 'done',
-        judgedByStaffId: staff.id,
-        completedAt: new Date(),
-        lockedByStaffId: null,
-        lockedAt: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(matches.id, matchId));
-    if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
-    else if (event.format === 'swiss') await advanceSwiss(tx, event);
-    else await maybeStartPlayoff(tx, event);
+    await finishMatch(tx, event, m, winner, staff);
   });
+}
+
+/** 只記勝負的遊戲（逆轉金幣）：判分中的裁判直接指定勝方，比分記為 1:0 */
+export async function setWinner(matchId: number, staff: StaffUser, entryId: number) {
+  await db.transaction(async (tx) => {
+    const { event, m } = await lockForScoring(tx, matchId);
+    if (!WIN_ONLY_GAMES.includes(event.game)) throw badRequest('這場需要逐球判分');
+    requireLockHolder(m, staff);
+    if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
+    if (entryId !== m.player1EntryId && entryId !== m.player2EntryId) throw badRequest('勝方不在這場');
+    const first = entryId === m.player1EntryId;
+    await tx.update(matches).set({ score1: first ? 1 : 0, score2: first ? 0 : 1 }).where(eq(matches.id, matchId));
+    await finishMatch(tx, event, m, entryId, staff);
+  });
+}
+
+async function finishMatch(tx: Tx, event: EventRow, m: MatchRow, winner: number, staff: StaffUser) {
+  await tx
+    .update(matches)
+    .set({
+      winnerEntryId: winner,
+      status: 'done',
+      judgedByStaffId: staff.id,
+      completedAt: new Date(),
+      lockedByStaffId: null,
+      lockedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(matches.id, m.id));
+  if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+  else if (event.format === 'swiss') await advanceSwiss(tx, event);
+  else await maybeStartPlayoff(tx, event);
 }
 
 /** 修正已送出的比分：退回判分中，由同一位裁判刪改得分紀錄後重新確認 */
@@ -545,15 +641,61 @@ export async function reopenMatch(matchId: number, staff: StaffUser) {
     }
     await tx
       .update(matches)
-      .set({ winnerEntryId: null, status: 'live', lockedByStaffId: staff.id, lockedAt: new Date(), completedAt: null, updatedAt: new Date() })
+      .set({
+        winnerEntryId: null,
+        status: 'live',
+        lockedByStaffId: staff.id,
+        lockedAt: new Date(),
+        completedAt: null,
+        updatedAt: new Date(),
+        // 只記勝負的場次沒有得分紀錄，重開時一併清掉 1:0
+        ...(WIN_ONLY_GAMES.includes(event.game) ? { score1: 0, score2: 0 } : {}),
+      })
       .where(eq(matches.id, matchId));
     if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
   });
 }
 
-function allDone(event: EventRow, rows: MatchRow[]): boolean {
+/**
+ * 取消判分：清空本場得分與勝負，回到等待裁判。
+ * 判分中由接手的裁判或管理員取消；已完賽沿用修正比分的權限（後續場次未開打等）。
+ */
+export async function cancelMatch(matchId: number, staff: StaffUser) {
+  await db.transaction(async (tx) => {
+    const { event, m } = await lockForScoring(tx, matchId);
+    if (m.isBye) throw badRequest('輪空場不需要判分');
+    const done = m.winnerEntryId !== null;
+    if (done) {
+      if (!(await correctionContext(tx, event, m, staff))) {
+        throw forbidden('這場已無法取消判分：後續場次已開打，或該輪已全部完賽，請洽管理員');
+      }
+    } else {
+      if (m.lockedByStaffId === null && m.score1 + m.score2 === 0) throw badRequest('這場還沒有開始判分');
+      if (m.lockedByStaffId !== null && m.lockedByStaffId !== staff.id && staff.role !== 'admin') {
+        throw forbidden('只有判分中的裁判或管理員可以取消判分');
+      }
+    }
+    await tx.delete(scores).where(eq(scores.matchId, matchId));
+    const patch = { winnerEntryId: null, lockedByStaffId: null, score1: 0, score2: 0 };
+    await tx
+      .update(matches)
+      .set({
+        ...patch,
+        lockedAt: null,
+        judgedByStaffId: null,
+        completedAt: null,
+        status: statusFor({ ...m, ...patch }),
+        updatedAt: new Date(),
+      })
+      .where(eq(matches.id, matchId));
+    if (done && isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+  });
+}
+
+function allDone(event: EventRow, rows: MatchRow[], heatRows: Awaited<ReturnType<typeof loadHeats>>): boolean {
+  if (event.format === 'heats') return heatRows.length > 0 && heatRows.every((h) => h.completedAt !== null);
   if (!groupStageDone(event, inStage(rows, 'main'))) return false;
-  if (event.format === 'single_elimination' || !event.formatOptions.playoffSize) return true;
+  if (isEliminationFormat(event.format) || !event.formatOptions.playoffSize) return true;
   const playoff = inStage(rows, 'playoff');
   return playoff.length > 0 && playoff.every((m) => m.winnerEntryId !== null);
 }
@@ -563,16 +705,23 @@ export async function finishEvent(eventId: number) {
   const pushes = await db.transaction(async (tx) => {
     const event = await requireRunning(tx, eventId);
     const rows = await eventMatches(tx, eventId);
-    if (!allDone(event, rows)) throw badRequest('還有場次未完賽');
-    const participants = participantIds(rows);
+    const heatRows = event.format === 'heats' ? await loadHeats(tx, eventId) : [];
+    if (!allDone(event, rows, heatRows)) throw badRequest('還有場次未完賽');
+    const participants = event.format === 'heats' ? heatParticipants(heatRows) : participantIds(rows);
     const placements = finalPlacements({
       format: event.format,
-      options: { thirdPlaceMatch: event.formatOptions.thirdPlaceMatch, placings: event.formatOptions.placings ?? null },
+      options: {
+        thirdPlaceMatch: event.formatOptions.thirdPlaceMatch,
+        placings: event.formatOptions.placings ?? null,
+        classifyTo: event.formatOptions.classifyTo ?? null,
+      },
       participants,
       main: inStage(rows, 'main').map(toResult),
       playoff: inStage(rows, 'playoff').map(toResult),
+      heats: heatResults(heatRows),
     });
     const rule = normalizePointsRule(event.pointsRule);
+    if (event.format === 'team') return finishTeamEvent(tx, event, participants, placements, rule);
     const owners = new Map(
       (await tx.select({ id: entries.id, userId: entries.userId }).from(entries).where(inArray(entries.id, participants))).map(
         (r) => [r.id, r.userId] as const,
@@ -587,20 +736,44 @@ export async function finishEvent(eventId: number) {
         .set({ finalRank: rank, points: rank === null || !scoring.has(entryId) ? 0 : pointsForRank(rank, people, rule) })
         .where(eq(entries.id, entryId));
     }
-    await tx.update(events).set({ state: 'finished', finalizedAt: new Date() }).where(eq(events.id, eventId));
-    const players = [...new Set(owners.values())];
-    const items = [
-      ...titleNotices(await grantTitles(tx, players)),
-      ...eventGrantNotices(event, await grantEventMissions(tx, event, players)),
-    ];
-    await createNotifications(tx, items);
-    return items;
+    return closeEvent(tx, event, [...new Set(owners.values())]);
   });
   await sendPush(pushes);
+}
+
+async function closeEvent(tx: Tx, event: EventRow, players: number[]): Promise<NotificationInput[]> {
+  await tx.update(events).set({ state: 'finished', finalizedAt: new Date() }).where(eq(events.id, event.id));
+  const items = [
+    ...titleNotices(await grantTitles(tx, players)),
+    ...participationNotices(event, await grantParticipationPoints(tx, event, players)),
+    ...decorationNotices(event, await grantEventDecoration(tx, event, players)),
+    ...eventGrantNotices(event, await grantEventMissions(tx, event, players)),
+  ];
+  await createNotifications(tx, items);
+  return items;
+}
+
+/**
+ * 團體賽結算：名次依隊伍，隊員都拿隊伍的名次；積分依隊伍數套用積分表。
+ * 個人積分與戰隊積分都關掉時不給分，只記名次。
+ */
+async function finishTeamEvent(tx: Tx, event: EventRow, anchors: number[], placements: Map<number, number>, rule: ReturnType<typeof normalizePointsRule>) {
+  const squads = await squadsByAnchor(event.id, tx);
+  const scored = (event.formatOptions.teamIndividualPoints ?? true) || (event.formatOptions.teamClubPoints ?? true);
+  const players: number[] = [];
+  for (const anchor of anchors) {
+    const rank = placements.get(anchor) ?? null;
+    const points = rank === null || !scored ? 0 : pointsForRank(rank, anchors.length, rule);
+    const members = squads.get(anchor)?.members ?? [];
+    players.push(...members.map((member) => member.userId));
+    const ids = members.length ? members.map((member) => member.entryId) : [anchor];
+    await tx.update(entries).set({ finalRank: rank, points }).where(inArray(entries.id, ids));
+  }
+  return closeEvent(tx, event, [...new Set(players)]);
 }
 
 export async function canFinish(eventId: number): Promise<boolean> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event || event.state !== 'running') return false;
-  return allDone(event, await eventMatches(db, eventId));
+  return allDone(event, await eventMatches(db, eventId), event.format === 'heats' ? await loadHeats(db, eventId) : []);
 }

@@ -1,7 +1,8 @@
-import { ENTRY_STATUS_LABELS, FORMAT_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
+import { Squads } from './Squads';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { api, del, post } from '../lib/api';
 import { formatDay, formatFee, formatTime } from '../lib/format';
@@ -64,7 +65,7 @@ function StateActions({ e, onChange }: { e: StaffEventDetail; onChange: (d: Staf
         )}
         {(e.state === 'registration' || e.state === 'check_in') && (
           <button type="button" className={e.state === 'check_in' ? 'btn' : 'btn btn-outline'} disabled={act.pending || ready < 2} onClick={() => run('start')}>
-            產生賽程並開賽（{ready} 人）
+            產生賽程並開賽（{ready} 人{e.format === 'team' && `，${e.squads.filter((s) => s.members.length > 0).length} 隊`}）
           </button>
         )}
         {can('staff') && e.state === 'check_in' && (
@@ -252,6 +253,55 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
   const running = e.state === 'running';
   const board = useResource<EventBoard & { canFinish: boolean }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
   const finish = useAction(() => post<StaffEventDetail>(`/staff/events/${e.id}/finish`));
+  const boardView = board.data ? (
+    <BoardView
+      board={board.data}
+      matchHref={(m) => (m.isBye || !m.player1 || !m.player2 ? undefined : `/admin/matches/${m.id}`)}
+      heatHref={(h) => (h.status === 'pending' ? undefined : `/admin/heats/${h.id}`)}
+    />
+  ) : (
+    <Loading />
+  );
+  if (e.state === 'finished') {
+    const ranked = e.entries.filter((x) => x.status === 'confirmed' && x.finalRank).sort((a, b) => a.finalRank! - b.finalRank!);
+    return (
+      <section className="section">
+        <h2 className="section-title">名次</h2>
+        {ranked.length === 0 ? (
+          <p className="muted">尚未結算名次。</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">名次</th>
+                  <th scope="col">選手</th>
+                  <th scope="col">積分</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ranked.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="num">{entry.finalRank}</td>
+                    <td>
+                      <strong>{entry.name}</strong>
+                      <span className="muted num">　{entry.memberNo}</span>
+                      {entry.teamName && <span className="muted">　{entry.teamName}</span>}
+                    </td>
+                    <td className="num">{entry.points ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <details style={{ marginTop: 'var(--space-5)' }}>
+          <summary className="section-title">賽程結果</summary>
+          {boardView}
+        </details>
+      </section>
+    );
+  }
   return (
     <section className="section">
       <h2 className="section-title">賽程</h2>
@@ -272,7 +322,7 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
         </div>
       )}
       {finish.error && <ErrorNote message={finish.error} />}
-      {board.data ? <BoardView board={board.data} matchHref={(m) => (m.isBye || !m.player1 || !m.player2 ? undefined : `/admin/matches/${m.id}`)} /> : <Loading />}
+      {boardView}
     </section>
   );
 }
@@ -454,8 +504,9 @@ export function ManageEvent() {
           {formatDay(e.startsAt)} {formatTime(e.startsAt)}
         </span>
         <span>
-          {FORMAT_LABELS[e.format]}　先得 {e.formatOptions.pointsToWin} 分　{formatFee(e.entryFee)}
+          {GAME_LABELS[e.game]}　{e.game === 'beyblade' && `${FORMAT_LABELS[e.format]}　先得 ${e.formatOptions.pointsToWin} 分　`}{e.game === 'coin' && `${FORMAT_LABELS[e.format]}　`}{e.format === 'heats' && `${FORMAT_LABELS.heats}　每組 ${e.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE} 人．前 ${e.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE} 名晉級　`}{formatFee(e.entryFee)}
           {e.formatOptions.maxEntries > 1 && `　買命：每人最多 ${e.formatOptions.maxEntries} 次`}
+          {e.format === 'team' && `　每隊 ${e.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE} 人`}
         </span>
       </p>
       <div className="cluster" style={{ marginTop: 'var(--space-3)' }}>
@@ -481,6 +532,8 @@ export function ManageEvent() {
       {can('referee') && <StateActions e={e} onChange={res.setData} />}
 
       {(e.state === 'running' || e.state === 'finished') && <LiveBoard e={e} onFinished={res.setData} />}
+
+      {e.format === 'team' && e.state !== 'cancelled' && <Squads e={e} onChange={res.setData} />}
 
       {can('referee') && ['draft', 'registration', 'check_in'].includes(e.state) && (
         <section className="section">

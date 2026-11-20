@@ -1,10 +1,11 @@
-import type { Member, PlayerRanking, RankingBarImage, TeamRanking } from '@funplanet/shared';
+import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type RankingBarImage, type TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { teamRankingBar } from '../components/teamRankingBars';
+import { RankingBarEffect } from '../components/RankingBarEffect';
 import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
@@ -28,63 +29,63 @@ function InstagramLink({ handle }: { handle: string }) {
   );
 }
 
-function RankingBarEffect({ bar }: { bar: RankingBarImage }) {
-  return (
-    <picture className={styles.effect} aria-hidden="true">
-      {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
-      <img
-        src={bar.animatedUrl ?? bar.staticUrl}
-        alt=""
-        onError={(event) => {
-          if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
-        }}
-      />
-    </picture>
-  );
-}
-
-function Rung({
+export function Rung({
   rank,
   avatar,
   name,
+  decoration,
   sub,
+  medals,
   points,
   href,
   detail,
   bar,
   foot,
+  uniform = false,
+  unit = '分',
   className = '',
 }: {
   rank: number;
   avatar: ReactNode;
   name: ReactNode;
+  /** 裝飾稱號圖片牌；一般在名字下方自成一行，等高的榜則放在頭像正下方 */
+  decoration?: ReactNode;
   sub: ReactNode;
+  /** 冠亞季軍次數，排在戰隊下方自成一行 */
+  medals?: ReactNode;
   points: number;
   href?: string;
   detail?: ReactNode;
   bar?: RankingBarImage | null;
   foot?: ReactNode;
+  /** 選手榜：每列同高，名字、副標都只佔一行 */
+  uniform?: boolean;
+  /** 數值單位；一番賞的榜可能是抽或元 */
+  unit?: string;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const body = (
     <>
-      <span className={`${styles.rank} num`}>{rank}</span>
+      {/* 第 0 名是特別展示，不顯示名次數字；欄位保留，頭像才會和其他列對齊 */}
+      <span className={`${styles.rank} num`}>{rank === 0 ? null : rank}</span>
       {avatar}
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
+        {decoration && !uniform && <span className={styles.decoration}>{decoration}</span>}
         {sub && <span className={styles.sub}>{sub}</span>}
+        {medals && <span className={`${styles.sub} ${styles.medals}`}>{medals}</span>}
       </span>
       <span className={`${styles.points} num`}>
         {points}
-        <span className={styles.unit}>分</span>
+        <span className={styles.unit}>{unit}</span>
       </span>
     </>
   );
   return (
-    <li className={`${rank === 1 ? styles.first : rank >= 1 && rank <= 3 ? styles.top : styles.rung} ${className}`}>
-      <div className={styles.plate}>
-        {bar && <RankingBarEffect bar={bar} />}
+    <li className={`${rank === 1 ? styles.first : rank === 2 ? styles.second : rank === 3 ? styles.third : styles.rung} ${className}`}>
+      <div className={[styles.plate, bar && styles.onBar, uniform && styles.uniform].filter(Boolean).join(' ')}>
+        {bar && <RankingBarEffect bar={bar} className={styles.effect} />}
         {href ? (
           <Link to={href} className={styles.head}>
             {body}
@@ -94,6 +95,8 @@ function Rung({
             {body}
           </button>
         )}
+        {/* 等高的榜不多加一行：裝飾稱號放在頭像正下方，和 IG 同一行 */}
+        {uniform && decoration && <span className={styles.underAvatar}>{decoration}</span>}
         {foot}
       </div>
       {open && detail && <div className={styles.detail}>{detail}</div>}
@@ -101,19 +104,18 @@ function Rung({
   );
 }
 
-function playerSub(p: PlayerRanking) {
+function playerMedals(p: PlayerRanking) {
   const medals = [
-    p.champions > 0 ? { label: '冠軍', count: p.champions, tone: styles.gold } : null,
-    p.runnersUp > 0 ? { label: '亞軍', count: p.runnersUp, tone: styles.silver } : null,
-    p.thirds > 0 ? { label: '季軍', count: p.thirds, tone: styles.bronze } : null,
+    p.champions > 0 ? { label: '冠軍', emoji: '🥇', count: p.champions, tone: styles.gold } : null,
+    p.runnersUp > 0 ? { label: '亞軍', emoji: '🥈', count: p.runnersUp, tone: styles.silver } : null,
+    p.thirds > 0 ? { label: '季軍', emoji: '🥉', count: p.thirds, tone: styles.bronze } : null,
   ].filter((medal) => medal !== null);
-  if (!p.teamName && medals.length === 0) return null;
+  if (medals.length === 0) return null;
   return (
     <>
-      {p.teamName && <span>{p.teamName}</span>}
       {medals.map((medal) => (
-        <span key={medal.label} className={medal.tone}>
-          {medal.label} <span className="num">{medal.count}</span>
+        <span key={medal.label} className={medal.tone} aria-label={`${medal.label} ${medal.count} 次`}>
+          <span aria-hidden="true">{medal.emoji}</span> <span className="num" aria-hidden="true">{medal.count}</span>
         </span>
       ))}
     </>
@@ -130,23 +132,6 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
   );
 }
 
-function FeaturedPlayer({ player, mineId }: { player: PlayerRanking; mineId?: number }) {
-  return (
-    <div className={styles.featuredPlayer}>
-      {player.rankingBar && <RankingBarEffect bar={player.rankingBar} />}
-      <Link to={`/players/${player.userId}`} className={styles.featuredLink}>
-        <Avatar src={player.avatarUrl} name={player.name} size={44} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
-        <span className={styles.who}>
-          <span className={styles.name}><PlayerName player={player} yours={player.userId === mineId} /></span>
-          <span className={styles.sub}>{playerSub(player)}</span>
-        </span>
-        <span className={styles.featuredPoints}><span>實際積分</span><strong className="num">{player.points}<small> 分</small></strong></span>
-      </Link>
-      {player.instagram && <InstagramLink handle={player.instagram} />}
-    </div>
-  );
-}
-
 function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mineId?: number; className?: string }) {
   return (
     <ol className={className ?? styles.ladder}>
@@ -156,11 +141,14 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
           rank={p.rank}
           avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
           name={<PlayerName player={p} yours={p.userId === mineId} />}
+          decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
           points={p.points}
-          sub={playerSub(p)}
+          sub={p.teamName ? <span className={styles.team}>{p.teamName}</span> : null}
+          medals={playerMedals(p)}
           href={`/players/${p.userId}`}
           bar={p.rankingBar}
           foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
+          uniform
         />
       ))}
     </ol>
@@ -183,7 +171,7 @@ function Yours({ member, loading, row }: { member: Member | null; loading: boole
         </p>
       )}
       {member && !row && <p>這個賽季還沒有你的積分。</p>}
-      {member && row && (row.rank === 0 ? <FeaturedPlayer player={row} mineId={member.id} /> : <PlayerLadder rows={[row]} mineId={member.id} />)}
+      {member && row && <PlayerLadder rows={[row]} mineId={member.id} />}
     </section>
   );
 }
@@ -228,17 +216,112 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
   );
 }
 
+type IchibanRow = IchibanBoard['rows'][number];
+
+function BoardLadder({ rows, mineId, unit }: { rows: (BoardRanking | IchibanRow)[]; mineId?: number; unit?: string }) {
+  return (
+    <ol className={styles.ladder}>
+      {rows.map((p) => (
+        <Rung
+          key={p.userId}
+          rank={p.rank}
+          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} customFrameId={p.equippedFrameId} />}
+          name={
+            <>
+              <Nickname name={p.name} title={p.title} />
+              {p.title && <TitleBadge title={p.title} className={styles.title} />}
+              {p.userId === mineId && <span className={styles.youMark}>你</span>}
+            </>
+          }
+          decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
+          points={p.points}
+          unit={unit}
+          sub={
+            'draws' in p ? (
+              <>
+                {p.teamName && <span className={styles.team}>{p.teamName}</span>}
+                {(unit !== '抽' || p.draws !== p.points) && (
+                  <span>
+                    共 <span className="num">{p.draws}</span> 抽
+                  </span>
+                )}
+                {p.hits > 0 && (
+                  <span className={styles.gold}>
+                    大賞 <span className="num">{p.hits}</span>
+                  </span>
+                )}
+              </>
+            ) : (
+              p.teamName && <span className={styles.team}>{p.teamName}</span>
+            )
+          }
+          href={`/players/${p.userId}`}
+          bar={p.rankingBar}
+          foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
+          uniform
+        />
+      ))}
+    </ol>
+  );
+}
+
+const CLAW_NOTE = '夾娃娃高手的積分由店內工作人員登記，每個賽季重新計算。點選選手開啟簡介。';
+
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const { config, member, memberLoading } = useApp();
   const [seasonId, setSeasonId] = useState(config.currentSeasonId);
   const [query, setQuery] = useState('');
+  const [search, setSearch] = useSearchParams();
+  // 夾娃娃高手、一番賞達人和個人、戰隊並列，網址仍掛在 /rankings?board=
+  const board = kind === 'players' ? parseStaffBoard(search.get('board')) : null;
+  const game = board ? 'beyblade' : parseGame(search.get('game'));
+  const season = config.seasons.find((s) => s.id === seasonId);
+  const ichibanLists = season?.ichibanLists ?? [];
+  const asked = parseIchibanList(search.get('list'));
+  const list: IchibanList | null = board === 'ichiban' ? (asked && ichibanLists.includes(asked) ? asked : (ichibanLists[0] ?? null)) : null;
+  const pickGame = (next: Game) =>
+    setSearch(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === 'beyblade') params.delete('game');
+        else params.set('game', next);
+        return params;
+      },
+      { replace: true },
+    );
+  const pickList = (next: IchibanList) =>
+    setSearch(
+      (current) => {
+        const params = new URLSearchParams(current);
+        params.set('list', next);
+        return params;
+      },
+      { replace: true },
+    );
+  const gameQuery = game === 'beyblade' ? '' : `?game=${game}`;
+  const slot: RankingSlot = board ? `players:${board}` : `${kind}:${game}`;
   const params = new URLSearchParams();
   if (seasonId) params.set('season', String(seasonId));
-  const path = seasonId ? `/dojo/${kind === 'players' ? 'rankings' : 'teams'}?${params}` : null;
-  const players = useResource<PlayerRanking[]>(kind === 'players' ? path : null);
+  if (!board) params.set('game', game);
+  const path = !seasonId
+    ? null
+    : board === 'ichiban'
+    ? list && `/dojo/ichiban/${list}?${params}`
+    : `/dojo/${board ? `boards/${board}` : kind === 'players' ? 'rankings' : 'teams'}?${params}`;
+  const players = useResource<PlayerRanking[]>(kind === 'players' && !board ? path : null);
   const teams = useResource<TeamRanking[]>(kind === 'teams' ? path : null);
-  const res = kind === 'players' ? players : teams;
-  const count = kind === 'players' ? new Set(players.data?.map((p) => p.userId)).size : teams.data?.length;
+  const boardRows = useResource<BoardRanking[]>(board === 'claw' ? path : null);
+  const ichiban = useResource<IchibanBoard>(board === 'ichiban' ? path : null);
+  const ichibanData = ichiban.data && ichiban.data.list === list ? ichiban.data : undefined;
+  const res = board === 'ichiban' ? ichiban : board ? boardRows : kind === 'players' ? players : teams;
+  const count =
+    board === 'ichiban'
+      ? ichibanData?.rows.length
+      : board
+      ? boardRows.data?.length
+      : kind === 'players'
+      ? new Set(players.data?.map((p) => p.userId)).size
+      : teams.data?.length;
   const needle = query.trim();
   const shownPlayers = players.data?.filter((p) => (needle ? matchesName(p, needle) : true));
   const featured = shownPlayers?.find((p) => p.rank === 0);
@@ -246,24 +329,48 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
     ? players.data?.find((p) => p.userId === member.id && p.rank > 0) ?? players.data?.find((p) => p.userId === member.id)
     : undefined;
   const shownCount = new Set(shownPlayers?.map((p) => p.userId)).size;
-  const season = config.seasons.find((s) => s.id === seasonId);
+  const tabs: { key: string; label: string; to: string; current: boolean }[] = [
+    { key: 'players', label: '個人', to: `/rankings${gameQuery}`, current: kind === 'players' && !board },
+    { key: 'teams', label: '戰隊', to: `/teams${gameQuery}`, current: kind === 'teams' },
+    ...STAFF_BOARDS.map((b) => ({ key: b, label: STAFF_BOARD_LABELS[b], to: `/rankings?board=${b}`, current: board === b })),
+  ];
+  const emptyLabel = board === 'ichiban' ? (list ? ICHIBAN_LIST_LABELS[list] : STAFF_BOARD_LABELS.ichiban) : board ? `${STAFF_BOARD_LABELS[board]}積分` : `${GAME_LABELS[game]}積分`;
 
   return (
     <div className="page">
       <h1 className="page-title">排名</h1>
-      {season?.rankingUrl && <img className={styles.banner} src={season.rankingUrl} alt={`${season.name}的排名圖`} />}
       <nav className="tabs" aria-label="排名類型">
-        <NavLink to="/rankings" end className="tab">
-          個人
-        </NavLink>
-        <NavLink to="/teams" className="tab">
-          戰隊
-        </NavLink>
+        {tabs.map((tab) => (
+          <Link key={tab.key} to={tab.to} className="tab" aria-current={tab.current ? 'page' : undefined}>
+            {tab.label}
+          </Link>
+        ))}
       </nav>
+      {!board && (
+        <div className="tabs" role="tablist" aria-label="排名遊戲">
+          {GAMES.map((g) => (
+            <button key={g} type="button" role="tab" className="tab" aria-selected={game === g} onClick={() => pickGame(g)}>
+              {GAME_LABELS[g]}
+            </button>
+          ))}
+        </div>
+      )}
+      {board === 'ichiban' && ichibanLists.length > 0 && (
+        <div className="tabs" role="tablist" aria-label="一番賞達人榜單">
+          {ichibanLists.map((l) => (
+            <button key={l} type="button" role="tab" className="tab" aria-selected={list === l} onClick={() => pickList(l)}>
+              {ICHIBAN_LIST_LABELS[l]}
+            </button>
+          ))}
+        </div>
+      )}
+      {season?.rankingBanners[slot] && (
+        <img key={slot} className={styles.banner} src={season.rankingBanners[slot]} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
+      )}
 
       <div className={styles.filters}>
         <SeasonSelect seasons={config.seasons} value={seasonId} onChange={setSeasonId} />
-        {kind === 'players' && (
+        {kind === 'players' && !board && (
           <label className={`field ${styles.find}`}>
             <span className="field-label">查選手</span>
             <input className="input" value={query} placeholder="名稱或 Instagram" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
@@ -272,7 +379,13 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       </div>
 
       <p className={styles.note}>
-        {kind === 'players'
+        {board === 'ichiban'
+          ? list
+            ? `${ichibanData?.note ?? ''}資料由店內工作人員登記，每個賽季重新計算。`
+            : '這個賽季沒有開放一番賞榜單。'
+          : board
+          ? CLAW_NOTE
+          : kind === 'players'
           ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
           : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分。'}
       </p>
@@ -280,27 +393,39 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       {!seasonId && <p className="muted">賽季還沒開始。</p>}
       {res.loading && !res.data && <Loading label="正在載入排名" />}
       {res.error && <ErrorNote message={res.error} onRetry={res.reload} />}
-      {kind === 'players' && players.data && players.data.length > 0 && <Yours member={member} loading={memberLoading} row={mine} />}
-      {needle && shownPlayers && (
+      {kind === 'players' && !board && players.data && players.data.length > 0 && <Yours member={member} loading={memberLoading} row={mine} />}
+      {!board && needle && shownPlayers && (
         <p className={styles.resultNote} aria-live="polite">
           {shownPlayers.length > 0 ? `${shownCount} 位選手` : `找不到「${needle}」`}
         </p>
       )}
-      {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人取得積分。</p>}
-      {kind === 'players' && featured && (
+      {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人{board === 'ichiban' ? '上' : '取得'}{emptyLabel}。</p>}
+      {kind === 'players' && !board && featured && (
         <section className={styles.featured} aria-labelledby="featured-player-title">
           <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>
           <p className={styles.featuredNote}>本賽季指定展示選手，同時列於排行榜最前方的第 0 名；保留實際積分，不參與個人正式排名與個人晉級資格。</p>
-          <FeaturedPlayer player={featured} mineId={member?.id} />
+          <PlayerLadder rows={[featured]} mineId={member?.id} className={`${styles.ladder} ${styles.featuredLadder}`} />
         </section>
       )}
-      {kind === 'players' && shownPlayers && shownPlayers.length > 0 && (
+      {kind === 'players' && !board && shownPlayers && shownPlayers.length > 0 && (
         <section aria-labelledby="official-ranking-title" className={styles.officialRanking}>
           <h2 id="official-ranking-title" className="section-title">排行榜</h2>
           <PlayerLadder rows={shownPlayers} mineId={member?.id} />
         </section>
       )}
       {kind === 'teams' && teams.data && <TeamLadder rows={teams.data} />}
+      {board === 'claw' && boardRows.data && boardRows.data.length > 0 && (
+        <section aria-labelledby="board-ranking-title" className={styles.officialRanking}>
+          <h2 id="board-ranking-title" className="section-title">{STAFF_BOARD_LABELS.claw}</h2>
+          <BoardLadder rows={boardRows.data} mineId={member?.id} />
+        </section>
+      )}
+      {list && ichibanData && ichibanData.rows.length > 0 && (
+        <section aria-labelledby="board-ranking-title" className={styles.officialRanking}>
+          <h2 id="board-ranking-title" className="section-title">{ICHIBAN_LIST_LABELS[list]}</h2>
+          <BoardLadder rows={ichibanData.rows} mineId={member?.id} unit={ichibanData.unit} />
+        </section>
+      )}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
-import { checkInCode, hashPassword, missionCode, redemptionCode } from './auth/crypto.js';
+import { checkInCode, hashPassword, missionCode, redemptionCode, singleUseMissionCode } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
@@ -69,7 +69,7 @@ async function product(admin: Agent, values: Record<string, unknown> = {}) {
 }
 
 /** 4 人單淘汰，跑完並結算 */
-async function playEvent(admin: Agent, players: Agent[], startsAt = new Date()) {
+async function playEvent(admin: Agent, players: Agent[], startsAt = new Date(), participationPoints = 0, extra: Partial<typeof events.$inferInsert> = {}) {
   const [event] = await db
     .insert(events)
     .values({
@@ -78,6 +78,8 @@ async function playEvent(admin: Agent, players: Agent[], startsAt = new Date()) 
       startsAt,
       capacity: players.length,
       state: 'registration',
+      participationPoints,
+      ...extra,
       formatOptions: { seeding: 'registration', thirdPlaceMatch: false, swissRounds: 3, pointsToWin: 3, placings: null, playoffSize: null, maxEntries: 1 },
     })
     .returning();
@@ -176,6 +178,107 @@ describe('QR 任務', () => {
   });
 });
 
+describe('一次性 QR 任務', () => {
+  async function singleUse(admin: Agent, count: number, values: Record<string, unknown> = {}) {
+    const res = await admin
+      .post('/api/staff/missions')
+      .send({ kind: 'qr_single_use', title: '集點卡', points: 3, config: { totalLimit: 1 }, ...values })
+      .expect(201);
+    expect(res.body.config).toEqual({});
+    const made = await admin.post(`/api/staff/missions/${res.body.id}/codes`).send({ count }).expect(201);
+    return { id: res.body.id as number, urls: (made.body.codes as { url: string }[]).map((c) => c.url), stats: made.body.stats };
+  }
+
+  it('每張掃一次就失效；同一人掃不同張可以重複領', async () => {
+    const admin = await staff('admin');
+    const { id, urls, stats } = await singleUse(admin, 3);
+    expect(stats).toEqual({ total: 3, claimed: 0, unused: 3, voided: 0 });
+    const a = await member('阿光');
+    const b = await member('小美');
+
+    await a.post('/api/members/missions/claim').send({ code: urls[0] }).expect(200);
+    const second = await a.post('/api/members/missions/claim').send({ code: urls[1] }).expect(200);
+    expect(second.body).toMatchObject({ missionTitle: '集點卡', points: 3, balance: 6 });
+
+    const mine = await a.post('/api/members/missions/claim').send({ code: urls[0] });
+    expect(mine.status).toBe(409);
+    expect(mine.body.error ?? mine.body.message).toMatch(/你已經掃過/);
+    const taken = await b.post('/api/members/missions/claim').send({ code: urls[1] });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error ?? taken.body.message).toMatch(/已經被使用過/);
+
+    const race = await Promise.all([a, b, a, b].map((p) => p.post('/api/members/missions/claim').send({ code: urls[2] })));
+    expect(race.filter((r) => r.status === 200)).toHaveLength(1);
+
+    expect(await balance(a)).toBeGreaterThanOrEqual(6);
+    expect((await balance(a)) + (await balance(b))).toBe(9);
+    expect((await admin.get(`/api/staff/missions/${id}/codes`).expect(200)).body).toEqual({ total: 3, claimed: 3, unused: 0, voided: 0 });
+    expect((await admin.get('/api/staff/missions').expect(200)).body.find((m: { id: number }) => m.id === id)).toMatchObject({ claims: 3, pointsGranted: 9 });
+  });
+
+  it('竄改、別的任務的編號、作廢、停用或期限外的 QR 都領不到', async () => {
+    const admin = await staff('admin');
+    const { id, urls } = await singleUse(admin, 3);
+    const other = await singleUse(admin, 1);
+    const p = await member('阿光');
+    const code = new URL(urls[0]!).searchParams.get('c')!;
+
+    expect((await p.post('/api/members/missions/claim').send({ code: `${code.slice(0, -2)}xx` })).status).toBe(400);
+    const otherCodeId = Number(new URL(other.urls[0]!).searchParams.get('c')!.split('.')[2]);
+    expect((await p.post('/api/members/missions/claim').send({ code: singleUseMissionCode(id, otherCodeId) })).status).toBe(400);
+    expect((await p.post('/api/members/missions/claim').send({ code: singleUseMissionCode(id, 99999) })).status).toBe(400);
+
+    const printed = await admin.get(`/api/staff/missions/${id}/codes/print`).expect(200);
+    expect(printed.body).toHaveLength(3);
+    expect(printed.body[0].svg).toMatch(/^<svg/);
+
+    await p.post('/api/members/missions/claim').send({ code: urls[0] }).expect(200);
+    const voided = await admin.post(`/api/staff/missions/${id}/codes/void`).expect(200);
+    expect(voided.body).toMatchObject({ voided: 2, stats: { total: 3, claimed: 1, unused: 0, voided: 2 } });
+    expect((await p.post('/api/members/missions/claim').send({ code: urls[1] })).status).toBe(400);
+    expect((await admin.get(`/api/staff/missions/${id}/codes/print`).expect(200)).body).toHaveLength(0);
+
+    await admin.patch(`/api/staff/missions/${other.id}`).send({ active: false }).expect(200);
+    expect((await p.post('/api/members/missions/claim').send({ code: other.urls[0] })).status).toBe(400);
+    const expired = await singleUse(admin, 1, { endsAt: new Date(Date.now() - 1000).toISOString() });
+    expect((await p.post('/api/members/missions/claim').send({ code: expired.urls[0] })).status).toBe(400);
+    expect(await balance(p)).toBe(3);
+  });
+
+  it('只有管理員能產生；一般 QR 任務不能產生多張，一次性任務也沒有共用 QR', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const { id } = await singleUse(admin, 1);
+    await desk.post(`/api/staff/missions/${id}/codes`).send({ count: 1 }).expect(403);
+    await admin.post(`/api/staff/missions/${id}/codes`).send({ count: 0 }).expect(400);
+    await admin.post(`/api/staff/missions/${id}/codes`).send({ count: 201 }).expect(400);
+    await admin.get(`/api/staff/missions/${id}/qr`).expect(400);
+    const plain = await qrMission(admin);
+    await admin.post(`/api/staff/missions/${plain.id}/codes`).send({ count: 1 }).expect(400);
+    const shop = await request(app).get('/api/members/shop').expect(200);
+    expect(shop.body.missions.map((m: { kind: string }) => m.kind)).toContain('qr_single_use');
+  });
+
+  it('設成不顯示的任務不出現在商城，但仍然可以掃碼完成', async () => {
+    const admin = await staff('admin');
+    const { id, urls } = await singleUse(admin, 1, { listed: false });
+    const plain = await qrMission(admin, { listed: false });
+    const shown = await qrMission(admin);
+    const ids = async () => (await request(app).get('/api/members/shop').expect(200)).body.missions.map((m: { id: number }) => m.id);
+    expect(await ids()).toEqual([shown.id]);
+    const list = (await admin.get('/api/staff/missions').expect(200)).body as { id: number; listed: boolean }[];
+    expect(list.find((m) => m.id === id)?.listed).toBe(false);
+
+    const p = await member('阿光');
+    await p.post('/api/members/missions/claim').send({ code: urls[0] }).expect(200);
+    await p.post('/api/members/missions/claim').send({ code: plain.url }).expect(200);
+    expect(await balance(p)).toBe(8);
+
+    await admin.patch(`/api/staff/missions/${id}`).send({ listed: true }).expect(200);
+    expect(await ids()).toContain(id);
+  });
+});
+
 describe('參賽任務', () => {
   it('完賽結算時發給上場選手，同一週受上限限制', async () => {
     const admin = await staff('admin');
@@ -193,6 +296,93 @@ describe('參賽任務', () => {
 
     const notes = await players[0]!.get('/api/members/notifications').expect(200);
     expect(notes.body.filter((n: { title: string }) => n.title === '獲得點數')).toHaveLength(2);
+  });
+});
+
+describe('參賽點數', () => {
+  it('完賽結算時每位選手各發一次，和參賽任務分開計算，並寫入帳本', async () => {
+    const admin = await staff('admin');
+    await admin
+      .post('/api/staff/missions')
+      .send({ kind: 'event_participation', title: '參加比賽', points: 3, config: { weeklyCap: null } })
+      .expect(201);
+    const players = await Promise.all(['A', 'B', 'C', 'D'].map(member));
+    const eventId = await playEvent(admin, players, new Date(), 7);
+    expect(await Promise.all(players.map(balance))).toEqual([10, 10, 10, 10]);
+
+    const rows = await db.select().from(pointLedger).where(eq(pointLedger.source, 'event'));
+    expect(rows).toHaveLength(4);
+    expect(rows.every((r) => r.delta === 7 && r.eventId === eventId)).toBe(true);
+    const notes = await players[0]!.get('/api/members/notifications').expect(200);
+    expect(notes.body.filter((n: { title: string }) => n.title === '獲得點數')).toHaveLength(2);
+
+    const detail = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(detail.body.participationPoints).toBe(7);
+  });
+
+  it('後台建立、修改賽事時可以設定參賽點數，不能是負數', async () => {
+    const admin = await staff('admin');
+    const base = { name: '點數賽', venueId: 'taipei', seasonId: null, startsAt: new Date().toISOString(), capacity: 8, entryFee: 0, format: 'single_elimination', formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 } };
+    const created = await admin.post('/api/staff/events').send({ ...base, participationPoints: 5 }).expect(201);
+    expect(created.body.participationPoints).toBe(5);
+    const fallback = await admin.post('/api/staff/events').send(base).expect(201);
+    expect(fallback.body.participationPoints).toBe(0);
+    await admin.post('/api/staff/events').send({ ...base, participationPoints: -1 }).expect(400);
+    const updated = await admin.patch(`/api/staff/events/${created.body.id}`).send({ participationPoints: 12 }).expect(200);
+    expect(updated.body.participationPoints).toBe(12);
+  });
+});
+
+describe('參賽裝飾', () => {
+  it('完賽結算時發給還沒有的選手，不自動套用，並發通知', async () => {
+    const admin = await staff('admin');
+    const barId = `event-bar-${Date.now()}`;
+    await db.insert(rankingBars).values({ id: barId, name: '週末賽姓名條', staticPath: 'event-bar.png' });
+    const players = await Promise.all(['A', 'B', 'C', 'D'].map(member));
+    const ids = await Promise.all(players.map(async (p) => (await p.get('/api/members/me').expect(200)).body.id as number));
+    // A 已經有這條姓名條，不會重複取得也不會收到通知
+    await db.insert(userRankingBars).values({ userId: ids[0]!, barId });
+
+    const eventId = await playEvent(admin, players, new Date(), 0, { rankingBarId: barId });
+    const owners = await db.select().from(userRankingBars).where(eq(userRankingBars.barId, barId));
+    expect(owners.map((o) => o.userId).sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
+    const worn = await db.select({ bar: users.equippedRankingBarId }).from(users);
+    expect(worn.every((u) => u.bar === null)).toBe(true);
+
+    const noteTitles = async (p: Agent) => ((await p.get('/api/members/notifications').expect(200)).body as { title: string }[]).map((n) => n.title);
+    expect(await noteTitles(players[0]!)).not.toContain('獲得裝飾');
+    expect(await noteTitles(players[1]!)).toContain('獲得裝飾');
+
+    const detail = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
+    expect(detail.body.participationDecoration).toEqual({ kind: 'rankingBar', id: barId, name: '週末賽姓名條', staticUrl: '/uploads/event-bar.png' });
+  });
+
+  it('後台只能設定一個已啟用的裝飾；裝飾停用後仍能修改其他欄位', async () => {
+    const admin = await staff('admin');
+    const titleId = `event-title-${Date.now()}`;
+    const barId = `event-bar2-${Date.now()}`;
+    await db.insert(customTitles).values({ id: titleId, name: '參賽稱號', staticPath: 'event-title.png' });
+    await db.insert(rankingBars).values({ id: barId, name: '停用姓名條', staticPath: 'off.png', enabled: false });
+    const base = {
+      name: '裝飾賽',
+      venueId: 'taipei',
+      seasonId: null,
+      startsAt: new Date().toISOString(),
+      capacity: 8,
+      entryFee: 0,
+      format: 'single_elimination',
+      formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4 },
+    };
+    await admin.post('/api/staff/events').send({ ...base, customTitleId: titleId, rankingBarId: barId }).expect(400);
+    await admin.post('/api/staff/events').send({ ...base, rankingBarId: barId }).expect(400);
+    const created = await admin.post('/api/staff/events').send({ ...base, customTitleId: titleId }).expect(201);
+    expect(created.body).toMatchObject({ customTitleId: titleId, participationDecoration: { kind: 'customTitle', name: '參賽稱號' } });
+
+    await db.update(customTitles).set({ enabled: false }).where(eq(customTitles.id, titleId));
+    const renamed = await admin.patch(`/api/staff/events/${created.body.id}`).send({ name: '改名', customTitleId: titleId, avatarFrameId: null, rankingBarId: null }).expect(200);
+    expect(renamed.body).toMatchObject({ name: '改名', customTitleId: titleId, participationDecoration: null });
+    const cleared = await admin.patch(`/api/staff/events/${created.body.id}`).send({ customTitleId: null }).expect(200);
+    expect(cleared.body.customTitleId).toBeNull();
   });
 });
 
@@ -273,7 +463,7 @@ describe('兌換', () => {
     expect(redemption.fulfilledAt).toBeTruthy();
     expect(await balance(player)).toBe(7);
     const [user] = await db.select().from(users).where(eq(users.id, userId));
-    expect(user!.equippedTitleId).toBe(id);
+    expect(user!.equippedDecorationTitleId).toBe(id);
     expect(await db.select().from(userCustomTitles).where(eq(userCustomTitles.userId, userId))).toHaveLength(1);
     await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
@@ -335,7 +525,7 @@ describe('兌換', () => {
     const [p] = await db.select().from(products).where(eq(products.id, productId));
     expect(p!.stock).toBe(1);
     const [user] = await db.select().from(users).where(eq(users.id, userId));
-    expect(user!.equippedTitleId).toBeNull();
+    expect(user!.equippedDecorationTitleId).toBeNull();
   });
 
   it('點數或庫存不足、未上架、超過每人上限時不能兌換', async () => {

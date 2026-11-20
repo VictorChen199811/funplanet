@@ -1,4 +1,4 @@
-import type { Season, Venue } from '@funplanet/shared';
+import { RANKING_SLOTS, type RankingSlot, type Season, type Venue } from '@funplanet/shared';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -11,7 +11,6 @@ import { RankZeroSetting } from './RankZeroSetting';
 
 const TABS = [
   { to: 'notice', label: '公告' },
-  { to: 'seasons', label: '賽季' },
   { to: 'venues', label: '場地' },
 ] as const;
 
@@ -52,31 +51,35 @@ const toForm = (s: StaffSeason): SeasonForm => ({
 function SeasonImage({
   season,
   kind,
+  slot,
   label,
   hint,
   onChanged,
 }: {
   season: StaffSeason;
   kind: 'poster' | 'ranking';
+  /** 排名圖要指定是哪個排名選項 */
+  slot?: RankingSlot;
   label: string;
-  hint: string;
+  hint?: string;
   onChanged: (next: StaffSeason) => void;
 }) {
-  const url = kind === 'poster' ? season.posterUrl : season.rankingUrl;
+  const url = kind === 'poster' ? season.posterUrl : slot ? (season.rankingBanners[slot] ?? null) : null;
+  const endpoint = `/staff/seasons/${season.id}/${kind}${kind === 'ranking' && slot ? `/${slot}` : ''}`;
   const upload = useAction((file: File) => {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('只接受 PNG、JPG 或 WebP 圖片');
     if (file.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
     const body = new FormData();
     body.append(kind, file);
-    return api<StaffSeason>(`/staff/seasons/${season.id}/${kind}`, { method: 'POST', body });
+    return api<StaffSeason>(endpoint, { method: 'POST', body });
   });
-  const remove = useAction(() => api<StaffSeason>(`/staff/seasons/${season.id}/${kind}`, { method: 'DELETE' }));
+  const remove = useAction(() => api<StaffSeason>(endpoint, { method: 'DELETE' }));
 
   return (
     <div className="field">
       <span className="field-label">{label}</span>
-      <span className="field-hint">{hint}</span>
-      {url ? <img className={styles.poster} src={url} alt={`${season.name}的${label}`} /> : <p className="muted">還沒有{label}。</p>}
+      {hint && <span className="field-hint">{hint}</span>}
+      {url ? <img className={styles.poster} src={url} alt={`${season.name}的${label}`} /> : <p className="muted">還沒有{kind === 'ranking' ? '排名圖' : label}。</p>}
       <div className="cluster">
         <label className="btn btn-outline btn-small">
           {upload.pending ? '上傳中' : url ? '更換圖片' : '上傳圖片'}
@@ -168,14 +171,18 @@ function SeasonEditor({
             hint="賽季活動圖存檔；前台公告請至「公告」設定。PNG、JPG 或 WebP，2MB 以內。"
             onChanged={(next) => onChanged?.(next)}
           />
-          <SeasonImage
-            season={season}
-            kind="ranking"
-            label="排名圖"
-            hint="顯示在前台「排名」頁最上方，個人與戰隊排名共用。PNG、JPG 或 WebP，2MB 以內。"
-            onChanged={(next) => onChanged?.(next)}
-          />
         </div>
+      ) : null}
+      {season ? (
+        <fieldset className="form-grid">
+          <legend className="field-label">排名圖</legend>
+          <p className="field-hint">顯示在前台「排名」頁最上方，每個選項各自一張；沒上傳的選項不顯示圖片。PNG、JPG 或 WebP，2MB 以內。</p>
+          <div className={styles.bannerGrid}>
+            {RANKING_SLOTS.map(({ slot, label }) => (
+              <SeasonImage key={slot} season={season} kind="ranking" slot={slot} label={label} onChanged={(next) => onChanged?.(next)} />
+            ))}
+          </div>
+        </fieldset>
       ) : (
         <p className="field-hint">建立賽季後可以上傳活動圖與排名圖。</p>
       )}

@@ -1,15 +1,19 @@
 import { Router } from 'express';
+import { GAMES, ICHIBAN_LISTS, MANUAL_BOARDS } from '@funplanet/shared';
 import { z } from 'zod';
 import { badRequest, handle, idParam, parse } from '../http.js';
-import { currentSeason, getPublicConfig } from '../services/config.js';
-import { getEventDetail, listEvents } from '../services/events.js';
-import { getBoard } from '../services/matches.js';
+import { currentSeason } from '../services/config.js';
+import { publicCaches } from '../publicCache.js';
+import { getEventDetailBase, listEvents, withViewer } from '../services/events.js';
 import { playerProfile, playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
+import { boardRankings } from '../services/staffBoards.js';
+import { ichibanBoard } from '../services/ichiban.js';
 import { titleBoard } from '../services/titles.js';
 
 const filterSchema = z.object({
   season: z.coerce.number().int().positive().optional(),
   venue: z.string().max(40).optional(),
+  game: z.enum(GAMES).default('beyblade'),
 });
 
 async function resolveSeason(season?: number): Promise<number> {
@@ -27,32 +31,24 @@ publicRouter.use((_req, res, next) => {
 });
 
 publicRouter.get(
-  '/config',
-  handle(async (_req, res) => {
-    res.json(await getPublicConfig());
-  }),
-);
-
-publicRouter.get(
   '/events',
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
-    const current = q.season ? null : await currentSeason();
-    res.json(await listEvents({ seasonId: q.season ?? current?.id, venueId: q.venue }));
+    res.json(
+      await publicCaches(req).eventLists.get(`${q.season ?? ''}|${q.venue ?? ''}`, async () => {
+        const current = q.season ? null : await currentSeason();
+        return listEvents({ seasonId: q.season ?? current?.id, venueId: q.venue });
+      }),
+    );
   }),
 );
 
 publicRouter.get(
   '/events/:id',
   handle(async (req, res) => {
-    res.json(await getEventDetail(idParam(req), req.member?.id ?? null));
-  }),
-);
-
-publicRouter.get(
-  '/events/:id/board',
-  handle(async (req, res) => {
-    res.json(await getBoard(idParam(req)));
+    const id = idParam(req);
+    const base = await publicCaches(req).eventDetails.get(id, () => getEventDetailBase(id));
+    res.json(withViewer(base, req.member?.id ?? null));
   }),
 );
 
@@ -67,7 +63,7 @@ publicRouter.get(
   '/rankings',
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
-    res.json(await playerRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue }));
+    res.json(await playerRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue, game: q.game }));
   }),
 );
 
@@ -75,7 +71,25 @@ publicRouter.get(
   '/teams',
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
-    res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue }));
+    res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue, game: q.game }));
+  }),
+);
+
+publicRouter.get(
+  '/boards/:board',
+  handle(async (req, res) => {
+    const board = parse(z.enum(MANUAL_BOARDS), req.params.board);
+    const q = parse(z.object({ season: z.coerce.number().int().positive().optional() }), req.query);
+    res.json(await boardRankings(await resolveSeason(q.season), board));
+  }),
+);
+
+publicRouter.get(
+  '/ichiban/:list',
+  handle(async (req, res) => {
+    const list = parse(z.enum(ICHIBAN_LISTS), req.params.list);
+    const q = parse(z.object({ season: z.coerce.number().int().positive().optional() }), req.query);
+    res.json(await ichibanBoard(await resolveSeason(q.season), list));
   }),
 );
 

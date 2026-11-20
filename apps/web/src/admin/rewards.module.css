@@ -43,6 +43,24 @@
   overflow-wrap: anywhere;
 }
 
+.codeStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+
+.codeStats dt {
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.codeStats dd {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
 .productCell {
   display: inline-flex;
   align-items: center;

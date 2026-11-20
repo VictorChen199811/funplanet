@@ -1,9 +1,10 @@
 import { listAvatarFrames } from './avatarFrames.js';
-import type { PublicConfig, Season, SiteNotice, StaffSiteNotice, TeamSummary, Venue } from '@funplanet/shared';
+import { normalizeIchibanSettings, type PublicConfig, type RankingBanners, type Season, type SiteNotice, type StaffSiteNotice, type TeamSummary, type Venue } from '@funplanet/shared';
 import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { seasons, siteNotice, teams, venues } from '../db/schema.js';
 import { env, googleEnabled, pushEnabled } from '../env.js';
+import { enabledIchibanLists } from './ichiban.js';
 
 function asSlots(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -22,8 +23,11 @@ export function toSeason(row: typeof seasons.$inferSelect): Season {
     endsAt: row.endsAt.toISOString(),
     announcement: row.announcement,
     posterUrl: logoUrl(row.posterPath),
-    rankingUrl: logoUrl(row.rankingPath),
+    rankingBanners: Object.fromEntries(
+      Object.entries(row.rankingBanners ?? {}).flatMap(([slot, file]) => (file ? [[slot, logoUrl(file)!]] : [])),
+    ) as RankingBanners,
     qualifiers: { individual: asSlots(row.qualifiers.individual), team: asSlots(row.qualifiers.team) },
+    ichibanLists: enabledIchibanLists(normalizeIchibanSettings(row.ichibanSettings)),
   };
 }
 

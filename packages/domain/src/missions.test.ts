@@ -39,5 +39,6 @@ describe('任務設定', () => {
     expect(normalizeMissionConfig('event_participation', { weeklyCap: 0 })).toEqual({ weeklyCap: null });
     expect(normalizeMissionConfig('qr_scan', { totalLimit: '20' })).toEqual({ totalLimit: 20 });
     expect(normalizeMissionConfig('qr_scan', null)).toEqual({ totalLimit: null });
+    expect(normalizeMissionConfig('qr_single_use', { totalLimit: 5 })).toEqual({});
   });
 });

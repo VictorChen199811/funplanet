@@ -3,6 +3,7 @@ import type {
   LedgerProblem,
   LedgerVerifyResult,
   MissionClaimResult,
+  MissionCodeStats,
   MissionConfigs,
   MissionKind,
   MissionView,
@@ -17,11 +18,11 @@ import type {
   StaffProduct,
   StaffRedemption,
 } from '@funplanet/shared';
-import { and, asc, count, desc, eq, gte, getTableColumns, ilike, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, getTableColumns, ilike, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missions, pointLedger, products, redemptions, staffAccounts, users } from '../db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { logoUrl } from './config.js';
@@ -174,6 +175,7 @@ export async function listStaffMissions(): Promise<StaffMission[]> {
   return rows.map((m) => ({
     ...toMissionView(m),
     active: m.active,
+    listed: m.listed,
     claims: byMission.get(m.id)?.claims ?? 0,
     pointsGranted: byMission.get(m.id)?.points ?? 0,
     createdAt: m.createdAt.toISOString(),
@@ -196,6 +198,7 @@ export interface MissionInput {
   startsAt: Date | null;
   endsAt: Date | null;
   active: boolean;
+  listed: boolean;
 }
 
 function checkWindow(startsAt: Date | null, endsAt: Date | null) {
@@ -215,7 +218,7 @@ export async function createMission(staffId: number, input: MissionInput) {
       entityType: 'mission',
       entityId: String(row!.id),
       summary: `新增任務「${row!.title}」${row!.points} 點`,
-      payload: { ...toMissionView(row!), active: row!.active },
+      payload: { ...toMissionView(row!), active: row!.active, listed: row!.listed },
     });
     return row!;
   });
@@ -241,7 +244,10 @@ export async function updateMission(staffId: number, id: number, input: Partial<
       entityType: 'mission',
       entityId: String(id),
       summary: `修改任務「${row!.title}」`,
-      payload: { before: { ...toMissionView(before), active: before.active }, after: { ...toMissionView(row!), active: row!.active } },
+      payload: {
+        before: { ...toMissionView(before), active: before.active, listed: before.listed },
+        after: { ...toMissionView(row!), active: row!.active, listed: row!.listed },
+      },
     });
     return { before, after: row! };
   });
@@ -260,6 +266,86 @@ export async function rotateMissionQr(staffId: number, id: number) {
       summary: `重新產生任務「${row.title}」的 QR code，舊的 QR code 已失效`,
     });
     return row;
+  });
+}
+
+/* ---------- 一次性 QR ---------- */
+
+export const MAX_CODES_PER_BATCH = 200;
+
+async function singleUseMission(ex: Executor, id: number, lock = false) {
+  const q = ex.select().from(missions).where(eq(missions.id, id));
+  const [m] = lock ? await q.for('update') : await q;
+  if (!m) throw notFound('找不到這個任務');
+  if (m.kind !== 'qr_single_use') throw badRequest('只有一次性 QR 任務可以產生多張 QR code');
+  return m;
+}
+
+export async function missionCodeStats(id: number): Promise<MissionCodeStats> {
+  await singleUseMission(db, id);
+  const [row] = await db
+    .select({
+      total: sql<number>`count(*)::int`,
+      claimed: sql<number>`count(${missionCodes.claimedAt})::int`,
+      voided: sql<number>`count(${missionCodes.voidedAt})::int`,
+    })
+    .from(missionCodes)
+    .where(eq(missionCodes.missionId, id));
+  const total = row?.total ?? 0;
+  const claimed = row?.claimed ?? 0;
+  const voided = row?.voided ?? 0;
+  return { total, claimed, voided, unused: total - claimed - voided };
+}
+
+export async function createMissionCodes(staffId: number, id: number, howMany: number): Promise<number[]> {
+  if (!Number.isInteger(howMany) || howMany < 1 || howMany > MAX_CODES_PER_BATCH) throw badRequest(`一次可以產生 1 到 ${MAX_CODES_PER_BATCH} 張`);
+  return db.transaction(async (tx) => {
+    const m = await singleUseMission(tx, id, true);
+    const rows = await tx
+      .insert(missionCodes)
+      .values(Array.from({ length: howMany }, () => ({ missionId: id, createdByStaffId: staffId })))
+      .returning({ id: missionCodes.id });
+    await writeAudit(tx, {
+      staffId,
+      action: 'mission.create_codes',
+      entityType: 'mission',
+      entityId: String(id),
+      summary: `為任務「${m.title}」產生 ${howMany} 張一次性 QR code`,
+      payload: { codeIds: rows.map((r) => r.id) },
+    });
+    return rows.map((r) => r.id);
+  });
+}
+
+/** 未使用的 QR，依產生順序，給重新列印用 */
+export async function unusedMissionCodeIds(id: number): Promise<number[]> {
+  await singleUseMission(db, id);
+  const rows = await db
+    .select({ id: missionCodes.id })
+    .from(missionCodes)
+    .where(and(eq(missionCodes.missionId, id), isNull(missionCodes.claimedAt), isNull(missionCodes.voidedAt)))
+    .orderBy(asc(missionCodes.id))
+    .limit(1000);
+  return rows.map((r) => r.id);
+}
+
+export async function voidMissionCodes(staffId: number, id: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const m = await singleUseMission(tx, id, true);
+    const rows = await tx
+      .update(missionCodes)
+      .set({ voidedAt: new Date() })
+      .where(and(eq(missionCodes.missionId, id), isNull(missionCodes.claimedAt), isNull(missionCodes.voidedAt)))
+      .returning({ id: missionCodes.id });
+    await writeAudit(tx, {
+      staffId,
+      action: 'mission.void_codes',
+      entityType: 'mission',
+      entityId: String(id),
+      summary: `作廢任務「${m.title}」未使用的 ${rows.length} 張 QR code`,
+      payload: { codeIds: rows.map((r) => r.id) },
+    });
+    return rows.length;
   });
 }
 
@@ -307,6 +393,39 @@ export async function grantEventMissions(tx: Tx, event: { id: number; name: stri
   return grants;
 }
 
+/** 完賽結算時呼叫：這場設定的參賽點數，每位選手各發一次（同一人多條命也只發一次） */
+export async function grantParticipationPoints(
+  tx: Tx,
+  event: { id: number; name: string; participationPoints: number },
+  userIds: number[],
+): Promise<EventGrant[]> {
+  const points = event.participationPoints;
+  if (points <= 0) return [];
+  const grants: EventGrant[] = [];
+  for (const userId of [...new Set(userIds)].sort((a, b) => a - b)) {
+    const done = await applyPoints(tx, {
+      userId,
+      delta: points,
+      source: 'event',
+      refKey: `event:${event.id}:user:${userId}`,
+      reason: `參加比賽：${event.name}`,
+      eventId: event.id,
+    });
+    if (done) grants.push({ userId, missionTitle: '參加比賽', points });
+  }
+  return grants;
+}
+
+export function participationNotices(event: { id: number; name: string }, grants: EventGrant[]): NotificationInput[] {
+  return grants.map((g) => ({
+    userId: g.userId,
+    title: '獲得點數',
+    body: `參加「${event.name}」，獲得 ${g.points} 點，可以到積分商城兌換商品。`,
+    eventId: null,
+    url: '/shop',
+  }));
+}
+
 export function eventGrantNotices(event: { id: number; name: string }, grants: EventGrant[]): NotificationInput[] {
   const byUser = new Map<number, number>();
   for (const g of grants) byUser.set(g.userId, (byUser.get(g.userId) ?? 0) + g.points);
@@ -321,9 +440,34 @@ export function eventGrantNotices(event: { id: number; name: string }, grants: E
 
 const INVALID_CODE = '這不是有效的任務 QR code';
 
+async function claimSingleUseCode(tx: Tx, userId: number, missionId: number, codeId: number): Promise<MissionClaimResult> {
+  const [c] = await tx.select().from(missionCodes).where(eq(missionCodes.id, codeId)).for('update');
+  if (!c || c.missionId !== missionId) throw badRequest(INVALID_CODE);
+  const [m] = await tx.select().from(missions).where(eq(missions.id, missionId));
+  if (!m || m.kind !== 'qr_single_use') throw badRequest(INVALID_CODE);
+  if (c.voidedAt) throw badRequest('這張 QR code 已經作廢');
+  if (c.claimedByUserId !== null) throw conflict(c.claimedByUserId === userId ? '你已經掃過這張 QR code' : '這張 QR code 已經被使用過了');
+  if (!missionOpen(m, new Date())) throw badRequest('這個任務目前不在進行期間');
+  await tx.update(missionCodes).set({ claimedByUserId: userId, claimedAt: new Date() }).where(eq(missionCodes.id, c.id));
+  const done = await applyPoints(tx, {
+    userId,
+    delta: m.points,
+    source: 'mission',
+    refKey: `mission:${m.id}:code:${c.id}`,
+    reason: m.title,
+    missionId: m.id,
+  });
+  if (!done) throw conflict('這張 QR code 已經被使用過了');
+  return { missionTitle: m.title, points: m.points, balance: done.balance };
+}
+
 export async function claimQrMission(userId: number, raw: string): Promise<MissionClaimResult> {
   const parsed = parseMissionCode(raw);
   if (!parsed) throw badRequest(INVALID_CODE);
+  if (parsed.codeId !== null) {
+    const { missionId, codeId } = parsed;
+    return db.transaction((tx) => claimSingleUseCode(tx, userId, missionId, codeId));
+  }
   return db.transaction(async (tx) => {
     const [m] = await tx.select().from(missions).where(eq(missions.id, parsed.missionId)).for('update');
     if (!m || m.kind !== 'qr_scan' || !verifyMissionCode(parsed.code, m.id, m.qrSecret)) throw badRequest(INVALID_CODE);
@@ -524,7 +668,7 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
     }
     if (p.customTitleId) {
       await tx.insert(userCustomTitles).values({ userId, titleId: p.customTitleId });
-      await tx.update(users).set({ equippedTitleId: p.customTitleId }).where(eq(users.id, userId));
+      await tx.update(users).set({ equippedDecorationTitleId: p.customTitleId }).where(eq(users.id, userId));
     }
     if (p.rankingBarId) {
       await tx.insert(userRankingBars).values({ userId, barId: p.rankingBarId });
@@ -635,7 +779,7 @@ export async function listStaffRedemptions(filter: { status?: RedemptionStatus; 
 export async function shopOverview(userId: number | null): Promise<ShopOverview> {
   const [items, active, user, mine] = await Promise.all([
     productRows().where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
-    Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan')]),
+    Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan'), openMissions(db, 'qr_single_use')]),
     userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
   ]);
@@ -645,7 +789,7 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
     signedIn: userId !== null,
     balance: user[0]?.balance ?? 0,
     products: items.map((p) => ({ ...toShopProduct(p), mine: counts.get(p.id) ?? 0 })),
-    missions: active.flat().map(toMissionView),
+    missions: active.flat().filter((m) => m.listed).map(toMissionView),
     redemptions: mine.map(toRedemption),
   };
 }

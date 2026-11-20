@@ -125,8 +125,11 @@ pnpm staff:create <帳號> [顯示名稱] [admin|staff|referee]
 | --- | --- | --- |
 | 參加比賽 | 賽事完賽結算時，發給有上場的選手 | 每人每週上限（台北時間週一 00:00 起算） |
 | 掃描 QR code | 選手掃描任務 QR code | 每人一次；可設總領取人數上限 |
+| 一次性 QR code | 選手掃描其中一張 QR code | 每張只能掃一次；同一人掃不同張可以重複完成 |
 
-兩種任務都可以設定開始／結束時間與停用。QR code 可在工作台 **任務** 列印張貼；按「重新產生」後舊的 QR code 立即失效。
+所有任務都可以設定開始／結束時間與停用，也可以取消「顯示在商城的任務列表」：選手在商城看不到這個任務，但仍然可以完成。QR code 可在工作台 **任務** 列印張貼；按「重新產生」後舊的 QR code 立即失效。
+
+一次性 QR code 任務在工作台 **任務** 按「QR code」，輸入張數（一次最多 200 張）產生並列印，每張標有編號。面板會顯示已產生、已使用、未使用、已作廢的張數，可以重印未使用的，或一次作廢所有未使用的。每張 QR 記在 `mission_codes`，入帳的 `ref_key` 是 `mission:{任務}:code:{張}`，同一張不會入帳兩次。
 
 兌換：選手兌換時立即扣點並扣庫存，產生「待領取」兌換單與領取碼。到櫃台由工作人員在 **兌換** 頁掃碼交付；待領取的兌換單可以取消，點數與庫存會退回。
 
@@ -136,7 +139,7 @@ pnpm staff:create <帳號> [顯示名稱] [admin|staff|referee]
 - 所有點數異動都經過 `applyPoints`：鎖住選手那一列，寫入 `point_ledger` 並更新 `users.point_balance`，兩者在同一個交易裡。
 - `point_ledger.ref_key` 唯一，同一件事不會重複入帳（重複掃碼、重複結算）。
 - `point_ledger` 由資料庫 trigger 禁止 UPDATE／DELETE。每位選手的紀錄以 HMAC 串成雜湊鏈，工作台 **點數** 的「驗證帳本」會逐筆重算，並核對餘額是否等於帳本加總。
-- 掃碼連續失敗會暫時擋下；後台操作（任務、商品、重新產生 QR、交付、取消、手動調點）都寫入 `audit_logs`。
+- 掃碼連續失敗會暫時擋下；後台操作（任務、商品、重新產生 QR、產生／作廢一次性 QR、交付、取消、手動調點）都寫入 `audit_logs`。
 
 ## 環境變數
 
@@ -189,4 +192,4 @@ Demo 第一次啟動會自動 migration 並灌入種子資料。
 pnpm staff:create <帳號> [顯示名稱] [admin|staff|referee]
 ```
 
-想自己指定第一組密碼時，在服務第一次啟動前設 `INITIAL_ADMIN_PASSWORD`（至少 10 個字元）。Google 登入與推播可之後在服務的環境變數補上 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`。Google 重新導向 URI 用正式網址：`https://<正式網域>/api/members/google/callback`。
+想自己指定第一組密碼時，在服務第一次啟動前設 `INITIAL_ADMIN_PASSWORD`（至少 8 個字元）。Google 登入與推播可之後在服務的環境變數補上 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`。Google 重新導向 URI 用正式網址：`https://<正式網域>/api/members/google/callback`。

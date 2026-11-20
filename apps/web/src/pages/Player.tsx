@@ -4,10 +4,12 @@ import { Avatar } from '../components/Avatar';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
+import { RankingBarEffect } from '../components/RankingBarEffect';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
 import { useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
+import { PlayerRecordTabs } from './PlayerRecords';
 import styles from './Player.module.css';
 
 export function PlayerPage() {
@@ -23,6 +25,7 @@ export function PlayerPage() {
       <Link to="/rankings" className={styles.back}>
         回到排名
       </Link>
+      {p.rankingBar && <RankingBarEffect bar={p.rankingBar} className={styles.banner} />}
       <header className={styles.identity}>
         <Avatar src={p.avatarUrl} name={p.name} size={96} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
         <div>
@@ -30,6 +33,7 @@ export function PlayerPage() {
             <Nickname name={p.name} title={p.title} />
           </h1>
           {p.title && <TitleBadge title={p.title} />}
+          {p.decorationTitle && <p className={styles.decoration}><TitleBadge title={p.decorationTitle} /></p>}
           {p.teamName && <p className={styles.team}>{p.teamName}</p>}
         </div>
       </header>
@@ -45,6 +49,8 @@ export function PlayerPage() {
         <h2 className="section-title">自我介紹</h2>
         {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手什麼都沒有留下。</p>}
       </section>
+      {/* 舊版 API 沒有戰績欄位時當作沒有紀錄，頁面不會壞 */}
+      <PlayerRecordTabs rows={p.seasonRecords ?? []} currentSeasonId={p.currentSeasonId ?? null} />
     </div>
   );
 }

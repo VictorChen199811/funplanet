@@ -94,8 +94,16 @@ export interface EventResult {
   teamId: number | null;
   rank: number;
   points: number;
-  /** team 只計入戰隊總分，不計入個人，也不算進隊員明細 */
-  kind?: 'event' | 'adjustment' | 'team';
+  /**
+   * team 只計入戰隊總分，不計入個人，也不算進隊員明細；
+   * club 是團體賽關掉個人積分時的名次積分，只計入戰隊，但算進隊員明細
+   */
+  kind?: 'event' | 'adjustment' | 'team' | 'club';
+}
+
+/** 這筆是否計入個人排行榜 */
+export function countsForPlayer(r: EventResult): boolean {
+  return r.kind !== 'team' && r.kind !== 'club';
 }
 
 export interface PlayerTotal {
@@ -112,7 +120,7 @@ export interface PlayerTotal {
 export function aggregatePlayers(results: readonly EventResult[]): PlayerTotal[] {
   const totals = new Map<number, PlayerTotal>();
   for (const r of results) {
-    if (r.kind === 'team') continue;
+    if (!countsForPlayer(r)) continue;
     const t = totals.get(r.userId) ?? { userId: r.userId, points: 0, champions: 0, runnersUp: 0, thirds: 0, records: [], rank: 0 };
     t.points += r.points;
     if (r.kind !== 'adjustment') {

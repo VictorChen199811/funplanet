@@ -8,7 +8,7 @@ import { entries, events, oauthAccounts, teams, users } from '../db/schema.js';
 import type { MemberUser } from '../auth/session.js';
 import { currentSeason, logoUrl, toTeamSummary } from './config.js';
 import { availableTeamFrameRank } from './teamFrames.js';
-import { equippedTitles } from './titles.js';
+import { equippedTitles, wornOf } from './titles.js';
 
 export function formatMemberNo(id: number): string {
   return `FP${String(id).padStart(5, '0')}`;
@@ -65,8 +65,9 @@ export async function toMember(user: MemberUser): Promise<Member> {
     canChooseTeam: user.teamId === null && user.teamChosenAt === null,
     isCaptain: team?.captainUserId === user.id,
     profileComplete: user.profileCompletedAt !== null,
-    title: user.equippedTitleId ? ((await equippedTitles([user.id])).get(user.id) ?? null) : null,
+    ...wornOf(await equippedTitles([user.id]), user.id),
     equippedTitleId: user.equippedTitleId,
+    equippedDecorationTitleId: user.equippedDecorationTitleId,
     customTitles: await ownedCustomTitles(user.id),
     equippedRankingBarId: user.equippedRankingBarId,
     rankingBars: await ownedRankingBars(user.id),

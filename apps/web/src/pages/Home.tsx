@@ -1,9 +1,10 @@
-import type { EventState, EventSummary, Member } from '@funplanet/shared';
+import { GAME_LABELS, type EventState, type EventSummary, type Game, type Member } from '@funplanet/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { PlanetScene } from '../components/PlanetScene';
 import { EventRow } from '../components/EventRow';
+import { GameTabs } from '../components/GameTabs';
 import { LiveStage } from '../components/LiveCourt';
 import { ErrorNote, Loading } from '../components/marks';
 import { useApp } from '../lib/app';
@@ -95,26 +96,28 @@ function CheckInPass({ member, onClose }: { member: Member; onClose: () => void 
 export function HomePage() {
   const { config, member, memberLoading } = useApp();
   const [filter, setFilter] = useState('all');
+  const [game, setGame] = useState<Game | 'all'>('all');
   const [passOpen, setPassOpen] = useState(false);
   const events = useResource<EventSummary[]>('/dojo/events', { pollMs: 30000 });
   const season = config.seasons.find((s) => s.id === config.currentSeasonId);
 
   const { running, upcoming, past } = useMemo(() => {
     const states = FILTERS.find((f) => f.id === filter)?.states;
-    const list = (events.data ?? []).filter((e) => !states || states.includes(e.state));
+    const list = (events.data ?? []).filter((e) => (!states || states.includes(e.state)) && (game === 'all' || e.game === game));
     const today = dateKey();
+    const ended = (e: EventSummary) => e.state === 'finished' || e.state === 'cancelled';
     const live = list.filter((e) => e.state === 'running');
     const showPast = filter === 'all' || filter === 'ended';
     return {
       running: filter === 'ended' ? [] : live,
-      upcoming: groupByDay(list.filter((e) => dateKey(e.startsAt) >= today && e.state !== 'finished' && e.state !== 'running')),
+      upcoming: groupByDay(list.filter((e) => dateKey(e.startsAt) >= today && !ended(e) && e.state !== 'running')),
       past: showPast
         ? groupByDay(
-            list.filter((e) => dateKey(e.startsAt) < today || e.state === 'finished').sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
+            list.filter((e) => dateKey(e.startsAt) < today || ended(e)).sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
           )
         : [],
     };
-  }, [events.data, filter]);
+  }, [events.data, filter, game]);
 
   const empty = running.length === 0 && upcoming.length === 0 && past.length === 0;
 
@@ -144,6 +147,7 @@ export function HomePage() {
       {member && passOpen && <CheckInPass member={member} onClose={() => setPassOpen(false)} />}
 
       <div className={`page ${styles.events}`}>
+        <GameTabs value={game} onChange={setGame} includeAll />
         <div className="tabs" role="tablist" aria-label="依狀態篩選">
           {FILTERS.map((f) => (
             <button key={f.id} type="button" role="tab" className="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -159,9 +163,9 @@ export function HomePage() {
 
         {events.data && empty && (
           <div className={styles.empty}>
-            <p>目前沒有{filter === 'all' ? '' : FILTERS.find((f) => f.id === filter)?.label}的賽事。</p>
-            {filter !== 'all' && (
-              <button type="button" className="btn-link" onClick={() => setFilter('all')}>
+            <p>目前沒有{filter === 'all' ? '' : FILTERS.find((f) => f.id === filter)?.label}的{game === 'all' ? '' : GAME_LABELS[game]}賽事。</p>
+            {(filter !== 'all' || game !== 'all') && (
+              <button type="button" className="btn-link" onClick={() => { setFilter('all'); setGame('all'); }}>
                 查看全部賽事
               </button>
             )}

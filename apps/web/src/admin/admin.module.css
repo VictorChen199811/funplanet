@@ -274,6 +274,14 @@
   list-style: none;
 }
 
+.auditMore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-4);
+  color: var(--gray);
+}
+
 .rowActions {
   display: flex;
   flex-wrap: wrap;
@@ -385,20 +393,40 @@
 }
 
 /* 賽事表單：欄位靠上對齊，整段設定獨占一列。 */
-.main .eventForm {
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
+/* 賽事表單分成幾段，每段各自排版；段內固定兩欄，不跟著工作台的四欄設定 */
+.eventForm {
+  display: grid;
+  gap: var(--space-6, 32px);
 }
 
-.eventForm > *,
 .eventForm :global(.field) {
   min-width: 0;
   align-content: start;
 }
 
-.eventForm > fieldset {
-  grid-column: 1 / -1;
+.eventForm fieldset {
   min-width: 0;
+}
+
+.formSection {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.formSection > :global(.field-hint) {
+  margin: calc(-1 * var(--space-2)) 0 0;
+}
+
+.formSectionTitle {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.main .sectionGrid {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
 }
 
 .pointsEditor {
@@ -455,7 +483,7 @@
 }
 
 @media (min-width: 768px) {
-  .main .eventForm {
+  .main .sectionGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -475,4 +503,186 @@
 
 .passwordForm > :global(.btn) {
   justify-self: start;
+}
+
+/* 每個排名選項各一張排名圖 */
+.bannerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}
+
+/* 一番賞達人 */
+
+.gradeCounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.gradeCounts legend {
+  margin-bottom: var(--space-2);
+}
+
+.gradeRows {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.gradeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) 6rem auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.gradeActions {
+  display: flex;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+}
+
+@media (max-width: 479px) {
+  .gradeRow {
+    grid-template-columns: minmax(0, 1fr) 5rem;
+  }
+
+  .gradeActions {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+}
+
+.listCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.listCard {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.listTitle {
+  padding: 0 var(--space-2);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.metricOption {
+  display: grid;
+  gap: 2px;
+}
+
+
+.metricOption > span:last-child {
+  padding-left: calc(18px + var(--space-2));
+}
+
+.listPreview {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--wash);
+  font-size: var(--fs-sm);
+}
+
+.listPreview p {
+  margin: 0;
+}
+
+.recordActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.editingRow td {
+  background: var(--gold-wash);
+}
+
+.recentName {
+  font-weight: 600;
+}
+
+/* 團體賽隊伍 */
+
+.squadGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.squadCard {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.squadHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.squadShort {
+  color: var(--live);
+}
+
+.squadSubtitle {
+  margin: var(--space-4) 0 0;
+  font-size: var(--fs-md);
+}
+
+.squadMembers {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.squadMembers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.squadCode {
+  color: var(--ink);
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+.decorationPreview {
+  display: block;
+  max-width: 240px;
+  max-height: 100px;
+  object-fit: contain;
+  margin-top: var(--space-2, 8px);
 }

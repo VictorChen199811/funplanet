@@ -1,6 +1,6 @@
 import { EventThumbnail } from './EventThumbnail';
 import { MatchIdentity } from './MatchIdentity';
-import { FORMAT_LABELS, matchLabel, type EventBoard, type EventSummary, type MatchView } from '@funplanet/shared';
+import { eventFormatLabel, GAME_LABELS, heatLabel, matchLabel, WIN_ONLY_GAMES, type EventBoard, type HeatView, type EventSummary, type MatchView } from '@funplanet/shared';
 import { Link } from 'react-router';
 import { formatTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
@@ -8,7 +8,20 @@ import styles from './LiveCourt.module.css';
 
 const MAX_BOUTS = 3;
 
-function Bout({ match }: { match: MatchView }) {
+function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
+  if (winOnly) {
+    return (
+      <span className={styles.bout}>
+        <span className={styles.side}>
+          <span className={styles.player}><MatchIdentity player={match.player1} /></span>
+        </span>
+        <span className={styles.pivot} aria-hidden="true" />
+        <span className={styles.sideRight}>
+          <span className={styles.player}><MatchIdentity player={match.player2} /></span>
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={styles.bout}>
       <span className={styles.side}>
@@ -24,7 +37,52 @@ function Bout({ match }: { match: MatchView }) {
   );
 }
 
-export function LiveCourts({ matches, loading = false }: { matches: MatchView[]; loading?: boolean }) {
+type CourtsLayout = 'stack' | 'row';
+
+/** row：賽事頁的場上比分在寬螢幕一字排開；stack：首頁賽事卡右側直向疊放 */
+const courtsClass = (layout: CourtsLayout) => (layout === 'row' ? `${styles.courts} ${styles.courtsRow}` : styles.courts);
+
+function LiveHeats({ heats, loading, layout }: { heats: HeatView[]; loading: boolean; layout: CourtsLayout }) {
+  const live = heats.filter((h) => h.status === 'live');
+  const waiting = heats.filter((h) => h.status === 'ready');
+  const shown = live.slice(0, MAX_BOUTS);
+  if (shown.length > 0) {
+    return (
+      <span className={courtsClass(layout)}>
+        {shown.map((h) => (
+          <span key={h.id} className={styles.court}>
+            <span className={styles.round}>{heatLabel(h)}</span>
+            <span className={styles.heatPlayers}>
+              {h.lanes.map((l) => (
+                <span key={l.lane} className={styles.player}>
+                  <MatchIdentity player={l.player} />
+                </span>
+              ))}
+            </span>
+          </span>
+        ))}
+        {live.length > shown.length && <span className={styles.more}>另有 {live.length - shown.length} 組比賽中</span>}
+      </span>
+    );
+  }
+  if (waiting.length > 0) return <span className={styles.wait}>下一組等待裁判，共 {waiting.length} 組。</span>;
+  return <span className={styles.wait}>{loading ? '正在載入賽況' : '等待下一輪選手確定。'}</span>;
+}
+
+export function LiveCourts({
+  matches,
+  heats,
+  loading = false,
+  winOnly = false,
+  layout = 'stack',
+}: {
+  matches: MatchView[];
+  heats?: HeatView[];
+  loading?: boolean;
+  winOnly?: boolean;
+  layout?: CourtsLayout;
+}) {
+  if (heats && heats.length > 0) return <LiveHeats heats={heats} loading={loading} layout={layout} />;
   const live = matches.filter((m) => m.status === 'live' && !m.isBye);
   const waiting = matches.filter((m) => m.status === 'ready' && !m.isBye);
   const shown = live.slice(0, MAX_BOUTS);
@@ -33,12 +91,12 @@ export function LiveCourts({ matches, loading = false }: { matches: MatchView[];
   if (first) {
     const sharedRound = shown.every((m) => matchLabel(m) === matchLabel(first));
     return (
-      <span className={styles.courts}>
+      <span className={courtsClass(layout)}>
         {sharedRound && <span className={styles.round}>{matchLabel(first)}</span>}
         {shown.map((m) => (
           <span key={m.id} className={styles.court}>
             {!sharedRound && <span className={styles.round}>{matchLabel(m)}</span>}
-            <Bout match={m} />
+            <Bout match={m} winOnly={winOnly} />
           </span>
         ))}
         {extra > 0 && <span className={styles.more}>另有 {extra} 場比賽中</span>}
@@ -63,11 +121,12 @@ function Peek({ event }: { event: EventSummary }) {
               <span className={styles.dot} aria-hidden="true" />
               進行中
             </span>
-            <span>{FORMAT_LABELS[event.format]}</span>
+            <span>{GAME_LABELS[event.game]}</span>
+            {eventFormatLabel(event) && <span>{eventFormatLabel(event)}</span>}
           </span>
         </span>
       </span>
-      <LiveCourts matches={board.data?.matches ?? []} loading={board.loading} />
+      <LiveCourts matches={board.data?.matches ?? []} heats={board.data?.heats} loading={board.loading} winOnly={WIN_ONLY_GAMES.includes(event.game)} />
     </Link>
   );
 }

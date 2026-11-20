@@ -1,10 +1,12 @@
-import type { EventFormat } from '@funplanet/shared';
+import { isEliminationFormat, type EventFormat } from '@funplanet/shared';
 import { classificationDepth, eliminationEntrants, eliminationLayout, eliminationPlacements, type MatchResult } from './bracket.js';
+import { heatPlacements, type HeatResult } from './heats.js';
 import { computeStandings, type PlayedMatch } from './standings.js';
 
 export interface PlacementOptions {
   thirdPlaceMatch: boolean;
   placings: number | null;
+  classifyTo?: number | null;
 }
 
 export interface PlacementInput {
@@ -14,6 +16,8 @@ export interface PlacementInput {
   participants: readonly number[];
   main: readonly (MatchResult & PlayedMatch)[];
   playoff: readonly MatchResult[];
+  /** 分組晉級的各組結果 */
+  heats?: readonly HeatResult[];
 }
 
 /**
@@ -24,7 +28,9 @@ export interface PlacementInput {
 export function finalPlacements(input: PlacementInput): Map<number, number> {
   const depth = classificationDepth(input.options);
   let ranks: Map<number, number>;
-  if (input.format === 'single_elimination') {
+  if (input.format === 'heats') {
+    ranks = heatPlacements(input.heats ?? []);
+  } else if (isEliminationFormat(input.format)) {
     ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth), input.main);
   } else {
     const standings = computeStandings(input.participants, input.main, { useBuchholz: input.format === 'swiss' });
@@ -37,7 +43,8 @@ export function finalPlacements(input: PlacementInput): Map<number, number> {
       ranks = new Map(standings.map((s) => [s.entryId, s.rank] as const));
     }
   }
-  const cut = input.options.placings;
+  // 取前 N 名不會少於這場一定要分出的名次
+  const cut = input.options.placings === null ? null : Math.max(input.options.placings, input.options.classifyTo ?? 0);
   if (cut !== null) {
     for (const [id, rank] of ranks) if (rank > cut) ranks.delete(id);
   }

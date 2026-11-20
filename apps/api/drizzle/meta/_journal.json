@@ -211,6 +211,90 @@
       "when": 1794050000000,
       "tag": "0029_event_points",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794060000000,
+      "tag": "0030_games",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1794070000000,
+      "tag": "0031_heats",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794080000000,
+      "tag": "0032_staff_boards",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794090000000,
+      "tag": "0033_ranking_banners",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0034_mission_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794110000000,
+      "tag": "0035_mission_listed",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1794120000000,
+      "tag": "0036_ichiban_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1794130000000,
+      "tag": "0037_event_participation_points",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1794140000000,
+      "tag": "0038_event_decoration",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794150000000,
+      "tag": "0039_team_battle",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794160000000,
+      "tag": "0040_squad_self_service",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794170000000,
+      "tag": "0041_decoration_title_slot",
+      "breakpoints": true
     }
   ]
 }

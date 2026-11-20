@@ -1,20 +1,109 @@
 .bracketScroll {
+  position: relative;
   overflow-x: auto;
   margin: 0 calc(var(--space-4) * -1);
   padding: 0 var(--space-4) var(--space-3);
   -webkit-overflow-scrolling: touch;
 }
 
+.zoomable {
+  display: grid;
+  /* 不讓賽程的 max-content 撐寬整頁，交給 .bracketScroll 自己橫向捲動 */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.zoom {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.zoom :global(.btn) {
+  min-width: 36px;
+  padding: 0 var(--space-2);
+}
+
+.zoomValue {
+  min-width: 4.5em !important;
+}
+
+/* 縮放整個賽程（含頭像、姓名條）；橫向捲動容器本身不縮，左右出血才維持一致 */
+.bracket,
+.bracketHead,
+.rounds {
+  zoom: var(--board-zoom, 1);
+}
+
+/* 各輪標題列：往下捲時貼在畫面頂端，左右出血與 .bracketScroll 相同，內容由 JS 跟著橫向捲動 */
+.stickyHead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  overflow: hidden;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-4);
+  background: rgb(8 12 24 / 92%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--night-line);
+}
+
+.headTrack {
+  width: max-content;
+  will-change: transform;
+}
+
+.bracketHead {
+  display: flex;
+  gap: calc(var(--space-5) * var(--board-scale, 1));
+}
+
+.headTitle {
+  flex: none;
+  width: calc(14rem * var(--board-scale, 1));
+  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  font-weight: 600;
+  color: var(--gray);
+}
+
+.bracketFrame .bracketScroll {
+  padding-top: var(--space-3);
+}
+
+/* 連接線墊在卡片下面；卡片有實心底色，穿過季軍賽那欄的線會被卡片蓋住 */
+.connectors {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.connectorWon {
+  stroke: var(--gold);
+  stroke-opacity: 0.75;
+  stroke-width: 2;
+}
+
 .bracket {
+  position: relative;
+  z-index: 1;
   display: flex;
   gap: calc(var(--space-5) * var(--board-scale, 1));
   min-width: max-content;
 }
 
 .round {
+  /* 讓欄內隱藏的輪次標題以這欄定位，不會撐寬整頁 */
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: calc(10.5rem * var(--board-scale, 1));
+  width: calc(14rem * var(--board-scale, 1));
 }
 
 .roundTitle {
@@ -27,25 +116,42 @@
 .roundList {
   display: flex;
   flex-direction: column;
-  justify-content: space-around;
   flex: 1;
   gap: calc(var(--space-3) * var(--board-scale, 1));
 }
 
+/* 每一格平分整欄高度、卡片置中：下一輪的卡一定落在兩張來源卡的正中間，連接線才對得齊 */
 .slot {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   justify-content: center;
 }
 
 .card {
+  position: relative;
   display: grid;
-  gap: calc(2px * var(--board-scale, 1));
+  gap: calc(var(--space-2) * var(--board-scale, 1));
   padding: calc(var(--space-2) * var(--board-scale, 1)) calc(var(--space-3) * var(--board-scale, 1));
-  border-left: calc(2px * var(--board-scale, 1)) solid var(--line);
+  /* 卡片底色把同一組對戰框在一起；後台淺色主題沒有 --hull，改用白底 */
+  background: var(--hull, #fff);
+  border: 1px solid var(--line);
+  border-left: calc(3px * var(--board-scale, 1)) solid var(--line);
+  border-radius: calc(8px * var(--board-scale, 1));
   color: var(--text);
   text-decoration: none;
   font-size: calc(var(--fs-sm) * var(--board-scale, 1));
+}
+
+/* 兩位選手之間的分隔線 */
+.card > :is(.side, .winner, .loser) + :is(.side, .winner, .loser)::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--space-2) * var(--board-scale, 1) / -2);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line);
 }
 
 .cardFinal {
@@ -53,10 +159,25 @@
   border-left-color: var(--gold);
 }
 
-.crown {
+/* 冠軍、進行中都做成貼在卡片右上框線上的小標，不多佔一行，卡片才會一樣高 */
+.crown,
+.live {
+  position: absolute;
+  top: 0;
+  right: calc(var(--space-3) * var(--board-scale, 1));
+  z-index: 2;
+  transform: translateY(-50%);
+  padding: 0 calc(6px * var(--board-scale, 1));
+  border-radius: 999px;
+  background: var(--hull, #fff);
   font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  line-height: 1.6;
   font-weight: 600;
+}
+
+.crown {
   color: var(--gold-deep);
+  border: 1px solid var(--gold);
 }
 
 a.card:hover,
@@ -74,10 +195,11 @@ a.cardFinal:hover {
 .cardLive::before {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(-2px * var(--board-scale, 1));
-  width: calc(2px * var(--board-scale, 1));
+  top: -1px;
+  bottom: -1px;
+  left: calc(-3px * var(--board-scale, 1));
+  width: calc(3px * var(--board-scale, 1));
+  border-radius: calc(8px * var(--board-scale, 1)) 0 0 calc(8px * var(--board-scale, 1));
   background: var(--live);
   animation: breathe 1.6s ease-in-out infinite;
 }
@@ -91,7 +213,11 @@ a.cardFinal:hover {
   align-items: center;
   gap: calc(var(--space-3) * var(--board-scale, 1));
   min-width: 0;
-  overflow: hidden;
+  /* 每列同高同留白：有沒有姓名條、稱號幾個都對齊，條上的邊框特效也落在名字外圍 */
+  height: calc(60px + 8px * var(--board-scale, 1));
+  box-sizing: border-box;
+  padding-block: calc(4px * var(--board-scale, 1));
+  isolation: isolate;
 }
 
 .rowBar {
@@ -106,8 +232,23 @@ a.cardFinal:hover {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  object-position: left center;
+  /* 姓名條比例不一（6:1、8:1…），鋪滿整列才不會變成一條細帶壓在名字或分數上 */
+  object-fit: cover;
+  object-position: center;
+}
+
+/* 分數疊在姓名條上時加深底，淺色條也看得清楚（留白與一般列相同，數字才會對齊）。
+   底色貼著數字寬度置中：一般列的 1.5em 最小寬度是靠右對齊用的，套在有底色的格子上單位數會偏右 */
+.rowBar ~ .score {
+  min-width: 1ch;
+  text-align: center;
+  border-radius: calc(4px * var(--board-scale, 1));
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+}
+
+.rowBar ~ * {
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
 }
 
 .side > :not(.rowBar),
@@ -122,8 +263,17 @@ a.cardFinal:hover {
   color: var(--ink);
 }
 
+.winner > .score {
+  color: var(--gold);
+}
+
+/* 打完的敗方整列淡掉（含頭像與姓名條），只剩晉級的人是亮的 */
 .loser {
   color: var(--gray);
+}
+
+.loser > * {
+  opacity: 0.45;
 }
 
 .player {
@@ -135,11 +285,39 @@ a.cardFinal:hover {
 .score {
   flex-shrink: 0;
   min-width: 1.5em;
+  padding: 0 calc(6px * var(--board-scale, 1));
+  box-sizing: content-box;
   line-height: calc(24px * var(--board-scale, 1));
   text-align: right;
 }
 
-.bye {
+.heatHead {
+  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  font-weight: 600;
+  color: var(--gray);
+}
+
+.heatPlace {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: calc(var(--space-1) * var(--board-scale, 1));
+}
+
+.byeSlot {
+  /* 頭像框保留 60px，名字與頭像間距較列間距小；扣回差距讓「輪空」與上一列名字對齊 */
+  flex: none;
+  width: calc(60px + 4px * var(--board-scale, 1) - var(--space-3) * var(--board-scale, 1));
+}
+
+.byeName {
+  flex: 1;
+  min-width: 0;
+  color: var(--gray);
+  font-weight: 400;
+}
+
+.byeNote {
   flex-shrink: 0;
   font-weight: 400;
   color: var(--gray);
@@ -150,8 +328,7 @@ a.cardFinal:hover {
   display: flex;
   align-items: center;
   gap: calc(6px * var(--board-scale, 1));
-  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
-  font-weight: 600;
+  border: 1px solid var(--live);
   color: var(--live);
 }
 
@@ -185,9 +362,154 @@ a.cardFinal:hover {
   gap: calc(var(--space-5) * var(--board-scale, 1));
 }
 
+/* 大型單淘汰：依輪次分頁 */
+.viewSwitch {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.finder :global(.input) {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+/* 輪次與篩選都用膠囊按鈕；選中時反白（前台深色主題 --ink 是亮色、--paper 是底色，後台反過來，兩邊都對比清楚） */
+.roundTab,
+.onlyActive {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--hull, #fff);
+  color: var(--gray);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.roundTab:hover,
+.onlyActive:hover {
+  color: var(--text);
+  border-color: var(--gray);
+}
+
+.roundTab:focus-visible,
+.onlyActive:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.roundTab[aria-selected='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.onlyActive {
+  min-height: 44px;
+}
+
+.onlyActiveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.onlyActive[aria-pressed='true'] {
+  border-color: var(--live);
+  color: var(--text);
+}
+
+.onlyActive[aria-pressed='true'] .onlyActiveDot {
+  border-color: var(--live);
+  background: var(--live);
+}
+
+.roundTabs {
+  display: flex;
+  gap: var(--space-2);
+  /* 留一點邊讓焦點框不被裁掉（上下的留白也剛好隔開下方卡片） */
+  padding: 4px 2px;
+  margin: 0 -2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+.roundTabs::-webkit-scrollbar {
+  display: none;
+}
+
+.roundTabs[data-fade-start] {
+  mask-image: linear-gradient(to right, transparent, #000 32px);
+}
+
+.roundTabs[data-fade-end] {
+  mask-image: linear-gradient(to left, transparent, #000 32px);
+}
+
+.roundTabs[data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+
+.tabCount {
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--wash);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+  color: inherit;
+}
+
+.roundTab[aria-selected='true'] .tabCount {
+  /* 反白時用半透明底，數字仍看得出來是附屬資訊 */
+  background: color-mix(in srgb, var(--paper) 18%, transparent);
+}
+
+.tabLive {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabLive {
+    animation: none;
+  }
+}
+
+.cardCaption {
+  display: block;
+  margin-bottom: calc(var(--space-1) * var(--board-scale, 1));
+  font-size: calc(var(--fs-xs) * var(--board-scale, 1));
+  color: var(--gray);
+}
+
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(11rem * var(--board-scale, 1)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(14rem * var(--board-scale, 1))), 1fr));
   gap: calc(var(--space-3) * var(--board-scale, 1)) calc(var(--space-4) * var(--board-scale, 1));
 }
 
@@ -197,7 +519,13 @@ a.cardFinal:hover {
     padding: 0 var(--space-5) var(--space-3);
   }
 
-  .round {
-    width: calc(11.5rem * var(--board-scale, 1));
+  .stickyHead {
+    margin: 0 calc(var(--space-5) * -1);
+    padding-inline: var(--space-5);
+  }
+
+  .round,
+  .headTitle {
+    width: calc(15rem * var(--board-scale, 1));
   }
 }

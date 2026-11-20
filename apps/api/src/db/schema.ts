@@ -5,17 +5,22 @@ import type {
   EventState,
   FinishType,
   FormatOptions,
+  IchibanHit,
+  IchibanSettings,
+  Game,
   MatchBracket,
   MatchStage,
   MatchStatus,
   MissionConfig,
   MissionKind,
   PointSource,
+  RankingBanners,
   RedemptionStatus,
   SeasonQualifiers,
+  StaffBoard,
   StaffRole,
 } from '@funplanet/shared';
-import type { PointsRule } from '@funplanet/domain';
+import type { HeatSeat, PointsRule } from '@funplanet/domain';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -60,10 +65,12 @@ export const seasons = pgTable('seasons', {
   announcement: text('announcement').notNull().default(''),
   /** 前台活動頁的公告圖 */
   posterPath: text('poster_path'),
-  /** 前台排名頁最上方的圖片，個人與戰隊排名共用 */
-  rankingPath: text('ranking_path'),
+  /** 前台排名頁最上方的圖片，每個排名選項各一張：選項 → 檔名 */
+  rankingBanners: jsonb('ranking_banners').$type<RankingBanners>().notNull().default({}),
   rankZeroUserId: integer('rank_zero_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
+  /** 一番賞達人三個子榜單的設定；讀取時用 normalizeIchibanSettings 補齊 */
+  ichibanSettings: jsonb('ichiban_settings').$type<Partial<IchibanSettings>>().notNull().default({}),
   createdAt: createdAt(),
 });
 
@@ -95,8 +102,10 @@ export const users = pgTable('users', {
   teamId: integer('team_id').references(() => teams.id),
   /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
   teamChosenAt: ts('team_chosen_at'),
-  /** 成就稱號或管理員發送的稱號；顯示前會再確認仍可配戴 */
+  /** 成就稱號；顯示前會再確認仍持有 */
   equippedTitleId: text('equipped_title_id'),
+  /** 管理員發送或兌換得到的裝飾稱號，和成就稱號分開配戴、同時顯示 */
+  equippedDecorationTitleId: text('equipped_decoration_title_id'),
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
   teamFrame: boolean('team_frame').notNull().default(false),
   equippedFrameId: text('equipped_frame_id'),
@@ -157,6 +166,8 @@ export const events = pgTable(
     pointsRule: jsonb('points_rule').$type<PointsRule | null>(),
     startsAt: ts('starts_at').notNull(),
     state: text('state').$type<EventState>().notNull().default('draft'),
+    /** 遊戲種類，開賽後不可修改 */
+    game: text('game').$type<Game>().notNull().default('beyblade'),
     format: text('format').$type<EventFormat>().notNull().default('single_elimination'),
     formatOptions: jsonb('format_options')
       .$type<FormatOptions>()
@@ -164,6 +175,12 @@ export const events = pgTable(
       .default({ seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 }),
     capacity: integer('capacity').notNull().default(32),
     entryFee: integer('entry_fee').notNull().default(0),
+    /** 完賽結算時每位參賽選手各拿到的商城點數；0 表示不發 */
+    participationPoints: integer('participation_points').notNull().default(0),
+    /** 完賽結算時發給每位參賽選手的裝飾；最多一個，裝飾刪除時自動清空 */
+    avatarFrameId: text('avatar_frame_id').references((): AnyPgColumn => avatarFrames.id, { onDelete: 'set null' }),
+    customTitleId: text('custom_title_id').references((): AnyPgColumn => customTitles.id, { onDelete: 'set null' }),
+    rankingBarId: text('ranking_bar_id').references((): AnyPgColumn => rankingBars.id, { onDelete: 'set null' }),
     prizes: jsonb('prizes').$type<EventPrize[]>().notNull().default([]),
     description: text('description').notNull().default(''),
     registrationOpensAt: ts('registration_opens_at'),
@@ -175,7 +192,10 @@ export const events = pgTable(
     coverPath: text('cover_path'),
     createdAt: createdAt(),
   },
-  (t) => [index('events_starts_idx').on(t.startsAt)],
+  (t) => [
+    index('events_starts_idx').on(t.startsAt),
+    check('events_one_decoration', sql`num_nonnulls(${t.avatarFrameId}, ${t.customTitleId}, ${t.rankingBarId}) <= 1`),
+  ],
 );
 
 export const eventPhotos = pgTable(
@@ -191,6 +211,30 @@ export const eventPhotos = pgTable(
   (t) => [index('event_photos_event_idx').on(t.eventId, t.id)],
 );
 
+/** 團體賽的隊伍；現場組隊，只屬於這場賽事。開賽時記下代表這隊進籤表的報名 */
+export const eventSquads = pgTable(
+  'event_squads',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** 籤表與場次上代表這隊的報名（開賽時取隊員中最早的報名）；開賽前為 null */
+    anchorEntryId: integer('anchor_entry_id'),
+    /** 建隊的選手；離隊或取消報名後由最早加入的隊員接任（讀取時判定），工作人員建立的隊伍為 null */
+    captainEntryId: integer('captain_entry_id'),
+    /** 隊友輸入這組代碼加入隊伍 */
+    joinCode: text('join_code').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('event_squads_event_idx').on(t.eventId),
+    uniqueIndex('event_squads_event_name_idx').on(t.eventId, t.name),
+    uniqueIndex('event_squads_event_code_idx').on(t.eventId, t.joinCode),
+  ],
+);
+
 export const entries = pgTable(
   'entries',
   {
@@ -204,6 +248,8 @@ export const entries = pgTable(
     teamId: integer('team_id').references(() => teams.id),
     /** 同一人在這場的第幾次報名（買命），從 1 起算 */
     life: integer('life').notNull().default(1),
+    /** 團體賽所屬隊伍 */
+    squadId: integer('squad_id').references((): AnyPgColumn => eventSquads.id, { onDelete: 'set null' }),
     status: text('status').$type<EntryStatus>().notNull(),
     reserved: boolean('reserved').notNull().default(false),
     checkedInAt: ts('checked_in_at'),
@@ -243,6 +289,46 @@ export const matches = pgTable(
   (t) => [uniqueIndex('matches_position_idx').on(t.eventId, t.stage, t.bracket, t.round, t.slot)],
 );
 
+/** 分組晉級（四驅車）的一組；開賽時整棵樹一次建好 */
+export const heats = pgTable(
+  'heats',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    round: integer('round').notNull(),
+    slot: integer('slot').notNull(),
+    final: boolean('final').notNull().default(false),
+    /** 取前幾名晉級；決賽組為 0 */
+    advance: integer('advance').notNull(),
+    /** 每個位置的來源：選手或前一輪某組的第幾名 */
+    seats: jsonb('seats').$type<HeatSeat[]>().notNull(),
+    status: text('status').$type<MatchStatus>().notNull().default('pending'),
+    lockedByStaffId: integer('locked_by_staff_id').references(() => staffAccounts.id),
+    lockedAt: ts('locked_at'),
+    judgedByStaffId: integer('judged_by_staff_id').references(() => staffAccounts.id),
+    completedAt: ts('completed_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('heats_position_idx').on(t.eventId, t.round, t.slot)],
+);
+
+/** 一組裡的一個位置；選手在來源那組完賽後填入，名次在這組完賽時寫入 */
+export const heatLanes = pgTable(
+  'heat_lanes',
+  {
+    id: serial('id').primaryKey(),
+    heatId: integer('heat_id')
+      .notNull()
+      .references(() => heats.id, { onDelete: 'cascade' }),
+    lane: integer('lane').notNull(),
+    entryId: integer('entry_id').references(() => entries.id),
+    place: integer('place'),
+  },
+  (t) => [uniqueIndex('heat_lanes_lane_idx').on(t.heatId, t.lane)],
+);
+
 export const scores = pgTable(
   'scores',
   {
@@ -253,6 +339,8 @@ export const scores = pgTable(
     entryId: integer('entry_id')
       .notNull()
       .references(() => entries.id),
+    /** 團體賽：實際得分的隊員；entryId 為代表隊伍的報名 */
+    memberEntryId: integer('member_entry_id').references(() => entries.id),
     finish: text('finish').$type<FinishType>().notNull(),
     points: integer('points').notNull(),
     staffId: integer('staff_id').references(() => staffAccounts.id),
@@ -299,6 +387,8 @@ export const seasonPointAdjustments = pgTable(
     teamId: integer('team_id').references(() => teams.id),
     /** 有值表示這筆是扣回該場賽事積分，同一場只能扣回一次 */
     eventId: integer('event_id').references(() => events.id, { onDelete: 'set null' }),
+    /** 計入哪個遊戲的排行榜 */
+    game: text('game').$type<Game>().notNull().default('beyblade'),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
     createdByStaffId: integer('created_by_staff_id')
@@ -324,6 +414,8 @@ export const teamPointAdjustments = pgTable(
     teamId: integer('team_id')
       .notNull()
       .references(() => teams.id, { onDelete: 'cascade' }),
+    /** 計入哪個遊戲的排行榜 */
+    game: text('game').$type<Game>().notNull().default('beyblade'),
     delta: integer('delta').notNull(),
     reason: text('reason').notNull(),
     createdByStaffId: integer('created_by_staff_id')
@@ -332,6 +424,52 @@ export const teamPointAdjustments = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('team_point_adj_season_idx').on(t.seasonId), index('team_point_adj_team_idx').on(t.teamId)],
+);
+
+/** 夾娃娃高手、一番賞達人等由工作人員手動給分的排行榜 */
+export const boardPointAdjustments = pgTable(
+  'board_point_adjustments',
+  {
+    id: serial('id').primaryKey(),
+    seasonId: integer('season_id')
+      .notNull()
+      .references(() => seasons.id, { onDelete: 'cascade' }),
+    board: text('board').$type<StaffBoard>().notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    delta: integer('delta').notNull(),
+    reason: text('reason').notNull(),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('board_point_adj_season_board_idx').on(t.seasonId, t.board), index('board_point_adj_user_idx').on(t.userId)],
+);
+
+/** 一番賞達人：每次抽賞登記一筆，歐洲、非洲、課長三個榜都從這裡算 */
+export const ichibanDraws = pgTable(
+  'ichiban_draws',
+  {
+    id: serial('id').primaryKey(),
+    seasonId: integer('season_id')
+      .notNull()
+      .references(() => seasons.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    draws: integer('draws').notNull(),
+    /** 這次消費金額（元） */
+    amount: integer('amount').notNull(),
+    hits: jsonb('hits').$type<IchibanHit[]>().notNull().default([]),
+    note: text('note').notNull().default(''),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ichiban_draws_season_idx').on(t.seasonId), index('ichiban_draws_user_idx').on(t.userId)],
 );
 
 export const auditLogs = pgTable(
@@ -362,6 +500,8 @@ export const missions = pgTable('missions', {
   startsAt: ts('starts_at'),
   endsAt: ts('ends_at'),
   active: boolean('active').notNull().default(true),
+  /** 是否顯示在選手商城的任務列表；不顯示時仍可完成 */
+  listed: boolean('listed').notNull().default(true),
   /** QR 簽章的一部分；重新產生後舊的 QR 失效 */
   qrSecret: text('qr_secret').notNull(),
   createdByStaffId: integer('created_by_staff_id')
@@ -370,6 +510,25 @@ export const missions = pgTable('missions', {
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+/** 一次性 QR 任務的每一張 QR；掃過或作廢後就不能再用 */
+export const missionCodes = pgTable(
+  'mission_codes',
+  {
+    id: serial('id').primaryKey(),
+    missionId: integer('mission_id')
+      .notNull()
+      .references(() => missions.id),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+    claimedByUserId: integer('claimed_by_user_id').references(() => users.id),
+    claimedAt: ts('claimed_at'),
+    voidedAt: ts('voided_at'),
+  },
+  (t) => [index('mission_codes_mission_idx').on(t.missionId, t.id)],
+);
 
 export const products = pgTable('products', {
   avatarFrameId: text('avatar_frame_id').references(() => avatarFrames.id, { onDelete: 'restrict' }),

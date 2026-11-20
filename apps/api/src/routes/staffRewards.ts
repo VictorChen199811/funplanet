@@ -4,12 +4,12 @@ import { listRankingBars } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { MISSION_KINDS, POINT_SOURCES, REDEMPTION_STATUSES } from '@funplanet/shared';
+import { MISSION_KINDS, POINT_SOURCES, REDEMPTION_STATUSES, type MissionCodePrint } from '@funplanet/shared';
 import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { missionCode, randomToken } from '../auth/crypto.js';
+import { missionCode, randomToken, singleUseMissionCode } from '../auth/crypto.js';
 import { requireStaff } from '../auth/session.js';
 import { env } from '../env.js';
 import { badRequest, handle, idParam, parse } from '../http.js';
@@ -17,7 +17,10 @@ import {
   adjustPoints,
   cancelRedemption,
   createMission,
+  createMissionCodes,
   createProduct,
+  MAX_CODES_PER_BATCH,
+  missionCodeStats,
   fulfillRedemption,
   getMission,
   listStaffMissions,
@@ -26,8 +29,10 @@ import {
   rotateMissionQr,
   staffLedger,
   updateMission,
+  unusedMissionCodeIds,
   updateProduct,
   verifyLedger,
+  voidMissionCodes,
 } from '../services/rewards.js';
 
 mkdirSync(env.uploadDir, { recursive: true });
@@ -92,6 +97,7 @@ const missionSchema = z.object({
   startsAt: optionalDate,
   endsAt: optionalDate,
   active: z.boolean().default(true),
+  listed: z.boolean().default(true),
 });
 
 staffRewardsRouter.get(
@@ -163,6 +169,58 @@ staffRewardsRouter.post(
     const staff = requireStaff(req, 'admin');
     const m = await rotateMissionQr(staff.id, idParam(req));
     res.json({ url: missionUrl(m) });
+  }),
+);
+
+/* 一次性 QR：每張掃一次就失效，同一人可以掃不同張 */
+
+const claimUrl = (code: string) => `${env.publicUrl}/shop/claim?c=${encodeURIComponent(code)}`;
+
+async function printableCodes(missionId: number, ids: number[]): Promise<MissionCodePrint[]> {
+  return Promise.all(
+    ids.map(async (id) => {
+      const url = claimUrl(singleUseMissionCode(missionId, id));
+      const svg = await QRCode.toString(url, { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+      return { id, url, svg };
+    }),
+  );
+}
+
+staffRewardsRouter.get(
+  '/missions/:id/codes',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    res.set('cache-control', 'private, no-store').json(await missionCodeStats(idParam(req)));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/missions/:id/codes',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const body = parse(z.object({ count: z.number().int().min(1, '至少產生 1 張').max(MAX_CODES_PER_BATCH, `一次最多 ${MAX_CODES_PER_BATCH} 張`) }), req.body);
+    const ids = await createMissionCodes(staff.id, id, body.count);
+    res.status(201).set('cache-control', 'private, no-store').json({ stats: await missionCodeStats(id), codes: await printableCodes(id, ids) });
+  }),
+);
+
+staffRewardsRouter.get(
+  '/missions/:id/codes/print',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const id = idParam(req);
+    res.set('cache-control', 'private, no-store').json(await printableCodes(id, await unusedMissionCodeIds(id)));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/missions/:id/codes/void',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const id = idParam(req);
+    const voided = await voidMissionCodes(staff.id, id);
+    res.json({ voided, stats: await missionCodeStats(id) });
   }),
 );
 
