@@ -323,8 +323,12 @@ export function EventForm() {
           <div className={`form-grid ${styles.sectionGrid}`}>
             <div className="cluster">
               <label className="field">
-                <span className="field-label">名額</span>
-                <span className="field-hint">減少名額時，超出的正取會依報名順序轉為候補。</span>
+                <span className="field-label">{form.format === 'team' ? '名額（隊）' : '名額'}</span>
+                <span className="field-hint">
+                  {form.format === 'team' &&
+                    `團體賽以隊伍計，每隊 ${form.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE} 人，共可收 ${form.capacity * (form.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE)} 人報名。`}
+                  減少名額時，超出的正取會依報名順序轉為候補。
+                </span>
                 <input className="input num" type="number" min={2} max={256} value={form.capacity} required onChange={(e) => set('capacity', Number(e.target.value))} />
               </label>
               <label className="field">

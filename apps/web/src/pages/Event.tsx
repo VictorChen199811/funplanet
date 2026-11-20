@@ -7,7 +7,7 @@ import { Nickname } from '../components/Nickname';
 import { TitleBadge } from '../components/TitleBadge';
 import { teamRankFrame } from '../components/teamFrames';
 import { LiveCourts } from '../components/LiveCourt';
-import { ErrorNote, Loading, SeatTrack, StatusMark } from '../components/marks';
+import { ErrorNote, Loading, SeatTrack, seatInfo, StatusMark, teamsTaken } from '../components/marks';
 import liveStyles from '../components/LiveCourt.module.css';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -133,7 +133,8 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
   const open = registrationOpen(event);
   const mine = event.myEntries;
   const maxEntries = event.formatOptions.maxEntries;
-  const full = event.confirmed >= event.capacity;
+  const { seats, teamSize } = seatInfo(event);
+  const full = event.confirmed >= seats;
 
   if (memberLoading) return <Loading label="正在確認登入狀態" />;
 
@@ -211,7 +212,11 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
   return (
     <div className={styles.panel}>
       <p>
-        {full ? `正取已滿，報名後列入候補第 ${event.waitlisted + 1} 位。` : `尚有 ${event.capacity - event.confirmed} 個名額。`}
+        {full
+          ? `正取已滿，報名後列入候補第 ${event.waitlisted + 1} 位。`
+          : teamSize
+            ? `名額 ${event.capacity} 隊（每隊 ${teamSize} 人），目前佔 ${teamsTaken(event.confirmed, teamSize)} 隊，還能報名 ${seats - event.confirmed} 人。`
+            : `尚有 ${seats - event.confirmed} 個名額。`}
         {maxEntries > 1 && `這場開放買命，每人最多報名 ${maxEntries} 次。`}
       </p>
       <button
@@ -421,7 +426,7 @@ export function EventPage() {
             </span>
           )}
         </div>
-        <SeatTrack confirmed={e.confirmed} capacity={e.capacity} waitlisted={e.waitlisted} />
+        <SeatTrack event={e} />
       </header>
 
       {live && (

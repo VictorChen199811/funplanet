@@ -1,10 +1,10 @@
 import { seatStatusForNewEntry, waitlistPromotions } from '@funplanet/domain';
-import { lifeName, type CheckInResult } from '@funplanet/shared';
+import { DEFAULT_TEAM_SIZE, lifeName, type CheckInResult } from '@funplanet/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, type Tx } from '../db/client.js';
 import { entries, events, users } from '../db/schema.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
-import { isRegistrationOpen, lockEvent, toEntryState } from './events.js';
+import { eventSeats, isRegistrationOpen, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -15,7 +15,7 @@ const BEFORE_START: EventRow['state'][] = ['registration', 'check_in'];
 export async function applyPromotions(tx: Tx, event: EventRow): Promise<NotificationInput[]> {
   if (!BEFORE_START.includes(event.state)) return [];
   const rows = await tx.select().from(entries).where(eq(entries.eventId, event.id));
-  const ids = waitlistPromotions(rows.map(toEntryState), event.capacity);
+  const ids = waitlistPromotions(rows.map(toEntryState), eventSeats(event));
   if (ids.length === 0) return [];
   await tx.update(entries).set({ status: 'confirmed' }).where(inArray(entries.id, ids));
   const promoted = rows.filter((r) => ids.includes(r.id));
@@ -66,7 +66,7 @@ export async function register(eventId: number, userId: number) {
       userId,
       teamId: user.teamId,
       life,
-      status: seatStatusForNewEntry(confirmed, event.capacity),
+      status: seatStatusForNewEntry(confirmed, eventSeats(event)),
     });
     return [] as NotificationInput[];
   });
@@ -102,7 +102,7 @@ export async function staffAddEntry(eventId: number, userId: number, reserved: b
       throw conflict(event.formatOptions.maxEntries > 1 ? `這位選手已報名 ${event.formatOptions.maxEntries} 次，達到上限` : '這位選手已經報名');
     }
     const confirmed = rows.filter((r) => r.status === 'confirmed').length;
-    const status = reserved ? 'confirmed' : seatStatusForNewEntry(confirmed, event.capacity);
+    const status = reserved ? 'confirmed' : seatStatusForNewEntry(confirmed, eventSeats(event));
     await tx.insert(entries).values({ eventId, userId, teamId: user.teamId, life, status, reserved: reserved && status === 'confirmed' });
   });
 }
@@ -185,14 +185,25 @@ export async function undoCheckIn(entryId: number) {
   });
 }
 
-/** 調整名額後立刻依序遞補 */
+/** 名額不能少於目前的正取人數；團體賽的名額是隊伍數，換算成人數再比 */
+export async function assertSeatsFit(ex: Pick<Tx, 'select'>, eventId: number, next: Pick<EventRow, 'format' | 'capacity' | 'formatOptions'>) {
+  const rows = await ex.select({ status: entries.status }).from(entries).where(eq(entries.eventId, eventId));
+  const confirmed = rows.filter((r) => r.status === 'confirmed').length;
+  const seats = eventSeats(next);
+  if (seats >= confirmed) return;
+  if (next.format === 'team') {
+    const size = next.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE;
+    throw badRequest(`目前已有 ${confirmed} 位正取，每隊 ${size} 人至少要 ${Math.ceil(confirmed / size)} 隊名額`);
+  }
+  throw badRequest(`目前已有 ${confirmed} 位正取，名額不可低於此數`);
+}
+
+/** 調整名額（或團體賽每隊人數）後立刻依序遞補 */
 export async function updateCapacity(eventId: number, capacity: number) {
   const pushes = await db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (event.rosterBuiltAt) throw badRequest('賽事已開始，無法調整名額');
-    const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
-    const confirmed = rows.filter((r) => r.status === 'confirmed').length;
-    if (capacity < confirmed) throw badRequest(`目前已有 ${confirmed} 位正取，名額不可低於此數`);
+    await assertSeatsFit(tx, eventId, { ...event, capacity });
     const [updated] = await tx.update(events).set({ capacity }).where(eq(events.id, eventId)).returning();
     return applyPromotions(tx, updated!);
   });

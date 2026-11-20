@@ -52,7 +52,7 @@ export function Scan() {
       <h1 className="page-title">掃碼報到</h1>
       {e && (
         <p>
-          {e.name}　已報到 <strong className="num">{e.checkedIn}</strong>　正取 <span className="num">{e.confirmed}/{e.capacity}</span>
+          {e.name}　已報到 <strong className="num">{e.checkedIn}</strong>　正取 <span className="num">{e.confirmed}/{e.seats ?? e.capacity}</span>{e.teamSize ? ` 人（${e.capacity} 隊）` : ''}
         </p>
       )}
 

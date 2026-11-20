@@ -12,6 +12,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:seed:finished": "tsx src/scripts/seedFinishedEvent.ts",
+    "db:seed:team": "tsx src/scripts/seedTeamEvent.ts",
     "staff:create": "tsx src/scripts/createStaff.ts"
   },
   "dependencies": {
