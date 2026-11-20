@@ -1,4 +1,5 @@
 import { listAvatarFrames } from './avatarFrames.js';
+import { listTeamRankingBars } from './teamRankingBars.js';
 import { normalizeIchibanSettings, type PublicConfig, type RankingBanners, type Season, type SiteNotice, type StaffSiteNotice, type TeamSummary, type Venue } from '@funplanet/shared';
 import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
@@ -96,6 +97,7 @@ export async function getPublicConfig(): Promise<PublicConfig> {
   ]);
   return {
     avatarFrames: await listAvatarFrames(),
+    teamRankingBars: await listTeamRankingBars(),
     venues: venueRows,
     seasons: seasonRows.map(toSeason),
     currentSeasonId: current?.id ?? null,

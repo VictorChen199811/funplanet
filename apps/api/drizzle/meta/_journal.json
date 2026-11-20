@@ -295,6 +295,13 @@
       "when": 1794170000000,
       "tag": "0041_decoration_title_slot",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1794180000000,
+      "tag": "0042_team_ranking_bars",
+      "breakpoints": true
     }
   ]
 }

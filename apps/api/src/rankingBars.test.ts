@@ -25,14 +25,14 @@ beforeAll(async () => {
   gif = await sharp({ create: { width: 320, height: 80, channels: 4, background: { r: 228, g: 197, b: 106, alpha: 1 } } }).gif().toBuffer();
 });
 beforeEach(async () => {
-  await db.execute(sql`truncate ranking_bars, audit_logs, sessions, staff_accounts restart identity cascade`);
+  await db.execute(sql`truncate ranking_bars, team_ranking_bars, audit_logs, sessions, staff_accounts restart identity cascade`);
   await db.insert(staffAccounts).values(await Promise.all((['admin', 'staff'] as const).map(async (role) => ({ username: role, displayName: role, role, passwordHash: await hashPassword(password), mustChangePassword: false }))));
 });
 afterEach(async () => {
   await Promise.all(saved.splice(0).map((file) => unlink(file).catch(() => {})));
 });
 afterAll(async () => {
-  await db.execute(sql`truncate ranking_bars cascade`);
+  await db.execute(sql`truncate ranking_bars, team_ranking_bars cascade`);
   await pool.end();
 });
 
@@ -164,3 +164,32 @@ describe('排名條', () => {
       await expect(import('node:fs/promises').then(({ access }) => access(path.join(env.uploadDir, path.basename(url))))).rejects.toThrow();
     }
  });
+
+describe('戰隊前三名姓名條', () => {
+  const teamBase = '/api/staff/team-ranking-bars';
+  it('預設使用內建圖片，可更換、停用、還原，公開設定同步', async () => {
+    const admin = await login();
+    const listed = await admin.get(teamBase).expect(200);
+    expect(listed.body.map((bar: { rank: number }) => bar.rank)).toEqual([1, 2, 3]);
+    expect(listed.body[0]).toMatchObject({ enabled: true, custom: false, staticUrl: '/team-ranking-bars/champion-gold.png' });
+
+    const replaced = await admin.put(`${teamBase}/2/assets`).attach('image', gif, 'silver.gif').expect(200);
+    remember(replaced.body);
+    expect(replaced.body).toMatchObject({ rank: 2, custom: true, enabled: true });
+    expect(replaced.body.staticUrl).toMatch(/^\/uploads\/bar-.+\.png$/);
+    expect(replaced.body.animatedUrl).toMatch(/^\/uploads\/bar-.+\.gif$/);
+
+    await admin.patch(`${teamBase}/2`).send({ enabled: false }).expect(200);
+    const config = await request(app).get('/api/dojo/config').expect(200);
+    expect(config.body.teamRankingBars[1]).toMatchObject({ rank: 2, enabled: false, staticUrl: replaced.body.staticUrl });
+
+    const reset = await admin.delete(`${teamBase}/2/assets`).expect(200);
+    expect(reset.body).toMatchObject({ custom: false, enabled: false, staticUrl: '/team-ranking-bars/runner-up-silver.png' });
+
+    await admin.put(`${teamBase}/1/assets`).attach('image', portrait, 'tall.png').expect(400);
+    await admin.patch(`${teamBase}/4`).send({ enabled: false }).expect(400);
+    const desk = await login('staff');
+    await desk.get(teamBase).expect(403);
+    await desk.patch(`${teamBase}/1`).send({ enabled: false }).expect(403);
+  });
+});

@@ -1,11 +1,12 @@
-import type { RankingBarImage, TeamFrameRank } from '@funplanet/shared';
+import type { RankingBarImage } from '@funplanet/shared';
+import { useCallback } from 'react';
+import { useApp } from '../lib/app';
 
-const TEAM_RANKING_BARS: Record<TeamFrameRank, RankingBarImage> = {
-  1: { staticUrl: '/team-ranking-bars/champion-gold.png', animatedUrl: '/team-ranking-bars/champion-gold.gif' },
-  2: { staticUrl: '/team-ranking-bars/runner-up-silver.png', animatedUrl: '/team-ranking-bars/runner-up-silver.gif' },
-  3: { staticUrl: '/team-ranking-bars/third-place-bronze.png', animatedUrl: '/team-ranking-bars/third-place-bronze.gif' },
-};
-
-export function teamRankingBar(rank: number): RankingBarImage | undefined {
-  return rank === 1 || rank === 2 || rank === 3 ? TEAM_RANKING_BARS[rank] : undefined;
+/** 戰隊排行前三名的姓名條，依後台設定；停用或不是前三名時為 undefined */
+export function useTeamRankingBar() {
+  const bars = useApp().config.teamRankingBars;
+  return useCallback((rank: number): RankingBarImage | undefined => {
+    const bar = bars.find((row) => row.rank === rank && row.enabled);
+    return bar ? { staticUrl: bar.staticUrl, animatedUrl: bar.animatedUrl } : undefined;
+  }, [bars]);
 }
