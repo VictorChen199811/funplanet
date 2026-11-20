@@ -1,3 +1,8 @@
+/* 捲到表單時，留出工作台頂部固定列的高度 */
+.panelAnchor {
+  scroll-margin-top: 112px;
+}
+
 .panel {
   margin: var(--space-5) 0;
   padding: var(--space-4) 0 var(--space-5);
@@ -34,6 +39,27 @@
   aspect-ratio: 1;
   border: 1px solid var(--line);
   image-rendering: pixelated;
+}
+
+/* QR code 的懸浮視窗：浮在頁面中央，內容太高時視窗內捲動 */
+.qrDialog {
+  width: min(calc(100% - 2rem), 40rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: var(--space-5);
+  overflow-y: auto;
+  border: 1px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+}
+
+.qrDialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.qrDialog .qr {
+  justify-self: center;
 }
 
 .url {

@@ -1,5 +1,5 @@
 import { MISSION_KIND_LABELS, MISSION_KINDS, MISSION_REPEAT_LABELS, MISSION_REPEATS, type MissionCodePrint, type MissionCodeStats, type MissionKind, type MissionRepeat, type StaffMission } from '@funplanet/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, patch, post } from '../lib/api';
@@ -210,6 +210,89 @@ async function printQr(m: StaffMission) {
   win.print();
 }
 
+/** 把 QR code 畫成一張直式 PNG（任務名稱、點數、QR），下載後可以直接傳給別人或貼到社群 */
+async function downloadQrImage(m: StaffMission, version: number) {
+  const SIZE = 1080;
+  const QR = 840;
+  const svg = await api<string>(`/staff/missions/${m.id}/qr.svg?v=${version}`);
+  // QR 的 SVG 只有 viewBox，沒有寬高時畫進 canvas 會變成預設大小，先補上寬高
+  const sized = svg.replace('<svg', `<svg width="${QR}" height="${QR}"`);
+  const src = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('QR code 圖片載入失敗，請重新整理後再試'));
+      img.src = src;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = SIZE;
+    canvas.height = 1320;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('這個瀏覽器不支援產生圖片');
+    const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    // 名稱太長就縮小字級，最小 40px
+    let titleSize = 72;
+    ctx.font = `700 ${titleSize}px ${font}`;
+    while (titleSize > 40 && ctx.measureText(m.title).width > SIZE - 120) {
+      titleSize -= 4;
+      ctx.font = `700 ${titleSize}px ${font}`;
+    }
+    ctx.fillText(m.title, SIZE / 2, 150, SIZE - 120);
+    ctx.font = `400 40px ${font}`;
+    ctx.fillText(`用手機掃描，領取 ${m.points} 點`, SIZE / 2, 230);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, (SIZE - QR) / 2, 320, QR, QR);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('產生圖片失敗，請再試一次');
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = `${m.title}-QR.png`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}
+
+/** 懸浮視窗：一掛上就打開；按 Esc、點背景或面板裡的關閉都會呼叫 onClose */
+function MissionDialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  // 不在清除時呼叫 close()：卸載時元素移除就會關閉，手動 close() 的 close 事件會晚到、誤關剛重開的視窗
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={styles.qrDialog}
+      aria-label={label}
+      onCancel={(event) => {
+        // Esc 由我們自己關：有些瀏覽器按 Esc 關掉後不一定再送 close 事件
+        event.preventDefault();
+        onClose();
+      }}
+      onClose={() => {
+        if (!ref.current?.open) onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
 /** 一次性 QR 排成一頁多張，每張旁邊標編號，方便剪開發放 */
 function printCodeSheet(win: Window, m: StaffMission, codes: MissionCodePrint[]) {
   const doc = win.document;
@@ -278,7 +361,7 @@ function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () =
   const error = create.error ?? reprint.error ?? voidAll.error;
 
   return (
-    <section className={styles.panel} aria-label={`「${mission.title}」的一次性 QR code`}>
+    <div className={styles.dialogBody}>
       <div className="stack">
         <h2 className="section-title">{mission.title}</h2>
         <p>每張 QR code 掃一次就失效，掃到的人拿 {mission.points} 點。同一位選手掃不同張可以重複領。</p>
@@ -355,7 +438,7 @@ function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () =
         </div>
         {error && <ErrorNote message={error} />}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -365,8 +448,9 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
   const link = useResource<{ url: string }>(`/staff/missions/${mission.id}/qr?v=${version}`);
   const rotate = useAction(() => post<{ url: string }>(`/staff/missions/${mission.id}/rotate-qr`));
   const printing = useAction(() => printQr(mission));
+  const downloading = useAction(() => downloadQrImage(mission, version));
   return (
-    <section className={styles.panel} aria-label={`「${mission.title}」的 QR code`}>
+    <div className={styles.dialogBody}>
       <div className={styles.qrLayout}>
         <img className={styles.qr} src={`/api/staff/missions/${mission.id}/qr.svg?v=${version}`} alt={`「${mission.title}」的任務 QR code`} />
         <div className="stack">
@@ -374,7 +458,10 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
           <p>選手用手機相機或點數商城的掃描功能掃這張 QR code，就會領到 {mission.points} 點。</p>
           {link.data && <p className={styles.url}>{link.data.url}</p>}
           <div className="cluster">
-            <button type="button" className="btn" disabled={printing.pending} onClick={() => void printing.run()}>
+            <button type="button" className="btn" disabled={downloading.pending} onClick={() => void downloading.run()}>
+              {downloading.pending ? '產生圖片中…' : '下載圖片'}
+            </button>
+            <button type="button" className="btn btn-outline" disabled={printing.pending} onClick={() => void printing.run()}>
               列印
             </button>
             {confirming ? (
@@ -406,10 +493,10 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
               關閉
             </button>
           </div>
-          {(rotate.error || printing.error) && <ErrorNote message={(rotate.error ?? printing.error)!} />}
+          {(rotate.error || printing.error || downloading.error) && <ErrorNote message={(rotate.error ?? printing.error ?? downloading.error)!} />}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -419,6 +506,14 @@ export function Missions() {
   const [showing, setShowing] = useState<StaffMission | null>(null);
   const [zoomed, setZoomed] = useState<StaffMission | null>(null);
   const zoomRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // 表單開在清單上方；從清單下方按「編輯」時要捲過去，不然看起來像沒反應
+  useEffect(() => {
+    if (!editing) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    panelRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  }, [editing]);
 
   useEffect(() => {
     const dialog = zoomRef.current;
@@ -445,20 +540,30 @@ export function Missions() {
           新增任務
         </button>
       )}
-      {editing !== null && (
-        <MissionForm
-          key={editing === 'new' ? 'new' : editing.id}
-          editing={editing === 'new' ? null : editing}
-          onSaved={(m) => {
-            replace(m);
-            setEditing(null);
-          }}
-          onCancel={() => setEditing(null)}
-        />
-      )}
+      <div ref={panelRef} className={styles.panelAnchor}>
+        {editing !== null && (
+          <MissionForm
+            key={editing === 'new' ? 'new' : editing.id}
+            editing={editing === 'new' ? null : editing}
+            onSaved={(m) => {
+              replace(m);
+              setEditing(null);
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        )}
+      </div>
 
-      {showing?.kind === 'qr_scan' && <QrPanel key={showing.id} mission={showing} onClose={() => setShowing(null)} />}
-      {showing?.kind === 'qr_single_use' && <CodesPanel key={showing.id} mission={showing} onClose={() => setShowing(null)} />}
+      {showing?.kind === 'qr_scan' && (
+        <MissionDialog key={showing.id} label={`「${showing.title}」的 QR code`} onClose={() => setShowing(null)}>
+          <QrPanel mission={showing} onClose={() => setShowing(null)} />
+        </MissionDialog>
+      )}
+      {showing?.kind === 'qr_single_use' && (
+        <MissionDialog key={showing.id} label={`「${showing.title}」的一次性 QR code`} onClose={() => setShowing(null)}>
+          <CodesPanel mission={showing} onClose={() => setShowing(null)} />
+        </MissionDialog>
+      )}
 
       {list.loading && !list.data && <Loading label="正在載入任務" />}
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
