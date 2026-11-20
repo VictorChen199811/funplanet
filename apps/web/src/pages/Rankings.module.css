@@ -2,9 +2,172 @@
   display: block;
   width: 100%;
   height: auto;
-  margin: 0 0 var(--space-5);
   background: var(--white);
   border: 1px solid var(--line);
+}
+
+.bannerAside {
+  margin: 0 0 var(--space-5);
+}
+
+.bannerLink {
+  display: block;
+}
+
+.seasonHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+.seasonName {
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.seasonRange {
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+/* 前三名只在桌面右欄出現；手機排行榜就在下方，不重複 */
+.podium {
+  display: none;
+}
+
+.podiumTitle {
+  margin-bottom: var(--space-3);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.podiumList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* DOM 依名次排列（讀屏順序正確），畫面上排成 2・1・3 的頒獎台 */
+.podiumStep[data-rank='1'] {
+  order: 2;
+}
+
+.podiumStep[data-rank='2'] {
+  order: 1;
+}
+
+.podiumStep[data-rank='3'] {
+  order: 3;
+}
+
+.podiumCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+  transition: border-color 200ms ease, transform 200ms ease;
+}
+
+a.podiumCard:hover {
+  border-color: var(--gold);
+  transform: translateY(-2px);
+}
+
+.podiumStep[data-rank='1'] .podiumCard {
+  padding-top: var(--space-6);
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+}
+
+/* 獎牌放在卡片左上角，不和頭像框搶位置 */
+.podiumMedal {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.podiumName {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.podiumPoints {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.heroSide > * + * {
+  margin-top: var(--space-5);
+}
+
+.heroSide > .filters {
+  margin-top: var(--space-5);
+}
+
+/* 這個榜沒有篩選項（只有一個賽季、也不能查選手）時不留空位 */
+.filters:empty {
+  display: none;
+}
+
+/* 桌面：海報在左（維持在排行榜上方），右欄放賽季、前三名、你的排名與篩選，右側不再留白 */
+@media (min-width: 900px) {
+  .hero {
+    margin-bottom: var(--space-6);
+  }
+
+  .hero[data-banner] {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .bannerAside {
+    margin: 0;
+  }
+
+  .bannerLink {
+    transition: transform 200ms ease, box-shadow 200ms ease;
+  }
+
+  .bannerLink:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  }
+
+  .podium {
+    display: block;
+  }
+
+  /* 沒有海報時右欄用滿整列，頒獎台不要被拉成三張超寬卡片 */
+  .hero:not([data-banner]) .podium {
+    max-width: 36rem;
+  }
+}
+
+@media (min-width: 1100px) {
+  .hero[data-banner] {
+    grid-template-columns: 22rem minmax(0, 1fr);
+  }
 }
 
 .filters {
@@ -278,6 +441,8 @@
   align-content: center;
 }
 
+
+
 .uniform .name {
   flex-wrap: nowrap;
   white-space: nowrap;
@@ -493,4 +658,109 @@
 
 .officialRanking .ladder {
   margin-top: var(--space-3);
+}
+
+/* 桌面：排行榜維持一列一位，寬度固定為姓名條標準尺寸（和正式環境手機一列相同），置中擺放；
+   兩側空間鋪星點、光暈與軌道環裝飾，不留一片空白 */
+@media (min-width: 900px) {
+  .ladder {
+    width: min(100%, var(--name-bar-width));
+    margin-inline: auto;
+  }
+
+  /* 整欄等比例放大：頭像、文字、姓名條一起放大，每列維持手機的 380×124（約 3:1） */
+  .officialRanking .ladder,
+  .featured .ladder {
+    zoom: var(--ladder-zoom, 1.2);
+  }
+
+  /* 每列墊深色底：背景的軌道環與星點只出現在列表兩側，不穿過沒有姓名條的列 */
+  .ladder > li {
+    background: #060a16;
+  }
+
+  /* 右欄「你的排名」跟著欄位靠左，不置中 */
+  .mine .ladder {
+    margin-inline: 0;
+  }
+
+  .officialRanking {
+    position: relative;
+    isolation: isolate;
+    padding: var(--space-5) 0 var(--space-7);
+  }
+
+  .officialRanking > :global(.section-title) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: center;
+  }
+
+  /* 標題兩側的四角星 */
+  .officialRanking > :global(.section-title)::before,
+  .officialRanking > :global(.section-title)::after {
+    content: '';
+    width: 12px;
+    height: 12px;
+    background: var(--gold, #f4c55c);
+    clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  }
+
+  /* 星點（重複鋪滿整段）＋ 列表後方的光暈 */
+  .officialRanking::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(1.5px 1.5px at 8% 12%, rgb(232 241 255 / 75%), transparent),
+      radial-gradient(1px 1px at 18% 46%, rgb(232 241 255 / 55%), transparent),
+      radial-gradient(2px 2px at 27% 78%, rgb(244 197 92 / 70%), transparent),
+      radial-gradient(1px 1px at 12% 88%, rgb(232 241 255 / 45%), transparent),
+      radial-gradient(1.5px 1.5px at 74% 20%, rgb(232 241 255 / 70%), transparent),
+      radial-gradient(1px 1px at 86% 54%, rgb(122 215 240 / 70%), transparent),
+      radial-gradient(2px 2px at 92% 30%, rgb(244 197 92 / 60%), transparent),
+      radial-gradient(1px 1px at 80% 86%, rgb(232 241 255 / 50%), transparent),
+      radial-gradient(1.5px 1.5px at 66% 64%, rgb(232 241 255 / 40%), transparent),
+      radial-gradient(1px 1px at 34% 30%, rgb(122 215 240 / 50%), transparent);
+    background-size: 100% 520px;
+    background-repeat: repeat-y;
+    mask-image: linear-gradient(to bottom, transparent, #000 80px, #000 calc(100% - 80px), transparent);
+  }
+
+  /* 一圈傾斜的軌道環，從列表後方繞過，環上一顆小行星 */
+  .officialRanking::after {
+    content: '';
+    position: absolute;
+    top: 72px;
+    left: 50%;
+    z-index: -1;
+    width: min(100%, 860px);
+    height: 300px;
+    border: 1px solid rgb(122 215 240 / 22%);
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 6% 50%, rgb(244 197 92 / 85%) 0 5px, rgb(244 197 92 / 25%) 6px 10px, transparent 11px),
+      radial-gradient(ellipse 45% 55% at 50% 50%, rgb(122 215 240 / 9%), transparent 70%);
+    transform: translateX(-50%) rotate(-10deg);
+    pointer-events: none;
+  }
+}
+
+/* 越寬的螢幕，排行榜整欄放得越大 */
+@media (min-width: 1280px) {
+  .officialRanking,
+  .featured {
+    --ladder-zoom: 1.4;
+  }
+}
+
+@media (min-width: 1680px) {
+  .officialRanking,
+  .featured {
+    --ladder-zoom: 1.6;
+  }
 }

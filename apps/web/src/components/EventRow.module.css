@@ -97,3 +97,12 @@
   }
 
 }
+
+/* 桌面：名稱欄限寬，報名人數緊接在後，不被推到整列最右邊 */
+@media (min-width: 900px) {
+  .row {
+    grid-template-columns: 6rem minmax(0, 30rem) auto;
+    justify-content: start;
+    column-gap: var(--space-7);
+  }
+}

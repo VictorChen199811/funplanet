@@ -614,7 +614,7 @@ export function Missions() {
                   <td>
                     <div className={styles.rowActions}>
                       {(m.kind === 'qr_scan' || m.kind === 'qr_single_use') && (
-                        <button type="button" className="btn btn-outline btn-small" onClick={() => setShowing(m)}>
+                        <button type="button" className="btn-link" onClick={() => setShowing(m)}>
                           QR code
                         </button>
                       )}
@@ -623,7 +623,7 @@ export function Missions() {
                       </button>
                       <button
                         type="button"
-                        className="btn-link"
+                        className={m.active ? 'btn-link btn-link-danger' : 'btn-link'}
                         disabled={toggle.pending}
                         onClick={async () => {
                           const next = await toggle.run(m);

@@ -3,8 +3,10 @@
   margin-bottom: var(--space-7);
 }
 
+/* 和首頁「即將開始」「已結束」同一級 */
 .title {
-  font-size: var(--fs-md);
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--ink);
 }
@@ -196,16 +198,12 @@
 }
 
 @media (min-width: 900px) {
+  /* 名稱欄限寬、賽況緊接在後，不把狀態推到最右邊、中間隔一大段空白 */
   .event {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 30rem) auto;
+    justify-content: start;
     align-items: center;
-    column-gap: var(--space-6);
-  }
-
-  /* 只有首頁的賽事卡（左名稱、右比分）要靠右；賽事頁的場上比分直接接在標題下方，維持靠左 */
-  .event .courts,
-  .event .wait {
-    justify-self: end;
+    column-gap: var(--space-7);
   }
 
   /* 賽事頁：同時進行的場次一字排開，欄寬固定，一場時也不會拉滿整列 */

@@ -228,14 +228,21 @@
   display: none;
 }
 
+/* 側欄底部的登入狀態：字級與對比提高，點了直接到「我的」 */
 .who {
   display: none;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--night-muted);
 }
 
 .who a {
   color: var(--starlight);
+  text-decoration: none;
+}
+
+.who a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .main {
@@ -618,10 +625,10 @@
     font-size: var(--fs-sm);
   }
 
+  /* 在商城頁時維持同一個金色按鈕，只加外框表示目前位置，不換成另一種顏色 */
   .shopSide.shopHere {
-    background: var(--ion);
-    color: #04141c;
-    box-shadow: 0 6px 18px rgb(122 215 240 / 30%);
+    outline: 2px solid #ffe9a8;
+    outline-offset: 3px;
   }
 
   .footer {

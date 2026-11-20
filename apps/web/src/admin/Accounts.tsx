@@ -40,6 +40,8 @@ export function Accounts() {
   const [editingName, setEditingName] = useState<{ id: number; value: string } | null>(null);
   const [nameNotice, setNameNotice] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
+  // 下拉選單換權限不直接生效，按「儲存」才送出，避免捲動或誤觸時改到別人的權限
+  const [roleDraft, setRoleDraft] = useState<{ id: number; role: StaffRole } | null>(null);
   const create = useAction(() => post<Issued>('/staff/accounts', form));
   const update = useAction((id: number, body: Partial<Account>) => patch<Account>(`/staff/accounts/${id}`, body));
   const reset = useAction((id: number) => post<Issued>(`/staff/accounts/${id}/reset-password`));
@@ -167,7 +169,33 @@ export function Accounts() {
                       )}
                     </td>
                     <td data-label="權限" className={accountStyles.roleCell}>
-                      <RoleSelect label={`${a.displayName} 的權限`} value={a.role} disabled={self || update.pending} onChange={(role) => apply(a.id, { role })} />
+                      <RoleSelect
+                        label={`${a.displayName} 的權限`}
+                        value={roleDraft?.id === a.id ? roleDraft.role : a.role}
+                        disabled={self || update.pending || (roleDraft !== null && roleDraft.id !== a.id)}
+                        onChange={(role) => setRoleDraft(role === a.role ? null : { id: a.id, role })}
+                      />
+                      {roleDraft?.id === a.id && (
+                        <div className={accountStyles.roleConfirm}>
+                          <span>
+                            {STAFF_ROLE_LABELS[a.role]} → {STAFF_ROLE_LABELS[roleDraft.role]}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-link"
+                            disabled={update.pending}
+                            onClick={async () => {
+                              await apply(a.id, { role: roleDraft.role });
+                              setRoleDraft(null);
+                            }}
+                          >
+                            儲存
+                          </button>
+                          <button type="button" className="btn-link" disabled={update.pending} onClick={() => setRoleDraft(null)}>
+                            取消
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td data-label="狀態">{!a.active ? '已停用' : a.mustChangePassword ? '尚未設定密碼' : '使用中'}</td>
                     <td>
@@ -187,7 +215,7 @@ export function Accounts() {
                           >
                             重設密碼
                           </button>
-                          <button type="button" className="btn-link" disabled={update.pending} onClick={() => apply(a.id, { active: !a.active })}>
+                          <button type="button" className={a.active ? 'btn-link btn-link-danger' : 'btn-link'} disabled={update.pending} onClick={() => apply(a.id, { active: !a.active })}>
                             {a.active ? '停用' : '重新啟用'}
                           </button>
                         </div>

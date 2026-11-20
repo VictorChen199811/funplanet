@@ -148,8 +148,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  width: 100%;
-  min-height: 82px;
+  width: min(100%, var(--name-bar-width));
+  aspect-ratio: var(--name-bar-ratio);
+  /* 和排行榜一列同樣的最小高度，手機上預覽與排行榜同尺寸 */
+  min-height: 124px;
   padding: var(--space-3) var(--space-4);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -176,7 +178,9 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  /* 和排行榜相同：鋪滿整個姓名條，置中裁切 */
+  object-fit: cover;
+  object-position: center;
 }
 
 .barPreview > :not(.barEffect),
@@ -212,10 +216,12 @@
   border-top: 1px solid var(--ink);
 }
 
+/* 64px 頭像的框會往外長；欄寬把框算進去，框才不會超出內容左緣、壓到稱號名稱 */
 .row {
+  --frame-out: calc((64px / 0.6 - 64px) / 2);
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-columns: calc(64px + 2 * var(--frame-out)) minmax(0, 1fr);
+  gap: var(--space-4);
   padding: var(--space-4) 0;
   border-bottom: 1px solid var(--line);
 }
@@ -229,6 +235,8 @@
 
 .previewAvatar {
   align-self: start;
+  justify-self: center;
+  margin-top: var(--frame-out);
   border: 0;
   padding: 0;
   border-radius: 50%;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
 import { patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
@@ -37,7 +38,12 @@ function TeamRow({ t, canRename, onSaved }: { t: StaffTeam; canRename: boolean; 
           <input className="input" value={form.name} maxLength={24} aria-label="戰隊名稱" onChange={(e) => setForm({ ...form, name: e.target.value })} />
         ) : (
           <span className="cluster">
-            {t.logoUrl && <img src={t.logoUrl} alt="" width={28} height={28} style={{ borderRadius: '50%', objectFit: 'cover' }} />}
+            {/* 沒有圖像的戰隊也佔同樣的位置，戰隊名稱才會上下對齊 */}
+            {t.logoUrl ? (
+              <img src={t.logoUrl} alt="" width={28} height={28} className={styles.teamLogo} />
+            ) : (
+              <span className={styles.teamLogo} aria-hidden="true">{[...t.name][0]}</span>
+            )}
             <strong>{t.name}</strong>
             {!t.active && <span className="muted">已停用</span>}
           </span>
@@ -65,7 +71,7 @@ function TeamRow({ t, canRename, onSaved }: { t: StaffTeam; canRename: boolean; 
                   編輯
                 </button>
               )}
-              <button type="button" className="btn-link" disabled={save.pending} onClick={() => run({ active: !t.active })}>
+              <button type="button" className={t.active ? 'btn-link btn-link-danger' : 'btn-link'} disabled={save.pending} onClick={() => run({ active: !t.active })}>
                 {t.active ? '停用' : '重新啟用'}
               </button>
             </>
@@ -87,7 +93,7 @@ export function Teams() {
   return (
     <div className="page-wide">
       <h1 className="page-title">戰隊</h1>
-      <p className="page-lede">隊員在「選手」頁分配，隊長也在那裡指定。隊長可以更換圖像和戰隊介紹，戰隊名稱只有管理員能改。</p>
+      <p className="page-lede">隊員在<Link to="/admin/members">會員</Link>頁分配，隊長也在那裡指定。隊長可以更換圖像和戰隊介紹，戰隊名稱只有管理員能改。</p>
       <form
         className={styles.toolbar}
         onSubmit={async (e) => {

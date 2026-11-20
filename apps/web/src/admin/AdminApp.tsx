@@ -171,19 +171,42 @@ function Profile() {
   );
 }
 
-const NAV: { to: string; label: string; role: StaffRole; end?: boolean }[] = [
-  { to: '/admin', label: '今日', role: 'referee', end: true },
-  { to: '/admin/referee', label: '判分', role: 'referee' },
-  { to: '/admin/members', label: '會員', role: 'staff' },
-  { to: '/admin/teams', label: '戰隊', role: 'staff' },
-  { to: '/admin/shop', label: '商城', role: 'staff' },
-  { to: '/admin/boards', label: '排行榜', role: 'staff' },
-  { to: '/admin/accounts', label: '帳號', role: 'admin' },
-  { to: '/admin/points', label: '積分', role: 'admin' },
-  { to: '/admin/missions', label: '任務', role: 'admin' },
-  { to: '/admin/audit', label: '稽核', role: 'admin' },
-  { to: '/admin/appearance', label: '外觀', role: 'admin' },
-  { to: '/admin/settings', label: '設定', role: 'admin' },
+type NavItem = { to: string; label: string; role: StaffRole; end?: boolean };
+
+/** 導覽依用途分組，組與組之間有分隔線，十幾個項目才好找；每項仍是一次點擊 */
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: '賽事',
+    items: [
+      { to: '/admin', label: '今日', role: 'referee', end: true },
+      { to: '/admin/referee', label: '判分', role: 'referee' },
+    ],
+  },
+  {
+    label: '會員',
+    items: [
+      { to: '/admin/members', label: '會員', role: 'staff' },
+      { to: '/admin/teams', label: '戰隊', role: 'staff' },
+      { to: '/admin/accounts', label: '帳號', role: 'admin' },
+    ],
+  },
+  {
+    label: '積分與商城',
+    items: [
+      { to: '/admin/boards', label: '排行榜', role: 'staff' },
+      { to: '/admin/points', label: '積分', role: 'admin' },
+      { to: '/admin/shop', label: '商城', role: 'staff' },
+      { to: '/admin/missions', label: '任務', role: 'admin' },
+    ],
+  },
+  {
+    label: '系統',
+    items: [
+      { to: '/admin/appearance', label: '外觀', role: 'admin' },
+      { to: '/admin/settings', label: '設定', role: 'admin' },
+      { to: '/admin/audit', label: '稽核', role: 'admin' },
+    ],
+  },
 ];
 
 function Shell({ children }: { children: ReactNode }) {
@@ -197,11 +220,17 @@ function Shell({ children }: { children: ReactNode }) {
           <span>工作台</span>
         </Link>
         <nav className={styles.nav} aria-label="工作人員導覽">
-          {NAV.filter((n) => can(n.role)).map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}>
-              {n.label}
-            </NavLink>
-          ))}
+          {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((n) => can(n.role)) }))
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
+              <div key={group.label} role="group" aria-label={group.label} className={styles.navGroup}>
+                {group.items.map((n) => (
+                  <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}>
+                    {n.label}
+                  </NavLink>
+                ))}
+              </div>
+            ))}
         </nav>
         <div className={styles.user}>
           <Link to="/admin/me">{me.displayName}</Link>

@@ -243,7 +243,7 @@ export function Products() {
                       </button>
                       <button
                         type="button"
-                        className="btn-link"
+                        className={p.active ? 'btn-link btn-link-danger' : 'btn-link'}
                         disabled={toggle.pending}
                         onClick={async () => {
                           const next = await toggle.run(p);

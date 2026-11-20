@@ -31,10 +31,14 @@
 }
 
 /* 配戴中的排名條放在頭像上方當一條橫幅，不疊文字，不必加暗幕 */
+/* 和排行榜、稱號頁同一個姓名條框（380 寬、3:1），每個地方看到的圖片都一樣 */
 .banner {
   display: block;
+  width: min(100%, var(--name-bar-width));
+  margin-inline: auto;
   margin-bottom: var(--space-5);
-  aspect-ratio: 3 / 1;
+  aspect-ratio: var(--name-bar-ratio);
+  min-height: 124px;
   overflow: hidden;
 }
 
@@ -300,3 +304,4 @@
 .season .eventList {
   margin-bottom: var(--space-3);
 }
+

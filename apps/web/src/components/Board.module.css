@@ -6,6 +6,19 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* 賽程比畫面寬時左右淡出，提示還能橫向捲動看到後面的輪次 */
+.bracketScroll[data-fade-start] {
+  mask-image: linear-gradient(to right, transparent, #000 48px);
+}
+
+.bracketScroll[data-fade-end] {
+  mask-image: linear-gradient(to left, transparent, #000 48px);
+}
+
+.bracketScroll[data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+}
+
 .zoomable {
   display: grid;
   /* 不讓賽程的 max-content 撐寬整頁，交給 .bracketScroll 自己橫向捲動 */

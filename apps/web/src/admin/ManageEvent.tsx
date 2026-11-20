@@ -525,57 +525,65 @@ export function ManageEvent() {
       </div>
       {exportRoster.error && <ErrorNote message={exportRoster.error} />}
 
-      {staff && <EventCover e={e} onChange={res.setData} />}
-      {(staff || e.photos.length > 0) && <EventPhotos e={e} canEdit={staff} onChange={res.setData} />}
+      {/* 桌面：每天用的報到、賽程、名單在左；偶爾才改的圖片放右側欄。手機依序排在名單後面 */}
+      <div className={styles.manageLayout}>
+        <div className={styles.manageMain}>
+          <Counts e={e} />
+          {can('referee') && <StateActions e={e} onChange={res.setData} />}
 
-      <Counts e={e} />
-      {can('referee') && <StateActions e={e} onChange={res.setData} />}
+          {(e.state === 'running' || e.state === 'finished') && <LiveBoard e={e} onFinished={res.setData} />}
 
-      {(e.state === 'running' || e.state === 'finished') && <LiveBoard e={e} onFinished={res.setData} />}
+          {e.format === 'team' && e.state !== 'cancelled' && <Squads e={e} onChange={res.setData} />}
 
-      {e.format === 'team' && e.state !== 'cancelled' && <Squads e={e} onChange={res.setData} />}
+          {can('referee') && ['draft', 'registration', 'check_in'].includes(e.state) && (
+            <section className="section">
+              <h2 className="section-title">代為報名</h2>
+              <AddPlayer e={e} onChange={res.setData} />
+            </section>
+          )}
 
-      {can('referee') && ['draft', 'registration', 'check_in'].includes(e.state) && (
-        <section className="section">
-          <h2 className="section-title">代為報名</h2>
-          <AddPlayer e={e} onChange={res.setData} />
-        </section>
-      )}
-
-      <section className="section">
-        <div className="cluster">
-          <h2 className="section-title">報名名單</h2>
-          <label className="check">
-            <input type="checkbox" checked={showCancelled} onChange={(ev) => setShowCancelled(ev.target.checked)} />
-            顯示已取消與未到
-          </label>
+          <section className="section">
+            <div className="cluster">
+              <h2 className="section-title">報名名單</h2>
+              <label className="check">
+                <input type="checkbox" checked={showCancelled} onChange={(ev) => setShowCancelled(ev.target.checked)} />
+                顯示已取消與未到
+              </label>
+            </div>
+            {sorted.length === 0 ? (
+              <p className="muted">還沒有人報名。</p>
+            ) : (
+              <div className="table-scroll table-stack">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">選手</th>
+                      <th scope="col">狀態</th>
+                      <th scope="col">報到</th>
+                      {e.state === 'finished' && <th scope="col">名次</th>}
+                      {e.state === 'finished' && <th scope="col">積分</th>}
+                      <th scope="col">
+                        <span className="visually-hidden">操作</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sorted.map((entry) => (
+                      <EntryRow key={entry.id} entry={entry} e={e} onChange={res.setData} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </div>
-        {sorted.length === 0 ? (
-          <p className="muted">還沒有人報名。</p>
-        ) : (
-          <div className="table-scroll table-stack">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">選手</th>
-                  <th scope="col">狀態</th>
-                  <th scope="col">報到</th>
-                  {e.state === 'finished' && <th scope="col">名次</th>}
-                  {e.state === 'finished' && <th scope="col">積分</th>}
-                  <th scope="col">
-                    <span className="visually-hidden">操作</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.map((entry) => (
-                  <EntryRow key={entry.id} entry={entry} e={e} onChange={res.setData} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {(staff || e.photos.length > 0) && (
+          <aside className={styles.manageAside}>
+            {staff && <EventCover e={e} onChange={res.setData} />}
+            <EventPhotos e={e} canEdit={staff} onChange={res.setData} />
+          </aside>
         )}
-      </section>
+      </div>
     </div>
   );
 }

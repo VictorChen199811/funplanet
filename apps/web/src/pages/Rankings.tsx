@@ -11,6 +11,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
 import { TitleBadge } from '../components/TitleBadge';
 import { useApp } from '../lib/app';
+import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './Rankings.module.css';
 
@@ -265,6 +266,50 @@ function BoardLadder({ rows, mineId, unit }: { rows: (BoardRanking | IchibanRow)
   );
 }
 
+type PodiumEntry = { key: number; rank: number; name: string; avatar: ReactNode; points: number; href?: string };
+
+const PODIUM_MEDALS = ['🥇', '🥈', '🥉'];
+
+/** 桌面版右欄的前三名；手機上排行榜就在下面，不重複顯示 */
+function Podium({ entries, unit = '分' }: { entries: PodiumEntry[]; unit?: string }) {
+  if (entries.length === 0) return null;
+  return (
+    <section className={styles.podium} aria-labelledby="podium-title">
+      <h2 id="podium-title" className={styles.podiumTitle}>本季前三名</h2>
+      <ol className={styles.podiumList}>
+        {entries.map((e) => {
+          const body = (
+            <>
+              <span className={styles.podiumMedal} aria-label={`第 ${e.rank} 名`}>{PODIUM_MEDALS[e.rank - 1]}</span>
+              {e.avatar}
+              <span className={styles.podiumName}>{e.name}</span>
+              <span className={`${styles.podiumPoints} num`}>
+                {e.points}
+                <span className={styles.unit}>{unit}</span>
+              </span>
+            </>
+          );
+          return (
+            <li key={e.key} className={styles.podiumStep} data-rank={e.rank}>
+              {e.href ? <Link to={e.href} className={styles.podiumCard}>{body}</Link> : <div className={styles.podiumCard}>{body}</div>}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** 前三名：同名次可能有好幾個人，依名次取前三位，同一人只算一次 */
+function topThree<T extends { rank: number }>(rows: T[] | undefined, id: (row: T) => number): T[] {
+  const seen = new Set<number>();
+  return [...(rows ?? [])]
+    .filter((r) => r.rank >= 1 && r.rank <= 3)
+    .sort((a, b) => a.rank - b.rank)
+    .filter((r) => (seen.has(id(r)) ? false : (seen.add(id(r)), true)))
+    .slice(0, 3);
+}
+
 const CLAW_NOTE = '夾娃娃高手的積分由店內工作人員登記，每個賽季重新計算。點選選手開啟簡介。';
 
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
@@ -336,6 +381,31 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   ];
   const emptyLabel = board === 'ichiban' ? (list ? ICHIBAN_LIST_LABELS[list] : STAFF_BOARD_LABELS.ichiban) : board ? `${STAFF_BOARD_LABELS[board]}積分` : `${GAME_LABELS[game]}積分`;
 
+  const banner = season?.rankingBanners[slot];
+  const podiumPeople = (rows: (PlayerRanking | BoardRanking | IchibanRow)[] | undefined): PodiumEntry[] =>
+    topThree(rows, (r) => r.userId).map((r) => ({
+      key: r.userId,
+      rank: r.rank,
+      name: r.name,
+      avatar: <Avatar src={r.avatarUrl} name={r.name} size={56} title={r.title} customFrameId={r.equippedFrameId} />,
+      points: r.points,
+      href: `/players/${r.userId}`,
+    }));
+  const podium: PodiumEntry[] =
+    board === 'ichiban'
+      ? podiumPeople(ichibanData?.rows)
+      : board
+      ? podiumPeople(boardRows.data)
+      : kind === 'players'
+      ? podiumPeople(players.data)
+      : topThree(teams.data, (t) => t.teamId).map((t) => ({
+          key: t.teamId,
+          rank: t.rank,
+          name: t.name,
+          avatar: <Avatar src={t.logoUrl} name={t.name} size={56} frame={teamRankFrame(t.rank)} />,
+          points: t.points,
+        }));
+
   return (
     <div className="page">
       <h1 className="page-title">排名</h1>
@@ -364,36 +434,54 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           ))}
         </div>
       )}
-      {season?.rankingBanners[slot] && (
-        <img key={slot} className={styles.banner} src={season.rankingBanners[slot]} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
-      )}
-
-      <div className={styles.filters}>
-        <SeasonSelect seasons={config.seasons} value={seasonId} onChange={setSeasonId} />
-        {kind === 'players' && !board && (
-          <label className={`field ${styles.find}`}>
-            <span className="field-label">查選手</span>
-            <input className="input" value={query} placeholder="名稱或 Instagram" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
-          </label>
+      {/* 桌面版海報在左、本季重點在右，右側不留白；手機依序排成一欄 */}
+      <div className={styles.hero} data-banner={banner ? '' : undefined}>
+        {banner && season && (
+          <aside className={styles.bannerAside}>
+            {/* 點圖開原圖看細節 */}
+            <a href={banner} target="_blank" rel="noreferrer" className={styles.bannerLink} aria-label={`開啟${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖原圖`}>
+              <img key={slot} className={styles.banner} src={banner} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
+            </a>
+          </aside>
         )}
-      </div>
+        <div className={styles.heroSide}>
+          {season && (
+            <p className={styles.seasonHead}>
+              <span className={styles.seasonName}>{season.name}</span>
+              <span className={`${styles.seasonRange} num`}>
+                {formatMonthDay(season.startsAt)} – {formatMonthDay(season.endsAt)}
+              </span>
+            </p>
+          )}
+          <Podium entries={podium} unit={board === 'ichiban' ? ichibanData?.unit : undefined} />
+          {kind === 'players' && !board && players.data && players.data.length > 0 && <Yours member={member} loading={memberLoading} row={mine} />}
+          <div className={styles.filters}>
+            <SeasonSelect seasons={config.seasons} value={seasonId} onChange={setSeasonId} />
+            {kind === 'players' && !board && (
+              <label className={`field ${styles.find}`}>
+                <span className="field-label">查選手</span>
+                <input className="input" value={query} placeholder="名稱或 Instagram" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
+              </label>
+            )}
+          </div>
 
-      <p className={styles.note}>
-        {board === 'ichiban'
-          ? list
-            ? `${ichibanData?.note ?? ''}資料由店內工作人員登記，每個賽季重新計算。`
-            : '這個賽季沒有開放一番賞榜單。'
-          : board
-          ? CLAW_NOTE
-          : kind === 'players'
-          ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
-          : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分。'}
-      </p>
+          <p className={styles.note}>
+            {board === 'ichiban'
+              ? list
+                ? `${ichibanData?.note ?? ''}資料由店內工作人員登記，每個賽季重新計算。`
+                : '這個賽季沒有開放一番賞榜單。'
+              : board
+              ? CLAW_NOTE
+              : kind === 'players'
+              ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
+              : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分。'}
+          </p>
+        </div>
+      </div>
 
       {!seasonId && <p className="muted">賽季還沒開始。</p>}
       {res.loading && !res.data && <Loading label="正在載入排名" />}
       {res.error && <ErrorNote message={res.error} onRetry={res.reload} />}
-      {kind === 'players' && !board && players.data && players.data.length > 0 && <Yours member={member} loading={memberLoading} row={mine} />}
       {!board && needle && shownPlayers && (
         <p className={styles.resultNote} aria-live="polite">
           {shownPlayers.length > 0 ? `${shownCount} 位選手` : `找不到「${needle}」`}
@@ -413,7 +501,11 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           <PlayerLadder rows={shownPlayers} mineId={member?.id} />
         </section>
       )}
-      {kind === 'teams' && teams.data && <TeamLadder rows={teams.data} />}
+      {kind === 'teams' && teams.data && teams.data.length > 0 && (
+        <section aria-label="戰隊排行榜" className={styles.officialRanking}>
+          <TeamLadder rows={teams.data} />
+        </section>
+      )}
       {board === 'claw' && boardRows.data && boardRows.data.length > 0 && (
         <section aria-labelledby="board-ranking-title" className={styles.officialRanking}>
           <h2 id="board-ranking-title" className="section-title">{STAFF_BOARD_LABELS.claw}</h2>
