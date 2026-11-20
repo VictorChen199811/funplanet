@@ -1,4 +1,4 @@
-import type { MissionConfig, MissionConfigs, MissionKind } from '@funplanet/shared';
+import { MISSION_REPEATS, type MissionConfig, type MissionConfigs, type MissionKind, type MissionRepeat } from '@funplanet/shared';
 
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -45,8 +45,40 @@ export function normalizeMissionConfig(kind: MissionKind, raw: unknown): Mission
     case 'event_participation':
       return { weeklyCap: positiveOrNull(value.weeklyCap) };
     case 'qr_scan':
-      return { totalLimit: positiveOrNull(value.totalLimit) };
+      return {
+        totalLimit: positiveOrNull(value.totalLimit),
+        repeat: MISSION_REPEATS.includes(value.repeat as MissionRepeat) ? (value.repeat as MissionRepeat) : 'none',
+      };
     case 'qr_single_use':
+    case 'manual':
       return {};
   }
+}
+
+/** 台北時間的 YYYY-MM-DD */
+function taipeiDate(at: Date): string {
+  return new Date(at.getTime() + TAIPEI_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * 重複任務這一期的代號，寫進帳本的 refKey 讓同一期只能領一次；不重複的任務回傳 null。
+ * 以台北時間計：每天 d:2026-11-20、每週（週一起算）w:2026-11-16、每月 m:2026-11。
+ */
+export function missionPeriodKey(repeat: MissionRepeat, at: Date): string | null {
+  switch (repeat) {
+    case 'none':
+      return null;
+    case 'daily':
+      return `d:${taipeiDate(at)}`;
+    case 'weekly':
+      return `w:${taipeiDate(taipeiWeekStart(at))}`;
+    case 'monthly':
+      return `m:${taipeiDate(at).slice(0, 7)}`;
+  }
+}
+
+/** 掃碼任務領點的帳本 refKey；重複任務多帶這一期的代號 */
+export function missionClaimKey(missionId: number, userId: number, repeat: MissionRepeat, at: Date): string {
+  const period = missionPeriodKey(repeat, at);
+  return `mission:${missionId}:user:${userId}${period ? `:${period}` : ''}`;
 }

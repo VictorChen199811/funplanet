@@ -4,7 +4,7 @@ import { listRankingBars } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { MISSION_KINDS, POINT_SOURCES, REDEMPTION_STATUSES, type MissionCodePrint } from '@funplanet/shared';
+import { MISSION_KINDS, MISSION_REPEATS, POINT_SOURCES, REDEMPTION_STATUSES, type MissionCodePrint } from '@funplanet/shared';
 import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import QRCode from 'qrcode';
@@ -92,6 +92,7 @@ const missionSchema = z.object({
     .object({
       weeklyCap: z.number().int().min(1, '每週上限至少 1').max(100000).nullable().optional(),
       totalLimit: z.number().int().min(1, '總領取上限至少 1').max(1000000).nullable().optional(),
+      repeat: z.enum(MISSION_REPEATS).optional(),
     })
     .default({}),
   startsAt: optionalDate,

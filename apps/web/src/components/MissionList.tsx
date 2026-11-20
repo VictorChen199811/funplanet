@@ -1,4 +1,4 @@
-import type { MemberMissionView } from '@funplanet/shared';
+import { MISSION_REPEAT_PERIODS, type MemberMissionView } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { formatDate } from '../lib/format';
 import styles from '../pages/Shop.module.css';
@@ -9,7 +9,28 @@ function missionRule(m: MemberMissionView): string {
     return `每完賽一場 +${m.points} 點${cap ? `，每週最多 ${cap} 點` : ''}`;
   }
   if (m.kind === 'qr_single_use') return `每掃一張任務 QR code +${m.points} 點，每張限用一次，可以重複完成`;
+  if (m.kind === 'manual') return `完成後由工作人員發 +${m.points} 點`;
+  const repeat = 'repeat' in m.config ? m.config.repeat : 'none';
+  if (repeat === 'daily') return `掃描現場的任務 QR code +${m.points} 點，每天可以領一次`;
+  if (repeat === 'weekly') return `掃描現場的任務 QR code +${m.points} 點，每週可以領一次`;
+  if (repeat === 'monthly') return `掃描現場的任務 QR code +${m.points} 點，每月可以領一次`;
   return `掃描現場的任務 QR code +${m.points} 點，每人一次`;
+}
+
+const KIND_TAGS: Record<MemberMissionView['kind'], string> = {
+  event_participation: '參賽任務',
+  qr_scan: '現場掃碼',
+  qr_single_use: '現場掃碼',
+  manual: '其他活動',
+};
+
+/** 已完成的標籤與說明：重複任務是「今日已完成」，下一期還能再領 */
+function doneCopy(m: MemberMissionView): { tag: string; rule: string } {
+  const repeat = 'repeat' in m.config ? m.config.repeat : 'none';
+  const points = `已領取 +${m.points.toLocaleString('zh-TW')} 點`;
+  if (repeat === 'none') return { tag: '已完成', rule: points };
+  const next = { daily: '明天', weekly: '下週', monthly: '下個月' }[repeat];
+  return { tag: `${MISSION_REPEAT_PERIODS[repeat]}已完成`, rule: `${points}，${next}可以再領` };
 }
 
 function missionWindow(m: MemberMissionView): string | null {
@@ -42,14 +63,14 @@ export function MissionList({ missions }: { missions: MemberMissionView[] }) {
             )}
             <div className={styles.missionCopy}>
               <p className={styles.missionKind}>
-                {m.kind === 'event_participation' ? '參賽任務' : '現場掃碼'}
-                {m.completed && <span className={styles.missionDoneTag}>已完成</span>}
+                {KIND_TAGS[m.kind]}
+                {m.completed && <span className={styles.missionDoneTag}>{doneCopy(m).tag}</span>}
               </p>
               <div className={styles.missionHead}>
                 <h3 className={styles.missionName}>{m.title}</h3>
                 <span className={`${styles.missionPoints} num`}>+{m.points.toLocaleString('zh-TW')}<span className={styles.missionUnit}> 點</span></span>
               </div>
-              <p className={styles.missionRule}>{m.completed ? `已領取 +${m.points.toLocaleString('zh-TW')} 點` : missionRule(m)}</p>
+              <p className={styles.missionRule}>{m.completed ? doneCopy(m).rule : missionRule(m)}</p>
               {m.description && <p className={styles.missionDesc}>{m.description}</p>}
               {!m.completed && missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
             </div>
