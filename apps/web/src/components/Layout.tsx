@@ -23,14 +23,32 @@ const LEGAL = [
   { to: '/terms', label: '使用條款' },
 ];
 
-function ShopLink({ className }: { className: string | undefined }) {
+/** 點數商城入口：手機是懸浮在右下角的按鈕，桌機是側欄最上面的亮色項目 */
+function ShopTab({ variant }: { variant: 'float' | 'side' }) {
   const { member } = useApp();
+  const { pathname } = useLocation();
+  const points = member ? member.pointBalance.toLocaleString('zh-TW') : null;
+  if (variant === 'side') {
+    return (
+      <NavLink to="/shop" end className={({ isActive }) => `${styles.shopSide} ${isActive ? styles.shopHere : ''}`}>
+        <span className={styles.shopLabel}>點數商城</span>
+        {points !== null && (
+          <span className={styles.shopPoints}>
+            <span className="num">{points}</span> 點
+          </span>
+        )}
+      </NavLink>
+    );
+  }
+  // 已經在商城頁就不需要懸浮入口
+  if (pathname === '/shop') return null;
   return (
-    <NavLink to="/shop" className={({ isActive }) => `${className} ${isActive ? styles.shopHere : ''}`}>
-      <span className={styles.shopLabel}>積分商城</span>
-      {member && (
+    <NavLink to="/shop" end className={styles.shopFab}>
+      <span className={styles.shopStar} aria-hidden="true" />
+      <span className={styles.shopLabel}>點數商城</span>
+      {points !== null && (
         <span className={styles.shopPoints}>
-          <span className="num">{member.pointBalance.toLocaleString('zh-TW')}</span> 點
+          <span className="num">{points}</span> 點
         </span>
       )}
     </NavLink>
@@ -70,22 +88,21 @@ export function Layout() {
               <span className={styles.brandSub}>好好玩聚屋 戰鬥陀螺</span>
             </span>
           </Link>
-          <ShopLink className={styles.shopTop} />
           <nav className={styles.nav} aria-label="主要導覽">
+            <ShopTab variant="side" />
             {items}
           </nav>
           <p className={styles.who}>{member ? <>已登入：{member.displayName}</> : <Link to="/account">登入或加入</Link>}</p>
         </header>
         <main id="main" className={styles.main}>
           <div key={pathname} className={styles.enter}>
-            <div className={styles.mainBar}>
-              <ShopLink className={styles.shopMain} />
-            </div>
             <Outlet />
           </div>
         </main>
         <nav className={styles.bottom} aria-label="主要導覽">
           {items}
+          {/* 掛在導覽列上，捲到頁尾導覽列被推上去時才會一起移動，不會蓋住導覽列 */}
+          <ShopTab variant="float" />
         </nav>
       </div>
       <footer className={styles.footer}>

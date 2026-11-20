@@ -385,7 +385,7 @@ export function StaffBoards({ board }: { board: StaffBoard }) {
                   onChange={(e) => setPoints(e.target.value)}
                 />
                 <span id="board-points-hint" className="field-hint">
-                  積分商城的點數，和{label}積分分開設定；一次最多 1000 點。目前餘額 {shown.user.pointBalance} 點。
+                  點數商城的點數，和{label}積分分開設定；一次最多 1000 點。目前餘額 {shown.user.pointBalance} 點。
                 </span>
               </label>
               )}

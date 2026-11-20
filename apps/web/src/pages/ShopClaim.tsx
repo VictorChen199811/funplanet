@@ -75,7 +75,7 @@ export function ShopClaimPage() {
   return (
     <div className="page">
       <p className="muted">
-        <Link to="/shop">回到積分商城</Link>
+        <Link to="/shop">回到點數商城</Link>
       </p>
       <h1 className="page-title">領取任務點數</h1>
       <p className="page-lede">掃描店內張貼的任務 QR code。每個任務每人只能領一次。</p>

@@ -1,9 +1,9 @@
-import type { MissionView } from '@funplanet/shared';
+import type { MemberMissionView } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { formatDate } from '../lib/format';
 import styles from '../pages/Shop.module.css';
 
-function missionRule(m: MissionView): string {
+function missionRule(m: MemberMissionView): string {
   if (m.kind === 'event_participation') {
     const cap = 'weeklyCap' in m.config ? m.config.weeklyCap : null;
     return `每完賽一場 +${m.points} 點${cap ? `，每週最多 ${cap} 點` : ''}`;
@@ -12,15 +12,15 @@ function missionRule(m: MissionView): string {
   return `掃描現場的任務 QR code +${m.points} 點，每人一次`;
 }
 
-function missionWindow(m: MissionView): string | null {
+function missionWindow(m: MemberMissionView): string | null {
   if (m.startsAt && m.endsAt) return `${formatDate(m.startsAt)} 至 ${formatDate(m.endsAt)}`;
   if (m.endsAt) return `至 ${formatDate(m.endsAt)} 截止`;
   if (m.startsAt) return `${formatDate(m.startsAt)} 起`;
   return null;
 }
 
-export function MissionList({ missions }: { missions: MissionView[] }) {
-  const [zoomed, setZoomed] = useState<MissionView | null>(null);
+export function MissionList({ missions }: { missions: MemberMissionView[] }) {
+  const [zoomed, setZoomed] = useState<MemberMissionView | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -34,21 +34,24 @@ export function MissionList({ missions }: { missions: MissionView[] }) {
     <>
       <ul className={styles.missions}>
         {missions.map((m) => (
-          <li key={m.id} className={m.imageUrl ? `${styles.mission} ${styles.missionWithImage}` : styles.mission}>
+          <li key={m.id} className={`${styles.mission}${m.imageUrl ? ` ${styles.missionWithImage}` : ''}${m.completed ? ` ${styles.missionDone}` : ''}`}>
             {m.imageUrl && (
               <button type="button" className={styles.missionImage} aria-haspopup="dialog" aria-label={`放大「${m.title}」的圖片`} onClick={() => setZoomed(m)}>
                 <img src={m.imageUrl} alt="" loading="lazy" />
               </button>
             )}
             <div className={styles.missionCopy}>
-              <p className={styles.missionKind}>{m.kind === 'event_participation' ? '參賽任務' : '現場掃碼'}</p>
+              <p className={styles.missionKind}>
+                {m.kind === 'event_participation' ? '參賽任務' : '現場掃碼'}
+                {m.completed && <span className={styles.missionDoneTag}>已完成</span>}
+              </p>
               <div className={styles.missionHead}>
                 <h3 className={styles.missionName}>{m.title}</h3>
                 <span className={`${styles.missionPoints} num`}>+{m.points.toLocaleString('zh-TW')}<span className={styles.missionUnit}> 點</span></span>
               </div>
-              <p className={styles.missionRule}>{missionRule(m)}</p>
+              <p className={styles.missionRule}>{m.completed ? `已領取 +${m.points.toLocaleString('zh-TW')} 點` : missionRule(m)}</p>
               {m.description && <p className={styles.missionDesc}>{m.description}</p>}
-              {missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
+              {!m.completed && missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
             </div>
           </li>
         ))}
