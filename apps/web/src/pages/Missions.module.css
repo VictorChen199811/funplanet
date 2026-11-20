@@ -28,6 +28,47 @@
 .sectionHeading h2 { font-size: var(--fs-lg); }
 .sectionHeading span { font-size: var(--fs-sm); }
 
+/* 任務分類：一排四格，和商城的商品分類同樣的樣子 */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: var(--space-6);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+/* 一律文字在上、數量在下，不依寬度換行，四格看起來一致 */
+.filter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: var(--space-2) 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.filter:hover { background: var(--wash); }
+.filter[aria-pressed='true'] {
+  border-color: var(--ion, var(--ink));
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 600;
+}
+.filter:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.filterCount { font-size: var(--fs-xs); }
+
 @media (max-width: 480px) {
   .wallet { padding: var(--space-4); }
   .actions { width: 100%; }
