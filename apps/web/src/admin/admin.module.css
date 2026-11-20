@@ -255,6 +255,19 @@
   margin: var(--space-4) 0;
 }
 
+/* 工具列的欄位、按鈕、文字連結統一 44px 高，底部對齊時才會在同一條線上
+   （iOS 的日期欄位內建高度和一般輸入框不同，要明確指定） */
+.toolbar :global(.input),
+.toolbar :global(.select) {
+  height: 44px;
+}
+
+.toolbar > :global(.btn-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .search {
   flex: 1 1 16rem;
   min-width: min(100%, 16rem);
