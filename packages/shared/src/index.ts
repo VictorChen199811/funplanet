@@ -371,6 +371,8 @@ export interface EventSummary {
   entryFee: number;
   /** 完賽後每位參賽選手可獲得的商城點數；0 表示不發 */
   participationPoints: number;
+  /** 完賽後每位參賽選手各加的賽季積分（不論名次，買命只算一次）；0 表示不給 */
+  attendancePoints: number;
   confirmed: number;
   waitlisted: number;
   checkedIn: number;
@@ -530,6 +532,7 @@ export interface RankingRecord {
   eventName: string;
   date: string;
   venueId: string;
+  /** 這場的名次；0 表示沒有名次、只拿到參賽積分（積分調整也是 0） */
   rank: number;
   points: number;
   participants: number;

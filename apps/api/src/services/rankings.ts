@@ -3,7 +3,7 @@ import { wornRankingBars } from './rankingBars.js';
 import { displayPlayerTotals } from './rankZero.js';
 import { aggregateTeams } from '@funplanet/domain';
 import { GAMES, type Activity, type Game, type PlayerProfile, type PlayerRanking, type PlayerSeasonRecord, type TeamRanking } from '@funplanet/shared';
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, or } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { entries, events, seasonPointAdjustments, seasons, teams, users } from '../db/schema.js';
 import { notFound } from '../http.js';
@@ -121,7 +121,14 @@ async function playerSeasonRecords(userId: number): Promise<PlayerSeasonRecord[]
       .selectDistinct({ seasonId: events.seasonId, game: events.game })
       .from(entries)
       .innerJoin(events, eq(entries.eventId, events.id))
-      .where(and(eq(entries.userId, userId), eq(events.state, 'finished'), isNotNull(entries.finalRank), isNotNull(events.seasonId))),
+      .where(
+        and(
+          eq(entries.userId, userId),
+          eq(events.state, 'finished'),
+          or(isNotNull(entries.finalRank), gt(entries.points, 0)),
+          isNotNull(events.seasonId),
+        ),
+      ),
     db
       .selectDistinct({ seasonId: seasonPointAdjustments.seasonId, game: seasonPointAdjustments.game })
       .from(seasonPointAdjustments)

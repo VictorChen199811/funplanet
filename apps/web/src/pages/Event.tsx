@@ -422,6 +422,7 @@ export function EventPage() {
           <span>{GAME_LABELS[e.game]}</span>
           {eventFormatLabel(e) && <span>{eventFormatLabel(e)}</span>}
           <span>報名費 {formatFee(e.entryFee)}</span>
+          {e.attendancePoints > 0 && <span>參賽加 {e.attendancePoints} 賽季積分</span>}
           {e.participationPoints > 0 && <span>參賽可得 {e.participationPoints} 點</span>}
           {e.participationDecoration && (
             <span>

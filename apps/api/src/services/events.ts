@@ -42,6 +42,7 @@ function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; ch
     teamSize: row.format === 'team' ? row.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE : null,
     entryFee: row.entryFee,
     participationPoints: row.participationPoints,
+    attendancePoints: row.attendancePoints,
     confirmed: c.confirmed,
     waitlisted: c.waitlisted,
     checkedIn: c.checkedIn,

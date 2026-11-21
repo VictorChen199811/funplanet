@@ -1,6 +1,6 @@
 import type { EventResult } from '@funplanet/domain';
 import type { Game } from '@funplanet/shared';
-import { and, eq, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, or, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, seasonPointAdjustments, teamPointAdjustments } from '../db/schema.js';
 
@@ -21,7 +21,13 @@ function teamEventScope(event: typeof events.$inferSelect, teamId: number | null
 
 export async function seasonResults(filter: RankingFilter, ex: Executor = db): Promise<EventResult[]> {
   const game = filter.game ?? 'beyblade';
-  const where: SQL[] = [eq(events.seasonId, filter.seasonId), eq(events.game, game), eq(events.state, 'finished'), isNotNull(entries.finalRank)];
+  // 名次範圍外的選手沒有名次，但拿到參賽積分時仍要計入
+  const where: SQL[] = [
+    eq(events.seasonId, filter.seasonId),
+    eq(events.game, game),
+    eq(events.state, 'finished'),
+    or(isNotNull(entries.finalRank), gt(entries.points, 0))!,
+  ];
   if (filter.venueId) where.push(eq(events.venueId, filter.venueId));
   const rows = await ex
     .select({ entry: entries, event: events })
@@ -29,25 +35,30 @@ export async function seasonResults(filter: RankingFilter, ex: Executor = db): P
     .innerJoin(events, eq(entries.eventId, events.id))
     .where(and(...where));
 
+  // 買命的多條命併成一筆：積分加總，名次與戰隊取名次最好的那條命（沒有名次的排最後）
   const people = new Map<number, Set<number>>();
-  const best = new Map<string, (typeof rows)[number]>();
+  const best = new Map<string, { row: (typeof rows)[number]; points: number }>();
+  const order = (rank: number | null) => rank ?? Infinity;
   for (const r of rows) {
     people.set(r.event.id, (people.get(r.event.id) ?? new Set()).add(r.entry.userId));
     const key = `${r.event.id}:${r.entry.userId}`;
     const kept = best.get(key);
-    if (!kept || r.entry.finalRank! < kept.entry.finalRank!) best.set(key, r);
+    const points = (kept?.points ?? 0) + (r.entry.points ?? 0);
+    const better = !kept || order(r.entry.finalRank) < order(kept.row.entry.finalRank);
+    best.set(key, { row: better ? r : kept.row, points });
   }
   const participants = new Map([...people].map(([eventId, ids]) => [eventId, ids.size] as const));
 
-  const eventResults: EventResult[] = [...best.values()].map((r) => ({
+  const eventResults: EventResult[] = [...best.values()].map(({ row: r, points }) => ({
     eventId: r.event.id,
     eventName: r.event.name,
     date: r.event.startsAt.toISOString(),
     venueId: r.event.venueId,
     participants: participants.get(r.event.id) ?? 0,
     userId: r.entry.userId,
-    rank: r.entry.finalRank!,
-    points: r.entry.points ?? 0,
+    // 0 表示只拿到參賽積分、沒有名次
+    rank: r.entry.finalRank ?? 0,
+    points,
     ...teamEventScope(r.event, r.entry.teamId),
   }));
 

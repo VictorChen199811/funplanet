@@ -40,11 +40,10 @@ async function countedEventPoints(ex: Executor, seasonId: number, userId: number
     .where(and(eq(entries.userId, userId), eq(entries.eventId, eventId)));
   const row = rows[0];
   if (!row || row.seasonId !== seasonId || row.state !== 'finished') return null;
-  const scored = rows
-    .filter((r) => r.rank !== null)
-    .sort((a, b) => a.rank! - b.rank! || a.id - b.id)[0];
-  if (!scored) return null;
   const points = rows.reduce((sum, r) => sum + (r.points ?? 0), 0);
+  // 名次範圍外只拿到參賽積分的選手沒有名次，戰隊取最早那條命的
+  const scored = [...rows].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id - b.id)[0];
+  if (!scored || (scored.rank === null && points === 0)) return null;
   return { points, teamId: scored.teamId, eventName: row.eventName, game: row.game };
 }
 
