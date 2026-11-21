@@ -503,6 +503,121 @@ describe('名次與決賽圈', () => {
     expect(lives[1]!.points).toBeGreaterThan(0);
   });
 
+  it('現場補報：單淘汰開賽後補進首輪輪空位，未到的報名直接沿用，已打的場次不變，籤表滿了就不能補', async () => {
+    const eventId = await openEvent(8, 3);
+    const admin = await staff('admin');
+    const agents = new Map<string, Awaited<ReturnType<typeof member>>>();
+    for (const name of ['A', 'B', 'C', 'D', 'E', 'F']) {
+      const agent = await member(name);
+      agents.set(name, agent);
+      await agent.post(`/api/members/events/${eventId}/entries`).expect(201);
+    }
+    const userId = async (name: string) => (await agents.get(name)!.get('/api/members/me').expect(200)).body.id as number;
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    const late = await userId('F');
+    for (const entry of detail.body.entries as { id: number; userId: number }[]) {
+      if (entry.userId !== late) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    // 先打完首輪一場真的比賽
+    let board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.lateEntry).toMatchObject({ available: true, reason: null });
+    const played = (board.matches as MatchView[]).find((m) => m.round === 1 && m.status === 'ready')!;
+    await admin.post(`/api/staff/matches/${played.id}/take`).expect(200);
+    await admin.post(`/api/staff/matches/${played.id}/scores`).send({ entryId: played.player1!.entryId, finish: 'xtreme' }).expect(201);
+    await admin.post(`/api/staff/matches/${played.id}/complete`).expect(200);
+    const opponent = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body.lateEntry.opponent;
+
+    // F 報名了但開賽時沒到，補報沿用那筆報名
+    const added = await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: late }).expect(201);
+    const lateEntries = (added.body.entries as { userId: number; status: string; checkedInAt: string | null }[]).filter((x) => x.userId === late);
+    expect(lateEntries).toHaveLength(1);
+    expect(lateEntries[0]).toMatchObject({ status: 'confirmed' });
+    expect(lateEntries[0]!.checkedInAt).not.toBeNull();
+    board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const filled = (board.matches as MatchView[]).find((m) => m.round === 1 && m.player2?.name === 'F')!;
+    expect(filled).toMatchObject({ isBye: false, status: 'ready' });
+    expect(filled.player1!.name).toBe(opponent);
+    expect((board.matches as MatchView[]).find((m) => m.id === played.id)!.status).toBe('done');
+
+    // 沒報名的 G 也能補，新增一筆已報到的報名
+    const g = await member('G');
+    const gId = (await g.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: gId }).expect(201);
+    await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: gId }).expect(409);
+    const h = await member('H');
+    const hId = (await h.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: hId }).expect(201);
+
+    // 8 人籤表滿了
+    board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.lateEntry).toMatchObject({ available: false });
+    const i = await member('I');
+    const iId = (await i.get('/api/members/me').expect(200)).body.id as number;
+    const full = await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: iId }).expect(400);
+    expect(full.body.error).toContain('籤表已滿');
+
+    await playAll(eventId, admin);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const final = await ranks(eventId);
+    expect([...final.values()].filter((r) => r !== null)).toHaveLength(8);
+    const notes = await agents.get('F')!.get('/api/members/notifications').expect(200);
+    expect(notes.body.some((n: { title: string }) => n.title === '已補進賽程')).toBe(true);
+  });
+
+  it('現場補報：取前 8 名時排位賽跟著人數重排，每個名次都分得出來', async () => {
+    const eventId = await openEvent(8, 3, {}, { placings: 8, thirdPlaceMatch: true });
+    const admin = await staff('admin');
+    for (const name of ['A', 'B', 'C', 'D', 'E']) await (await member(name)).post(`/api/members/events/${eventId}/entries`).expect(201);
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    for (const entry of detail.body.entries as { id: number }[]) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    for (const name of ['F', 'G']) {
+      const agent = await member(name);
+      const id = (await agent.get('/api/members/me').expect(200)).body.id as number;
+      await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: id }).expect(201);
+    }
+    await playAll(eventId, admin);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const final = [...(await ranks(eventId)).values()].sort((a, b) => a! - b!);
+    expect(final).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('現場補報：輪空選手的下一場已經開打就不能補；其他賽制不提供', async () => {
+    const eventId = await openEvent(8, 3);
+    const admin = await staff('admin');
+    for (const name of ['A', 'B', 'C']) await (await member(name)).post(`/api/members/events/${eventId}/entries`).expect(201);
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    for (const entry of detail.body.entries as { id: number }[]) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    // 3 人：1 號輪空直接進決賽，2、3 號打首輪；首輪打完後裁判拿走決賽，輪空選手的下一場就算開打
+    let board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.lateEntry).toMatchObject({ available: true });
+    const first = (board.matches as MatchView[]).find((m) => m.round === 1 && m.status === 'ready')!;
+    await admin.post(`/api/staff/matches/${first.id}/take`).expect(200);
+    await admin.post(`/api/staff/matches/${first.id}/scores`).send({ entryId: first.player1!.entryId, finish: 'xtreme' }).expect(201);
+    await admin.post(`/api/staff/matches/${first.id}/complete`).expect(200);
+    board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.lateEntry).toMatchObject({ available: true });
+    const final = (board.matches as MatchView[]).find((m) => m.bracket === 'main' && m.round === 2 && m.status === 'ready')!;
+    await admin.post(`/api/staff/matches/${final.id}/take`).expect(200);
+    board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.lateEntry).toMatchObject({ available: false });
+    const d = await member('D');
+    const dId = (await d.get('/api/members/me').expect(200)).body.id as number;
+    const res = await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: dId }).expect(400);
+    expect(res.body.error).toContain('已經開打');
+
+    const swiss = await openEvent(8, 3, { format: 'swiss' });
+    for (const name of ['E', 'F']) await (await member(name)).post(`/api/members/events/${swiss}/entries`).expect(201);
+    const sd = await admin.get(`/api/staff/events/${swiss}`).expect(200);
+    for (const entry of sd.body.entries as { id: number }[]) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    await admin.post(`/api/staff/events/${swiss}/start`).expect(200);
+    expect((await admin.get(`/api/staff/events/${swiss}/board`).expect(200)).body.lateEntry).toBeNull();
+    await admin.post(`/api/staff/events/${swiss}/late-entry`).send({ userId: dId }).expect(400);
+  });
+
   it('參賽積分：每位參賽者不論名次都加，買幾次命就加幾次，名次範圍外的選手也計入排行榜', async () => {
     const [season] = await db
       .insert(seasons)
