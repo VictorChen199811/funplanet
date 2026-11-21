@@ -116,9 +116,11 @@ function SquadCard({
         </div>
       )}
       {canRebuy && (
-        <button type="button" className="btn-link" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/rebuy`))}>
-          整隊再報名（買命 {times}/{e.formatOptions.maxEntries}）
-        </button>
+        <div className="cluster">
+          <button type="button" className="btn-link" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/rebuy`))}>
+            整隊再報名（買命 {times}/{e.formatOptions.maxEntries}）
+          </button>
+        </div>
       )}
       {editable && !renaming && (
         <div className="cluster">
