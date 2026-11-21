@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApp } from '../lib/app';
 import { EntranceNotice } from './EntranceNotice';
+import { ActingBanner } from './Household';
 import { Mark } from './Logo';
 import styles from './Layout.module.css';
 
@@ -56,7 +57,8 @@ function ShopTab({ variant }: { variant: 'float' | 'side' }) {
 }
 
 export function Layout() {
-  const { member } = useApp();
+  const { member, household } = useApp();
+  const accountName = household && household.actingUserId !== household.accountId ? household.profiles[0]?.displayName : null;
   const { pathname } = useLocation();
 
   useLayoutEffect(() => {
@@ -92,10 +94,11 @@ export function Layout() {
             <ShopTab variant="side" />
             {items}
           </nav>
-          <p className={styles.who}>{member ? <Link to="/account">已登入：{member.displayName}</Link> : <Link to="/account">登入或加入</Link>}</p>
+          <p className={styles.who}>{member ? <Link to="/account">{accountName ? `${accountName} 正在操作：${member.displayName}` : `已登入：${member.displayName}`}</Link> : <Link to="/account">登入或加入</Link>}</p>
         </header>
         <main id="main" className={styles.main}>
           <div key={pathname} className={styles.enter}>
+            <ActingBanner />
             <Outlet />
           </div>
         </main>

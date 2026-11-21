@@ -1,0 +1,149 @@
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--gold);
+  background: var(--gold-wash);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+
+.banner strong {
+  color: var(--gold-deep);
+}
+
+.bannerBack {
+  min-height: 44px;
+}
+
+.switcher {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.switchRow {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.switchChip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 4px var(--space-3) 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.switchChip:hover:not(:disabled) {
+  border-color: var(--ion);
+}
+
+.switchChip[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: var(--gold-wash);
+  color: var(--ink);
+  cursor: default;
+}
+
+.chipName {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipTag {
+  margin-left: var(--space-1);
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--gray);
+  font-size: var(--fs-xs, 0.75rem);
+  vertical-align: middle;
+}
+
+.addChild {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  max-width: 32rem;
+}
+
+.addChild .field {
+  width: 100%;
+}
+
+.family {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.familyList {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.familyItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.familyQr {
+  flex: none;
+  width: 112px;
+  height: 112px;
+  padding: 6px;
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.familyText {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  justify-items: start;
+}
+
+.familyName {
+  font-size: var(--fs-md);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.familyCurrent {
+  color: var(--gold-deep);
+  font-size: var(--fs-sm);
+}
+
+.familyQrEmpty {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border: 1px dashed var(--line);
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  text-align: center;
+}

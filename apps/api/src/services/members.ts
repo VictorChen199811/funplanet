@@ -103,20 +103,20 @@ export async function findOrCreateMember(profile: ExternalProfile): Promise<Memb
       return linked.user;
     }
 
-    const [{ next }] = (await tx.execute<{ next: number }>(sql`select nextval(pg_get_serial_sequence('users', 'id'))::int as next`)).rows as [
-      { next: number },
-    ];
-    const [created] = await tx
-      .insert(users)
-      .values({
-        id: next,
-        memberNo: formatMemberNo(next),
-        displayName: profile.name.slice(0, 40),
-        email: profile.email,
-        avatarUrl: profile.picture,
-      })
-      .returning();
-    await tx.insert(oauthAccounts).values({ provider: profile.provider, subject: profile.subject, userId: created!.id });
-    return created!;
+    const created = await insertMember(tx, { displayName: profile.name.slice(0, 40), email: profile.email, avatarUrl: profile.picture });
+    await tx.insert(oauthAccounts).values({ provider: profile.provider, subject: profile.subject, userId: created.id });
+    return created;
   });
+}
+
+/** 建立會員並配發會員編號（編號由 id 決定，所以先取號再寫入） */
+export async function insertMember(ex: Executor, values: Omit<typeof users.$inferInsert, 'id' | 'memberNo'>): Promise<MemberUser> {
+  const [{ next }] = (await ex.execute<{ next: number }>(sql`select nextval(pg_get_serial_sequence('users', 'id'))::int as next`)).rows as [
+    { next: number },
+  ];
+  const [created] = await ex
+    .insert(users)
+    .values({ ...values, id: next, memberNo: formatMemberNo(next) })
+    .returning();
+  return created!;
 }

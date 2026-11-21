@@ -326,3 +326,11 @@
 .profileForm > :global(.field) {
   align-content: start;
 }
+
+.parentOnly {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-7);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
