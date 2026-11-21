@@ -298,3 +298,62 @@ export function eliminationEntrants(results: readonly MatchResult[]): number[] {
   }
   return [...ids];
 }
+
+export interface LateEntryMatch extends MatchResult {
+  isBye: boolean;
+  /** 已經有人判分、拿走或分出勝負（輪空自動晉級不算） */
+  started: boolean;
+}
+
+export type LateEntryPlan =
+  | {
+      ok: true;
+      /** 新選手填進的首輪輪空場 */
+      target: { bracket: MatchBracket; round: number; slot: number };
+      /** 原本在這個輪空位、改成和新選手對打的選手 */
+      opponent: number;
+      /** 人數變多後才需要的場次（排位賽等），要新增 */
+      add: { bracket: MatchBracket; round: number; slot: number; isBye: boolean }[];
+      /** 人數變多後不再需要的場次，要刪掉 */
+      remove: string[];
+    }
+  | { ok: false; reason: 'full' | 'played' };
+
+const feedsOf = (m: LayoutMatch) => JSON.stringify(m.seeds ?? m.feeds);
+
+/**
+ * 單淘汰中途加入一位選手：開賽後籤表是依人數排的，多一人時只有「第 N+1 號種子」的首輪輪空位能補，
+ * 原本輪空的選手改和新選手打。籤表已滿，或補位會改動到已開打的場次時不能補。
+ */
+export function planLateEntry(results: readonly LateEntryMatch[], depth: number): LateEntryPlan {
+  const players = eliminationEntrants(results).length;
+  if (players < 2 || bracketSize(players + 1) !== bracketSize(players)) return { ok: false, reason: 'full' };
+  const before = eliminationLayout(players, depth);
+  const after = eliminationLayout(players + 1, depth);
+  const target = after.matches.find((m) => m.seeds && m.seeds[1] === players + 1)!;
+  const byKey = new Map(results.map((m) => [matchKey(m), m] as const));
+  const current = byKey.get(matchKey(target));
+  if (!current || !current.isBye || current.player1 === null) return { ok: false, reason: 'full' };
+
+  const old = new Map(before.matches.map((m) => [matchKey(m), m] as const));
+  const next = new Set(after.matches.map(matchKey));
+  const remove = [...old.keys()].filter((key) => !next.has(key));
+  const add = after.matches.filter((m) => !old.has(matchKey(m)));
+  // 首輪輪空場、結構變了的場次、新增的場次，以及它們之後的所有場次，都還不能開打
+  const touched = new Set<string>([...remove]);
+  for (const m of after.matches) {
+    const prev = old.get(matchKey(m));
+    if (prev && feedsOf(prev) === feedsOf(m)) continue;
+    touched.add(matchKey(m));
+    for (const key of eliminationDownstream(after, m)) touched.add(key);
+  }
+  if ([...touched].some((key) => byKey.get(key)?.started)) return { ok: false, reason: 'played' };
+
+  return {
+    ok: true,
+    target: { bracket: target.bracket, round: target.round, slot: target.slot },
+    opponent: current.player1,
+    add: add.map((m) => ({ bracket: m.bracket, round: m.round, slot: m.slot, isBye: isByeSlot(m) })),
+    remove,
+  };
+}

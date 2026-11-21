@@ -17,6 +17,7 @@ import {
   normalizePointsRule,
   finalPlacements,
   matchKey,
+  planLateEntry,
   pointsForRank,
   roundRobinPlan,
   singleEliminationPlan,
@@ -34,6 +35,7 @@ import {
   WIN_ONLY_GAMES,
   rankedPlaces,
   type EventBoard,
+  type LateEntryStatus,
   type FinishType,
   type MatchDetail,
   type MatchPlayer,
@@ -53,6 +55,8 @@ import { eventGrantNotices, grantEventMissions, grantParticipationPoints, partic
 import { decorationNotices, grantEventDecoration } from './eventDecorations.js';
 import { equippedTitles, grantTitles, titleNotices , wornOf } from './titles.js';
 import { clearSquadAnchors, lockSquadsForStart, squadsByAnchor, type SquadSide } from './squads.js';
+import { claimLife } from './entries.js';
+import { writeAudit } from './audit.js';
 import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
 type MatchRow = typeof matches.$inferSelect;
@@ -779,4 +783,101 @@ export async function canFinish(eventId: number): Promise<boolean> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event || event.state !== 'running') return false;
   return allDone(event, await eventMatches(db, eventId), event.format === 'heats' ? await loadHeats(db, eventId) : []);
+}
+
+/* ---------- 單淘汰現場補報 ---------- */
+
+const LATE_ENTRY_REASONS = {
+  full: '籤表已滿，沒有輪空位可以補',
+  played: '輪空位的後續比賽已經開打，中途加人會動到已進行的對戰',
+} as const;
+
+const started = (m: MatchRow) => !m.isBye && (m.winnerEntryId !== null || m.score1 + m.score2 > 0 || m.lockedByStaffId !== null);
+
+function lateEntryPlanFor(event: EventRow, rows: MatchRow[]) {
+  return planLateEntry(
+    inStage(rows, 'main').map((m) => ({ ...toResult(m), isBye: m.isBye, started: started(m) })),
+    classificationDepth(event.formatOptions),
+  );
+}
+
+/** 工作台顯示：這場現在能不能現場補報、補進來會對上誰 */
+export async function lateEntryStatus(eventId: number): Promise<LateEntryStatus | null> {
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!event || event.state !== 'running' || event.format !== 'single_elimination') return null;
+  const plan = lateEntryPlanFor(event, await eventMatches(db, eventId));
+  if (!plan.ok) return { available: false, reason: LATE_ENTRY_REASONS[plan.reason], opponent: null };
+  const [opponent] = await entriesByIds([plan.opponent]);
+  return { available: true, reason: null, opponent: opponent?.name ?? null };
+}
+
+/**
+ * 單淘汰開賽後現場補報：選手直接報到並填進首輪輪空位，原本輪空的選手改和他打。
+ * 報名後沒來、開賽時記為未到的那筆報名會直接沿用；沒有的話新增一筆（買命同樣受上限限制）。
+ */
+export async function addLateEntry(eventId: number, userId: number, staff: StaffUser) {
+  const pushes = await db.transaction(async (tx) => {
+    const event = await lockEvent(tx, eventId);
+    if (event.state !== 'running') throw badRequest('只有進行中的賽事可以現場補報');
+    if (event.format !== 'single_elimination') throw badRequest('目前只有單淘汰可以現場補報');
+    const [user] = await tx.select().from(users).where(eq(users.id, userId));
+    if (!user) throw notFound('找不到這位選手');
+
+    const rows = await eventMatches(tx, eventId);
+    const plan = lateEntryPlanFor(event, rows);
+    if (!plan.ok) throw badRequest(LATE_ENTRY_REASONS[plan.reason]);
+
+    const mine = await tx.select().from(entries).where(eq(entries.eventId, eventId));
+    const [opponent] = await tx.select().from(entries).where(eq(entries.id, plan.opponent));
+    if (opponent?.userId === userId) throw badRequest('補進去首輪會對上自己的另一條命，無法補報');
+
+    const now = new Date();
+    const noShow = mine.filter((r) => r.userId === userId && r.status === 'no_show').sort((a, b) => a.life - b.life)[0];
+    let entryId: number;
+    if (noShow) {
+      await tx.update(entries).set({ status: 'confirmed', checkedInAt: now, checkedInBy: staff.id }).where(eq(entries.id, noShow.id));
+      entryId = noShow.id;
+    } else {
+      const life = await claimLife(tx, event, mine, userId);
+      if (life === null) {
+        throw conflict(event.formatOptions.maxEntries > 1 ? `這位選手已報名 ${event.formatOptions.maxEntries} 次，達到上限` : '這位選手已經在賽程中');
+      }
+      const [created] = await tx
+        .insert(entries)
+        .values({ eventId, userId, teamId: user.teamId, life, status: 'confirmed', checkedInAt: now, checkedInBy: staff.id })
+        .returning({ id: entries.id });
+      entryId = created!.id;
+    }
+
+    const at = (key: string) => rows.find((m) => m.stage === 'main' && matchKey(m) === key)!;
+    const target = at(matchKey(plan.target));
+    await tx
+      .update(matches)
+      .set({ player2EntryId: entryId, winnerEntryId: null, isBye: false, score1: 0, score2: 0, completedAt: null, status: 'ready', updatedAt: now })
+      .where(eq(matches.id, target.id));
+    const stale = plan.remove.map(at).filter(Boolean).map((m) => m.id);
+    if (stale.length) await tx.delete(matches).where(inArray(matches.id, stale));
+    if (plan.add.length) {
+      await tx.insert(matches).values(plan.add.map((m) => newMatch(eventId, { stage: 'main', bracket: m.bracket, round: m.round, slot: m.slot, isBye: m.isBye })));
+    }
+    await propagateElimination(tx, event, 'main');
+
+    const [opponentName] = await entriesByIds([plan.opponent], tx);
+    const vs = opponentName?.name ?? '輪空位的選手';
+    await writeAudit(tx, {
+      staffId: staff.id,
+      action: 'event.late-entry',
+      entityType: 'event',
+      entityId: String(eventId),
+      summary: `${event.name}：現場補報 ${user.displayName}，首輪對上 ${vs}`,
+      payload: { entryId, userId, opponentEntryId: plan.opponent, reusedNoShow: Boolean(noShow) },
+    });
+    const items: NotificationInput[] = [
+      { userId, title: '已補進賽程', body: `你已補進「${event.name}」的賽程，第一輪對手是 ${vs}。`, eventId },
+    ];
+    if (opponent) items.push({ userId: opponent.userId, title: '第一輪有對手了', body: `「${event.name}」有選手現場補報，你的第一輪輪空改為對上 ${user.displayName}。`, eventId });
+    await createNotifications(tx, items);
+    return items;
+  });
+  await sendPush(pushes);
 }

@@ -990,6 +990,15 @@ export interface StaffEventDetail extends EventDetail {
   entries: StaffEventEntry[];
 }
 
+/** 單淘汰開賽後能不能現場補報；只在進行中的單淘汰賽事提供 */
+export interface LateEntryStatus {
+  available: boolean;
+  /** 不能補時的原因；可以補時為 null */
+  reason: string | null;
+  /** 補進來的選手首輪對上誰（原本輪空的選手） */
+  opponent: string | null;
+}
+
 export interface CheckInResult {
   entryId: number;
   name: string;

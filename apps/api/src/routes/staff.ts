@@ -36,6 +36,7 @@ import {
 import { assertEventDecoration } from '../services/eventDecorations.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
+  addLateEntry,
   addScore,
   canFinish,
   cancelMatch,
@@ -44,6 +45,7 @@ import {
   finishEvent,
   getBoard,
   getMatchDetail,
+  lateEntryStatus,
   releaseMatch,
   reopenCheckIn,
   reopenMatch,
@@ -487,11 +489,23 @@ staffRouter.get(
   handle(async (req, res) => {
     requireStaff(req);
     const id = idParam(req);
-    res.json({ ...(await getBoard(id)), canFinish: await canFinish(id) });
+    res.json({ ...(await getBoard(id)), canFinish: await canFinish(id), lateEntry: await lateEntryStatus(id) });
   }),
 );
 
 /* ---------- 報名與報到 ---------- */
+
+/** 單淘汰開賽後現場補報：直接報到並填進首輪輪空位 */
+staffRouter.post(
+  '/events/:id/late-entry',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'referee');
+    const id = idParam(req);
+    const body = parse(z.object({ userId: z.number().int().positive() }), req.body);
+    await addLateEntry(id, body.userId, staff);
+    res.status(201).json(await getStaffEventDetail(id));
+  }),
+);
 
 staffRouter.post(
   '/events/:id/entries',

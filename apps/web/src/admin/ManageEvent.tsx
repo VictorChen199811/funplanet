@@ -1,4 +1,4 @@
-import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type LateEntryStatus, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BoardView } from '../components/Board';
@@ -182,15 +182,19 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
   );
 }
 
-function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEventDetail) => void }) {
+function AddPlayer({ e, onChange, late = false }: { e: StaffEventDetail; onChange: (d: StaffEventDetail) => void; late?: boolean }) {
   const { can } = useStaff();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [reserved, setReserved] = useState(false);
   const hits = useResource<PlayerHit[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
-  const add = useAction((userId: number) => post<StaffEventDetail>(`/staff/events/${e.id}/entries`, { userId, reserved }));
+  const add = useAction((userId: number) =>
+    late ? post<StaffEventDetail>(`/staff/events/${e.id}/late-entry`, { userId }) : post<StaffEventDetail>(`/staff/events/${e.id}/entries`, { userId, reserved }),
+  );
   const entered = new Map<number, number>();
   for (const x of e.entries) if (x.status !== 'cancelled') entered.set(x.userId, (entered.get(x.userId) ?? 0) + 1);
+  // 現場補報時，記為未到的報名會直接沿用
+  const noShow = new Set(e.entries.filter((x) => x.status === 'no_show').map((x) => x.userId));
   const maxEntries = e.formatOptions.maxEntries;
 
   return (
@@ -209,7 +213,7 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
         <button type="submit" className="btn btn-outline" disabled={!q.trim()}>
           搜尋
         </button>
-        {can('referee') && <label className="check">
+        {can('referee') && !late && <label className="check">
           <input type="checkbox" checked={reserved} onChange={(ev) => setReserved(ev.target.checked)} />
           加入時保留席位
         </label>}
@@ -225,7 +229,7 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
                 <strong>{p.displayName}</strong> <span className="muted num">{p.memberNo}</span>
                 {p.teamName && <span className="muted">　{p.teamName}</span>}
               </span>
-              {(entered.get(p.id) ?? 0) >= maxEntries ? (
+              {(entered.get(p.id) ?? 0) >= maxEntries && !(late && noShow.has(p.id)) ? (
                 <span className="muted">{maxEntries > 1 ? `已報名 ${maxEntries} 次` : '已在名單中'}</span>
               ) : (
                 <button
@@ -237,7 +241,15 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
                     if (d) onChange(d);
                   }}
                 >
-                  {entered.has(p.id) ? `買命：再加一次（已報名 ${entered.get(p.id)} 次）` : '加入名單'}
+                  {late
+                    ? noShow.has(p.id)
+                      ? '補進賽程（原報名記為未到）'
+                      : entered.has(p.id)
+                        ? `買命補進賽程（已報名 ${entered.get(p.id)} 次）`
+                        : '補進賽程'
+                    : entered.has(p.id)
+                      ? `買命：再加一次（已報名 ${entered.get(p.id)} 次）`
+                      : '加入名單'}
                 </button>
               )}
             </li>
@@ -251,7 +263,7 @@ function AddPlayer({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffEv
 
 function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: StaffEventDetail) => void }) {
   const running = e.state === 'running';
-  const board = useResource<EventBoard & { canFinish: boolean }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
+  const board = useResource<EventBoard & { canFinish: boolean; lateEntry: LateEntryStatus | null }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
   const finish = useAction(() => post<StaffEventDetail>(`/staff/events/${e.id}/finish`));
   const boardView = board.data ? (
     <BoardView
@@ -322,8 +334,66 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
         </div>
       )}
       {finish.error && <ErrorNote message={finish.error} />}
+      {running && board.data?.lateEntry && (
+        <LateEntry
+          e={e}
+          status={board.data.lateEntry}
+          onChange={(d) => {
+            onFinished(d);
+            board.reload();
+          }}
+        />
+      )}
       {boardView}
     </section>
+  );
+}
+
+/** 單淘汰開賽後現場補報：選手直接報到，填進首輪輪空位 */
+function LateEntry({ e, status, onChange }: { e: StaffEventDetail; status: LateEntryStatus; onChange: (d: StaffEventDetail) => void }) {
+  const { can } = useStaff();
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState('');
+  if (!can('referee')) return null;
+  return (
+    <div className="stack" style={{ marginBottom: 'var(--space-5)' }}>
+      <div className="cluster">
+        <h3 className="section-title">現場補報</h3>
+        {status.available && !open && (
+          <button type="button" className="btn btn-outline btn-small" onClick={() => { setOpen(true); setDone(''); }}>
+            補一位選手進賽程
+          </button>
+        )}
+        {open && (
+          <button type="button" className="btn-link" onClick={() => setOpen(false)}>
+            收起
+          </button>
+        )}
+      </div>
+      {done && (
+        <p className="notice" role="status">
+          {done}
+        </p>
+      )}
+      {status.available ? (
+        <p className="field-hint">
+          還有輪空位可以補。補進來的選手直接報到，第一輪對上 <strong>{status.opponent}</strong>（原本輪空），已打的場次不變。報名後沒來、記為未到的選手也從這裡補。
+        </p>
+      ) : (
+        <p className="field-hint">目前無法現場補報：{status.reason}。</p>
+      )}
+      {status.available && open && (
+        <AddPlayer
+          e={e}
+          late
+          onChange={(d) => {
+            setOpen(false);
+            setDone(`已補進賽程，第一輪對上 ${status.opponent}。`);
+            onChange(d);
+          }}
+        />
+      )}
+    </div>
   );
 }
 

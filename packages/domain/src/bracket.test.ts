@@ -7,6 +7,7 @@ import {
   eliminationPlacements,
   expectedEliminationPlayers,
   matchKey,
+  planLateEntry,
   seedOrder,
   singleEliminationPlan,
   spreadLives,
@@ -220,5 +221,45 @@ describe('買命', () => {
   it('只有同一人時無法避開，照樣產生賽程', () => {
     const plan = singleEliminationPlan([1, 2], { seeding: 'registration', depth: 0, owners: new Map([[1, 1], [2, 1]]) });
     expect(plan).toHaveLength(1);
+  });
+});
+
+describe('中途補報', () => {
+  const fresh = (players: number, depth: number) =>
+    singleEliminationPlan(ids(players), { seeding: 'registration', depth }).map((m) => ({ ...m, started: false }));
+
+  it('5 人：補進第 6 號種子的輪空位，對上原本輪空的 3 號種子', () => {
+    const plan = planLateEntry(fresh(5, 3), 3);
+    expect(plan).toMatchObject({ ok: true, target: { bracket: 'main', round: 1 }, opponent: 3 });
+  });
+
+  it('籤表已滿（8 人）時不能補', () => {
+    expect(planLateEntry(fresh(8, 3), 3)).toEqual({ ok: false, reason: 'full' });
+  });
+
+  it('首輪其他場已經打完不影響補位', () => {
+    const rows = fresh(5, 3);
+    const real = rows.find((m) => m.round === 1 && !m.isBye)!;
+    Object.assign(real, { winner: real.player1, started: true });
+    expect(planLateEntry(rows, 3).ok).toBe(true);
+  });
+
+  it('輪空選手的下一場已經開打時不能補', () => {
+    const rows = fresh(5, 3);
+    const plan = planLateEntry(rows, 3);
+    if (!plan.ok) throw new Error('應該可以補');
+    const layout = eliminationLayout(6, 3);
+    const next = [...eliminationDownstream(layout, plan.target)].find((key) => key.startsWith('main:2:'))!;
+    rows.find((m) => matchKey(m) === next)!.started = true;
+    expect(planLateEntry(rows, 3)).toEqual({ ok: false, reason: 'played' });
+  });
+
+  it('取前 12 名時，人數變多需要的排位賽列在新增，不再需要的列在刪除', () => {
+    const plan = planLateEntry(fresh(11, 12), 12);
+    if (!plan.ok) throw new Error('應該可以補');
+    const before = new Set(eliminationLayout(11, 12).matches.map(matchKey));
+    const after = new Set(eliminationLayout(12, 12).matches.map(matchKey));
+    expect(plan.add.map(matchKey).sort()).toEqual([...after].filter((k) => !before.has(k)).sort());
+    expect([...plan.remove].sort()).toEqual([...before].filter((k) => !after.has(k)).sort());
   });
 });
