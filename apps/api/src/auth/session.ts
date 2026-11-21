@@ -1,8 +1,8 @@
 import type { StaffRole } from '@funplanet/shared';
-import { and, eq, gt, lt } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { db } from '../db/client.js';
-import { sessions, staffAccounts, users } from '../db/schema.js';
+import { guardianships, sessions, staffAccounts, users } from '../db/schema.js';
 import { env } from '../env.js';
 import { forbidden, unauthorized } from '../http.js';
 import { randomToken, sha256 } from './crypto.js';
@@ -19,7 +19,11 @@ export type StaffUser = typeof staffAccounts.$inferSelect;
 declare global {
   namespace Express {
     interface Request {
+      /** 目前操作的選手；家長切換到小孩時是小孩 */
       member?: MemberUser;
+      /** 實際登入的會員；沒有切換身分時和 member 相同 */
+      account?: MemberUser;
+      memberSessionId?: string;
       staff?: StaffUser;
     }
   }
@@ -64,12 +68,23 @@ export async function loadSessions(req: Request, _res: Response, next: NextFunct
   try {
     const memberToken = req.cookies?.[MEMBER_COOKIE];
     if (typeof memberToken === 'string') {
+      const sessionId = sha256(memberToken);
       const [row] = await db
-        .select({ user: users })
+        .select({ user: users, actingUserId: sessions.actingUserId })
         .from(sessions)
         .innerJoin(users, eq(sessions.userId, users.id))
-        .where(and(eq(sessions.id, sha256(memberToken)), eq(sessions.kind, 'member'), gt(sessions.expiresAt, new Date())));
-      if (row) req.member = row.user;
+        .where(and(eq(sessions.id, sessionId), eq(sessions.kind, 'member'), gt(sessions.expiresAt, new Date())));
+      if (row) {
+        req.account = row.user;
+        req.member = row.user;
+        req.memberSessionId = sessionId;
+        if (row.actingUserId !== null) {
+          const child = await managedChild(row.user.id, row.actingUserId);
+          // 家長關係被解除時回到自己的身分
+          if (child) req.member = child;
+          else await db.update(sessions).set({ actingUserId: null }).where(eq(sessions.id, sessionId));
+        }
+      }
     }
     const staffToken = req.cookies?.[STAFF_COOKIE];
     if (typeof staffToken === 'string') {
@@ -84,6 +99,28 @@ export async function loadSessions(req: Request, _res: Response, next: NextFunct
   } catch (err) {
     next(err);
   }
+}
+
+/** 家長仍在管理這位小孩時回傳小孩的資料 */
+export async function managedChild(guardianUserId: number, childUserId: number): Promise<MemberUser | null> {
+  const [row] = await db
+    .select({ child: users })
+    .from(guardianships)
+    .innerJoin(users, eq(guardianships.childUserId, users.id))
+    .where(and(eq(guardianships.guardianUserId, guardianUserId), eq(guardianships.childUserId, childUserId), isNull(guardianships.revokedAt)));
+  return row?.child ?? null;
+}
+
+/** 切換這個 session 操作的選手；null 表示回到自己 */
+export async function setActingUser(req: Request, userId: number | null) {
+  if (!req.memberSessionId) throw unauthorized('請先使用 Google 登入');
+  await db.update(sessions).set({ actingUserId: userId }).where(eq(sessions.id, req.memberSessionId));
+}
+
+/** 實際登入的會員（家長），不受切換身分影響 */
+export function requireAccount(req: Request): MemberUser {
+  if (!req.account) throw unauthorized('請先使用 Google 登入');
+  return req.account;
 }
 
 export function requireMember(req: Request): MemberUser {

@@ -330,6 +330,13 @@
       "when": 1794220000000,
       "tag": "0046_attendance_points",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1794230000000,
+      "tag": "0047_guardianships",
+      "breakpoints": true
     }
   ]
 }

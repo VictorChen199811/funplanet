@@ -1,7 +1,8 @@
 import { eq, inArray } from 'drizzle-orm';
 import webpush from 'web-push';
 import { db, type Executor } from '../db/client.js';
-import { notifications, pushSubscriptions } from '../db/schema.js';
+import { notifications, pushSubscriptions, users } from '../db/schema.js';
+import { guardiansOf } from './household.js';
 import { env, pushEnabled } from '../env.js';
 
 if (pushEnabled()) {
@@ -26,15 +27,24 @@ export async function createNotifications(tx: Executor, items: NotificationInput
 export async function sendPush(items: NotificationInput[]) {
   if (!pushEnabled() || items.length === 0) return;
   const userIds = [...new Set(items.map((i) => i.userId))];
-  const subs = await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, userIds));
+  // 小孩帳號的通知也推給家長，標題前加上小孩的名字
+  const guardians = await guardiansOf(userIds);
+  const childIds = [...guardians.keys()];
+  const childNames = new Map(
+    childIds.length ? (await db.select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, childIds))).map((u) => [u.id, u.name]) : [],
+  );
+  const recipients = [...new Set([...userIds, ...[...guardians.values()].flat()])];
+  const subs = await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, recipients));
 
   await Promise.all(
-    items.flatMap((item) =>
-      subs
-        .filter((s) => s.userId === item.userId)
+    items.flatMap((item) => {
+      const childName = childNames.get(item.userId);
+      const guardianIds = guardians.get(item.userId) ?? [];
+      return subs
+        .filter((s) => s.userId === item.userId || guardianIds.includes(s.userId))
         .map(async (s) => {
           const payload = JSON.stringify({
-            title: item.title,
+            title: childName && s.userId !== item.userId ? `【${childName}】${item.title}` : item.title,
             body: item.body,
             url: item.url ?? (item.eventId ? `/events/${item.eventId}` : '/account'),
           });
@@ -48,7 +58,7 @@ export async function sendPush(items: NotificationInput[]) {
               console.warn('推播失敗', status ?? err);
             }
           }
-        }),
-    ),
+        });
+    }),
   );
 }

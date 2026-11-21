@@ -932,6 +932,32 @@ export interface Member {
   pointBalance: number;
 }
 
+/** 家長帳號底下可以切換的一個身分 */
+export interface HouseholdProfile {
+  id: number;
+  memberNo: string;
+  displayName: string;
+  avatarUrl: string | null;
+  /** true 是登入者本人，false 是由他管理的小孩 */
+  self: boolean;
+  profileComplete: boolean;
+  pointBalance: number;
+}
+
+export interface Household {
+  /** 實際登入的會員 */
+  accountId: number;
+  /** 目前操作的身分 */
+  actingUserId: number;
+  /** 登入者本人排第一，其次是小孩 */
+  profiles: HouseholdProfile[];
+  /** 登入者還能再建立幾個小孩帳號；本身是小孩帳號時為 0 */
+  childSlots: number;
+}
+
+/** 一位家長最多可以管理的小孩帳號數 */
+export const MAX_CHILDREN = 6;
+
 export interface MemberEntry {
   id: number;
   eventId: number;

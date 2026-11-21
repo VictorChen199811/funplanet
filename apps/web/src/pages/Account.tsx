@@ -8,6 +8,7 @@ import { Avatar } from '../components/Avatar';
 import { wornTeamFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
 import { HomeScreenGuide } from '../components/HomeScreenGuide';
+import { AddChildForm, FamilyPanel, ProfileSwitcher } from '../components/Household';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
 import { api, del, patch, post, put } from '../lib/api';
@@ -469,6 +470,7 @@ const TABS = [
   { id: 'team', label: '戰隊' },
   { id: 'profile', label: '資料' },
   { id: 'style', label: '裝飾' },
+  { id: 'family', label: '家人' },
 ] as const;
 
 type AccountTab = (typeof TABS)[number]['id'];
@@ -536,6 +538,7 @@ export function AccountPage() {
           {signOut}
         </div>
         <p className="page-lede">報名前需要一個選手名稱，之後可以隨時修改。</p>
+        <ProfileSwitcher />
         <ProfileForm
           member={member}
           onSaved={(m) => {
@@ -543,6 +546,13 @@ export function AccountPage() {
             if (next) navigate(next);
           }}
         />
+        <section className={styles.parentOnly} aria-labelledby="parent-only-title">
+          <h2 id="parent-only-title" className={styles.subhead}>
+            只幫小孩報名？
+          </h2>
+          <p className="muted">家長自己不用填選手資料。幫小孩建立帳號後，就能切換成小孩報名。</p>
+          <AddChildForm compact />
+        </section>
       </div>
     );
   }
@@ -581,6 +591,7 @@ export function AccountPage() {
         <h1 className="page-title">我的</h1>
         {signOut}
       </div>
+      <ProfileSwitcher />
       <div className="tabs" role="tablist" aria-label="個人功能" onKeyDown={onTabKeyDown}>
         {TABS.map((item, index) => {
           const selected = item.id === tab;
@@ -711,6 +722,11 @@ export function AccountPage() {
               <p><Link to="/titles">選擇稱號</Link></p>
             </div>
           </div>
+        </div>
+      )}
+      {tab === 'family' && (
+        <div className={styles.panel} role="tabpanel" id="account-panel-family" aria-labelledby="account-tab-family">
+          <FamilyPanel />
         </div>
       )}
       {offerHomeScreen && (

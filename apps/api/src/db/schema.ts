@@ -132,6 +132,28 @@ export const oauthAccounts = pgTable(
   (t) => [primaryKey({ columns: [t.provider, t.subject] })],
 );
 
+/** 家長與小孩帳號的關係。小孩是完整的選手，但沒有自己的登入方式，由家長切換身分代為操作。 */
+export const guardianships = pgTable(
+  'guardianships',
+  {
+    id: serial('id').primaryKey(),
+    guardianUserId: integer('guardian_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    childUserId: integer('child_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').$type<'owner' | 'co'>().notNull().default('owner'),
+    revokedAt: ts('revoked_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('guardianships_pair_idx').on(t.guardianUserId, t.childUserId),
+    index('guardianships_child_idx').on(t.childUserId),
+    check('guardianships_not_self', sql`${t.guardianUserId} <> ${t.childUserId}`),
+  ],
+);
+
 export const staffAccounts = pgTable('staff_accounts', {
   id: serial('id').primaryKey(),
   username: text('username').notNull().unique(),
@@ -150,6 +172,8 @@ export const sessions = pgTable(
     kind: text('kind').$type<'member' | 'staff'>().notNull(),
     userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
     staffId: integer('staff_id').references(() => staffAccounts.id, { onDelete: 'cascade' }),
+    /** 家長切換到小孩身分時，選手端的操作都以這位小孩為準 */
+    actingUserId: integer('acting_user_id').references(() => users.id, { onDelete: 'set null' }),
     expiresAt: ts('expires_at').notNull(),
     createdAt: createdAt(),
   },

@@ -12,12 +12,13 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { checkInCode, randomToken, redemptionCode, safeEqual } from '../auth/crypto.js';
 import { authorizationUrl, exchangeCode } from '../auth/google.js';
-import { endSession, requireMember, startSession } from '../auth/session.js';
+import { endSession, managedChild, requireAccount, requireMember, setActingUser, startSession } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, notifications, pushSubscriptions, teams, users } from '../db/schema.js';
 import { env, googleEnabled } from '../env.js';
 import { badRequest, forbidden, handle, HttpError, idParam, notFound, parse } from '../http.js';
 import { cancelEntry, register } from '../services/entries.js';
+import { createChild, household } from '../services/household.js';
 import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRebuySquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
@@ -96,6 +97,53 @@ membersRouter.get(
   '/me',
   handle(async (req, res) => {
     res.json(await toMember(requireMember(req)));
+  }),
+);
+
+/* ---------- 家長帳號：管理小孩、切換身分 ---------- */
+
+membersRouter.get(
+  '/me/household',
+  handle(async (req, res) => {
+    res.json(await household(requireAccount(req), requireMember(req)));
+  }),
+);
+
+membersRouter.post(
+  '/me/children',
+  handle(async (req, res) => {
+    const account = requireAccount(req);
+    const body = parse(z.object({ displayName: z.string().trim().min(1, '請填寫小孩的選手名稱').max(24, '選手名稱最多 24 字') }), req.body);
+    const child = await createChild(account, body.displayName);
+    res.status(201).json({ childId: child.id, household: await household(account, requireMember(req)) });
+  }),
+);
+
+membersRouter.post(
+  '/me/switch',
+  handle(async (req, res) => {
+    const account = requireAccount(req);
+    const body = parse(z.object({ userId: z.number().int().positive() }), req.body);
+    let acting = account;
+    if (body.userId !== account.id) {
+      const child = await managedChild(account.id, body.userId);
+      if (!child) throw forbidden('不能切換到這個帳號');
+      acting = child;
+    }
+    await setActingUser(req, acting.id === account.id ? null : acting.id);
+    res.json(await toMember(acting));
+  }),
+);
+
+/** 家長在同一個畫面出示每位小孩的報到碼 */
+membersRouter.get(
+  '/me/household/:id/qr',
+  handle(async (req, res) => {
+    const account = requireAccount(req);
+    const id = idParam(req);
+    if (id !== account.id && !(await managedChild(account.id, id))) throw notFound('找不到這個帳號');
+    const svg = await QRCode.toString(checkInCode(id), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+    res.type('image/svg+xml').set('cache-control', 'private, no-store').send(svg);
   }),
 );
 
@@ -416,7 +464,8 @@ const subscriptionSchema = z.object({
 membersRouter.post(
   '/push/subscriptions',
   handle(async (req, res) => {
-    const member = requireMember(req);
+    // 推播綁在裝置上，跟著實際登入的家長；小孩的通知會一併推給家長
+    const member = requireAccount(req);
     const sub = parse(subscriptionSchema, req.body);
     await db
       .insert(pushSubscriptions)
@@ -429,7 +478,7 @@ membersRouter.post(
 membersRouter.post(
   '/push/unsubscribe',
   handle(async (req, res) => {
-    const member = requireMember(req);
+    const member = requireAccount(req);
     const body = parse(z.object({ endpoint: z.string().max(1000) }), req.body);
     await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, member.id), eq(pushSubscriptions.endpoint, body.endpoint)));
     res.json({ ok: true });

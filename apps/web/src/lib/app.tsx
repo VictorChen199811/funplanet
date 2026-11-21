@@ -1,5 +1,6 @@
 import { useAvatarFrames } from '../components/avatarFrameConfig';
-import type { Member, PublicConfig } from '@funplanet/shared';
+import type { Household, Member, PublicConfig } from '@funplanet/shared';
+import { post } from './api';
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useResource } from './hooks';
 
@@ -9,6 +10,11 @@ interface AppState {
   memberLoading: boolean;
   setMember: (m: Member | null) => void;
   reloadMember: () => Promise<void>;
+  /** 登入者與他管理的小孩；未登入時為 null */
+  household: Household | null;
+  reloadHousehold: () => Promise<void>;
+  /** 切換操作身分後整頁重新載入，避免其他頁面留著前一個身分的資料 */
+  switchProfile: (userId: number) => Promise<void>;
 }
 
 const AppContext = createContext<AppState | null>(null);
@@ -20,10 +26,16 @@ export function AppProvider({ config, children }: { config: PublicConfig; childr
   useEffect(() => { member?.avatarFrames.forEach(update); }, [member, update]);
   const setData = me.setData;
   const setMember = useCallback((m: Member | null) => setData(m), [setData]);
+  const home = useResource<Household>(member ? '/members/me/household' : null);
+  const household = member ? (home.data ?? null) : null;
+  const switchProfile = useCallback(async (userId: number) => {
+    await post<Member>('/members/me/switch', { userId });
+    window.location.reload();
+  }, []);
 
   const value = useMemo<AppState>(
-    () => ({ config, member, memberLoading: me.loading, setMember, reloadMember: me.reload }),
-    [config, member, me.loading, setMember, me.reload],
+    () => ({ config, member, memberLoading: me.loading, setMember, reloadMember: me.reload, household, reloadHousehold: home.reload, switchProfile }),
+    [config, member, me.loading, setMember, me.reload, household, home.reload, switchProfile],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
