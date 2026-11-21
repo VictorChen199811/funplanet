@@ -771,7 +771,7 @@ export function EventForm() {
             {badList && <p className="field-hint" role="alert">請填寫 0–100 的整數積分；人數上限須為 1–256 並依序遞增，只有最後一級可不設上限。</p>}
             <label className="field">
               <span className="field-label">參賽積分（賽季衝刺）</span>
-              <span className="field-hint">完賽後每位參賽選手不論名次，各再加這麼多賽季積分，計入排行榜；買命只算一次。適合賽季末衝刺場次，0 表示不給。</span>
+              <span className="field-hint">完賽後每位參賽選手不論名次，各再加這麼多賽季積分，計入排行榜；買幾次命就加幾次。適合賽季末衝刺場次，0 表示不給。</span>
               <input
                 className="input num"
                 type="number"

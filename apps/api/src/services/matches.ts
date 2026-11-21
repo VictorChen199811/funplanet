@@ -42,7 +42,7 @@ import {
   type MatchView,
   type StandingRow,
 } from '@funplanet/shared';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
 import { entries, events, matches, scores, staffAccounts, users } from '../db/schema.js';
 import type { StaffUser } from '../auth/session.js';
@@ -727,35 +727,18 @@ export async function finishEvent(eventId: number) {
       ),
     );
     const people = new Set(owners.values()).size;
-    const carriers = attendanceCarriers(participants.map((id) => ({ id, userId: owners.get(id)!, rank: placements.get(id) ?? null })));
     for (const entryId of participants) {
       const rank = placements.get(entryId) ?? null;
       const ranked = rank === null ? 0 : pointsForRank(rank, people, rule);
+      // 參賽積分每條命各加一次，買幾次命就加幾次
       await tx
         .update(entries)
-        .set({ finalRank: rank, points: ranked + (carriers.has(entryId) ? event.attendancePoints : 0) })
+        .set({ finalRank: rank, points: ranked + event.attendancePoints })
         .where(eq(entries.id, entryId));
     }
     return closeEvent(tx, event, [...new Set(owners.values())]);
   });
   await sendPush(pushes);
-}
-
-/**
- * 參賽積分加在每位選手的哪一筆報名：買命時只加一次，放在名次最好的那條命（沒有名次時取最早的報名），
- * 排行榜與積分明細才會一致
- */
-function attendanceCarriers(rows: { id: number; userId: number; rank: number | null }[]): Set<number> {
-  const best = new Map<number, (typeof rows)[number]>();
-  for (const row of rows) {
-    const kept = best.get(row.userId);
-    const better =
-      !kept ||
-      (row.rank !== null && (kept.rank === null || row.rank < kept.rank)) ||
-      (row.rank === kept.rank && row.id < kept.id);
-    if (better) best.set(row.userId, row);
-  }
-  return new Set([...best.values()].map((row) => row.id));
 }
 
 async function closeEvent(tx: Tx, event: EventRow, players: number[]): Promise<NotificationInput[]> {
@@ -779,25 +762,15 @@ async function finishTeamEvent(tx: Tx, event: EventRow, anchors: number[], place
   const scored = (event.formatOptions.teamIndividualPoints ?? true) || (event.formatOptions.teamClubPoints ?? true);
   const teams = new Set(anchors.map((anchor) => squads.get(anchor)?.lineage ?? -anchor)).size;
   const players: number[] = [];
-  const lives: { id: number; userId: number; rank: number | null }[] = [];
+  // 參賽積分每位隊員的每條命各一份（買命整隊再報名就再加一次），和名次積分一樣依個人／戰隊開關計入；兩項都關掉時不給
+  const bonus = scored ? event.attendancePoints : 0;
   for (const anchor of anchors) {
     const rank = placements.get(anchor) ?? null;
-    const points = rank === null || !scored ? 0 : pointsForRank(rank, teams, rule);
+    const points = (rank === null || !scored ? 0 : pointsForRank(rank, teams, rule)) + bonus;
     const members = squads.get(anchor)?.members ?? [];
     players.push(...members.map((member) => member.userId));
-    lives.push(...members.map((member) => ({ id: member.entryId, userId: member.userId, rank })));
     const ids = members.length ? members.map((member) => member.entryId) : [anchor];
     await tx.update(entries).set({ finalRank: rank, points }).where(inArray(entries.id, ids));
-  }
-  // 參賽積分每位隊員各一份，和名次積分一樣依個人／戰隊開關計入；兩項都關掉時不給
-  if (scored && event.attendancePoints > 0) {
-    const carriers = [...attendanceCarriers(lives)];
-    if (carriers.length) {
-      await tx
-        .update(entries)
-        .set({ points: sql`coalesce(${entries.points}, 0) + ${event.attendancePoints}` })
-        .where(inArray(entries.id, carriers));
-    }
   }
   return closeEvent(tx, event, [...new Set(players)]);
 }

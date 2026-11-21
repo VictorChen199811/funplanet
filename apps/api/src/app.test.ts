@@ -503,7 +503,7 @@ describe('名次與決賽圈', () => {
     expect(lives[1]!.points).toBeGreaterThan(0);
   });
 
-  it('參賽積分：每位參賽者不論名次各加一次，買命不重複，名次範圍外的選手也計入排行榜', async () => {
+  it('參賽積分：每位參賽者不論名次都加，買幾次命就加幾次，名次範圍外的選手也計入排行榜', async () => {
     const [season] = await db
       .insert(seasons)
       .values({ name: '衝刺賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
@@ -525,18 +525,18 @@ describe('名次與決賽圈', () => {
     const totals = new Map<number, number>();
     for (const r of rows) {
       const ranked = r.finalRank === null ? 0 : table[r.finalRank - 1] ?? 0;
-      totals.set(r.userId, (totals.get(r.userId) ?? 0) + ranked);
+      expect(r.points).toBe(ranked + 2);
+      totals.set(r.userId, (totals.get(r.userId) ?? 0) + ranked + 2);
     }
-    for (const [userId, ranked] of totals) {
-      const points = rows.filter((r) => r.userId === userId).reduce((sum, r) => sum + (r.points ?? 0), 0);
-      expect(points).toBe(ranked + 2);
-    }
+    const me = await a.get('/api/members/me').expect(200);
+    const myLives = rows.filter((r) => r.userId === me.body.id);
+    expect(myLives).toHaveLength(2);
     expect(rows.filter((r) => r.finalRank === null).length).toBeGreaterThan(0);
 
     const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
     const board = new Map((ranking.body as { userId: number; points: number }[]).map((r) => [r.userId, r.points] as const));
     expect(board.size).toBe(5);
-    for (const [userId, ranked] of totals) expect(board.get(userId)).toBe(ranked + 2);
+    for (const [userId, total] of totals) expect(board.get(userId)).toBe(total);
 
     const unranked = [...totals.keys()].find((userId) => rows.every((r) => r.userId !== userId || r.finalRank === null))!;
     const player = await request(app).get(`/api/dojo/players/${unranked}`).expect(200);

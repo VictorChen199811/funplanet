@@ -179,7 +179,7 @@ export const events = pgTable(
     entryFee: integer('entry_fee').notNull().default(0),
     /** 完賽結算時每位參賽選手各拿到的商城點數；0 表示不發 */
     participationPoints: integer('participation_points').notNull().default(0),
-    /** 完賽結算時每位參賽選手各加的賽季積分，不論名次、買命只算一次；0 表示不給 */
+    /** 完賽結算時每位參賽選手各加的賽季積分，不論名次、買幾次命就加幾次；0 表示不給 */
     attendancePoints: integer('attendance_points').notNull().default(0),
     /** 完賽結算時發給每位參賽選手的裝飾；最多一個，裝飾刪除時自動清空 */
     avatarFrameId: text('avatar_frame_id').references((): AnyPgColumn => avatarFrames.id, { onDelete: 'set null' }),

@@ -371,7 +371,7 @@ export interface EventSummary {
   entryFee: number;
   /** 完賽後每位參賽選手可獲得的商城點數；0 表示不發 */
   participationPoints: number;
-  /** 完賽後每位參賽選手各加的賽季積分（不論名次，買命只算一次）；0 表示不給 */
+  /** 完賽後每位參賽選手各加的賽季積分（不論名次，買幾次命就加幾次）；0 表示不給 */
   attendancePoints: number;
   confirmed: number;
   waitlisted: number;
