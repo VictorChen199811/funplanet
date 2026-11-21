@@ -1,4 +1,4 @@
-import { DEFAULT_TEAM_SIZE, type EventDetail } from '@funplanet/shared';
+import { DEFAULT_TEAM_SIZE, seatCount, type EventDetail } from '@funplanet/shared';
 import { useState } from 'react';
 import { ErrorNote } from '../components/marks';
 import { post } from '../lib/api';
@@ -87,8 +87,53 @@ function NoSquad({ event, onChange }: { event: EventDetail; onChange: Change }) 
   );
 }
 
+/** 買命：隊長替全隊再報名一次，組成新的一隊 */
+function Rebuy({ event, size, onChange }: { event: EventDetail; size: number; onChange: Change }) {
+  const [confirming, setConfirming] = useState(false);
+  const rebuy = useAction(() => post<EventDetail>(`/members/events/${event.id}/squads/rebuy`));
+  const max = event.formatOptions.maxEntries;
+  const times = event.mySquad?.timesEntered ?? 1;
+  const full = event.confirmed + size > seatCount(event.format, event.capacity, size);
+
+  return (
+    <div className={styles.buyBack}>
+      <p>
+        這場開放買命，你的隊伍已報名 {times} 次，最多 {max} 次。整隊再報名一次，會替每位隊員各加一筆報名、組成新的一隊多佔一個籤位，每位隊員各付一次報名費
+        {full ? '；正取不夠全隊，可能有隊員列入候補' : ''}。
+      </p>
+      {confirming ? (
+        <div className="cluster">
+          <span>確定要替全隊 {size} 人再報名一次？</span>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={rebuy.pending}
+            onClick={async () => {
+              const next = await rebuy.run();
+              if (next) {
+                onChange(next);
+                setConfirming(false);
+              }
+            }}
+          >
+            確定再報名
+          </button>
+          <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
+            先不要
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="btn btn-outline" onClick={() => setConfirming(true)}>
+          買命：全隊再報名一次
+        </button>
+      )}
+      {rebuy.error && <ErrorNote message={rebuy.error} />}
+    </div>
+  );
+}
+
 /** 團體賽：報名後在賽事頁自己組隊 */
-export function SquadPanel({ event, onChange }: { event: EventDetail; onChange: Change }) {
+export function SquadPanel({ event, registrationOpen, onChange }: { event: EventDetail; registrationOpen: boolean; onChange: Change }) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const act = useAction((path: string, body?: unknown) => post<EventDetail>(`/members/events/${event.id}/squads${path}`, body));
   const run = async (path: string, body?: unknown) => {
@@ -169,6 +214,23 @@ export function SquadPanel({ event, onChange }: { event: EventDetail; onChange: 
       )}
       {!editable && <p className="muted">賽事已開始，隊伍已鎖定。</p>}
       {act.error && <ErrorNote message={act.error} />}
+      {mine.otherSquads.map((other) => (
+        <div key={other.id} className={styles.squadHead}>
+          <span>
+            <span className="muted">買命再報名　</span>
+            <strong>{other.name}</strong>
+            <span className="muted">　{other.members.map((m) => m.name).join('、')}</span>
+          </span>
+          <span className="muted num">
+            {other.members.length}/{size} 人
+          </span>
+        </div>
+      ))}
+      {registrationOpen &&
+        mine.isCaptain &&
+        mine.squad.originSquadId === null &&
+        members.length === size &&
+        mine.timesEntered < event.formatOptions.maxEntries && <Rebuy event={event} size={size} onChange={onChange} />}
     </div>
   );
 }

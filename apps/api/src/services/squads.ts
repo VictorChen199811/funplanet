@@ -1,10 +1,12 @@
 import { randomInt } from 'node:crypto';
+import { seatStatusForNewEntry } from '@funplanet/domain';
 import { DEFAULT_TEAM_SIZE, lifeName, SQUAD_CODE_ALPHABET, SQUAD_CODE_LENGTH, type EventSquad } from '@funplanet/shared';
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
 import { entries, events, eventSquads, users } from '../db/schema.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
-import { lockEvent } from './events.js';
+import { claimLife } from './entries.js';
+import { eventSeats, isRegistrationOpen, lockEvent } from './events.js';
 
 type EventRow = typeof events.$inferSelect;
 type SquadRow = typeof eventSquads.$inferSelect;
@@ -58,6 +60,7 @@ export async function listSquads(eventId: number, ex: Executor = db, options: { 
       name: s.name,
       captainEntryId: effectiveCaptain(s, list.map((m) => m.entryId)),
       members: list,
+      originSquadId: s.originSquadId,
       ...(options.withCodes ? { joinCode: s.joinCode } : {}),
     };
   });
@@ -111,6 +114,73 @@ async function createSquadRow(tx: Tx, eventId: number, rawName: string, captainE
   return row!;
 }
 
+/** 同一隊歷次報名的隊伍（第一次報名的隊伍，加上整隊再報名建出的隊伍） */
+async function lineageOf(tx: Tx, squad: SquadRow): Promise<SquadRow[]> {
+  const originId = squad.originSquadId ?? squad.id;
+  return tx
+    .select()
+    .from(eventSquads)
+    .where(and(eq(eventSquads.eventId, squad.eventId), or(eq(eventSquads.id, originId), eq(eventSquads.originSquadId, originId))))
+    .orderBy(asc(eventSquads.id));
+}
+
+/**
+ * 買命：整隊再報名一次。每位隊員各多一筆報名，組成一支新隊伍（隊名加上第幾次），隊長不變。
+ * 隊伍要剛好滿員；同一隊最多報名 maxEntries 次，每位隊員的報名次數也不能超過上限。
+ */
+async function rebuySquadIn(tx: Tx, event: EventRow, squad: SquadRow): Promise<SquadRow> {
+  const max = event.formatOptions.maxEntries;
+  if (max <= 1) throw badRequest('這場沒有開放買命');
+  const size = teamSize(event);
+  const memberIds = await activeMemberIds(tx, squad.id);
+  if (memberIds.length !== size) throw badRequest(`隊伍要滿 ${size} 人才能整隊再報名`);
+  const lineage = await lineageOf(tx, squad);
+  if (lineage.length >= max) throw conflict(`這隊已經報名 ${max} 次，達到上限`);
+
+  const rows = await tx.select().from(entries).where(eq(entries.eventId, event.id));
+  const people = await tx
+    .select({ entryId: entries.id, userId: users.id, teamId: users.teamId, name: users.displayName })
+    .from(entries)
+    .innerJoin(users, eq(entries.userId, users.id))
+    .where(inArray(entries.id, memberIds));
+  const captain = effectiveCaptain(squad, memberIds);
+  let confirmed = rows.filter((r) => r.status === 'confirmed').length;
+  const seats = eventSeats(event);
+  const added: { from: number; id: number }[] = [];
+  for (const entryId of memberIds) {
+    const person = people.find((p) => p.entryId === entryId)!;
+    const life = await claimLife(tx, event, rows, person.userId);
+    if (life === null) throw conflict(`${person.name} 已經報名 ${max} 次，達到上限`);
+    const status = seatStatusForNewEntry(confirmed, seats);
+    if (status === 'confirmed') confirmed++;
+    const [row] = await tx
+      .insert(entries)
+      .values({ eventId: event.id, userId: person.userId, teamId: person.teamId, life, status })
+      .returning({ id: entries.id });
+    added.push({ from: entryId, id: row!.id });
+  }
+
+  const origin = lineage[0]!;
+  const taken = new Set((await tx.select({ name: eventSquads.name }).from(eventSquads).where(eq(eventSquads.eventId, event.id))).map((r) => r.name));
+  let n = lineage.length + 1;
+  while (taken.has(lifeName(origin.name, n))) n++;
+  const [created] = await tx
+    .insert(eventSquads)
+    .values({
+      eventId: event.id,
+      name: lifeName(origin.name, n),
+      captainEntryId: added.find((a) => a.from === captain)?.id ?? null,
+      joinCode: await uniqueCode(tx, event.id),
+      originSquadId: origin.id,
+    })
+    .returning();
+  await tx
+    .update(entries)
+    .set({ squadId: created!.id })
+    .where(inArray(entries.id, added.map((a) => a.id)));
+  return created!;
+}
+
 /* ---------- 工作人員：開賽前現場調整 ---------- */
 
 async function lockForStaff(tx: Tx, eventId: number): Promise<EventRow> {
@@ -144,6 +214,14 @@ export async function deleteSquad(eventId: number, squadId: number) {
     await requireSquad(tx, eventId, squadId);
     await tx.update(entries).set({ squadId: null }).where(eq(entries.squadId, squadId));
     await tx.delete(eventSquads).where(eq(eventSquads.id, squadId));
+  });
+}
+
+/** 工作人員替一支隊伍整隊再報名（買命） */
+export async function staffRebuySquad(eventId: number, squadId: number) {
+  await db.transaction(async (tx) => {
+    const event = await lockForStaff(tx, eventId);
+    await rebuySquadIn(tx, event, await requireSquad(tx, eventId, squadId));
   });
 }
 
@@ -244,6 +322,16 @@ export async function memberRemoveFromSquad(eventId: number, userId: number, ent
   });
 }
 
+/** 隊長替全隊再報名一次（買命）；報名期間才可以 */
+export async function memberRebuySquad(eventId: number, userId: number) {
+  await db.transaction(async (tx) => {
+    const ctx = await lockForMember(tx, eventId, userId);
+    if (!isRegistrationOpen(ctx.event)) throw badRequest('這場賽事目前不開放報名');
+    const { squad } = await requireCaptain(tx, ctx);
+    await rebuySquadIn(tx, ctx.event, squad);
+  });
+}
+
 /** 隊長換一組代碼；舊代碼立即失效，已加入的隊員不受影響 */
 export async function memberRegenerateCode(eventId: number, userId: number) {
   await db.transaction(async (tx) => {
@@ -258,8 +346,13 @@ export async function memberRegenerateCode(eventId: number, userId: number) {
 /**
  * 開賽：每位上場選手都要在隊伍裡，每支有人上場的隊伍都要剛好 teamSize 人。
  * 回傳各隊代表報名（隊員中最早的報名），依隊伍建立順序；並記到隊伍上。
+ * owners 是代表報名屬於哪一隊（買命整隊再報名的隊伍算同一隊），讓首輪不打自己。
  */
-export async function lockSquadsForStart(tx: Tx, event: EventRow, participants: readonly number[]): Promise<number[]> {
+export async function lockSquadsForStart(
+  tx: Tx,
+  event: EventRow,
+  participants: readonly number[],
+): Promise<{ anchors: number[]; owners: Map<number, number> }> {
   const playing = new Set(participants);
   const rows = await tx
     .select({ id: entries.id, squadId: entries.squadId, name: users.displayName, life: entries.life })
@@ -273,17 +366,19 @@ export async function lockSquadsForStart(tx: Tx, event: EventRow, participants: 
   const size = teamSize(event);
   const squads = await tx.select().from(eventSquads).where(eq(eventSquads.eventId, event.id)).orderBy(asc(eventSquads.id));
   const anchors: number[] = [];
+  const owners = new Map<number, number>();
   const short: string[] = [];
   for (const squad of squads) {
     const members = rows.filter((r) => r.squadId === squad.id).map((r) => r.id).sort((a, b) => a - b);
     if (members.length === 0) continue;
     if (members.length !== size) short.push(`${squad.name}（${members.length} 人）`);
     anchors.push(members[0]!);
+    owners.set(members[0]!, squad.originSquadId ?? squad.id);
     await tx.update(eventSquads).set({ anchorEntryId: members[0]! }).where(eq(eventSquads.id, squad.id));
   }
   if (short.length) throw badRequest(`每隊要剛好 ${size} 位已報到的選手：${short.join('、')}`);
   if (anchors.length < 2) throw badRequest('至少需要 2 支隊伍才能開賽');
-  return anchors;
+  return { anchors, owners };
 }
 
 export async function clearSquadAnchors(tx: Tx, eventId: number) {
@@ -292,6 +387,8 @@ export async function clearSquadAnchors(tx: Tx, eventId: number) {
 
 export interface SquadSide {
   squadId: number;
+  /** 第一次報名的那隊；買命整隊再報名的隊伍與原隊相同 */
+  lineage: number;
   name: string;
   members: { entryId: number; userId: number; name: string }[];
 }
@@ -314,6 +411,7 @@ export async function squadsByAnchor(eventId: number, ex: Executor = db): Promis
       s.anchorEntryId!,
       {
         squadId: s.id,
+        lineage: s.originSquadId ?? s.id,
         name: s.name,
         members: members.filter((m) => m.squadId === s.id).map((m) => ({ entryId: m.id, userId: m.userId, name: lifeName(m.name, m.life) })),
       },

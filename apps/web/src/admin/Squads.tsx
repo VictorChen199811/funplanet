@@ -8,7 +8,22 @@ import styles from './admin.module.css';
 
 type Change = (d: StaffEventDetail) => void;
 
-function SquadCard({ e, squad, size, editable, onChange }: { e: StaffEventDetail; squad: EventSquad; size: number; editable: boolean; onChange: Change }) {
+function SquadCard({
+  e,
+  squad,
+  size,
+  editable,
+  checkIn,
+  onChange,
+}: {
+  e: StaffEventDetail;
+  squad: EventSquad;
+  size: number;
+  editable: boolean;
+  /** 報名與報到期間可以整隊報到 */
+  checkIn: boolean;
+  onChange: Change;
+}) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(squad.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -22,6 +37,11 @@ function SquadCard({ e, squad, size, editable, onChange }: { e: StaffEventDetail
     }
   };
   const count = squad.members.length;
+  const checkedIn = new Set(e.entries.filter((x) => x.checkedInAt !== null).map((x) => x.id));
+  const arrived = squad.members.filter((m) => checkedIn.has(m.entryId)).length;
+  const lineage = squad.originSquadId ?? squad.id;
+  const times = e.squads.filter((s) => (s.originSquadId ?? s.id) === lineage).length;
+  const canRebuy = editable && squad.originSquadId === null && count === size && times < e.formatOptions.maxEntries;
 
   return (
     <li className={styles.squadCard}>
@@ -63,6 +83,7 @@ function SquadCard({ e, squad, size, editable, onChange }: { e: StaffEventDetail
               <span>
                 {m.name}
                 {m.entryId === squad.captainEntryId && <span className="muted">　隊長</span>}
+                <span className="muted">　{checkedIn.has(m.entryId) ? '已報到' : '未報到'}</span>
               </span>
               {editable && (
                 <button
@@ -77,6 +98,29 @@ function SquadCard({ e, squad, size, editable, onChange }: { e: StaffEventDetail
             </li>
           ))}
         </ol>
+      )}
+      {checkIn && count > 0 && (
+        <div className="cluster">
+          {arrived < count ? (
+            <button type="button" className="btn btn-small" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/check-in`))}>
+              整隊報到（{arrived}/{count} 已報到）
+            </button>
+          ) : (
+            <>
+              <span className="muted">全隊已報到</span>
+              <button type="button" className="btn-link" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/undo-check-in`))}>
+                取消整隊報到
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {canRebuy && (
+        <div className="cluster">
+          <button type="button" className="btn-link" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/rebuy`))}>
+            整隊再報名（買命 {times}/{e.formatOptions.maxEntries}）
+          </button>
+        </div>
       )}
       {editable && !renaming && (
         <div className="cluster">
@@ -156,12 +200,13 @@ export function Squads({ e, onChange }: { e: StaffEventDetail; onChange: Change 
   const create = useAction((teamName: string) => post<StaffEventDetail>(`/staff/events/${e.id}/squads`, { name: teamName }));
   const size = e.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE;
   const editable = can('referee') && ['draft', 'registration', 'check_in'].includes(e.state);
+  const checkIn = can('referee') && ['registration', 'check_in'].includes(e.state);
 
   return (
     <section className="section">
       <h2 className="section-title">隊伍</h2>
       <p className="field-hint">
-        每隊 {size} 人。選手報名後可以在賽事頁自己建隊、用代碼加入；這裡也可以現場建隊與調整。開賽時每位上場的選手都要分隊，每隊都要剛好 {size} 位已報到的隊員。
+        每隊 {size} 人。選手報名後可以在賽事頁自己建隊、用代碼加入；這裡也可以現場建隊與調整。開賽時每位上場的選手都要分隊，每隊都要剛好 {size} 位已報到的隊員；隊伍到齊時可以按「整隊報到」一次完成。
       </p>
       {editable && (
         <form
@@ -190,7 +235,7 @@ export function Squads({ e, onChange }: { e: StaffEventDetail; onChange: Change 
       ) : (
         <ul className={styles.squadGrid}>
           {e.squads.map((squad) => (
-            <SquadCard key={`${squad.id}:${squad.name}`} e={e} squad={squad} size={size} editable={editable} onChange={onChange} />
+            <SquadCard key={`${squad.id}:${squad.name}`} e={e} squad={squad} size={size} editable={editable} checkIn={checkIn} onChange={onChange} />
           ))}
         </ul>
       )}

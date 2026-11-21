@@ -18,7 +18,7 @@ import { entries, events, notifications, pushSubscriptions, teams, users } from 
 import { env, googleEnabled } from '../env.js';
 import { badRequest, forbidden, handle, HttpError, idParam, notFound, parse } from '../http.js';
 import { cancelEntry, register } from '../services/entries.js';
-import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
+import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRebuySquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
 import { cancelRedemption, claimQrMission, memberLedger, memberRedemption, redeem, shopOverview } from '../services/rewards.js';
@@ -488,5 +488,15 @@ membersRouter.post(
     const eventId = idParam(req);
     await memberRegenerateCode(eventId, member.id);
     res.json(await getEventDetail(eventId, member.id));
+  }),
+);
+
+membersRouter.post(
+  '/events/:id/squads/rebuy',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const eventId = idParam(req);
+    await memberRebuySquad(eventId, member.id);
+    res.status(201).json(await getEventDetail(eventId, member.id));
   }),
 );

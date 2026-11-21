@@ -54,7 +54,9 @@ function formatRule(e: EventDetail): string {
       : individual ? '隊員各自拿隊伍的名次積分，只計入個人積分。'
       : club ? '隊員的名次積分只計入所屬戰隊積分，不計入個人積分。'
       : '只記名次，不計積分。';
-    return `團體賽，每隊 ${o.teamSize ?? DEFAULT_TEAM_SIZE} 人，報名後在這頁自己建隊或用隊伍代碼加入，也可以請工作人員現場分隊；隊伍之間打單淘汰，${placingRule(e)}。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，隊伍先得 ${o.pointsToWin} 分獲勝；一輪打完都沒達到，重新排出場順序繼續比賽。${points}${cut}`;
+    const buyBack =
+      o.maxEntries > 1 ? `開放買命：每隊最多報名 ${o.maxEntries} 次，隊伍滿員後由隊長整隊再報名，每位隊員各付一次報名費，組成新的一隊各占一個籤位，首輪不會抽到自己隊，每次報名的積分都會加總。` : '';
+    return `團體賽，每隊 ${o.teamSize ?? DEFAULT_TEAM_SIZE} 人，報名後在這頁自己建隊或用隊伍代碼加入，也可以請工作人員現場分隊；隊伍之間打單淘汰，${placingRule(e)}。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，隊伍先得 ${o.pointsToWin} 分獲勝；一輪打完都沒達到，重新排出場順序繼續比賽。${points}${buyBack}${cut}`;
   }
   if (e.format === 'single_elimination') {
     const buyBack =
@@ -139,14 +141,15 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
   if (memberLoading) return <Loading label="正在確認登入狀態" />;
 
   if (mine.length > 0) {
-    const canBuy = open && mine.length < maxEntries;
+    // 團體賽的買命由隊長在隊伍裡整隊再報名
+    const canBuy = open && mine.length < maxEntries && event.format !== 'team';
     const beforeStart = event.state === 'registration' || event.state === 'check_in';
     return (
       <div className={styles.panel}>
         {mine.map((entry) => (
           <MyLife key={entry.id} event={event} mine={entry} numbered={mine.length > 1} onChange={onChange} />
         ))}
-        {event.format === 'team' && <SquadPanel event={event} onChange={onChange} />}
+        {event.format === 'team' && <SquadPanel event={event} registrationOpen={open} onChange={onChange} />}
         {mine.length > 1 && beforeStart && mine.some((e) => !e.checkedIn) && (
           <p className="muted">
             比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，每次報名各付一次報名費，掃一次就全部報到。
@@ -217,7 +220,7 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
           : teamSize
             ? `名額 ${event.capacity} 隊（每隊 ${teamSize} 人），目前佔 ${teamsTaken(event.confirmed, teamSize)} 隊，還能報名 ${seats - event.confirmed} 人。`
             : `尚有 ${seats - event.confirmed} 個名額。`}
-        {maxEntries > 1 && `這場開放買命，每人最多報名 ${maxEntries} 次。`}
+        {maxEntries > 1 && (event.format === 'team' ? `這場開放買命，每隊最多報名 ${maxEntries} 次，由隊長整隊再報名。` : `這場開放買命，每人最多報名 ${maxEntries} 次。`)}
       </p>
       <button
         type="button"

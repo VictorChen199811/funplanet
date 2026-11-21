@@ -505,7 +505,7 @@ export function ManageEvent() {
         </span>
         <span>
           {GAME_LABELS[e.game]}　{e.game === 'beyblade' && `${FORMAT_LABELS[e.format]}　先得 ${e.formatOptions.pointsToWin} 分　`}{e.game === 'coin' && `${FORMAT_LABELS[e.format]}　`}{e.format === 'heats' && `${FORMAT_LABELS.heats}　每組 ${e.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE} 人．前 ${e.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE} 名晉級　`}{formatFee(e.entryFee)}
-          {e.formatOptions.maxEntries > 1 && `　買命：每人最多 ${e.formatOptions.maxEntries} 次`}
+          {e.formatOptions.maxEntries > 1 && `　買命：每${e.format === 'team' ? '隊' : '人'}最多 ${e.formatOptions.maxEntries} 次`}
           {e.format === 'team' && `　每隊 ${e.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE} 人`}
         </span>
       </p>

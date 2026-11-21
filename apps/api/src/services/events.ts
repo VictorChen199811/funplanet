@@ -228,7 +228,11 @@ function mySquad(base: EventDetailBase, mine: EventDetailBase['entries']): MySqu
   const squad = base.privateSquads.find((s) => s.id === entry.squadId);
   const joinCode = base.squadCodes.get(entry.squadId!);
   if (!squad || !joinCode) return null;
-  return { squadId: squad.id, squad, entryId: entry.id, isCaptain: squad.captainEntryId === entry.id, joinCode };
+  const lineage = squad.originSquadId ?? squad.id;
+  const timesEntered = base.privateSquads.filter((s) => (s.originSquadId ?? s.id) === lineage).length;
+  const otherIds = new Set(mine.filter((e) => e.squadId != null && e.squadId !== squad.id).map((e) => e.squadId!));
+  const otherSquads = base.privateSquads.filter((s) => otherIds.has(s.id));
+  return { squadId: squad.id, squad, entryId: entry.id, isCaptain: squad.captainEntryId === entry.id, joinCode, timesEntered, otherSquads };
 }
 
 export async function getEventDetail(id: number, viewerUserId: number | null, options: { includeDrafts?: boolean } = {}): Promise<EventDetail> {

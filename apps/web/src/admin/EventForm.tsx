@@ -1,4 +1,4 @@
-import { type AvatarFrameConfig, type CustomTitleConfig, type RankingBarConfig, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, FORMAT_LABELS, isEliminationFormat, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, heatLayout, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
+import { allowsBuyBack, type AvatarFrameConfig, type CustomTitleConfig, type RankingBarConfig, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, FORMAT_LABELS, isEliminationFormat, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, heatLayout, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -373,7 +373,7 @@ export function EventForm() {
                     format,
                     formatOptions: {
                       ...form.formatOptions,
-                      ...(format === 'single_elimination' ? {} : { maxEntries: 1 }),
+                      ...(allowsBuyBack(format) ? {} : { maxEntries: 1 }),
                       ...(format === 'heats' ? { heatSize: form.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE, heatAdvance: form.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE } : {}),
                     },
                   });
@@ -464,7 +464,7 @@ export function EventForm() {
                   value={form.format}
                   onChange={(e) => {
                     const format = e.target.value as EventFormat;
-                    const options = format === 'single_elimination' ? form.formatOptions : { ...form.formatOptions, maxEntries: 1 };
+                    const options = allowsBuyBack(format) ? form.formatOptions : { ...form.formatOptions, maxEntries: 1 };
                     setForm({
                       ...form,
                       format,
@@ -593,10 +593,12 @@ export function EventForm() {
                     <option value="registration">{form.format === 'team' ? '依隊伍建立順序' : '依報名順序'}</option>
                   </select>
                 </label>
-                {form.format === 'single_elimination' && <label className="field">
-                  <span className="field-label">買命：每人最多報名幾次</span>
+                {allowsBuyBack(form.format) && <label className="field">
+                  <span className="field-label">{form.format === 'team' ? '買命：每隊最多報名幾次' : '買命：每人最多報名幾次'}</span>
                   <span className="field-hint">
-                    1 表示不開放。2 以上時同一人可以重複報名，每次報名各占一個籤位、各付一次報名費；首輪不會抽到自己，每條命的積分都會加總。
+                    {form.format === 'team'
+                      ? '1 表示不開放。2 以上時隊伍滿員後，隊長可以在賽事頁整隊再報名一次（工作台也可以），每位隊員各多一筆報名、各付一次報名費，組成新的一隊各占一個籤位；首輪不會抽到自己隊，每次報名的積分都會加總。'
+                      : '1 表示不開放。2 以上時同一人可以重複報名，每次報名各占一個籤位、各付一次報名費；首輪不會抽到自己，每條命的積分都會加總。'}
                   </span>
                   <input
                     className="input num"

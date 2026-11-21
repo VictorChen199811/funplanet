@@ -228,6 +228,8 @@ export const eventSquads = pgTable(
     captainEntryId: integer('captain_entry_id'),
     /** 隊友輸入這組代碼加入隊伍 */
     joinCode: text('join_code').notNull(),
+    /** 買命時整隊再報名建出的隊伍：第一次報名的那隊。籤表首輪不讓同一隊的兩次報名碰頭 */
+    originSquadId: integer('origin_squad_id').references((): AnyPgColumn => eventSquads.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
   (t) => [
