@@ -503,6 +503,47 @@ describe('名次與決賽圈', () => {
     expect(lives[1]!.points).toBeGreaterThan(0);
   });
 
+  it('參賽積分：每位參賽者不論名次都加，買幾次命就加幾次，名次範圍外的選手也計入排行榜', async () => {
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '衝刺賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const table = [10, 6];
+    const eventId = await openEvent(8, 3, { seasonId: season!.id, attendancePoints: 2, pointsRule: { bands: [{ maxParticipants: null, table }] } }, { maxEntries: 2, placings: 2 });
+    const admin = await staff('admin');
+    const a = await member('A');
+    await a.post(`/api/members/events/${eventId}/entries`).expect(201);
+    await a.post(`/api/members/events/${eventId}/entries`).expect(201);
+    for (const name of ['B', 'C', 'D', 'E']) await (await member(name)).post(`/api/members/events/${eventId}/entries`).expect(201);
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    for (const entry of detail.body.entries as { id: number }[]) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    await playAll(eventId, admin);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+
+    const rows = await db.select().from(entries).where(eq(entries.eventId, eventId));
+    const totals = new Map<number, number>();
+    for (const r of rows) {
+      const ranked = r.finalRank === null ? 0 : table[r.finalRank - 1] ?? 0;
+      expect(r.points).toBe(ranked + 2);
+      totals.set(r.userId, (totals.get(r.userId) ?? 0) + ranked + 2);
+    }
+    const me = await a.get('/api/members/me').expect(200);
+    const myLives = rows.filter((r) => r.userId === me.body.id);
+    expect(myLives).toHaveLength(2);
+    expect(rows.filter((r) => r.finalRank === null).length).toBeGreaterThan(0);
+
+    const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
+    const board = new Map((ranking.body as { userId: number; points: number }[]).map((r) => [r.userId, r.points] as const));
+    expect(board.size).toBe(5);
+    for (const [userId, total] of totals) expect(board.get(userId)).toBe(total);
+
+    const unranked = [...totals.keys()].find((userId) => rows.every((r) => r.userId !== userId || r.finalRank === null))!;
+    const player = await request(app).get(`/api/dojo/players/${unranked}`).expect(200);
+    expect(player.body.seasonRecords[0]).toMatchObject({ points: 2, events: 1 });
+    expect(player.body.seasonRecords[0].records[0]).toMatchObject({ eventId, rank: 0, points: 2 });
+  });
+
   it('8 人賽事結算後解鎖稱號，可以配戴並顯示在排名；未取得的不能配戴', async () => {
     const [season] = await db
       .insert(seasons)

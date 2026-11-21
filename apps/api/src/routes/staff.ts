@@ -240,6 +240,7 @@ const eventSchema = z.object({
   capacity: z.number().int().min(2).max(256),
   entryFee: z.number().int().min(0).max(100000),
   participationPoints: z.number().int().min(0, '參賽點數不能是負數').max(10000, '參賽點數最多 10000').default(0),
+  attendancePoints: z.number().int().min(0, '參賽積分不能是負數').max(100, '參賽積分最多 100').default(0),
   avatarFrameId: z.string().trim().min(1).max(200).nullable().default(null),
   customTitleId: z.string().trim().min(1).max(200).nullable().default(null),
   rankingBarId: z.string().trim().min(1).max(200).nullable().default(null),

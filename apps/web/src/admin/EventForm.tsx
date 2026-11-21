@@ -32,6 +32,7 @@ interface FormState {
   capacity: number;
   entryFee: number;
   participationPoints: number;
+  attendancePoints: number;
   /** 參賽裝飾，格式同商城商品：avatarFrameId:<id>、customTitleId:<id>、rankingBarId:<id>；空字串表示不發 */
   decoration: string;
   game: Game;
@@ -56,6 +57,7 @@ function blank(venueId: string, seasonId: number | null): FormState {
     capacity: 16,
     entryFee: 0,
     participationPoints: 0,
+    attendancePoints: 0,
     decoration: '',
     game: 'beyblade',
     format: 'single_elimination',
@@ -78,6 +80,7 @@ function fromEvent(e: StaffEventDetail): FormState {
     capacity: e.capacity,
     entryFee: e.entryFee,
     participationPoints: e.participationPoints,
+    attendancePoints: e.attendancePoints,
     decoration: e.avatarFrameId ? `avatarFrameId:${e.avatarFrameId}` : e.customTitleId ? `customTitleId:${e.customTitleId}` : e.rankingBarId ? `rankingBarId:${e.rankingBarId}` : '',
     game: e.game,
     format: e.format,
@@ -766,6 +769,20 @@ export function EventForm() {
               set('bands', [...bands, { max: null, table: ['3', '1', '0'] }]);
             }}>新增人數級距</button>}
             {badList && <p className="field-hint" role="alert">請填寫 0–100 的整數積分；人數上限須為 1–256 並依序遞增，只有最後一級可不設上限。</p>}
+            <label className="field">
+              <span className="field-label">參賽積分（賽季衝刺）</span>
+              <span className="field-hint">完賽後每位參賽選手不論名次，各再加這麼多賽季積分，計入排行榜；買幾次命就加幾次。適合賽季末衝刺場次，0 表示不給。</span>
+              <input
+                className="input num"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                value={form.attendancePoints}
+                required
+                onChange={(e) => set('attendancePoints', Number(e.target.value))}
+              />
+            </label>
             <p className="field-hint">僅套用於這場賽事。已結算的積分請到 <Link to="/admin/points">積分</Link> 調整。</p>
           </fieldset>
         </section>

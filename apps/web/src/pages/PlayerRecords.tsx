@@ -39,12 +39,15 @@ function EventList({ records }: { records: RankingRecord[] }) {
           <span className={styles.eventDate}>{formatDate(r.date)}</span>
           <span className={styles.eventName}>{r.eventId !== null ? <Link to={`/events/${r.eventId}`}>{r.eventName}</Link> : r.eventName}</span>
           <span className={styles.eventPlace}>
-            {r.eventId !== null && (
-              <>
-                {r.rank <= 3 && <span aria-hidden="true">{['🥇', '🥈', '🥉'][r.rank - 1]} </span>}第 <span className="num">{r.rank}</span> 名
-                <span className={styles.eventOf}> / {r.participants} 人</span>
-              </>
-            )}
+            {r.eventId !== null &&
+              (r.rank === 0 ? (
+                '參賽'
+              ) : (
+                <>
+                  {r.rank <= 3 && <span aria-hidden="true">{['🥇', '🥈', '🥉'][r.rank - 1]} </span>}第 <span className="num">{r.rank}</span> 名
+                  <span className={styles.eventOf}> / {r.participants} 人</span>
+                </>
+              ))}
           </span>
           <span className={`${styles.eventPoints} num`}>{formatPoints(r.points)} 分</span>
         </li>
@@ -91,7 +94,7 @@ function careerOf(rows: PlayerSeasonRecord[]) {
     champions: rows.reduce((n, r) => n + r.champions, 0),
     runnersUp: rows.reduce((n, r) => n + r.runnersUp, 0),
     thirds: rows.reduce((n, r) => n + r.thirds, 0),
-    best: events.length > 0 ? Math.min(...events.map((e) => e.rank)) : null,
+    best: events.some((e) => e.rank > 0) ? Math.min(...events.filter((e) => e.rank > 0).map((e) => e.rank)) : null,
   };
 }
 
