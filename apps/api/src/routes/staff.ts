@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -25,6 +25,8 @@ import {
   cancelEntry,
   checkInByEntry,
   checkInByUser,
+  checkInSquad,
+  undoSquadCheckIn,
   setReserved,
   staffAddEntry,
   undoCheckIn,
@@ -50,7 +52,7 @@ import {
   takeMatch,
 } from '../services/matches.js';
 import { createNotifications, sendPush } from '../services/notify.js';
-import { assignSquad, createSquad, deleteSquad, renameSquad } from '../services/squads.js';
+import { assignSquad, createSquad, deleteSquad, renameSquad, staffRebuySquad } from '../services/squads.js';
 
 mkdirSync(env.uploadDir, { recursive: true });
 
@@ -195,8 +197,8 @@ function assertGameFormat(game: Game, format: EventFormat) {
   if (!GAME_FORMATS[game].includes(format)) throw badRequest(`${GAME_LABELS[game]}不能使用${FORMAT_LABELS[format]}賽制`);
 }
 
-function assertBuyBack(format: string, options: { maxEntries: number }) {
-  if (options.maxEntries > 1 && format !== 'single_elimination') throw badRequest('只有單淘汰可以開放買命');
+function assertBuyBack(format: EventFormat, options: { maxEntries: number }) {
+  if (options.maxEntries > 1 && !allowsBuyBack(format)) throw badRequest('只有單淘汰與團體賽可以開放買命');
 }
 
 const optionalDate = z
@@ -532,6 +534,36 @@ staffRouter.delete(
     const id = idParam(req);
     await deleteSquad(id, idParam(req, 'squadId'));
     res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/squads/:squadId/check-in',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'referee');
+    const id = idParam(req);
+    await checkInSquad(id, idParam(req, 'squadId'), staff.id);
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/squads/:squadId/undo-check-in',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await undoSquadCheckIn(id, idParam(req, 'squadId'));
+    res.json(await getStaffEventDetail(id));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/squads/:squadId/rebuy',
+  handle(async (req, res) => {
+    requireStaff(req, 'referee');
+    const id = idParam(req);
+    await staffRebuySquad(id, idParam(req, 'squadId'));
+    res.status(201).json(await getStaffEventDetail(id));
   }),
 );
 

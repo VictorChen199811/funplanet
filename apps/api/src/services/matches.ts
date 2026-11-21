@@ -142,8 +142,8 @@ export async function startEvent(eventId: number) {
     if (event.format === 'heats') {
       await createHeats(tx, event, plan.participants);
     } else if (event.format === 'team') {
-      const anchors = await lockSquadsForStart(tx, event, plan.participants);
-      inserts = eliminationInserts(eventId, 'main', singleEliminationPlan(anchors, { seeding: opts.seeding, depth: classificationDepth(opts) }));
+      const { anchors, owners } = await lockSquadsForStart(tx, event, plan.participants);
+      inserts = eliminationInserts(eventId, 'main', singleEliminationPlan(anchors, { seeding: opts.seeding, depth: classificationDepth(opts), owners }));
     } else if (event.format === 'single_elimination') {
       const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
       inserts = eliminationInserts(
@@ -752,16 +752,17 @@ async function closeEvent(tx: Tx, event: EventRow, players: number[]): Promise<N
 }
 
 /**
- * 團體賽結算：名次依隊伍，隊員都拿隊伍的名次；積分依隊伍數套用積分表。
+ * 團體賽結算：名次依隊伍，隊員都拿隊伍的名次；積分依隊伍數套用積分表（買命整隊再報名的隊伍與原隊算同一隊）。
  * 個人積分與戰隊積分都關掉時不給分，只記名次。
  */
 async function finishTeamEvent(tx: Tx, event: EventRow, anchors: number[], placements: Map<number, number>, rule: ReturnType<typeof normalizePointsRule>) {
   const squads = await squadsByAnchor(event.id, tx);
   const scored = (event.formatOptions.teamIndividualPoints ?? true) || (event.formatOptions.teamClubPoints ?? true);
+  const teams = new Set(anchors.map((anchor) => squads.get(anchor)?.lineage ?? -anchor)).size;
   const players: number[] = [];
   for (const anchor of anchors) {
     const rank = placements.get(anchor) ?? null;
-    const points = rank === null || !scored ? 0 : pointsForRank(rank, anchors.length, rule);
+    const points = rank === null || !scored ? 0 : pointsForRank(rank, teams, rule);
     const members = squads.get(anchor)?.members ?? [];
     players.push(...members.map((member) => member.userId));
     const ids = members.length ? members.map((member) => member.entryId) : [anchor];

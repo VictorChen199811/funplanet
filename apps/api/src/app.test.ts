@@ -586,7 +586,7 @@ describe('名次與決賽圈', () => {
     expect(notes.body[0].body).toContain('「戰隊推進器」');
   });
 
-  it('只有單淘汰可以開放買命', async () => {
+  it('只有單淘汰與團體賽可以開放買命', async () => {
     const admin = await staff('admin');
     const res = await admin.post('/api/staff/events').send({
       name: '瑞士買命',
@@ -599,7 +599,7 @@ describe('名次與決賽圈', () => {
       formatOptions: { seeding: 'random', thirdPlaceMatch: false, swissRounds: 3, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 2 },
     });
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('只有單淘汰可以開放買命');
+    expect(res.body.error).toBe('只有單淘汰與團體賽可以開放買命');
   });
 
   it('3 人單淘汰加季軍賽可以完賽，首輪敗者第三名', async () => {

@@ -2,7 +2,7 @@ import { seatStatusForNewEntry, waitlistPromotions } from '@funplanet/domain';
 import { DEFAULT_TEAM_SIZE, lifeName, type CheckInResult } from '@funplanet/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, type Tx } from '../db/client.js';
-import { entries, events, users } from '../db/schema.js';
+import { entries, events, eventSquads, users } from '../db/schema.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { eventSeats, isRegistrationOpen, lockEvent, toEntryState } from './events.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
@@ -33,12 +33,12 @@ type EntryRow = typeof entries.$inferSelect;
 
 /**
  * 這位選手下一筆報名用第幾條命。取最小的空號；同號的已取消報名先刪掉，讓唯一索引成立。
- * 已達賽事上限時回傳 null。
+ * 已達上限（預設為賽事的買命上限）時回傳 null。
  */
-async function claimLife(tx: Tx, event: EventRow, rows: EntryRow[], userId: number): Promise<number | null> {
+export async function claimLife(tx: Tx, event: EventRow, rows: EntryRow[], userId: number, limit = event.formatOptions.maxEntries): Promise<number | null> {
   const mine = rows.filter((r) => r.userId === userId);
   const active = new Set(mine.filter((r) => r.status !== 'cancelled').map((r) => r.life));
-  if (active.size >= event.formatOptions.maxEntries) return null;
+  if (active.size >= limit) return null;
   let life = 1;
   while (active.has(life)) life++;
   const stale = mine.find((r) => r.life === life);
@@ -55,8 +55,11 @@ export async function register(eventId: number, userId: number) {
     if (!user.profileCompletedAt) throw badRequest('請先填寫選手資料再報名');
 
     const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
-    const life = await claimLife(tx, event, rows, userId);
+    // 團體賽的買命由隊長整隊再報名，選手自己只能報名一次
+    const team = event.format === 'team';
+    const life = await claimLife(tx, event, rows, userId, team ? 1 : event.formatOptions.maxEntries);
     if (life === null) {
+      if (team && event.formatOptions.maxEntries > 1) throw conflict('你已經報名這場賽事；要再報名一次，請隊長在隊伍裡整隊再報名');
       throw conflict(event.formatOptions.maxEntries > 1 ? `這場每人最多報名 ${event.formatOptions.maxEntries} 次` : '你已經報名這場賽事');
     }
 
@@ -172,6 +175,42 @@ export async function checkInByEntry(entryId: number, staffId: number): Promise<
     const event = await lockEvent(tx, row.entry.eventId);
     if (!BEFORE_START.includes(event.state)) throw badRequest('這場賽事目前不開放報到');
     return markCheckedIn(tx, [row.entry], staffId, lifeName(row.name, row.entry.life), row.memberNo);
+  });
+}
+
+async function squadEntries(tx: Tx, eventId: number, squadId: number): Promise<EntryRow[]> {
+  const event = await lockEvent(tx, eventId);
+  if (event.format !== 'team') throw badRequest('這場不是團體賽');
+  if (!BEFORE_START.includes(event.state)) throw badRequest('這場賽事目前不開放報到');
+  const [squad] = await tx.select({ id: eventSquads.id }).from(eventSquads).where(and(eq(eventSquads.id, squadId), eq(eventSquads.eventId, eventId)));
+  if (!squad) throw notFound('找不到這支隊伍');
+  const rows = await tx.select().from(entries).where(and(eq(entries.squadId, squadId), inArray(entries.status, ['confirmed', 'waitlisted'])));
+  if (rows.length === 0) throw badRequest('這隊還沒有隊員');
+  return rows;
+}
+
+/** 團體賽整隊報到：隊上還沒報到的隊員一次全部報到；回傳這次報到了幾位 */
+export async function checkInSquad(eventId: number, squadId: number, staffId: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const pending = (await squadEntries(tx, eventId, squadId)).filter((e) => e.checkedInAt === null);
+    if (pending.length) {
+      await tx
+        .update(entries)
+        .set({ checkedInAt: new Date(), checkedInBy: staffId })
+        .where(inArray(entries.id, pending.map((e) => e.id)));
+    }
+    return pending.length;
+  });
+}
+
+/** 團體賽整隊取消報到 */
+export async function undoSquadCheckIn(eventId: number, squadId: number) {
+  await db.transaction(async (tx) => {
+    const rows = await squadEntries(tx, eventId, squadId);
+    await tx
+      .update(entries)
+      .set({ checkedInAt: null, checkedInBy: null })
+      .where(inArray(entries.id, rows.map((e) => e.id)));
   });
 }
 

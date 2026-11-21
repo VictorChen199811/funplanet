@@ -31,6 +31,11 @@ export function isEliminationFormat(format: EventFormat): boolean {
   return format === 'single_elimination' || format === 'team';
 }
 
+/** 可以開放買命（同一人或同一隊重複報名）的賽制；團體賽由隊長整隊再報名 */
+export function allowsBuyBack(format: EventFormat): boolean {
+  return format === 'single_elimination' || format === 'team';
+}
+
 /* ---------- 團體賽 ---------- */
 
 export const DEFAULT_TEAM_SIZE = 3;
@@ -52,6 +57,8 @@ export interface EventSquad {
   /** 隊長的報名；隊長離隊後由最早加入的隊員接任。工作人員建立、還沒有隊員的隊伍為 null */
   captainEntryId: number | null;
   members: { entryId: number; name: string }[];
+  /** 買命時整隊再報名建出的隊伍，記著第一次報名的那隊；第一次報名的隊伍為 null */
+  originSquadId: number | null;
   /** 加入代碼；只在工作人員的賽事資料裡提供 */
   joinCode?: string;
 }
@@ -66,6 +73,10 @@ export interface MySquad {
   isCaptain: boolean;
   /** 分享給隊友的加入代碼 */
   joinCode: string;
+  /** 這隊（含第一次報名）已經報名幾次；買命時隊長可以整隊再報名到 maxEntries 次 */
+  timesEntered: number;
+  /** 自己另外所在的隊伍（買命整隊再報名建出的隊伍） */
+  otherSquads: EventSquad[];
 }
 
 /** 隊伍代碼：去掉容易看錯的 0、O、1、I */
@@ -290,7 +301,7 @@ export interface FormatOptions {
   placings: number | null;
   /** 瑞士制／循環賽結束後取前幾名打單淘汰決賽圈。null 表示不打 */
   playoffSize: number | null;
-  /** 每人最多報名幾次（買命）。只有單淘汰可以大於 1，每次報名在籤表上各占一個位置 */
+  /** 每人最多報名幾次（買命）。單淘汰與團體賽可以大於 1，每次報名在籤表上各占一個位置；團體賽是每隊最多報名幾次 */
   maxEntries: number;
   /** 開賽時鎖定：這場至少要分出前幾名（取 4 與獎項數較大者），淘汰賽依此加打季軍賽與排位賽 */
   classifyTo?: number | null;

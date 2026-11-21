@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
@@ -314,5 +314,112 @@ describe('團體賽', () => {
     expect(locked.body.error).toContain('隊伍不能再更動');
     const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
     expect(board.matches.map((m: MatchView) => [m.player1!.name, m.player2!.name])).toEqual([['紅隊', '藍隊']]);
+  });
+
+  it('工作人員可以整隊報到與整隊取消報到', async () => {
+    const { eventId, admin, entryOf } = await teamEvent(['A1', 'A2', 'B1', 'B2']);
+    const red = await makeSquad(admin, eventId, '紅隊', [entryOf('A1'), entryOf('A2')]);
+    const checked = (d: StaffEventDetail) => d.entries.filter((e) => e.squadId === red && e.checkedInAt !== null).length;
+
+    let detail = (await admin.post(`/api/staff/events/${eventId}/squads/${red}/undo-check-in`).expect(200)).body as StaffEventDetail;
+    expect(checked(detail)).toBe(0);
+    // 其他隊不受影響
+    expect(detail.entries.find((e) => e.name === 'B1')!.checkedInAt).not.toBeNull();
+
+    detail = (await admin.post(`/api/staff/events/${eventId}/squads/${red}/check-in`).expect(200)).body as StaffEventDetail;
+    expect(checked(detail)).toBe(2);
+    // 重複按不會出錯
+    await admin.post(`/api/staff/events/${eventId}/squads/${red}/check-in`).expect(200);
+
+    const empty = await makeSquad(admin, eventId, '空隊', []);
+    const none = await admin.post(`/api/staff/events/${eventId}/squads/${empty}/check-in`).expect(400);
+    expect(none.body.error).toContain('還沒有隊員');
+
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(400);
+    await admin.delete(`/api/staff/events/${eventId}/squads/${empty}`).expect(200);
+    await makeSquad(admin, eventId, '藍隊', [entryOf('B1'), entryOf('B2')]);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    const late = await admin.post(`/api/staff/events/${eventId}/squads/${red}/check-in`).expect(400);
+    expect(late.body.error).toContain('不開放報到');
+  });
+
+  it('買命：隊長整隊再報名，組成新隊伍；首輪不碰到自己，積分依隊伍數計算並加總', async () => {
+    const { eventId, seasonId, admin, entryOf, player } = await teamEvent(['A1', 'A2', 'B1', 'B2'], { maxEntries: 2 }, null, 4);
+    const base = `/api/members/events/${eventId}/squads`;
+    const red = await player('A1').post(base).send({ name: '紅隊' }).expect(201);
+    await player('A2').post(`${base}/join`).send({ code: red.body.mySquad.joinCode }).expect(200);
+    const blue = await makeSquad(admin, eventId, '藍隊', [entryOf('B1'), entryOf('B2')]);
+
+    // 團體賽的買命要整隊來，選手不能自己再報名
+    const solo = await player('A1').post(`/api/members/events/${eventId}/entries`).expect(409);
+    expect(solo.body.error).toContain('隊長');
+    // 只有隊長可以整隊再報名
+    await player('A2').post(`${base}/rebuy`).expect(403);
+
+    const again = (await player('A1').post(`${base}/rebuy`).expect(201)).body;
+    expect(again.myEntries.map((e: { life: number }) => e.life)).toEqual([1, 2]);
+    expect(again.mySquad.squad.name).toBe('紅隊');
+    expect(again.mySquad.timesEntered).toBe(2);
+    expect(again.mySquad.otherSquads.map((s: { name: string; members: { name: string }[] }) => [s.name, s.members.map((m) => m.name)])).toEqual([
+      ['紅隊 #2', ['A1 #2', 'A2 #2']],
+    ]);
+    const teammate = (await player('A2').get(`/api/dojo/events/${eventId}`).expect(200)).body;
+    expect(teammate.mySquad.otherSquads[0].captainEntryId).not.toBe(teammate.myEntries[1].id);
+
+    const limit = await player('A1').post(`${base}/rebuy`).expect(409);
+    expect(limit.body.error).toContain('達到上限');
+
+    // 工作人員也可以替隊伍整隊再報名；隊伍要滿員
+    const short = await makeSquad(admin, eventId, '缺人隊', []);
+    expect((await admin.post(`/api/staff/events/${eventId}/squads/${short}/rebuy`).expect(400)).body.error).toContain('要滿 2 人');
+    await admin.delete(`/api/staff/events/${eventId}/squads/${short}`).expect(200);
+    let detail = (await admin.post(`/api/staff/events/${eventId}/squads/${blue}/rebuy`).expect(201)).body as StaffEventDetail;
+    expect(detail.squads.map((s) => s.name)).toEqual(['紅隊', '藍隊', '紅隊 #2', '藍隊 #2']);
+    expect(detail.entries.filter((e) => e.status === 'confirmed')).toHaveLength(8);
+
+    // 新的報名還沒報到，整隊報到
+    for (const squad of detail.squads.filter((s) => s.originSquadId !== null)) {
+      detail = (await admin.post(`/api/staff/events/${eventId}/squads/${squad.id}/check-in`).expect(200)).body as StaffEventDetail;
+    }
+    expect(detail.entries.every((e) => e.checkedInAt !== null)).toBe(true);
+
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const firstRound = (board.matches as MatchView[]).filter((m) => m.round === 1 && m.bracket === 'main' && m.stage === 'main');
+    const lineage = (name: string) => name.replace(/ #\d+$/, '');
+    expect(firstRound).toHaveLength(2);
+    for (const m of firstRound) expect(lineage(m.player1!.name)).not.toBe(lineage(m.player2!.name));
+
+    // 積分表依「隊伍數」選檔：4 支籤位但只有 2 隊，套用 2 隊以下那一檔
+    await db.update(events).set({ pointsRule: { bands: [{ maxParticipants: 2, table: [5, 3] }, { maxParticipants: null, table: [10, 6, 4, 2] }] } }).where(eq(events.id, eventId));
+    // 每場都由第一方的第一位隊員極限加旋轉拿 4 分
+    for (;;) {
+      const now = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+      const next = (now.matches as MatchView[]).find((m) => m.status !== 'done' && m.player1 && m.player2);
+      if (!next) break;
+      await admin.post(`/api/staff/matches/${next.id}/take`).expect(200);
+      for (const finish of ['xtreme', 'spin']) {
+        await admin
+          .post(`/api/staff/matches/${next.id}/scores`)
+          .send({ entryId: next.player1!.entryId, finish, memberEntryId: next.player1!.members![0]!.entryId })
+          .expect(201);
+      }
+      await admin.post(`/api/staff/matches/${next.id}/complete`).expect(200);
+    }
+    const fin = await admin.post(`/api/staff/events/${eventId}/finish`);
+    expect(fin.body.error ?? null).toBeNull();
+    detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    const ranks = detail.squads.map((squad) => {
+      const member = detail.entries.find((e) => e.squadId === squad.id)!;
+      return [squad.name, member.finalRank, member.points] as const;
+    });
+    expect(ranks.map(([, rank]) => rank).sort()).toEqual([1, 2, 3, 4]);
+    for (const [, rank, points] of ranks) expect(points).toBe(rank === 1 ? 5 : rank === 2 ? 3 : 0);
+    // 個人積分是兩次報名的積分加總
+    const total = (name: string) =>
+      ranks.filter(([squad]) => lineage(squad) === name).reduce((sum, [, , points]) => sum + (points ?? 0), 0);
+    const rankings = (await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200)).body as { name: string; points: number }[];
+    expect(rankings.find((r) => r.name === 'A1')?.points ?? 0).toBe(total('紅隊'));
+    expect(rankings.find((r) => r.name === 'B1')?.points ?? 0).toBe(total('藍隊'));
   });
 });
