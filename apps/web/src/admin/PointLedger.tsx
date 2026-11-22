@@ -7,6 +7,7 @@ import { post } from '../lib/api';
 import { formatDateTime, formatPoints } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
+import { useStaff } from './staff';
 
 interface StaffPlayer {
   id: number;
@@ -186,7 +187,11 @@ function Adjust({ onDone }: { onDone: () => void }) {
               </label>
             </div>
             <p className="field-hint">正數補發，負數扣回。不能扣到 0 以下。</p>
-            <button type="submit" className="btn" disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}>
+            <button
+              type="submit"
+              className="btn"
+              disabled={save.pending || !Number.isInteger(Number(delta)) || Number(delta) === 0 || !reason.trim()}
+            >
               {Number(delta) < 0 ? '扣回點數' : '寫入調整'}
             </button>
             {save.error && <ErrorNote message={save.error} />}
@@ -213,6 +218,8 @@ function describe(r: StaffLedgerEntry) {
 }
 
 export function PointLedger() {
+  const { can } = useStaff();
+  const isAdmin = can('admin');
   const [draft, setDraft] = useState<Filter>({ q: '', source: '', from: '', to: '' });
   const [filter, setFilter] = useState<Filter>(draft);
   const [page, setPage] = useState(1);
@@ -234,7 +241,7 @@ export function PointLedger() {
     <>
       <p className="page-lede">所有點數的取得、兌換、退點與手動調整，依時間由新到舊。</p>
 
-      <Verify />
+      {isAdmin && <Verify />}
       <Adjust onDone={() => reset(filter)} />
 
       <section className="section" aria-labelledby="ledger-list">

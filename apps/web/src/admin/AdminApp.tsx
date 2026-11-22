@@ -22,7 +22,7 @@ import { Overview } from './Overview';
 import { PointLedger } from './PointLedger';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
-import { Shop, ShopAdminOnly, ShopIndex } from './Shop';
+import { Shop, ShopIndex } from './Shop';
 import { RefereeList } from './RefereeList';
 import { Scan } from './Scan';
 import { SeasonPoints } from './SeasonPoints';
@@ -324,7 +324,7 @@ export default function AdminApp() {
             <Route index element={<ShopIndex />} />
             <Route path="products" element={<Products />} />
             <Route path="redemptions" element={<Redemptions />} />
-            <Route path="ledger" element={<ShopAdminOnly><PointLedger /></ShopAdminOnly>} />
+            <Route path="ledger" element={<PointLedger />} />
           </Route>
           <Route path="redemptions" element={<Navigate to="/admin/shop/redemptions" replace />} />
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />

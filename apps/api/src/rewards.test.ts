@@ -716,7 +716,11 @@ describe('帳本稽核', () => {
     await p.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(401);
     await p.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(401);
     const desk = await staff('desk');
-    await desk.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(403);
+    await desk.post('/api/staff/points/verify').expect(403);
+    await db.insert(staffAccounts).values({ username: 'ref', displayName: '裁判', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false });
+    const ref = await staff('ref');
+    await ref.get('/api/staff/points/ledger').expect(403);
+    await ref.post('/api/staff/points/adjust').send({ userId: 1, delta: 100, reason: 'x' }).expect(403);
     await desk.post('/api/staff/missions').send({ kind: 'qr_scan', title: 'x', points: 1 }).expect(403);
     await desk.get('/api/staff/redemptions').expect(200);
   });
@@ -749,5 +753,28 @@ describe('帳本稽核', () => {
     await admin.post('/api/staff/points/adjust').send({ userId: me.body.id, delta: 3, reason: '補發' }).expect(201);
     const logs = await db.execute<{ action: string }>(sql`select action from audit_logs where action = 'points.adjust'`);
     expect(logs.rows).toHaveLength(1);
+  });
+});
+
+describe('工作人員發放點數', () => {
+  it('工作人員可以發放與扣回點數、看帳本；驗證帳本仍限管理員', async () => {
+    const desk = await staff('desk');
+    const admin = await staff('admin');
+    const player = await member('發點選手');
+    const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+
+    const granted = await desk.post('/api/staff/points/adjust').send({ userId, delta: 10, reason: '活動補發' }).expect(201);
+    expect(granted.body.balance).toBe(10);
+    expect(await balance(player)).toBe(10);
+
+    const ledger = await desk.get('/api/staff/points/ledger').query({ q: '發點選手' }).expect(200);
+    expect(ledger.body.items[0]).toMatchObject({ delta: 10, reason: '活動補發', staffName: '櫃台' });
+
+    await desk.post('/api/staff/points/adjust').send({ userId, delta: -3, reason: '扣回' }).expect(201);
+    expect(await balance(player)).toBe(7);
+    await desk.post('/api/staff/points/adjust').send({ userId, delta: -100, reason: '扣過頭' }).expect(400);
+    expect(await balance(player)).toBe(7);
+    await desk.post('/api/staff/points/verify').expect(403);
+    await admin.post('/api/staff/points/verify').expect(200);
   });
 });

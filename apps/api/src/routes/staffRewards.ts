@@ -357,7 +357,7 @@ staffRewardsRouter.post(
 staffRewardsRouter.get(
   '/points/ledger',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     const q = parse(
       z.object({
         q: z.string().trim().max(40).optional(),
@@ -392,7 +392,7 @@ staffRewardsRouter.post(
 staffRewardsRouter.post(
   '/points/adjust',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const body = parse(
       z.object({
         userId: z.number().int().positive(),
