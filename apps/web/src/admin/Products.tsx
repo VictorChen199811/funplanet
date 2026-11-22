@@ -182,8 +182,47 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   );
 }
 
+type ProductKind = 'all' | 'listed' | 'unlisted' | 'voucher' | 'decoration';
+
+const KIND_LABELS: Record<ProductKind, string> = {
+  all: '全部',
+  listed: '商城上架中',
+  unlisted: '商城未上架',
+  voucher: '只供發券',
+  decoration: '裝飾',
+};
+
+const isDecoration = (p: StaffProduct) => Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
+
+function matchesKind(p: StaffProduct, kind: ProductKind) {
+  switch (kind) {
+    case 'all':
+      return true;
+    case 'listed':
+      return !p.voucherOnly && p.active;
+    case 'unlisted':
+      return !p.voucherOnly && !p.active;
+    case 'voucher':
+      return p.voucherOnly;
+    case 'decoration':
+      return isDecoration(p);
+  }
+}
+
 export function Products() {
   const list = useResource<StaffProduct[]>('/staff/products');
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState<ProductKind>('all');
+  const [stock, setStock] = useState<'all' | 'low' | 'out'>('all');
+  const keyword = q.trim().toLowerCase();
+  const all = list.data ?? [];
+  const shown = all.filter(
+    (p) =>
+      (!keyword || p.name.toLowerCase().includes(keyword) || p.description.toLowerCase().includes(keyword)) &&
+      matchesKind(p, kind) &&
+      (stock === 'all' || (p.stock !== null && (stock === 'out' ? p.stock === 0 : p.stock <= 5))),
+  );
+  const filtering = keyword !== '' || kind !== 'all' || stock !== 'all';
   const [editing, setEditing] = useState<StaffProduct | 'new' | null>(null);
   const toggle = useAction((p: StaffProduct) => patch<StaffProduct>(`/staff/products/${p.id}`, { active: !p.active }));
 
@@ -194,6 +233,44 @@ export function Products() {
 
   return (
     <>
+      <form className={styles.filters} role="search" aria-label="查詢商品" onSubmit={(e) => e.preventDefault()}>
+        <label className="field" style={{ flex: '2 1 14rem' }}>
+          <span className="field-label">查詢商品</span>
+          <input className="input" type="search" value={q} placeholder="商品名稱或說明" onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field-label">類型</span>
+          <select className="select" value={kind} onChange={(e) => setKind(e.target.value as ProductKind)}>
+            {(Object.keys(KIND_LABELS) as ProductKind[]).map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">庫存</span>
+          <select className="select" value={stock} onChange={(e) => setStock(e.target.value as 'all' | 'low' | 'out')}>
+            <option value="all">全部</option>
+            <option value="low">剩 5 個以下</option>
+            <option value="out">已售完</option>
+          </select>
+        </label>
+        {filtering && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => {
+              setQ('');
+              setKind('all');
+              setStock('all');
+            }}
+          >
+            清除
+          </button>
+        )}
+      </form>
+
       <p className="page-lede">
         上架的商品會出現在選手的點數商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
         「只供發券」的商品不會出現在商城，用來管理在<Link to="/admin/shop/vouchers">兌換券</Link>發送的品項與庫存。
@@ -220,8 +297,13 @@ export function Products() {
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
       {toggle.error && <ErrorNote message={toggle.error} />}
       {list.data && list.data.length === 0 && <p className="muted section">還沒有商品。</p>}
-      {list.data && list.data.length > 0 && (
-        <div className="table-scroll table-stack section">
+      {list.data && list.data.length > 0 && filtering && (
+        <p className="muted section" role="status">
+          {shown.length === 0 ? '沒有符合條件的商品。' : `找到 ${shown.length} 項商品（共 ${all.length} 項）`}
+        </p>
+      )}
+      {list.data && shown.length > 0 && (
+        <div className={`table-scroll table-stack${filtering ? '' : ' section'}`}>
           <table className="table">
             <thead>
               <tr>
@@ -237,7 +319,7 @@ export function Products() {
               </tr>
             </thead>
             <tbody>
-              {list.data.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.id} className={p.active || p.voucherOnly ? undefined : styles.off}>
                   <td data-label="商品">
                     <span className={styles.productCell}>
