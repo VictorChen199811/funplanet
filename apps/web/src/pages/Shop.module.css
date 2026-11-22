@@ -1,7 +1,7 @@
 .wallet {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
   margin-bottom: var(--space-5);
@@ -31,6 +31,24 @@
   content: ' 點';
   font-size: var(--fs-md);
   font-weight: 400;
+}
+
+.walletActions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.voucherCount {
+  min-width: 1.5em;
+  margin-left: var(--space-2);
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #12182a;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
 }
 
 /* ---------- 商品 ---------- */

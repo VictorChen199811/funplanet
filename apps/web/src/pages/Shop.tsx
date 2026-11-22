@@ -267,9 +267,19 @@ export function ShopPage() {
                 <span className={styles.balanceLabel}>目前點數</span>
                 <span className={`${styles.balanceValue} num`}>{data.balance.toLocaleString('zh-TW')}</span>
               </p>
-              <Link to="/shop/claim" className="btn">
-                掃描 QR code 領點數
-              </Link>
+              <div className={styles.walletActions}>
+                <Link to="/shop/claim" className="btn">
+                  掃描 QR code 領點數
+                </Link>
+                <Link to="/vouchers" className="btn btn-outline">
+                  我的兌換券
+                  {pending.length > 0 && (
+                    <span className={`${styles.voucherCount} num`} aria-label={`${pending.length} 張待領取`}>
+                      {pending.length}
+                    </span>
+                  )}
+                </Link>
+              </div>
             </>
           ) : (
             <p>
@@ -285,22 +295,6 @@ export function ShopPage() {
         </p>
       )}
       {redeem.error && <ErrorNote message={redeem.error} />}
-
-      {pending.length > 0 && (
-        <section className="section" aria-labelledby="shop-pending">
-          <h2 id="shop-pending" className="section-title">
-            待領取
-          </h2>
-          <p>
-            你有 <span className="num">{pending.length}</span> 張兌換券還沒領取。
-          </p>
-          <p style={{ marginTop: 'var(--space-3)' }}>
-            <Link to="/vouchers" className="btn">
-              查看我的兌換券
-            </Link>
-          </p>
-        </section>
-      )}
 
       {data && (
         <section className="section" aria-labelledby="shop-products">
