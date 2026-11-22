@@ -1165,6 +1165,8 @@ export interface ShopProductView extends ShopProduct {
 
 export interface StaffProduct extends ShopProduct {
   active: boolean;
+  /** 只供後台發送兌換券，不會出現在點數商城 */
+  voucherOnly: boolean;
   sort: number;
   redeemed: number;
   pending: number;
@@ -1181,10 +1183,14 @@ export const REDEMPTION_STATUS_LABELS: Record<RedemptionStatus, string> = {
 
 export interface Redemption {
   id: number;
-  productId: number;
+  /** 早期後台發送的自訂品項兌換券沒有對應商品 */
+  productId: number | null;
   productName: string;
   cost: number;
   status: RedemptionStatus;
+  /** 後台發送（不扣點）的兌換券 */
+  issued: boolean;
+  issueNote: string | null;
   createdAt: string;
   fulfilledAt: string | null;
   cancelledAt: string | null;
@@ -1195,8 +1201,17 @@ export interface StaffRedemption extends Redemption {
   userId: number;
   memberNo: string;
   userName: string;
+  issuedByName: string | null;
   fulfilledByName: string | null;
   cancelledByName: string | null;
+}
+
+export interface IssueVoucherInput {
+  userId: number;
+  /** 實體商品：只供發券或商城的商品都可以 */
+  productId: number;
+  quantity: number;
+  note: string;
 }
 
 export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust'] as const;

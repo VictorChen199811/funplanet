@@ -12,14 +12,14 @@ type Outcome = { kind: 'ok'; result: StaffRedemption } | { kind: 'error'; messag
 
 const REPEAT_MS = 4000;
 
-function CancelButton({ redemption, onDone }: { redemption: StaffRedemption; onDone: () => void }) {
+export function CancelButton({ redemption, onDone }: { redemption: StaffRedemption; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const cancel = useAction(() => post<StaffRedemption>(`/staff/redemptions/${redemption.id}/cancel`, { reason }));
   if (!open) {
     return (
       <button type="button" className="btn-link" onClick={() => setOpen(true)}>
-        取消並退點
+        {redemption.issued ? '作廢' : '取消並退點'}
       </button>
     );
   }
@@ -31,7 +31,7 @@ function CancelButton({ redemption, onDone }: { redemption: StaffRedemption; onD
         if (await cancel.run()) onDone();
       }}
     >
-      <input className="input" value={reason} maxLength={200} required placeholder="取消原因" aria-label="取消原因" onChange={(e) => setReason(e.target.value)} />
+      <input className="input" value={reason} maxLength={200} required placeholder={redemption.issued ? '作廢原因' : '取消原因'} aria-label={redemption.issued ? '作廢原因' : '取消原因'} onChange={(e) => setReason(e.target.value)} />
       <button type="submit" className="btn btn-outline btn-small" disabled={cancel.pending || !reason.trim()}>
         確定取消
       </button>
@@ -76,7 +76,7 @@ export function Redemptions() {
 
   return (
     <>
-      <p className="page-lede">選手兌換時已經扣點。掃描選手在點數商城出示的領取碼，確認後交付商品。</p>
+      <p className="page-lede">選手兌換時已經扣點。掃描選手在「我的兌換券」出示的領取碼，確認後交付商品。</p>
 
       <div className={scan.result} aria-live="assertive">
         {outcome?.kind === 'ok' && (
@@ -94,7 +94,7 @@ export function Redemptions() {
             <span>{outcome.message}</span>
           </div>
         )}
-        {!outcome && <p className="muted">請選手打開「點數商城」，出示待領取的領取碼。</p>}
+        {!outcome && <p className="muted">請選手打開「我的兌換券」，出示待領取的領取碼。</p>}
       </div>
 
       <ScannerCamera onCode={submit} />
@@ -154,8 +154,14 @@ export function Redemptions() {
                       {r.userName} <span className="muted num">{r.memberNo}</span>
                     </td>
                     <td data-label="商品">{r.productName}</td>
-                    <td data-label="點數" className="num">
-                      {r.cost}
+                    <td data-label="點數" className={r.issued ? undefined : 'num'}>
+                      {r.issued ? (
+                        <span>
+                          發送<span className="muted">　{r.issuedByName}{r.issueNote ? `：${r.issueNote}` : ''}</span>
+                        </span>
+                      ) : (
+                        r.cost
+                      )}
                     </td>
                     <td data-label={status === 'pending' ? '操作' : '處理'}>
                       {r.status === 'pending' ? (

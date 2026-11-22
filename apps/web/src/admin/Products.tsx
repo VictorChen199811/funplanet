@@ -15,9 +15,10 @@ interface Draft {
   perUserLimit: string;
   sort: string;
   active: boolean;
+  voucherOnly: boolean;
 }
 
-const EMPTY: Draft = { decoration: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true };
+const EMPTY: Draft = { decoration: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true, voucherOnly: false };
 
 const toDraft = (p: StaffProduct): Draft => ({
   decoration: p.avatarFrameId ? `avatarFrameId:${p.avatarFrameId}` : p.customTitleId ? `customTitleId:${p.customTitleId}` : p.rankingBarId ? `rankingBarId:${p.rankingBarId}` : '',
@@ -28,6 +29,7 @@ const toDraft = (p: StaffProduct): Draft => ({
   perUserLimit: p.perUserLimit === null ? '' : String(p.perUserLimit),
   sort: String(p.sort),
   active: p.active,
+  voucherOnly: p.voucherOnly,
 });
 
 const optional = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -38,11 +40,12 @@ const payload = (d: Draft) => ({
   rankingBarId: d.decoration.startsWith('rankingBarId:') ? d.decoration.slice(13) : null,
   name: d.name,
   description: d.description,
-  cost: Number(d.cost),
+  cost: d.voucherOnly ? 0 : Number(d.cost),
   stock: optional(d.stock),
-  perUserLimit: optional(d.perUserLimit),
+  perUserLimit: d.voucherOnly ? null : optional(d.perUserLimit),
   sort: Number(d.sort) || 0,
-  active: d.active,
+  active: d.voucherOnly ? false : d.active,
+  voucherOnly: d.voucherOnly,
 });
 
 function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | null; onSaved: (p: StaffProduct) => void; onCancel: () => void }) {
@@ -74,7 +77,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
 
   return (
     <form className={styles.panel} onSubmit={submit}>
-      <h2 className="section-title">{editing ? `編輯「${editing.name}」` : '上架新商品'}</h2>
+      <h2 className="section-title">{editing ? `編輯「${editing.name}」` : '新增商品'}</h2>
       <div className="form-grid">
         <label className="field">
           <span className="field-label">商品類型</span>
@@ -83,6 +86,7 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
             setProductType(next);
             setFile(null);
             if (next === 'physical') set({ decoration: '', ...(editing && draft.decoration ? { active: false } : {}) });
+            else set({ voucherOnly: false });
           }}>
             <option value="physical">實體商品</option>
             <option value="decoration">裝飾</option>
@@ -92,6 +96,18 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
             <span className="field-hint">改為實體商品並儲存，會移除裝飾兌換綁定並下架商品。</span>
           )}
         </label>
+        {productType === 'physical' && (
+          <label className="field">
+            <span className="field-label">用途</span>
+            <select className="input" value={draft.voucherOnly ? 'voucher' : 'shop'} onChange={(e) => set({ voucherOnly: e.target.value === 'voucher' })}>
+              <option value="shop">點數商城兌換</option>
+              <option value="voucher">只供發券</option>
+            </select>
+            <span className="field-hint">
+              {draft.voucherOnly ? '不會出現在點數商城，只能在「兌換券」發送給選手，發送時扣庫存。' : '上架後選手可以用點數兌換，也可以在「兌換券」發送。'}
+            </span>
+          </label>
+        )}
         {productType === 'decoration' && (
           <div className="field">
             <label className="field-label" htmlFor="product-decoration">兌換裝飾</label>
@@ -113,19 +129,23 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
           <span className="field-label">商品名稱</span>
           <input className="input" value={draft.name} maxLength={40} required onChange={(e) => set({ name: e.target.value })} />
         </label>
-        <label className="field">
-          <span className="field-label">所需點數</span>
-          <input className="input num" type="number" min={1} value={draft.cost} required onChange={(e) => set({ cost: e.target.value })} />
-        </label>
+        {!draft.voucherOnly && (
+          <label className="field">
+            <span className="field-label">所需點數</span>
+            <input className="input num" type="number" min={1} value={draft.cost} required onChange={(e) => set({ cost: e.target.value })} />
+          </label>
+        )}
         <label className="field">
           <span className="field-label">庫存</span>
           <input className="input num" type="number" min={0} value={draft.stock} placeholder="不限量" onChange={(e) => set({ stock: e.target.value })} />
-          <span className="field-hint">兌換時自動扣，取消時補回。留空表示不限量。</span>
+          <span className="field-hint">{draft.voucherOnly ? '發券時自動扣，作廢時補回。' : '兌換或發券時自動扣，取消時補回。'}留空表示不限量。</span>
         </label>
-        <label className="field">
-          <span className="field-label">每人上限</span>
-          <input className="input num" type="number" min={1} value={draft.perUserLimit} placeholder="不限" onChange={(e) => set({ perUserLimit: e.target.value })} />
-        </label>
+        {!draft.voucherOnly && (
+          <label className="field">
+            <span className="field-label">每人上限</span>
+            <input className="input num" type="number" min={1} value={draft.perUserLimit} placeholder="不限" onChange={(e) => set({ perUserLimit: e.target.value })} />
+          </label>
+        )}
         <label className="field">
           <span className="field-label">排序</span>
           <input className="input num" type="number" value={draft.sort} onChange={(e) => set({ sort: e.target.value })} />
@@ -143,10 +163,12 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
         <span className="field-label">說明</span>
         <textarea className="textarea" value={draft.description} maxLength={500} onChange={(e) => set({ description: e.target.value })} />
       </label>
-      <label className="check" style={{ marginTop: 'var(--space-4)' }}>
-        <input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.target.checked })} />
-        上架（選手看得到、可以兌換）
-      </label>
+      {!draft.voucherOnly && (
+        <label className="check" style={{ marginTop: 'var(--space-4)' }}>
+          <input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.target.checked })} />
+          上架（選手看得到、可以兌換）
+        </label>
+      )}
       <div className="cluster" style={{ marginTop: 'var(--space-4)' }}>
         <button type="submit" className="btn" disabled={save.pending || !decorationReady}>
           {editing ? '儲存' : '新增商品'}
@@ -160,8 +182,47 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
   );
 }
 
+type ProductKind = 'all' | 'listed' | 'unlisted' | 'voucher' | 'decoration';
+
+const KIND_LABELS: Record<ProductKind, string> = {
+  all: '全部',
+  listed: '商城上架中',
+  unlisted: '商城未上架',
+  voucher: '只供發券',
+  decoration: '裝飾',
+};
+
+const isDecoration = (p: StaffProduct) => Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
+
+function matchesKind(p: StaffProduct, kind: ProductKind) {
+  switch (kind) {
+    case 'all':
+      return true;
+    case 'listed':
+      return !p.voucherOnly && p.active;
+    case 'unlisted':
+      return !p.voucherOnly && !p.active;
+    case 'voucher':
+      return p.voucherOnly;
+    case 'decoration':
+      return isDecoration(p);
+  }
+}
+
 export function Products() {
   const list = useResource<StaffProduct[]>('/staff/products');
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState<ProductKind>('all');
+  const [stock, setStock] = useState<'all' | 'low' | 'out'>('all');
+  const keyword = q.trim().toLowerCase();
+  const all = list.data ?? [];
+  const shown = all.filter(
+    (p) =>
+      (!keyword || p.name.toLowerCase().includes(keyword) || p.description.toLowerCase().includes(keyword)) &&
+      matchesKind(p, kind) &&
+      (stock === 'all' || (p.stock !== null && (stock === 'out' ? p.stock === 0 : p.stock <= 5))),
+  );
+  const filtering = keyword !== '' || kind !== 'all' || stock !== 'all';
   const [editing, setEditing] = useState<StaffProduct | 'new' | null>(null);
   const toggle = useAction((p: StaffProduct) => patch<StaffProduct>(`/staff/products/${p.id}`, { active: !p.active }));
 
@@ -172,13 +233,52 @@ export function Products() {
 
   return (
     <>
+      <form className={styles.filters} role="search" aria-label="查詢商品" onSubmit={(e) => e.preventDefault()}>
+        <label className="field" style={{ flex: '2 1 14rem' }}>
+          <span className="field-label">查詢商品</span>
+          <input className="input" type="search" value={q} placeholder="商品名稱或說明" onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field-label">類型</span>
+          <select className="select" value={kind} onChange={(e) => setKind(e.target.value as ProductKind)}>
+            {(Object.keys(KIND_LABELS) as ProductKind[]).map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">庫存</span>
+          <select className="select" value={stock} onChange={(e) => setStock(e.target.value as 'all' | 'low' | 'out')}>
+            <option value="all">全部</option>
+            <option value="low">剩 5 個以下</option>
+            <option value="out">已售完</option>
+          </select>
+        </label>
+        {filtering && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => {
+              setQ('');
+              setKind('all');
+              setStock('all');
+            }}
+          >
+            清除
+          </button>
+        )}
+      </form>
+
       <p className="page-lede">
         上架的商品會出現在選手的點數商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
+        「只供發券」的商品不會出現在商城，用來管理在<Link to="/admin/shop/vouchers">兌換券</Link>發送的品項與庫存。
       </p>
 
       {editing === null && (
         <button type="button" className="btn" onClick={() => setEditing('new')}>
-          上架新商品
+          新增商品
         </button>
       )}
       {editing !== null && (
@@ -197,8 +297,13 @@ export function Products() {
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
       {toggle.error && <ErrorNote message={toggle.error} />}
       {list.data && list.data.length === 0 && <p className="muted section">還沒有商品。</p>}
-      {list.data && list.data.length > 0 && (
-        <div className="table-scroll table-stack section">
+      {list.data && list.data.length > 0 && filtering && (
+        <p className="muted section" role="status">
+          {shown.length === 0 ? '沒有符合條件的商品。' : `找到 ${shown.length} 項商品（共 ${all.length} 項）`}
+        </p>
+      )}
+      {list.data && shown.length > 0 && (
+        <div className={`table-scroll table-stack${filtering ? '' : ' section'}`}>
           <table className="table">
             <thead>
               <tr>
@@ -206,7 +311,7 @@ export function Products() {
                 <th scope="col">點數</th>
                 <th scope="col">庫存</th>
                 <th scope="col">每人上限</th>
-                <th scope="col">已兌換</th>
+                <th scope="col">已兌換／發送</th>
                 <th scope="col">狀態</th>
                 <th scope="col">
                   <span className="visually-hidden">操作</span>
@@ -214,8 +319,8 @@ export function Products() {
               </tr>
             </thead>
             <tbody>
-              {list.data.map((p) => (
-                <tr key={p.id} className={p.active ? undefined : styles.off}>
+              {shown.map((p) => (
+                <tr key={p.id} className={p.active || p.voucherOnly ? undefined : styles.off}>
                   <td data-label="商品">
                     <span className={styles.productCell}>
                       {p.imageUrl ? <img className={styles.thumb} src={p.imageUrl} alt="" /> : <span className={styles.thumb} aria-hidden="true" />}
@@ -223,35 +328,37 @@ export function Products() {
                     </span>
                   </td>
                   <td data-label="點數" className="num">
-                    {p.cost}
+                    {p.voucherOnly ? '—' : p.cost}
                   </td>
                   <td data-label="庫存" className="num">
                     {p.stock ?? '不限'}
                   </td>
                   <td data-label="每人上限" className="num">
-                    {p.perUserLimit ?? '不限'}
+                    {p.voucherOnly ? '—' : (p.perUserLimit ?? '不限')}
                   </td>
-                  <td data-label="已兌換" className="num">
+                  <td data-label="已兌換／發送" className="num">
                     {p.redeemed}
                     {p.pending > 0 && <span className="muted">（待領 {p.pending}）</span>}
                   </td>
-                  <td data-label="狀態">{p.active ? '上架中' : '未上架'}</td>
+                  <td data-label="狀態">{p.voucherOnly ? '只供發券' : p.active ? '上架中' : '未上架'}</td>
                   <td>
                     <div className={styles.rowActions}>
                       <button type="button" className="btn-link" onClick={() => setEditing(p)}>
                         編輯
                       </button>
-                      <button
-                        type="button"
-                        className={p.active ? 'btn-link btn-link-danger' : 'btn-link'}
-                        disabled={toggle.pending}
-                        onClick={async () => {
-                          const next = await toggle.run(p);
-                          if (next) replace(next);
-                        }}
-                      >
-                        {p.active ? '下架' : '上架'}
-                      </button>
+                      {!p.voucherOnly && (
+                        <button
+                          type="button"
+                          className={p.active ? 'btn-link btn-link-danger' : 'btn-link'}
+                          disabled={toggle.pending}
+                          onClick={async () => {
+                            const next = await toggle.run(p);
+                            if (next) replace(next);
+                          }}
+                        >
+                          {p.active ? '下架' : '上架'}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -10,6 +10,7 @@ import {
 } from '@funplanet/shared';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -63,12 +64,14 @@ function ProductCard({
   balance,
   signedIn,
   busy,
+  error,
   onRedeem,
 }: {
   product: ShopProductView;
   balance: number;
   signedIn: boolean;
   busy: boolean;
+  error: string | null;
   onRedeem: (id: number) => Promise<boolean>;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -105,25 +108,6 @@ function ProductCard({
             <button type="button" className="btn btn-small" disabled>
               {reason}
             </button>
-          ) : confirming ? (
-            <span className={styles.confirm}>
-              <span>
-                用 <span className="num">{product.cost}</span> 點兌換？
-              </span>
-              <button
-                type="button"
-                className="btn btn-small"
-                disabled={busy}
-                onClick={async () => {
-                  if (await onRedeem(product.id)) setConfirming(false);
-                }}
-              >
-                確定兌換
-              </button>
-              <button type="button" className="btn-link" disabled={busy} onClick={() => setConfirming(false)}>
-                取消
-              </button>
-            </span>
           ) : (
             <button type="button" className="btn btn-small" onClick={() => setConfirming(true)}>
               兌換
@@ -131,6 +115,35 @@ function ProductCard({
           )}
         </div>
       </div>
+      <FormDialog open={confirming} title="確認兌換" onClose={() => !busy && setConfirming(false)}>
+        <form
+          className="stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (await onRedeem(product.id)) setConfirming(false);
+          }}
+        >
+          <p>
+            要用 <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點兌換「{product.name}」嗎？
+          </p>
+          <p className="muted">
+            兌換後剩 <span className="num">{(balance - product.cost).toLocaleString('zh-TW')}</span> 點。
+            {decoration ? '裝飾會立即套用。' : '請持領取碼至櫃台領取。'}
+          </p>
+          <p className={styles.irreversible} role="note">
+            兌換送出後無法取消，點數也不會退回。
+          </p>
+          {error && <ErrorNote message={error} />}
+          <div className="cluster">
+            <button type="submit" className="btn" disabled={busy} data-autofocus="">
+              {busy ? '兌換中…' : '確定兌換'}
+            </button>
+            <button type="button" className="btn btn-outline" disabled={busy} onClick={() => setConfirming(false)}>
+              再想想
+            </button>
+          </div>
+        </form>
+      </FormDialog>
       <dialog ref={previewRef} className={styles.viewer} aria-label={`商品預覽：${product.name}`} onClick={(event) => {
         if (event.target === event.currentTarget) {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -146,39 +159,6 @@ function ProductCard({
           <form method="dialog" className={styles.viewerBar}><button type="submit" className="btn btn-small">關閉預覽</button></form>
         </div>
       </dialog>
-    </li>
-  );
-}
-
-function PendingTicket({ redemption, busy, onCancel }: { redemption: Redemption; busy: boolean; onCancel: (id: number) => void }) {
-  const [confirming, setConfirming] = useState(false);
-  return (
-    <li className={styles.ticket}>
-      <img className={styles.ticketQr} src={`/api/members/redemptions/${redemption.id}/qr`} alt={`「${redemption.productName}」的領取碼`} />
-      <div className={styles.ticketBody}>
-        <h3 className={styles.ticketName}>{redemption.productName}</h3>
-        <p className="muted">
-          <span className="num">{redemption.cost}</span> 點　{formatDateTime(redemption.createdAt)} 兌換
-        </p>
-        <p>到櫃台出示這個領取碼，工作人員掃描後交付商品。</p>
-        <div className={styles.ticketActions}>
-          {confirming ? (
-            <>
-              <span>取消後點數會退回。</span>
-              <button type="button" className="btn btn-outline btn-small" disabled={busy} onClick={() => onCancel(redemption.id)}>
-                確定取消
-              </button>
-              <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
-                不要取消
-              </button>
-            </>
-          ) : (
-            <button type="button" className="btn-link" onClick={() => setConfirming(true)}>
-              取消兌換
-            </button>
-          )}
-        </div>
-      </div>
     </li>
   );
 }
@@ -238,7 +218,6 @@ export function ShopPage() {
   const { member, memberLoading, reloadMember } = useApp();
   const shop = useResource<ShopOverview>(`/members/shop${member ? `?u=${member.id}` : ''}`);
   const redeem = useAction((productId: number) => post<Redemption>('/members/shop/redeem', { productId }));
-  const cancel = useAction((id: number) => post<Redemption>(`/members/redemptions/${id}/cancel`));
   const [notice, setNotice] = useState<string | null>(null);
   const [ledgerKey, setLedgerKey] = useState(0);
   const [productFilter, setProductFilter] = useState<ProductFilter>('all');
@@ -263,18 +242,10 @@ export function ShopPage() {
     setNotice(null);
     const r = await redeem.run(productId);
     if (!r) return false;
-    setNotice(r.status === 'fulfilled' ? `已兌換「${r.productName}」，裝飾已立即套用。` : `已兌換「${r.productName}」。請到櫃台出示下方的領取碼。`);
+    setNotice(r.status === 'fulfilled' ? `已兌換「${r.productName}」，裝飾已立即套用。` : `已兌換「${r.productName}」。領取碼放在「我的兌換券」，請到櫃台出示。`);
     await refresh();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return true;
-  };
-
-  const onCancel = async (id: number) => {
-    setNotice(null);
-    const r = await cancel.run(id);
-    if (!r) return;
-    setNotice(`已取消「${r.productName}」，退回 ${r.cost} 點。`);
-    await refresh();
   };
 
   const pending = data?.redemptions.filter((r) => r.status === 'pending') ?? [];
@@ -313,18 +284,21 @@ export function ShopPage() {
           {notice}
         </p>
       )}
-      {(redeem.error || cancel.error) && <ErrorNote message={(redeem.error ?? cancel.error)!} />}
+      {redeem.error && <ErrorNote message={redeem.error} />}
 
       {pending.length > 0 && (
         <section className="section" aria-labelledby="shop-pending">
           <h2 id="shop-pending" className="section-title">
             待領取
           </h2>
-          <ul className={styles.tickets}>
-            {pending.map((r) => (
-              <PendingTicket key={r.id} redemption={r} busy={cancel.pending} onCancel={onCancel} />
-            ))}
-          </ul>
+          <p>
+            你有 <span className="num">{pending.length}</span> 張兌換券還沒領取。
+          </p>
+          <p style={{ marginTop: 'var(--space-3)' }}>
+            <Link to="/vouchers" className="btn">
+              查看我的兌換券
+            </Link>
+          </p>
         </section>
       )}
 
@@ -362,7 +336,7 @@ export function ShopPage() {
             ) : (
               <ul className={styles.products}>
                 {visibleProducts.map((p) => (
-                  <ProductCard key={p.id} product={p} balance={data.balance} signedIn={signedIn} busy={redeem.pending} onRedeem={onRedeem} />
+                  <ProductCard key={p.id} product={p} balance={data.balance} signedIn={signedIn} busy={redeem.pending} error={redeem.error} onRedeem={onRedeem} />
                 ))}
               </ul>
             )}
@@ -400,7 +374,7 @@ export function ShopPage() {
                   <span className={styles.ledgerSource}>{REDEMPTION_STATUS_LABELS[r.status]}</span>
                   {r.productName}
                 </span>
-                <span className="num">{r.cost} 點</span>
+                <span className="num">{r.issued ? '工作人員發送' : `${r.cost} 點`}</span>
                 <span className={`muted ${styles.ledgerWhen}`}>
                   {formatDateTime(r.fulfilledAt ?? r.cancelledAt ?? r.createdAt)}
                   {r.status === 'cancelled' && r.cancelReason ? `　${r.cancelReason}` : ''}

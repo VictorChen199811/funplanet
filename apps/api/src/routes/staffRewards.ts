@@ -16,6 +16,7 @@ import { badRequest, handle, idParam, parse } from '../http.js';
 import {
   adjustPoints,
   cancelRedemption,
+  issueVouchers,
   createMission,
   createMissionCodes,
   createProduct,
@@ -258,10 +259,11 @@ const productSchema = z.object({
 
   name: z.string().trim().min(1, '請填寫商品名稱').max(40, '商品名稱最多 40 字'),
   description: z.string().trim().max(500, '說明最多 500 字').default(''),
-  cost: z.number().int().min(1, '所需點數至少 1').max(1000000),
+  cost: z.number().int().min(0, '所需點數不能是負數').max(1000000),
   stock: z.number().int().min(0, '庫存不能是負數').max(100000).nullable().default(null),
   perUserLimit: z.number().int().min(1, '每人上限至少 1').max(1000).nullable().default(null),
   active: z.boolean().default(false),
+  voucherOnly: z.boolean().default(false),
   sort: z.number().int().min(-1000).max(1000).default(0),
 });
 
@@ -341,6 +343,32 @@ staffRewardsRouter.post(
   }),
 );
 
+staffRewardsRouter.get(
+  '/vouchers',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    const q = parse(z.object({ status: z.enum(REDEMPTION_STATUSES).optional(), q: z.string().trim().max(40).optional() }), req.query);
+    res.json(await listStaffRedemptions({ status: q.status, q: q.q || undefined, issued: true, newestFirst: true, limit: 200 }));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/redemptions/issue',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        productId: z.number({ required_error: '請選擇商品' }).int().positive(),
+        quantity: z.number().int().min(1).max(20).default(1),
+        note: z.string().trim().min(1, '請填寫發送原因').max(200),
+      }),
+      req.body,
+    );
+    res.status(201).json(await issueVouchers(staff.id, body));
+  }),
+);
+
 staffRewardsRouter.post(
   '/redemptions/:id/cancel',
   handle(async (req, res) => {
@@ -357,7 +385,7 @@ staffRewardsRouter.post(
 staffRewardsRouter.get(
   '/points/ledger',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     const q = parse(
       z.object({
         q: z.string().trim().max(40).optional(),
@@ -392,7 +420,7 @@ staffRewardsRouter.post(
 staffRewardsRouter.post(
   '/points/adjust',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireStaff(req, 'staff');
     const body = parse(
       z.object({
         userId: z.number().int().positive(),

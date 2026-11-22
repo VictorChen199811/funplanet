@@ -22,7 +22,7 @@ import { createChild, household } from '../services/household.js';
 import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRebuySquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
-import { cancelRedemption, claimQrMission, memberLedger, memberRedemption, redeem, shopOverview } from '../services/rewards.js';
+import { claimQrMission, memberLedger, memberRedemption, memberVouchers, redeem, shopOverview } from '../services/rewards.js';
 import { setTeamFrame } from '../services/teamFrames.js';
 import { equipTitle } from '../services/titles.js';
 
@@ -397,11 +397,11 @@ membersRouter.post(
   }),
 );
 
-membersRouter.post(
-  '/redemptions/:id/cancel',
+membersRouter.get(
+  '/vouchers',
   handle(async (req, res) => {
     const member = requireMember(req);
-    res.json(await cancelRedemption(idParam(req), { userId: member.id }));
+    res.json(await memberVouchers(member.id));
   }),
 );
 
