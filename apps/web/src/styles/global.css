@@ -338,6 +338,8 @@ button:disabled {
 
 .field {
   display: grid;
+  /* 同一列旁邊的欄位比較高（例如說明換行）時，不把多出的高度分給標籤和輸入框 */
+  align-content: start;
   gap: var(--space-1);
 }
 
