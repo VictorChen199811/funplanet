@@ -21,6 +21,7 @@ import { Missions } from './Missions';
 import { Overview } from './Overview';
 import { IssuedVouchers } from './IssuedVouchers';
 import { PointLedger } from './PointLedger';
+import { ProductCategories } from './ProductCategories';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
 import { Shop, ShopIndex } from './Shop';
@@ -324,6 +325,7 @@ export default function AdminApp() {
           <Route path="shop" element={<Guard role="staff"><Shop /></Guard>}>
             <Route index element={<ShopIndex />} />
             <Route path="products" element={<Products />} />
+            <Route path="categories" element={<ProductCategories />} />
             <Route path="redemptions" element={<Redemptions />} />
             <Route path="vouchers" element={<IssuedVouchers />} />
             <Route path="ledger" element={<PointLedger />} />

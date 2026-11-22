@@ -351,6 +351,13 @@
       "when": 1794250000000,
       "tag": "0049_voucher_only_products",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794260000000,
+      "tag": "0050_product_categories",
+      "breakpoints": true
     }
   ]
 }

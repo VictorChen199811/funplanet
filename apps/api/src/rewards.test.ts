@@ -6,11 +6,13 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword, missionCode, redemptionCode, singleUseMissionCode } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, pointLedger, staffAccounts, users, venues } from './db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, pointLedger, productCategories, staffAccounts, users, venues } from './db/schema.js';
 import { resetClaimFailures } from './routes/members.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
+/** 每個測試都有一個預設分類，上架商品時使用 */
+let categoryId: number;
 
 beforeAll(async () => {
   await runMigrations(db);
@@ -23,13 +25,14 @@ afterAll(async () => {
 beforeEach(async () => {
   resetClaimFailures();
   await db.execute(
-    sql`truncate site_notice, point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate site_notice, point_ledger, redemptions, products, product_categories, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
     { username: 'admin', displayName: '站長', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
     { username: 'desk', displayName: '櫃台', role: 'staff', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
   ]);
+  categoryId = (await db.insert(productCategories).values({ name: '周邊' }).returning())[0]!.id;
 });
 
 async function member(name: string) {
@@ -63,7 +66,7 @@ async function qrMission(admin: Agent, values: Record<string, unknown> = {}) {
 async function product(admin: Agent, values: Record<string, unknown> = {}) {
   const res = await admin
     .post('/api/staff/products')
-    .send({ name: '貼紙', cost: 5, active: true, ...values })
+    .send({ name: '貼紙', cost: 5, active: true, categoryId, ...values })
     .expect(201);
   return res.body.id as number;
 }
@@ -738,7 +741,7 @@ describe('帳本稽核', () => {
     await ref.post('/api/staff/products').send({ name: 'x', cost: 1 }).expect(403);
 
     const desk = await staff('desk');
-    const created = await desk.post('/api/staff/products').send({ name: '飲料券', description: '現場兌換', cost: 8, stock: 12, active: true }).expect(201);
+    const created = await desk.post('/api/staff/products').send({ name: '飲料券', description: '現場兌換', cost: 8, stock: 12, active: true, categoryId }).expect(201);
     expect(created.body).toMatchObject({ name: '飲料券', cost: 8, stock: 12, active: true });
     const updated = await desk.patch(`/api/staff/products/${created.body.id}`).send({ active: false, cost: 6 }).expect(200);
     expect(updated.body).toMatchObject({ active: false, cost: 6 });
@@ -754,6 +757,129 @@ describe('帳本稽核', () => {
     await admin.post('/api/staff/points/adjust').send({ userId: me.body.id, delta: 3, reason: '補發' }).expect(201);
     const logs = await db.execute<{ action: string }>(sql`select action from audit_logs where action = 'points.adjust'`);
     expect(logs.rows).toHaveLength(1);
+  });
+});
+
+describe('商品分類', () => {
+  type Category = { id: number; name: string; sort: number; enabled: boolean; products: number; listed: number };
+
+  it('工作人員可以新增、修改、停用與刪除分類，名稱不能重複，操作都寫入稽核紀錄', async () => {
+    await db.insert(staffAccounts).values({ username: 'ref', displayName: '裁判', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false });
+    const ref = await staff('ref');
+    await ref.get('/api/staff/product-categories').expect(403);
+    await ref.post('/api/staff/product-categories').send({ name: '零食' }).expect(403);
+    const p = await member('阿光');
+    await p.post('/api/staff/product-categories').send({ name: '零食' }).expect(401);
+
+    const desk = await staff('desk');
+    const created = await desk.post('/api/staff/product-categories').send({ name: ' 零食 ', sort: 5 }).expect(201);
+    expect(created.body).toMatchObject({ name: '零食', sort: 5, enabled: true, products: 0, listed: 0 });
+    const id = created.body.id as number;
+    await desk.post('/api/staff/product-categories').send({ name: '' }).expect(400);
+    await desk.post('/api/staff/product-categories').send({ name: '周邊' }).expect(409);
+    await desk.post('/api/staff/product-categories').send({ name: 'ABC' }).expect(201);
+    await desk.post('/api/staff/product-categories').send({ name: 'abc' }).expect(409);
+
+    const renamed = await desk.patch(`/api/staff/product-categories/${id}`).send({ name: '飲料零食' }).expect(200);
+    expect(renamed.body).toMatchObject({ id, name: '飲料零食', sort: 5, enabled: true });
+    await desk.patch(`/api/staff/product-categories/${id}`).send({ name: '周邊' }).expect(409);
+    await desk.patch('/api/staff/product-categories/9999').send({ name: 'x' }).expect(404);
+    const disabled = await desk.patch(`/api/staff/product-categories/${id}`).send({ enabled: false }).expect(200);
+    expect(disabled.body).toMatchObject({ name: '飲料零食', enabled: false });
+
+    // 有商品使用的分類不能刪除，商品改到其他分類後才能刪
+    const productId = await product(desk, { categoryId });
+    const list = (await desk.get('/api/staff/product-categories').expect(200)).body as Category[];
+    expect(list.find((c) => c.id === categoryId)).toMatchObject({ products: 1, listed: 1 });
+    expect(list.at(-1)).toMatchObject({ id, enabled: false });
+    const blocked = await desk.delete(`/api/staff/product-categories/${categoryId}`).expect(409);
+    expect(blocked.body.error).toContain('還有 1 個商品');
+    await desk.delete(`/api/staff/product-categories/${id}`).expect(204);
+    await desk.delete(`/api/staff/product-categories/${id}`).expect(404);
+    const other = (await desk.post('/api/staff/product-categories').send({ name: '其他' }).expect(201)).body.id as number;
+    await desk.patch(`/api/staff/products/${productId}`).send({ categoryId: other }).expect(200);
+    await desk.delete(`/api/staff/product-categories/${categoryId}`).expect(204);
+
+    const logs = await db.execute<{ action: string; entity_id: string; summary: string }>(
+      sql`select action, entity_id, summary from audit_logs where entity_type = 'product-category' order by id`,
+    );
+    expect(logs.rows.map((r) => r.action)).toEqual([
+      'product-category.create',
+      'product-category.create',
+      'product-category.update',
+      'product-category.update',
+      'product-category.delete',
+      'product-category.create',
+      'product-category.delete',
+    ]);
+    expect(logs.rows.map((r) => r.summary)).toContain('商品分類「零食」改名為「飲料零食」');
+    expect(logs.rows.map((r) => r.summary)).toContain('停用商品分類「飲料零食」');
+
+    // 稽核報表的「商品」分類包含分類操作
+    const admin = await staff('admin');
+    const report = await admin.get('/api/staff/audit-logs?category=product').expect(200);
+    expect(report.body.items.some((r: { action: string; category: string }) => r.action === 'product-category.delete' && r.category === 'product')).toBe(true);
+  });
+
+  it('沒有分類的商品不能上架：可以先存成未上架，設定分類後才能上架', async () => {
+    const desk = await staff('desk');
+    const player = await member('阿光');
+
+    const noCategory = await desk.post('/api/staff/products').send({ name: '徽章', cost: 3, active: true }).expect(400);
+    expect(noCategory.body.error).toBe('上架前請先選擇商品分類');
+    const draft = await desk.post('/api/staff/products').send({ name: '徽章', cost: 3 }).expect(201);
+    expect(draft.body).toMatchObject({ active: false, categoryId: null, categoryName: null });
+    expect((await desk.patch(`/api/staff/products/${draft.body.id}`).send({ active: true }).expect(400)).body.error).toBe('上架前請先選擇商品分類');
+    await desk.post('/api/staff/products').send({ name: '徽章', cost: 3, active: true, categoryId: 9999 }).expect(400);
+    const listed = await desk.patch(`/api/staff/products/${draft.body.id}`).send({ active: true, categoryId }).expect(200);
+    expect(listed.body).toMatchObject({ active: true, categoryId, categoryName: '周邊', categoryEnabled: true });
+    // 上架中的商品不能把分類拿掉；下架後才可以
+    await desk.patch(`/api/staff/products/${draft.body.id}`).send({ categoryId: null }).expect(400);
+    await desk.patch(`/api/staff/products/${draft.body.id}`).send({ active: false, categoryId: null }).expect(200);
+
+    // 只供發券的商品不會上架，可以沒有分類
+    await desk.post('/api/staff/products').send({ name: '飲料', cost: 0, voucherOnly: true }).expect(201);
+
+    // 資料庫也擋下沒有分類卻上架的商品
+    const [legacy] = await db.insert(products).values({ name: '舊商品', cost: 2 }).returning();
+    await expect(db.update(products).set({ active: true }).where(eq(products.id, legacy!.id))).rejects.toThrow();
+    const staffList = (await desk.get('/api/staff/products').expect(200)).body as { id: number; active: boolean; categoryId: number | null }[];
+    expect(staffList.find((x) => x.id === legacy!.id)).toMatchObject({ active: false, categoryId: null });
+    expect((await player.get('/api/members/shop').expect(200)).body.products).toHaveLength(0);
+  });
+
+  it('商城依分類排序列出有上架商品的分類；停用分類的商品不會出現也不能兌換，停用的分類不能選', async () => {
+    const admin = await staff('admin');
+    const player = await member('阿光');
+    const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post('/api/staff/points/adjust').send({ userId, delta: 50, reason: '測試' }).expect(201);
+    const snacks = (await admin.post('/api/staff/product-categories').send({ name: '零食', sort: -1 }).expect(201)).body.id as number;
+    await admin.post('/api/staff/product-categories').send({ name: '空分類' }).expect(201);
+    const sticker = await product(admin);
+    const candy = await product(admin, { name: '糖果', categoryId: snacks });
+
+    let shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.categories).toEqual([
+      { id: snacks, name: '零食', sort: -1 },
+      { id: categoryId, name: '周邊', sort: 0 },
+    ]);
+    expect(shop.products.find((x: { id: number }) => x.id === candy)).toMatchObject({ categoryId: snacks, categoryName: '零食' });
+
+    await admin.patch(`/api/staff/product-categories/${snacks}`).send({ enabled: false }).expect(200);
+    shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop.categories.map((c: { id: number }) => c.id)).toEqual([categoryId]);
+    expect(shop.products.map((x: { id: number }) => x.id)).toEqual([sticker]);
+    await player.post('/api/members/shop/redeem').send({ productId: candy }).expect(400);
+    const staffCandy = (await admin.get('/api/staff/products').expect(200)).body.find((x: { id: number }) => x.id === candy);
+    expect(staffCandy).toMatchObject({ active: true, categoryEnabled: false });
+
+    // 停用的分類不能再選給商品；修改其他欄位不受影響
+    await admin.patch(`/api/staff/products/${candy}`).send({ cost: 4 }).expect(200);
+    expect((await admin.patch(`/api/staff/products/${sticker}`).send({ categoryId: snacks }).expect(400)).body.error).toBe('分類「零食」已停用，請選擇其他分類');
+    await admin.post('/api/staff/products').send({ name: '餅乾', cost: 1, categoryId: snacks }).expect(400);
+
+    await admin.patch(`/api/staff/product-categories/${snacks}`).send({ enabled: true }).expect(200);
+    await player.post('/api/members/shop/redeem').send({ productId: candy }).expect(201);
   });
 });
 
@@ -796,7 +922,7 @@ describe('兌換券', () => {
 
     // 改回商城商品要填點數
     await desk.patch(`/api/staff/products/${created.body.id}`).send({ voucherOnly: false }).expect(400);
-    const back = await desk.patch(`/api/staff/products/${created.body.id}`).send({ voucherOnly: false, cost: 6, active: true }).expect(200);
+    const back = await desk.patch(`/api/staff/products/${created.body.id}`).send({ voucherOnly: false, cost: 6, active: true, categoryId }).expect(200);
     expect(back.body).toMatchObject({ voucherOnly: false, active: true, cost: 6 });
     await desk.post('/api/staff/products').send({ name: '一般商品', cost: 0 }).expect(400);
 

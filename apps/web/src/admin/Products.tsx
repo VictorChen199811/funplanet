@@ -1,4 +1,4 @@
-import type { AvatarFrameConfig, CustomTitleConfig, RankingBarConfig, StaffProduct } from '@funplanet/shared';
+import type { AvatarFrameConfig, CustomTitleConfig, RankingBarConfig, StaffProduct, StaffProductCategory } from '@funplanet/shared';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -8,6 +8,7 @@ import styles from './rewards.module.css';
 
 interface Draft {
   decoration: string;
+  categoryId: string;
   name: string;
   description: string;
   cost: string;
@@ -18,10 +19,11 @@ interface Draft {
   voucherOnly: boolean;
 }
 
-const EMPTY: Draft = { decoration: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true, voucherOnly: false };
+const EMPTY: Draft = { decoration: '', categoryId: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true, voucherOnly: false };
 
 const toDraft = (p: StaffProduct): Draft => ({
   decoration: p.avatarFrameId ? `avatarFrameId:${p.avatarFrameId}` : p.customTitleId ? `customTitleId:${p.customTitleId}` : p.rankingBarId ? `rankingBarId:${p.rankingBarId}` : '',
+  categoryId: p.categoryId === null ? '' : String(p.categoryId),
   name: p.name,
   description: p.description,
   cost: String(p.cost),
@@ -38,6 +40,7 @@ const payload = (d: Draft) => ({
   avatarFrameId: d.decoration.startsWith('avatarFrameId:') ? d.decoration.slice(14) : null,
   customTitleId: d.decoration.startsWith('customTitleId:') ? d.decoration.slice(14) : null,
   rankingBarId: d.decoration.startsWith('rankingBarId:') ? d.decoration.slice(13) : null,
+  categoryId: d.categoryId === '' ? null : Number(d.categoryId),
   name: d.name,
   description: d.description,
   cost: d.voucherOnly ? 0 : Number(d.cost),
@@ -48,7 +51,17 @@ const payload = (d: Draft) => ({
   voucherOnly: d.voucherOnly,
 });
 
-function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | null; onSaved: (p: StaffProduct) => void; onCancel: () => void }) {
+function ProductForm({
+  editing,
+  categories,
+  onSaved,
+  onCancel,
+}: {
+  editing: StaffProduct | null;
+  categories: StaffProductCategory[] | null;
+  onSaved: (p: StaffProduct) => void;
+  onCancel: () => void;
+}) {
   const decorations = useResource<{ frames: AvatarFrameConfig[]; titles: CustomTitleConfig[]; bars: RankingBarConfig[] }>('/staff/product-decorations');
   const choices = [
     ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
@@ -125,6 +138,36 @@ function ProductForm({ editing, onSaved, onCancel }: { editing: StaffProduct | n
             {selectedDecoration?.staticUrl && <img src={selectedDecoration.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
           </div>
         )}
+        <div className="field">
+          <label className="field-label" htmlFor="product-category">
+            分類{draft.voucherOnly ? '（選填）' : ''}
+          </label>
+          <select
+            id="product-category"
+            className="input"
+            value={draft.categoryId}
+            required={!draft.voucherOnly}
+            disabled={categories === null}
+            onChange={(e) => set({ categoryId: e.target.value })}
+          >
+            <option value="">{draft.voucherOnly ? '不設定分類' : '請選擇分類'}</option>
+            {(categories ?? [])
+              .filter((c) => c.enabled || String(c.id) === draft.categoryId)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.enabled ? '' : '（已停用）'}
+                </option>
+              ))}
+          </select>
+          {categories !== null && !categories.some((c) => c.enabled) ? (
+            <span className="field-hint">
+              還沒有可用的分類，請先到<Link to="/admin/shop/categories">分類</Link>新增。
+            </span>
+          ) : (
+            <span className="field-hint">{draft.voucherOnly ? '只供發券的商品不會上架，可以不設定分類。' : '商品必須設定分類才能儲存與上架，選手在商城依分類篩選。'}</span>
+          )}
+        </div>
         <label className="field">
           <span className="field-label">商品名稱</span>
           <input className="input" value={draft.name} maxLength={40} required onChange={(e) => set({ name: e.target.value })} />
@@ -194,6 +237,12 @@ const KIND_LABELS: Record<ProductKind, string> = {
 
 const isDecoration = (p: StaffProduct) => Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
 
+function statusLabel(p: StaffProduct) {
+  if (p.voucherOnly) return '只供發券';
+  if (!p.active) return p.categoryId === null ? '未上架（未設定分類）' : '未上架';
+  return p.categoryEnabled ? '上架中' : '上架中（分類已停用，商城看不到）';
+}
+
 function matchesKind(p: StaffProduct, kind: ProductKind) {
   switch (kind) {
     case 'all':
@@ -211,7 +260,9 @@ function matchesKind(p: StaffProduct, kind: ProductKind) {
 
 export function Products() {
   const list = useResource<StaffProduct[]>('/staff/products');
+  const categories = useResource<StaffProductCategory[]>('/staff/product-categories');
   const [q, setQ] = useState('');
+  const [category, setCategory] = useState<string>('all');
   const [kind, setKind] = useState<ProductKind>('all');
   const [stock, setStock] = useState<'all' | 'low' | 'out'>('all');
   const keyword = q.trim().toLowerCase();
@@ -220,9 +271,10 @@ export function Products() {
     (p) =>
       (!keyword || p.name.toLowerCase().includes(keyword) || p.description.toLowerCase().includes(keyword)) &&
       matchesKind(p, kind) &&
+      (category === 'all' || (category === 'none' ? p.categoryId === null : String(p.categoryId) === category)) &&
       (stock === 'all' || (p.stock !== null && (stock === 'out' ? p.stock === 0 : p.stock <= 5))),
   );
-  const filtering = keyword !== '' || kind !== 'all' || stock !== 'all';
+  const filtering = keyword !== '' || kind !== 'all' || category !== 'all' || stock !== 'all';
   const [editing, setEditing] = useState<StaffProduct | 'new' | null>(null);
   const toggle = useAction((p: StaffProduct) => patch<StaffProduct>(`/staff/products/${p.id}`, { active: !p.active }));
 
@@ -249,6 +301,19 @@ export function Products() {
           </select>
         </label>
         <label className="field">
+          <span className="field-label">分類</span>
+          <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="all">全部</option>
+            {(categories.data ?? []).map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.name}
+                {c.enabled ? '' : '（已停用）'}
+              </option>
+            ))}
+            <option value="none">未設定分類</option>
+          </select>
+        </label>
+        <label className="field">
           <span className="field-label">庫存</span>
           <select className="select" value={stock} onChange={(e) => setStock(e.target.value as 'all' | 'low' | 'out')}>
             <option value="all">全部</option>
@@ -263,6 +328,7 @@ export function Products() {
             onClick={() => {
               setQ('');
               setKind('all');
+              setCategory('all');
               setStock('all');
             }}
           >
@@ -285,9 +351,11 @@ export function Products() {
         <ProductForm
           key={editing === 'new' ? 'new' : editing.id}
           editing={editing === 'new' ? null : editing}
+          categories={categories.data ?? (categories.error ? [] : null)}
           onSaved={(p) => {
             replace(p);
             setEditing(null);
+            void categories.reload();
           }}
           onCancel={() => setEditing(null)}
         />
@@ -308,6 +376,7 @@ export function Products() {
             <thead>
               <tr>
                 <th scope="col">商品</th>
+                <th scope="col">分類</th>
                 <th scope="col">點數</th>
                 <th scope="col">庫存</th>
                 <th scope="col">每人上限</th>
@@ -327,6 +396,7 @@ export function Products() {
                       <strong>{p.name}</strong>
                     </span>
                   </td>
+                  <td data-label="分類">{p.categoryName ?? <span className="muted">未設定</span>}</td>
                   <td data-label="點數" className="num">
                     {p.voucherOnly ? '—' : p.cost}
                   </td>
@@ -340,20 +410,28 @@ export function Products() {
                     {p.redeemed}
                     {p.pending > 0 && <span className="muted">（待領 {p.pending}）</span>}
                   </td>
-                  <td data-label="狀態">{p.voucherOnly ? '只供發券' : p.active ? '上架中' : '未上架'}</td>
+                  <td data-label="狀態">{statusLabel(p)}</td>
                   <td>
                     <div className={styles.rowActions}>
                       <button type="button" className="btn-link" onClick={() => setEditing(p)}>
                         編輯
                       </button>
-                      {!p.voucherOnly && (
+                      {!p.voucherOnly && !p.active && p.categoryId === null && (
+                        <button type="button" className="btn-link" onClick={() => setEditing(p)}>
+                          設定分類後上架
+                        </button>
+                      )}
+                      {!p.voucherOnly && (p.active || p.categoryId !== null) && (
                         <button
                           type="button"
                           className={p.active ? 'btn-link btn-link-danger' : 'btn-link'}
                           disabled={toggle.pending}
                           onClick={async () => {
                             const next = await toggle.run(p);
-                            if (next) replace(next);
+                            if (next) {
+                              replace(next);
+                              void categories.reload();
+                            }
                           }}
                         >
                           {p.active ? '下架' : '上架'}

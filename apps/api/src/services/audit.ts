@@ -52,7 +52,7 @@ function categoryWhere(category: AuditCategory): SQL {
     case 'mission':
       return like(auditLogs.action, 'mission.%');
     case 'product':
-      return like(auditLogs.action, 'product.%');
+      return or(like(auditLogs.action, 'product.%'), like(auditLogs.action, 'product-category.%'))!;
     case 'redemption':
       return like(auditLogs.action, 'redemption.%');
     case 'appearance':
