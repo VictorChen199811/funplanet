@@ -42,6 +42,22 @@ export function seedOrder(size: number): number[] {
   return order;
 }
 
+/**
+ * 買命分半區的籤位：上半區給第一條命，下半區給第二條命以後並承接輪空。
+ * 種子號碼的位置固定，人數多一位時只會把一個輪空位補上（和標準排位一樣，中途補報照常可用）：
+ * 種子 1..H/2 在上半區、H/2+1..H 在下半區（這兩段遇到輪空時拿輪空，所以輪空先落在下半區），
+ * H+1..3H/2 補滿上半區，3H/2+1..2H 補滿下半區。H 是半區大小。
+ * 人數少於籤表的 3/4 時，下半區每場都已輪空，剩下的輪空只能放在上半區。
+ */
+export function halvesOrder(size: number): number[] {
+  if (size < 4) return seedOrder(size);
+  const h = size / 2;
+  const local = seedOrder(h);
+  const top = local.map((j) => (j <= h / 2 ? j : h / 2 + j));
+  const bottom = local.map((j) => (j <= h / 2 ? h / 2 + j : h + j));
+  return [...top, ...bottom];
+}
+
 /** 某場的勝方或敗方 */
 export interface Feed {
   from: string;
@@ -79,11 +95,11 @@ export function classificationDepth(options: { thirdPlaceMatch: boolean; placing
  * 單淘汰的完整結構。主籤表第 r 輪的敗者從第 size/2^r + 1 名起並列；
  * 起始名次在 depth 以內的組別再打一輪，勝方與敗方各自成組往下分，直到名次確定。
  */
-export function eliminationLayout(players: number, depth: number): EliminationLayout {
+export function eliminationLayout(players: number, depth: number, lifeHalves = false): EliminationLayout {
   if (players < 2) throw new Error('至少需要 2 位選手才能產生賽程');
   const size = bracketSize(players);
   const rounds = Math.log2(size);
-  const order = seedOrder(size);
+  const order = lifeHalves ? halvesOrder(size) : seedOrder(size);
   const matches: LayoutMatch[] = [];
   const placements: PlacementRule[] = [];
 
@@ -158,6 +174,8 @@ export interface SingleEliminationOptions {
   rng?: Rng;
   /** 報名屬於哪位選手；買命的同一人有多筆報名 */
   owners?: ReadonlyMap<number, number>;
+  /** 買命分半區：第一條命集中在上半區，第二條命以後與輪空在下半區（需搭配 owners） */
+  lifeHalves?: boolean;
 }
 
 /** 每人的第一條命排在前面，第二條命接在所有第一條命之後，依此類推；同一層維持原本順序 */
@@ -173,13 +191,96 @@ export function spreadLives(seeds: readonly number[], owner: (id: number) => num
     .map((s) => s.id);
 }
 
-/** 首輪若同一人的兩條命碰頭，和其他場的下半籤對調；真的換不開時（例如只剩自己）保持原樣 */
-export function separateFirstRound(seeds: number[], layout: EliminationLayout, owner: (id: number) => number): void {
-  const pairs = layout.matches.filter((m) => m.seeds && m.seeds[1] !== null).map((m) => [m.seeds![0] - 1, m.seeds![1]! - 1] as const);
+/** 分半區時上半區有幾個籤位：盡量讓輪空都落在下半區，但下半區每場至少要有一位選手 */
+export function topHalfCount(players: number): number {
+  const size = bracketSize(players);
+  if (size < 4) return 1;
+  return Math.min(size / 2, players - size / 4);
+}
+
+/**
+ * 依種子號碼排好的報名，分成四種籤位：
+ * - 輪空一律先給第二條命以後（報名早的先），給完才輪到第一條命；下半區的輪空先發，下半區排滿才用上半區的。
+ * - 要打首輪的上半區籤位給第一條命，放不下時沒買命的選手（最晚的先）移到下半區，讓買命的人兩條命分在兩邊；
+ *   第一條命不夠時，由最早的第二條命以後補滿。
+ * - 其餘放進下半區。
+ */
+export function splitLives(seeds: readonly number[], owner: (id: number) => number): number[] {
+  const players = seeds.length;
+  const size = bracketSize(players);
+  const lives = new Map<number, number>();
+  for (const id of seeds) lives.set(owner(id), (lives.get(owner(id)) ?? 0) + 1);
+  // 第幾條命看報名先後（id 小的先報），不受隨機抽籤影響
+  const tier = new Map<number, number>();
+  const byOwner = new Map<number, number[]>();
+  for (const id of seeds) byOwner.set(owner(id), [...(byOwner.get(owner(id)) ?? []), id]);
+  for (const list of byOwner.values()) [...list].sort((a, b) => a - b).forEach((id, i) => tier.set(id, i));
+  const ordered = seeds
+    .map((id, index) => ({ id, index }))
+    .sort((a, b) => tier.get(a.id)! - tier.get(b.id)! || a.index - b.index)
+    .map((s) => s.id);
+  const firsts = ordered.filter((id) => tier.get(id) === 0);
+  const repeats = ordered.filter((id) => tier.get(id)! > 0);
+
+  // 每個種子號碼是哪一種籤位
+  type Seat = 'topBye' | 'top' | 'bottomBye' | 'bottom';
+  const seatOf = new Map<number, Seat>();
+  const order = halvesOrder(size);
+  for (let p = 0; p < size; p += 2) {
+    const top = p < size / 2;
+    const [a, b] = [order[p]!, order[p + 1]!];
+    if (a <= players) seatOf.set(a, b <= players ? (top ? 'top' : 'bottom') : top ? 'topBye' : 'bottomBye');
+    if (b <= players) seatOf.set(b, top ? 'top' : 'bottom');
+  }
+  const seats = (kind: Seat) => [...seatOf.values()].filter((k) => k === kind).length;
+
+  const byes = seats('bottomBye') + seats('topBye');
+  const receivers = [...repeats, ...firsts].slice(0, byes);
+  const taken = new Set(receivers);
+  const restFirsts = firsts.filter((id) => !taken.has(id));
+  const topCandidates = [
+    ...restFirsts.filter((id) => lives.get(owner(id))! > 1),
+    ...restFirsts.filter((id) => lives.get(owner(id)) === 1),
+    ...repeats.filter((id) => !taken.has(id)),
+  ];
+  const topPlaying = topCandidates.slice(0, seats('top'));
+  for (const id of topPlaying) taken.add(id);
+  // 下半區輪空先放第二條命，再放沒買命的；買命的人第一條命的輪空盡量留在上半區，和自己的第二條命分開
+  const bySide = [
+    ...receivers.filter((id) => tier.get(id)! > 0),
+    ...receivers.filter((id) => tier.get(id) === 0 && lives.get(owner(id)) === 1),
+    ...receivers.filter((id) => tier.get(id) === 0 && lives.get(owner(id))! > 1),
+  ];
+  const groups: Record<Seat, number[]> = {
+    bottomBye: bySide.slice(0, seats('bottomBye')),
+    topBye: bySide.slice(seats('bottomBye')),
+    top: topPlaying,
+    bottom: ordered.filter((id) => !taken.has(id)),
+  };
+  const next: Record<Seat, number> = { bottomBye: 0, topBye: 0, top: 0, bottom: 0 };
+  const out: number[] = [];
+  for (let seed = 1; seed <= players; seed++) {
+    const kind = seatOf.get(seed)!;
+    out.push(groups[kind][next[kind]++]!);
+  }
+  return out;
+}
+
+/**
+ * 首輪若同一人的兩條命碰頭，和其他場的下半籤對調；真的換不開時（例如只剩自己）保持原樣。
+ * sameHalf 時只和同一半區的場次對調，維持分半區的安排。
+ */
+export function separateFirstRound(seeds: number[], layout: EliminationLayout, owner: (id: number) => number, sameHalf = false): void {
+  const quarter = bracketSize(seeds.length) / 4;
+  const firstRound = layout.matches.filter((m) => m.seeds && m.seeds[1] !== null);
+  const pairs = firstRound.map((m) => [m.seeds![0] - 1, m.seeds![1]! - 1] as const);
+  const half = firstRound.map((m) => (sameHalf && m.slot >= quarter ? 1 : 0));
   const clash = (a: number, b: number) => owner(seeds[a]!) === owner(seeds[b]!);
-  for (const [a, b] of pairs) {
+  for (const [i, [a, b]] of pairs.entries()) {
     if (!clash(a, b)) continue;
-    const swap = pairs.find(([c, d]) => d !== b && owner(seeds[d]!) !== owner(seeds[a]!) && owner(seeds[b]!) !== owner(seeds[c]!));
+    const swap = pairs.find(
+      ([c, d], j) => d !== b && half[j] === half[i] && owner(seeds[d]!) !== owner(seeds[a]!) && owner(seeds[b]!) !== owner(seeds[c]!),
+    );
     if (!swap) continue;
     const d = swap[1];
     [seeds[b], seeds[d]] = [seeds[d]!, seeds[b]!];
@@ -192,12 +293,13 @@ export function separateFirstRound(seeds: number[], layout: EliminationLayout, o
  */
 export function singleEliminationPlan(entryIds: readonly number[], options: SingleEliminationOptions): PlannedMatch[] {
   let seeds = options.seeding === 'random' ? shuffle(entryIds, options.rng) : [...entryIds];
-  const layout = eliminationLayout(seeds.length, options.depth);
+  const lifeHalves = Boolean(options.lifeHalves && options.owners);
+  const layout = eliminationLayout(seeds.length, options.depth, lifeHalves);
   if (options.owners) {
     const owners = options.owners;
     const owner = (id: number) => owners.get(id) ?? -id;
-    seeds = spreadLives(seeds, owner);
-    separateFirstRound(seeds, layout, owner);
+    seeds = lifeHalves ? splitLives(seeds, owner) : spreadLives(seeds, owner);
+    separateFirstRound(seeds, layout, owner, lifeHalves);
   }
   const matches: PlannedMatch[] = layout.matches.map((m) => {
     const player1 = m.seeds ? seeds[m.seeds[0] - 1]! : null;
@@ -325,11 +427,11 @@ const feedsOf = (m: LayoutMatch) => JSON.stringify(m.seeds ?? m.feeds);
  * 單淘汰中途加入一位選手：開賽後籤表是依人數排的，多一人時只有「第 N+1 號種子」的首輪輪空位能補，
  * 原本輪空的選手改和新選手打。籤表已滿，或補位會改動到已開打的場次時不能補。
  */
-export function planLateEntry(results: readonly LateEntryMatch[], depth: number): LateEntryPlan {
+export function planLateEntry(results: readonly LateEntryMatch[], depth: number, lifeHalves = false): LateEntryPlan {
   const players = eliminationEntrants(results).length;
   if (players < 2 || bracketSize(players + 1) !== bracketSize(players)) return { ok: false, reason: 'full' };
-  const before = eliminationLayout(players, depth);
-  const after = eliminationLayout(players + 1, depth);
+  const before = eliminationLayout(players, depth, lifeHalves);
+  const after = eliminationLayout(players + 1, depth, lifeHalves);
   const target = after.matches.find((m) => m.seeds && m.seeds[1] === players + 1)!;
   const byKey = new Map(results.map((m) => [matchKey(m), m] as const));
   const current = byKey.get(matchKey(target));

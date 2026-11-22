@@ -7,6 +7,8 @@ export interface PlacementOptions {
   thirdPlaceMatch: boolean;
   placings: number | null;
   classifyTo?: number | null;
+  /** 主籤表是買命分半區排的 */
+  lifeHalves?: boolean;
 }
 
 export interface PlacementInput {
@@ -31,7 +33,7 @@ export function finalPlacements(input: PlacementInput): Map<number, number> {
   if (input.format === 'heats') {
     ranks = heatPlacements(input.heats ?? []);
   } else if (isEliminationFormat(input.format)) {
-    ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth), input.main);
+    ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth, input.options.lifeHalves), input.main);
   } else {
     const standings = computeStandings(input.participants, input.main, { useBuchholz: input.format === 'swiss' });
     const qualified = eliminationEntrants(input.playoff);
