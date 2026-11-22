@@ -55,12 +55,12 @@ function formatRule(e: EventDetail): string {
       : club ? '隊員的名次積分只計入所屬戰隊積分，不計入個人積分。'
       : '只記名次，不計積分。';
     const buyBack =
-      o.maxEntries > 1 ? `開放買命：每隊最多報名 ${o.maxEntries} 次，隊伍滿員後由隊長整隊再報名，每位隊員各付一次報名費，組成新的一隊各占一個籤位，首輪不會抽到自己隊，每次報名的積分都會加總。` : '';
+      o.maxEntries > 1 ? `開放買命：每隊最多報名 ${o.maxEntries} 次，隊伍滿員後由隊長整隊再報名，每位隊員各付一次報名費，組成新的一隊各占一個籤位。有隊伍再報名時，籤表分成上下半區：每隊第一次報名集中在上半區，再報名的隊伍在下半區；輪空先給再報名的隊伍，首輪不會抽到自己隊，每次報名的積分都會加總。` : '';
     return `團體賽，每隊 ${o.teamSize ?? DEFAULT_TEAM_SIZE} 人，報名後在這頁自己建隊或用隊伍代碼加入，也可以請工作人員現場分隊；隊伍之間打單淘汰，${placingRule(e)}。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，隊伍先得 ${o.pointsToWin} 分獲勝；一輪打完都沒達到，重新排出場順序繼續比賽。${points}${buyBack}${cut}`;
   }
   if (e.format === 'single_elimination') {
     const buyBack =
-      o.maxEntries > 1 ? `開放買命：每人最多報名 ${o.maxEntries} 次，每次報名各占一個籤位、各付一次報名費，首輪不會抽到自己，每條命的積分都會加總。` : '';
+      o.maxEntries > 1 ? `開放買命：每人最多報名 ${o.maxEntries} 次，每次報名各占一個籤位、各付一次報名費。有人買命時，籤表分成上下半區：第一條命集中在上半區，第二條命以後在下半區；輪空先給第二條命以後，首輪不會抽到自己，每條命的積分都會加總。` : '';
     return `單淘汰，${win}，${placingRule(e)}。首輪${o.seeding === 'random' ? '隨機配對' : '依報名順序配對'}。${buyBack}${cut}`;
   }
   const playoff = o.playoffSize ? `打完後依戰績取前 ${o.playoffSize} 名進行單淘汰決賽圈，${placingRule(e)}。` : '';

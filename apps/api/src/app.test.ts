@@ -493,6 +493,16 @@ describe('名次與決賽圈', () => {
     for (const m of (board.body.matches as MatchView[]).filter((x) => x.bracket === 'main' && x.round === 1 && !x.isBye)) {
       expect(owner.get(m.player1!.entryId)).not.toBe(owner.get(m.player2!.entryId));
     }
+    // 有人買命：開賽時鎖定分半區，A 在上半區，A #2 在下半區
+    const [started] = await db.select().from(events).where(eq(events.id, eventId));
+    expect(started!.formatOptions.lifeHalves).toBe(true);
+    const entryOf = (name: string) => (detail.body.entries as { id: number; name: string }[]).find((e) => e.name === name)!.id;
+    const inSlot = (slot: number) => {
+      const m = (board.body.matches as MatchView[]).find((x) => x.bracket === 'main' && x.round === 1 && x.slot === slot)!;
+      return [m.player1?.entryId, m.player2?.entryId];
+    };
+    expect(inSlot(0)).toContain(entryOf('A'));
+    expect(inSlot(1)).toContain(entryOf('A #2'));
 
     await playAll(eventId, admin);
     await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);

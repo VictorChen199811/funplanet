@@ -305,6 +305,8 @@ export interface FormatOptions {
   maxEntries: number;
   /** 開賽時鎖定：這場至少要分出前幾名（取 4 與獎項數較大者），淘汰賽依此加打季軍賽與排位賽 */
   classifyTo?: number | null;
+  /** 開賽時鎖定：有人買第二條命時，籤表分半區，第一條命集中在上半區、第二條命以後在下半區，輪空先給第二條命以後 */
+  lifeHalves?: boolean;
   /** 分組晉級：每組最多幾人 */
   heatSize?: number;
   /** 分組晉級：每組取前幾名進下一輪 */

@@ -37,6 +37,7 @@ import {
   type EventBoard,
   type LateEntryStatus,
   type FinishType,
+  type FormatOptions,
   type MatchDetail,
   type MatchPlayer,
   type MatchStage,
@@ -128,6 +129,11 @@ function eliminationInserts(eventId: number, stage: MatchStage, planned: Planned
 
 const BEFORE_START: EventRow['state'][] = ['registration', 'check_in'];
 
+/** 上場名單裡有人（或有隊）不只一條命 */
+function hasRepeatLife(participants: readonly number[], owners: ReadonlyMap<number, number>): boolean {
+  return new Set(participants.map((id) => owners.get(id) ?? -id)).size < participants.length;
+}
+
 /** 開賽：決定名單、未報到記未到、產生賽程 */
 export async function startEvent(eventId: number) {
   await db.transaction(async (tx) => {
@@ -141,19 +147,26 @@ export async function startEvent(eventId: number) {
     if (plan.noShows.length) await tx.update(entries).set({ status: 'no_show' }).where(inArray(entries.id, plan.noShows));
     if (plan.promoted.length) await tx.update(entries).set({ status: 'confirmed' }).where(inArray(entries.id, plan.promoted));
 
-    const opts = { ...event.formatOptions, classifyTo: rankedPlaces(event.prizes) };
+    const opts: FormatOptions = { ...event.formatOptions, classifyTo: rankedPlaces(event.prizes) };
+    delete opts.lifeHalves;
     let inserts: NewMatch[] = [];
     if (event.format === 'heats') {
       await createHeats(tx, event, plan.participants);
     } else if (event.format === 'team') {
       const { anchors, owners } = await lockSquadsForStart(tx, event, plan.participants);
-      inserts = eliminationInserts(eventId, 'main', singleEliminationPlan(anchors, { seeding: opts.seeding, depth: classificationDepth(opts), owners }));
-    } else if (event.format === 'single_elimination') {
-      const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
+      if (hasRepeatLife(anchors, owners)) opts.lifeHalves = true;
       inserts = eliminationInserts(
         eventId,
         'main',
-        singleEliminationPlan(plan.participants, { seeding: opts.seeding, depth: classificationDepth(opts), owners }),
+        singleEliminationPlan(anchors, { seeding: opts.seeding, depth: classificationDepth(opts), owners, lifeHalves: opts.lifeHalves }),
+      );
+    } else if (event.format === 'single_elimination') {
+      const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
+      if (hasRepeatLife(plan.participants, owners)) opts.lifeHalves = true;
+      inserts = eliminationInserts(
+        eventId,
+        'main',
+        singleEliminationPlan(plan.participants, { seeding: opts.seeding, depth: classificationDepth(opts), owners, lifeHalves: opts.lifeHalves }),
       );
     } else if (event.format === 'swiss') {
       inserts = swissFirstRound(plan.participants, opts.seeding).map((p, slot) =>
@@ -204,8 +217,12 @@ function isElimination(event: EventRow, stage: MatchStage): boolean {
   return stage === 'playoff' || isEliminationFormat(event.format);
 }
 
+/** 買命分半區只用在主籤表，決賽圈照標準排位 */
+const lifeHalvesFor = (event: EventRow, stage: MatchStage) => stage === 'main' && Boolean(event.formatOptions.lifeHalves);
+
 function layoutFor(event: EventRow, stageRows: MatchRow[]) {
-  return eliminationLayout(eliminationEntrants(stageRows.map(toResult)).length, classificationDepth(event.formatOptions));
+  const stage = stageRows[0]?.stage ?? 'main';
+  return eliminationLayout(eliminationEntrants(stageRows.map(toResult)).length, classificationDepth(event.formatOptions), lifeHalvesFor(event, stage));
 }
 
 function toResult(m: MatchRow) {
@@ -717,6 +734,7 @@ export async function finishEvent(eventId: number) {
         thirdPlaceMatch: event.formatOptions.thirdPlaceMatch,
         placings: event.formatOptions.placings ?? null,
         classifyTo: event.formatOptions.classifyTo ?? null,
+        lifeHalves: lifeHalvesFor(event, 'main'),
       },
       participants,
       main: inStage(rows, 'main').map(toResult),
@@ -798,6 +816,7 @@ function lateEntryPlanFor(event: EventRow, rows: MatchRow[]) {
   return planLateEntry(
     inStage(rows, 'main').map((m) => ({ ...toResult(m), isBye: m.isBye, started: started(m) })),
     classificationDepth(event.formatOptions),
+    lifeHalvesFor(event, 'main'),
   );
 }
 
