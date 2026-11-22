@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe, DASHBOARD_PERIODS, canViewDashboard } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -34,6 +34,7 @@ import {
   assertSeatsFit,
 } from '../services/entries.js';
 import { assertEventDecoration } from '../services/eventDecorations.js';
+import { dashboard } from '../services/dashboard.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addLateEntry,
@@ -1691,5 +1692,16 @@ staffRouter.get(
       : [];
     const liveBy = new Map(live.map((l) => [l.eventId, l.count] as const));
     res.json({ date, events: list.map((e) => ({ ...e, liveMatches: liveBy.get(e.id) ?? 0 })) });
+  }),
+);
+
+staffRouter.get(
+  '/dashboard',
+  handle(async (req, res) => {
+    // 只開放站長本人的帳號，其他管理員也看不到
+    const staff = requireStaff(req, 'admin');
+    if (!canViewDashboard(staff)) throw forbidden('儀表板只開放 admin 帳號');
+    const q = parse(z.object({ period: z.enum(DASHBOARD_PERIODS).default('month') }), req.query);
+    res.json(await dashboard(q.period));
   }),
 );

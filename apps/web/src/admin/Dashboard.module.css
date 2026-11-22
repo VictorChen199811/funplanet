@@ -1,0 +1,120 @@
+.todos {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.todo {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--gold);
+  background: var(--gold-wash);
+}
+
+.todoHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.todoTitle {
+  font-weight: 700;
+}
+
+.todoNote {
+  margin-top: var(--space-1);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.todoList {
+  margin-top: var(--space-2);
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+.todoList li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.alert {
+  color: var(--live);
+  font-weight: 600;
+}
+
+.ledgerBad {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--live);
+  background: var(--wash);
+  color: var(--live);
+  font-weight: 600;
+}
+
+.statsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0 var(--space-5);
+}
+
+.statsHead :global(.tabs) {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border-bottom: 0;
+}
+
+.groupTitle {
+  margin: var(--space-5) 0 var(--space-2);
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  border-top: 1px solid var(--ink);
+}
+
+.stat {
+  border-bottom: 1px solid var(--line);
+}
+
+.statBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-3) var(--space-3) var(--space-3) 0;
+}
+
+.statLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.statLink:hover .statValue {
+  text-decoration: underline;
+}
+
+.statLabel {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
+.statValue {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.statNote {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
