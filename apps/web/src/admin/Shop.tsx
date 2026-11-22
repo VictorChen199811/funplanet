@@ -4,6 +4,7 @@ import { useStaff } from './staff';
 
 const TABS: { to: string; label: string; role: StaffRole }[] = [
   { to: 'products', label: '商品', role: 'staff' },
+  { to: 'categories', label: '分類', role: 'staff' },
   { to: 'redemptions', label: '兌換', role: 'staff' },
   { to: 'vouchers', label: '兌換券', role: 'staff' },
   { to: 'ledger', label: '點數', role: 'staff' },

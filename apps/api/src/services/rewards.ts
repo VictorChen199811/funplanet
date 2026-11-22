@@ -11,6 +11,8 @@ import type {
   MissionView,
   PointLedgerEntry,
   PointSource,
+  ProductCategory,
+  ProductCategoryInput,
   Redemption,
   RedemptionStatus,
   ShopOverview,
@@ -18,13 +20,14 @@ import type {
   StaffLedgerEntry,
   StaffMission,
   StaffProduct,
+  StaffProductCategory,
   StaffRedemption,
 } from '@funplanet/shared';
 import { and, asc, count, desc, eq, gte, getTableColumns, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, products, redemptions, staffAccounts, users } from '../db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { logoUrl } from './config.js';
@@ -32,6 +35,7 @@ import { createNotifications, sendPush, type NotificationInput } from './notify.
 
 type MissionRow = typeof missions.$inferSelect;
 type ProductRow = typeof products.$inferSelect;
+type CategoryRow = typeof productCategories.$inferSelect;
 type RedemptionRow = typeof redemptions.$inferSelect;
 type LedgerRow = typeof pointLedger.$inferSelect;
 
@@ -500,18 +504,24 @@ function productRows() {
   return db.select({
     ...getTableColumns(products),
     decorationImagePath: sql<string | null>`coalesce(${avatarFrames.animatedPath}, ${avatarFrames.staticPath}, ${customTitles.animatedPath}, ${customTitles.staticPath}, ${rankingBars.animatedPath}, ${rankingBars.staticPath})`,
+    categoryName: productCategories.name,
+    categorySort: productCategories.sort,
+    categoryEnabled: productCategories.enabled,
   }).from(products)
+    .leftJoin(productCategories, eq(products.categoryId, productCategories.id))
     .leftJoin(avatarFrames, eq(products.avatarFrameId, avatarFrames.id))
     .leftJoin(customTitles, eq(products.customTitleId, customTitles.id))
     .leftJoin(rankingBars, eq(products.rankingBarId, rankingBars.id));
 }
 
-function toShopProduct(p: ProductRow & { decorationImagePath?: string | null }): ShopProduct {
+function toShopProduct(p: ProductRow & { decorationImagePath?: string | null; categoryName?: string | null }): ShopProduct {
   return {
     avatarFrameId: p.avatarFrameId,
     customTitleId: p.customTitleId,
     rankingBarId: p.rankingBarId,
     id: p.id,
+    categoryId: p.categoryId,
+    categoryName: p.categoryName ?? null,
     name: p.name,
     description: p.description,
     imageUrl: logoUrl(p.avatarFrameId || p.customTitleId || p.rankingBarId ? p.decorationImagePath ?? null : p.imagePath),
@@ -533,6 +543,7 @@ export async function listStaffProducts(): Promise<StaffProduct[]> {
     return {
       ...toShopProduct(p),
       active: p.active,
+      categoryEnabled: p.categoryEnabled ?? false,
       voucherOnly: p.voucherOnly,
       sort: p.sort,
       redeemed: mine.reduce((sum, s) => sum + s.n, 0),
@@ -546,6 +557,8 @@ export interface ProductInput {
   customTitleId?: string | null;
   rankingBarId?: string | null;
 
+  /** 上架（商城商品）前必須設定 */
+  categoryId?: number | null;
   name: string;
   description: string;
   cost: number;
@@ -584,9 +597,22 @@ async function lockProductDecoration(tx: Tx, p: Pick<ProductInput, 'avatarFrameI
   }
 }
 
+/**
+ * 上架到商城的商品必須有分類；新選的分類或剛上架時，分類必須存在且啟用。
+ * 只供發券的商品不會上架，可以沒有分類。
+ */
+async function checkProductCategory(tx: Tx, p: Pick<ProductInput, 'active' | 'voucherOnly' | 'categoryId'>, recheck: boolean) {
+  if (p.active && !p.voucherOnly && p.categoryId == null) throw badRequest('上架前請先選擇商品分類');
+  if (p.categoryId == null || !recheck) return;
+  const [c] = await tx.select().from(productCategories).where(eq(productCategories.id, p.categoryId)).for('share');
+  if (!c) throw badRequest('找不到這個商品分類');
+  if (!c.enabled) throw badRequest(`分類「${c.name}」已停用，請選擇其他分類`);
+}
+
 export async function createProduct(staffId: number, input: ProductInput) {
   return db.transaction(async (tx) => {
     input = checkProductUse(input);
+    await checkProductCategory(tx, input, true);
     await lockProductDecoration(tx, input);
     const [row] = await tx.insert(products).values(input).returning();
     await writeAudit(tx, {
@@ -608,6 +634,8 @@ export async function updateProduct(staffId: number, id: number, input: Partial<
     if (before.voucherOnly && input.active === true && input.voucherOnly !== false) throw badRequest('只供發券的商品不會上架到商城');
     const merged = checkProductUse({ ...before, ...input });
     if (merged.voucherOnly) Object.assign(input, { active: false, cost: 0, perUserLimit: null });
+    const categoryChanged = input.categoryId !== undefined && input.categoryId !== before.categoryId;
+    await checkProductCategory(tx, merged, categoryChanged || (Boolean(merged.active) && !before.active));
     if (['avatarFrameId', 'customTitleId', 'rankingBarId'].some((key) => key in input) || input.active === true) await lockProductDecoration(tx, { ...before, ...input });
     const [row] = await tx
       .update(products)
@@ -624,6 +652,110 @@ export async function updateProduct(staffId: number, id: number, input: Partial<
       payload: { before: productAudit(before), after: productAudit(row!) },
     });
     return { before, after: row! };
+  });
+}
+
+/* ---------- 商品分類 ---------- */
+
+export async function listStaffProductCategories(): Promise<StaffProductCategory[]> {
+  const rows = await db
+    .select({
+      ...getTableColumns(productCategories),
+      products: sql<number>`count(${products.id})::int`,
+      listed: sql<number>`count(${products.id}) filter (where ${products.active})::int`,
+    })
+    .from(productCategories)
+    .leftJoin(products, eq(products.categoryId, productCategories.id))
+    .groupBy(productCategories.id)
+    .orderBy(desc(productCategories.enabled), asc(productCategories.sort), asc(productCategories.id));
+  return rows.map((c) => ({ id: c.id, name: c.name, sort: c.sort, enabled: c.enabled, products: c.products, listed: c.listed }));
+}
+
+const categoryAudit = (c: CategoryRow) => ({ id: c.id, name: c.name, sort: c.sort, enabled: c.enabled });
+
+function isUniqueViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === '23505' || e?.cause?.code === '23505';
+}
+
+async function checkCategoryName(tx: Tx, name: string, exceptId?: number) {
+  const [dup] = await tx
+    .select({ id: productCategories.id })
+    .from(productCategories)
+    .where(and(sql`lower(${productCategories.name}) = lower(${name})`, exceptId === undefined ? undefined : ne(productCategories.id, exceptId)));
+  if (dup) throw conflict(`已經有名為「${name}」的分類`);
+}
+
+export async function createProductCategory(staffId: number, input: ProductCategoryInput) {
+  return db
+    .transaction(async (tx) => {
+      await checkCategoryName(tx, input.name);
+      const [row] = await tx.insert(productCategories).values(input).returning();
+      await writeAudit(tx, {
+        staffId,
+        action: 'product-category.create',
+        entityType: 'product-category',
+        entityId: String(row!.id),
+        summary: `新增商品分類「${row!.name}」${row!.enabled ? '' : '（停用）'}`,
+        payload: categoryAudit(row!),
+      });
+      return row!;
+    })
+    .catch((err) => {
+      if (isUniqueViolation(err)) throw conflict(`已經有名為「${input.name}」的分類`);
+      throw err;
+    });
+}
+
+export async function updateProductCategory(staffId: number, id: number, input: Partial<ProductCategoryInput>) {
+  return db
+    .transaction(async (tx) => {
+      const [before] = await tx.select().from(productCategories).where(eq(productCategories.id, id)).for('update');
+      if (!before) throw notFound('找不到這個商品分類');
+      if (input.name !== undefined) await checkCategoryName(tx, input.name, id);
+      const [row] = await tx
+        .update(productCategories)
+        .set({ ...input, updatedAt: new Date() })
+        .where(eq(productCategories.id, id))
+        .returning();
+      const toggled = input.enabled !== undefined && input.enabled !== before.enabled;
+      const renamed = input.name !== undefined && input.name !== before.name;
+      await writeAudit(tx, {
+        staffId,
+        action: 'product-category.update',
+        entityType: 'product-category',
+        entityId: String(id),
+        summary: toggled
+          ? `${row!.enabled ? '啟用' : '停用'}商品分類「${row!.name}」`
+          : renamed
+            ? `商品分類「${before.name}」改名為「${row!.name}」`
+            : `修改商品分類「${row!.name}」`,
+        payload: { before: categoryAudit(before), after: categoryAudit(row!) },
+      });
+      return row!;
+    })
+    .catch((err) => {
+      if (isUniqueViolation(err)) throw conflict(`已經有名為「${input.name}」的分類`);
+      throw err;
+    });
+}
+
+/** 只能刪除沒有商品使用的分類；有商品的分類請先把商品改到其他分類，或改成停用 */
+export async function deleteProductCategory(staffId: number, id: number) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(productCategories).where(eq(productCategories.id, id)).for('update');
+    if (!before) throw notFound('找不到這個商品分類');
+    const [used] = await tx.select({ n: count() }).from(products).where(eq(products.categoryId, id));
+    if (used!.n > 0) throw conflict(`還有 ${used!.n} 個商品使用分類「${before.name}」，請先把商品改到其他分類，或改成停用`);
+    await tx.delete(productCategories).where(eq(productCategories.id, id));
+    await writeAudit(tx, {
+      staffId,
+      action: 'product-category.delete',
+      entityType: 'product-category',
+      entityId: String(id),
+      summary: `刪除商品分類「${before.name}」`,
+      payload: categoryAudit(before),
+    });
   });
 }
 
@@ -649,6 +781,8 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
   return db.transaction(async (tx) => {
     const [p] = await tx.select().from(products).where(eq(products.id, productId)).for('update');
     if (!p?.active) throw badRequest('這個商品目前沒有上架');
+    const [category] = p.categoryId === null ? [] : await tx.select({ enabled: productCategories.enabled }).from(productCategories).where(eq(productCategories.id, p.categoryId)).for('share');
+    if (!category?.enabled) throw badRequest('這個商品目前沒有上架');
     await lockProductDecoration(tx, p);
     const decoration = Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
     if (decoration) {
@@ -868,7 +1002,7 @@ export async function listStaffRedemptions(filter: {
 
 export async function shopOverview(userId: number | null): Promise<ShopOverview> {
   const [items, active, user, mine] = await Promise.all([
-    productRows().where(eq(products.active, true)).orderBy(asc(products.sort), asc(products.id)),
+    productRows().where(and(eq(products.active, true), eq(productCategories.enabled, true))).orderBy(asc(products.sort), asc(products.id)),
     Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan'), openMissions(db, 'qr_single_use'), openMissions(db, 'manual')]),
     userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
@@ -888,9 +1022,12 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
       .where(and(eq(pointLedger.userId, userId), inArray(pointLedger.refKey, [...keys.keys()])));
     for (const r of rows) done.add(keys.get(r.refKey)!);
   }
+  const categories = new Map<number, ProductCategory>();
+  for (const p of items) if (p.categoryId !== null && !categories.has(p.categoryId)) categories.set(p.categoryId, { id: p.categoryId, name: p.categoryName!, sort: p.categorySort! });
   return {
     signedIn: userId !== null,
     balance: user[0]?.balance ?? 0,
+    categories: [...categories.values()].sort((a, b) => a.sort - b.sort || a.id - b.id),
     products: items.map((p) => ({ ...toShopProduct(p), mine: counts.get(p.id) ?? 0 })),
     missions: listed.map((m) => ({ ...toMissionView(m), completed: done.has(m.id) })),
     redemptions: mine.map(toRedemption),

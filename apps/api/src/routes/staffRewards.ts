@@ -20,11 +20,14 @@ import {
   createMission,
   createMissionCodes,
   createProduct,
+  createProductCategory,
+  deleteProductCategory,
   MAX_CODES_PER_BATCH,
   missionCodeStats,
   fulfillRedemption,
   getMission,
   listStaffMissions,
+  listStaffProductCategories,
   listStaffProducts,
   listStaffRedemptions,
   rotateMissionQr,
@@ -32,6 +35,7 @@ import {
   updateMission,
   unusedMissionCodeIds,
   updateProduct,
+  updateProductCategory,
   verifyLedger,
   voidMissionCodes,
 } from '../services/rewards.js';
@@ -257,6 +261,7 @@ const productSchema = z.object({
   customTitleId: z.string().trim().min(1).max(200).nullable().default(null),
   rankingBarId: z.string().trim().min(1).max(200).nullable().default(null),
 
+  categoryId: z.number().int().positive('請選擇商品分類').nullable().default(null),
   name: z.string().trim().min(1, '請填寫商品名稱').max(40, '商品名稱最多 40 字'),
   description: z.string().trim().max(500, '說明最多 500 字').default(''),
   cost: z.number().int().min(0, '所需點數不能是負數').max(1000000),
@@ -312,6 +317,53 @@ staffRewardsRouter.post(
     });
     if (before.imagePath) await unlink(path.join(env.uploadDir, before.imagePath)).catch(() => {});
     res.json((await listStaffProducts()).find((p) => p.id === id));
+  }),
+);
+
+/* ---------- 商品分類 ---------- */
+
+const categorySchema = z.object({
+  name: z.string().trim().min(1, '請填寫分類名稱').max(20, '分類名稱最多 20 字'),
+  sort: z.number().int().min(-1000).max(1000).default(0),
+  enabled: z.boolean().default(true),
+});
+
+staffRewardsRouter.get(
+  '/product-categories',
+  handle(async (req, res) => {
+    requireStaff(req, 'staff');
+    res.json(await listStaffProductCategories());
+  }),
+);
+
+staffRewardsRouter.post(
+  '/product-categories',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const row = await createProductCategory(staff.id, parse(categorySchema, req.body));
+    res.status(201).json((await listStaffProductCategories()).find((c) => c.id === row.id));
+  }),
+);
+
+staffRewardsRouter.patch(
+  '/product-categories/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const id = idParam(req);
+    const raw = (req.body ?? {}) as Record<string, unknown>;
+    const body = parse(categorySchema.partial(), req.body);
+    const input = Object.fromEntries(Object.entries(body).filter(([k]) => k in raw));
+    await updateProductCategory(staff.id, id, input);
+    res.json((await listStaffProductCategories()).find((c) => c.id === id));
+  }),
+);
+
+staffRewardsRouter.delete(
+  '/product-categories/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    await deleteProductCategory(staff.id, idParam(req));
+    res.status(204).end();
   }),
 );
 

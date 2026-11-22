@@ -53,83 +53,44 @@
 
 /* ---------- 商品 ---------- */
 
-.productFilters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
+/* 分類篩選：原生下拉選單，手機上會用系統的選擇器；寬螢幕不拉滿整列 */
+.productFilter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-5);
 }
 
-/* 和任務分類一致：一律文字在上、數量在下 */
-.productOption {
+.productFilter :global(.field) {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+/* 16px 以上，iOS 點選時不會自動放大頁面 */
+.productFilter :global(.select) {
+  font-size: max(1rem, var(--fs-sm));
+}
+
+/* 手機：選單拉滿整列，項數排在下一行 */
+@media (max-width: 40rem) {
+  .productFilter :global(.field) {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .productFilterCount {
+    min-height: 0;
+  }
+}
+
+.productFilterCount {
+  min-height: 44px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-height: 48px;
-  padding: var(--space-2) 4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
   font-size: var(--fs-sm);
-  cursor: pointer;
+  color: var(--gray);
 }
-
-.productOption:hover { background: var(--wash); }
-.productOption[aria-pressed='true'] {
-  border-color: var(--ion, var(--ink));
-  background: var(--wash);
-  color: var(--ink);
-  font-weight: 600;
-}
-.productOption:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.optionCount { font-size: var(--fs-xs); }
-
-/* 裝飾的細分類：選了「裝飾」才出現，用一排較輕的膠囊，和上面的主分類分出層級 */
-.subFilters {
-  display: flex;
-  gap: var(--space-2);
-  margin: calc(-1 * var(--space-3)) 0 var(--space-5);
-  /* 窄螢幕排成一列左右滑，不換行 */
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.subFilters::-webkit-scrollbar { display: none; }
-
-.subOption {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-  flex: none;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.subOption:hover { background: var(--wash); }
-.subOption[aria-pressed='true'] {
-  border-color: var(--ion, var(--ink));
-  background: var(--wash);
-  color: var(--ink);
-  font-weight: 600;
-}
-.subOption:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .productHeading {
   display: grid;

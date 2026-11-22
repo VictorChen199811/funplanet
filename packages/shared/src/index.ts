@@ -1143,12 +1143,37 @@ export interface MissionCodePrint {
   svg: string;
 }
 
+/** 點數商城的商品分類 */
+export interface ProductCategory {
+  id: number;
+  name: string;
+  sort: number;
+}
+
+export interface StaffProductCategory extends ProductCategory {
+  /** 停用的分類和裡面的商品不會出現在商城，也不能再選給商品 */
+  enabled: boolean;
+  /** 使用這個分類的商品數（含未上架與只供發券） */
+  products: number;
+  /** 其中上架中的商品數 */
+  listed: number;
+}
+
+export interface ProductCategoryInput {
+  name: string;
+  sort: number;
+  enabled: boolean;
+}
+
 export interface ShopProduct {
   avatarFrameId: string | null;
   customTitleId: string | null;
   rankingBarId: string | null;
 
   id: number;
+  /** 上架前必須設定；沒有分類的商品只能維持未上架 */
+  categoryId: number | null;
+  categoryName: string | null;
   name: string;
   description: string;
   imageUrl: string | null;
@@ -1165,6 +1190,8 @@ export interface ShopProductView extends ShopProduct {
 
 export interface StaffProduct extends ShopProduct {
   active: boolean;
+  /** 分類已停用：即使上架也不會出現在商城 */
+  categoryEnabled: boolean;
   /** 只供後台發送兌換券，不會出現在點數商城 */
   voucherOnly: boolean;
   sort: number;
@@ -1251,6 +1278,8 @@ export interface StaffLedgerEntry extends PointLedgerEntry {
 export interface ShopOverview {
   signedIn: boolean;
   balance: number;
+  /** 有上架商品的分類，依排序 */
+  categories: ProductCategory[];
   products: ShopProductView[];
   missions: MemberMissionView[];
   redemptions: Redemption[];
@@ -1315,6 +1344,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'mission.void_codes': '作廢一次性 QR',
   'product.create': '新增商品',
   'product.update': '修改商品',
+  'product-category.create': '新增商品分類',
+  'product-category.update': '修改商品分類',
+  'product-category.delete': '刪除商品分類',
   'redemption.cancel': '取消兌換',
   'redemption.fulfill': '完成兌換',
   'avatar-frame.create': '新增頭像框',
@@ -1340,7 +1372,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
   if (action === 'points.adjust') return 'shop-points';
   if (action.startsWith('mission.')) return 'mission';
-  if (action.startsWith('product.')) return 'product';
+  if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
   if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.')) return 'appearance';
   return null;

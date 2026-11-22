@@ -560,11 +560,27 @@ export const missionCodes = pgTable(
   (t) => [index('mission_codes_mission_idx').on(t.missionId, t.id)],
 );
 
+/** 商品分類：停用的分類和裡面的商品不會出現在點數商城 */
+export const productCategories = pgTable(
+  'product_categories',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    sort: integer('sort').notNull().default(0),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('product_categories_name_idx').on(sql`lower(${t.name})`)],
+);
+
 export const products = pgTable('products', {
   avatarFrameId: text('avatar_frame_id').references(() => avatarFrames.id, { onDelete: 'restrict' }),
   customTitleId: text('custom_title_id').references(() => customTitles.id, { onDelete: 'restrict' }),
   rankingBarId: text('ranking_bar_id').references(() => rankingBars.id, { onDelete: 'restrict' }),
   id: serial('id').primaryKey(),
+  /** 上架前必須設定；沒有分類的商品只能維持未上架 */
+  categoryId: integer('category_id').references(() => productCategories.id, { onDelete: 'restrict' }),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
   imagePath: text('image_path'),
@@ -578,7 +594,11 @@ export const products = pgTable('products', {
   sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-}, (t) => [check('products_one_decoration', sql`num_nonnulls(${t.avatarFrameId}, ${t.customTitleId}, ${t.rankingBarId}) <= 1`)]);
+}, (t) => [
+  check('products_one_decoration', sql`num_nonnulls(${t.avatarFrameId}, ${t.customTitleId}, ${t.rankingBarId}) <= 1`),
+  check('products_listed_needs_category', sql`NOT ${t.active} OR ${t.categoryId} IS NOT NULL`),
+  index('products_category_idx').on(t.categoryId),
+]);
 
 export const redemptions = pgTable(
   'redemptions',
