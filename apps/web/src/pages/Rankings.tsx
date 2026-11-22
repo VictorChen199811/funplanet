@@ -409,7 +409,13 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
 
   return (
     <div className="page">
-      <h1 className="page-title">排名</h1>
+      <div className={styles.titleRow}>
+        <h1 className="page-title">排名</h1>
+        <Link to="/hall-of-fame" className={styles.hofLink}>
+          <span className={styles.hofStar} aria-hidden="true" />
+          名人堂
+        </Link>
+      </div>
       <nav className="tabs" aria-label="排名類型">
         {tabs.map((tab) => (
           <Link key={tab.key} to={tab.to} className="tab" aria-current={tab.current ? 'page' : undefined}>

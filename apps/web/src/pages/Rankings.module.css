@@ -764,3 +764,64 @@ a.podiumCard:hover {
     --ladder-zoom: 1.6;
   }
 }
+
+/* 頁首：「排名」標題與右上角的名人堂入口 */
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.titleRow :global(.page-title) {
+  margin-bottom: 0;
+}
+
+/* 名人堂入口：金色外框膠囊，呼應點數商城按鈕但不搶它的實心亮色 */
+.hofLink {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid rgb(228 197 106 / 70%);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgb(255 233 168 / 14%), rgb(194 154 46 / 8%));
+  color: #ffe9a8;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 0 14px rgb(228 197 106 / 18%);
+  touch-action: manipulation;
+  transition: background 200ms ease, transform 160ms ease;
+}
+
+.hofLink:hover {
+  background: linear-gradient(135deg, rgb(255 233 168 / 24%), rgb(194 154 46 / 14%));
+}
+
+.hofLink:active {
+  transform: scale(0.96);
+}
+
+.hofLink:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.hofStar {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background: currentColor;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hofLink {
+    transition: none;
+  }
+}
