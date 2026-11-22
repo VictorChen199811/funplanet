@@ -781,14 +781,42 @@ describe('工作人員發放點數', () => {
 });
 
 describe('兌換券', () => {
-  it('工作人員可以發送自訂品項的兌換券：不扣點、通知選手、出現在我的兌換券並可在櫃台交付', async () => {
+  it('只供發券的商品不上架、不用點數、商城看不到也兌換不了，裝飾不能設為只供發券', async () => {
+    const admin = await staff('admin');
     const desk = await staff('desk');
     const player = await member('拿獎選手');
     const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post('/api/staff/points/adjust').send({ userId, delta: 50, reason: '測試' }).expect(201);
 
-    const res = await desk.post('/api/staff/redemptions/issue').send({ userId, name: '飲料一杯', quantity: 2, note: '冠軍獎品' }).expect(201);
+    const created = await desk.post('/api/staff/products').send({ name: '飲料一杯', cost: 10, perUserLimit: 2, stock: 5, active: true, voucherOnly: true }).expect(201);
+    expect(created.body).toMatchObject({ name: '飲料一杯', voucherOnly: true, active: false, cost: 0, perUserLimit: null, stock: 5 });
+    await desk.patch(`/api/staff/products/${created.body.id}`).send({ active: true }).expect(400);
+    expect((await player.get('/api/members/shop').expect(200)).body.products).toHaveLength(0);
+    await player.post('/api/members/shop/redeem').send({ productId: created.body.id }).expect(400);
+
+    // 改回商城商品要填點數
+    await desk.patch(`/api/staff/products/${created.body.id}`).send({ voucherOnly: false }).expect(400);
+    const back = await desk.patch(`/api/staff/products/${created.body.id}`).send({ voucherOnly: false, cost: 6, active: true }).expect(200);
+    expect(back.body).toMatchObject({ voucherOnly: false, active: true, cost: 6 });
+    await desk.post('/api/staff/products').send({ name: '一般商品', cost: 0 }).expect(400);
+
+    const frameId = `voucher-only-${crypto.randomUUID()}`;
+    await db.insert(avatarFrames).values({ id: frameId, staticPath: 'voucher-only.png', name: '頭像框' });
+    await admin.post('/api/staff/products').send({ name: '頭像框', cost: 5, avatarFrameId: frameId, voucherOnly: true }).expect(400);
+  });
+
+  it('工作人員可以發送兌換券：不扣點、扣庫存、通知選手、出現在我的兌換券並可在櫃台交付', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const player = await member('拿獎選手');
+    const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+    const drink = await product(admin, { name: '飲料一杯', stock: 10, voucherOnly: true });
+
+    const res = await desk.post('/api/staff/redemptions/issue').send({ userId, productId: drink, quantity: 2, note: '冠軍獎品' }).expect(201);
     expect(res.body).toHaveLength(2);
-    expect(res.body[0]).toMatchObject({ productId: null, productName: '飲料一杯', cost: 0, status: 'pending', issued: true, issueNote: '冠軍獎品' });
+    expect(res.body[0]).toMatchObject({ productId: drink, productName: '飲料一杯', cost: 0, status: 'pending', issued: true, issueNote: '冠軍獎品' });
+    const stock = (await admin.get('/api/staff/products').expect(200)).body.find((x: { id: number }) => x.id === drink);
+    expect(stock).toMatchObject({ stock: 8, redeemed: 2, pending: 2 });
     expect(await balance(player)).toBe(0);
 
     const mine = await player.get('/api/members/vouchers').expect(200);
@@ -832,23 +860,56 @@ describe('兌換券', () => {
     await admin.post('/api/staff/points/verify').expect(200);
   });
 
-  it('擋下無效的發送：裁判、裝飾商品、沒選商品也沒填名稱、沒有原因', async () => {
+  it('後台清單只列發送的兌換券，可以依狀態、選手或品項篩選', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const a = await member('阿光');
+    const b = await member('小翔');
+    const aId = (await a.get('/api/members/me').expect(200)).body.id as number;
+    const bId = (await b.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post('/api/staff/points/adjust').send({ userId: aId, delta: 10, reason: '測試' }).expect(201);
+    const bought = await product(admin, { name: '貼紙', cost: 3 });
+    await a.post('/api/members/shop/redeem').send({ productId: bought }).expect(201);
+
+    const drink = await product(admin, { name: '飲料一杯', voucherOnly: true });
+    const cookie = await product(admin, { name: '餅乾', voucherOnly: true });
+    const first = await desk.post('/api/staff/redemptions/issue').send({ userId: aId, productId: drink, quantity: 1, note: '冠軍' }).expect(201);
+    await desk.post('/api/staff/redemptions/issue').send({ userId: bId, productId: cookie, quantity: 2, note: '亞軍' }).expect(201);
+    await desk.post(`/api/staff/redemptions/${first.body[0].id}/fulfill`).expect(200);
+
+    const all = await desk.get('/api/staff/vouchers').expect(200);
+    expect(all.body).toHaveLength(3);
+    expect(all.body.every((r: { issued: boolean }) => r.issued)).toBe(true);
+    expect(all.body[0]).toMatchObject({ productName: '餅乾', issuedByName: '櫃台', issueNote: '亞軍', userName: '小翔' });
+
+    expect((await desk.get('/api/staff/vouchers').query({ status: 'fulfilled' }).expect(200)).body).toHaveLength(1);
+    expect((await desk.get('/api/staff/vouchers').query({ status: 'pending' }).expect(200)).body).toHaveLength(2);
+    expect((await desk.get('/api/staff/vouchers').query({ q: '阿光' }).expect(200)).body).toHaveLength(1);
+    expect((await desk.get('/api/staff/vouchers').query({ q: '餅' }).expect(200)).body).toHaveLength(2);
+
+    await db.insert(staffAccounts).values({ username: 'ref', displayName: '裁判', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false });
+    await (await staff('ref')).get('/api/staff/vouchers').expect(403);
+  });
+
+  it('擋下無效的發送：裁判、裝飾商品、沒選商品、自訂品項、沒有原因', async () => {
     const admin = await staff('admin');
     const desk = await staff('desk');
     const player = await member('拿獎選手');
     const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+    const drink = await product(admin, { name: '飲料', voucherOnly: true });
     await db.insert(staffAccounts).values({ username: 'ref', displayName: '裁判', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false });
     const ref = await staff('ref');
-    await ref.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 1, note: 'x' }).expect(403);
-    await player.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 1, note: 'x' }).expect(401);
+    await ref.post('/api/staff/redemptions/issue').send({ userId, productId: drink, quantity: 1, note: 'x' }).expect(403);
+    await player.post('/api/staff/redemptions/issue').send({ userId, productId: drink, quantity: 1, note: 'x' }).expect(401);
 
     const frameId = `voucher-${crypto.randomUUID()}`;
     await db.insert(avatarFrames).values({ id: frameId, staticPath: 'voucher-test.png', name: '頭像框' });
     const deco = await product(admin, { name: '頭像框', avatarFrameId: frameId });
     await desk.post('/api/staff/redemptions/issue').send({ userId, productId: deco, quantity: 1, note: 'x' }).expect(400);
     await desk.post('/api/staff/redemptions/issue').send({ userId, quantity: 1, note: 'x' }).expect(400);
-    await desk.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 1, note: ' ' }).expect(400);
-    await desk.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 21, note: 'x' }).expect(400);
+    await desk.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 1, note: 'x' }).expect(400);
+    await desk.post('/api/staff/redemptions/issue').send({ userId, productId: drink, quantity: 1, note: ' ' }).expect(400);
+    await desk.post('/api/staff/redemptions/issue').send({ userId, productId: drink, quantity: 21, note: 'x' }).expect(400);
     expect(await player.get('/api/members/vouchers').expect(200).then((r) => r.body)).toHaveLength(0);
   });
 });

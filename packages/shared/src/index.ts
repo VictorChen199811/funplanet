@@ -1165,6 +1165,8 @@ export interface ShopProductView extends ShopProduct {
 
 export interface StaffProduct extends ShopProduct {
   active: boolean;
+  /** 只供後台發送兌換券，不會出現在點數商城 */
+  voucherOnly: boolean;
   sort: number;
   redeemed: number;
   pending: number;
@@ -1181,7 +1183,7 @@ export const REDEMPTION_STATUS_LABELS: Record<RedemptionStatus, string> = {
 
 export interface Redemption {
   id: number;
-  /** 後台發送的自訂兌換券沒有對應商品 */
+  /** 早期後台發送的自訂品項兌換券沒有對應商品 */
   productId: number | null;
   productName: string;
   cost: number;
@@ -1206,9 +1208,8 @@ export interface StaffRedemption extends Redemption {
 
 export interface IssueVoucherInput {
   userId: number;
-  /** 選商品（上架或下架都可以）；不選時要填自訂品項名稱 */
-  productId?: number;
-  name?: string;
+  /** 實體商品：只供發券或商城的商品都可以 */
+  productId: number;
   quantity: number;
   note: string;
 }

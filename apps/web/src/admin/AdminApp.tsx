@@ -19,6 +19,7 @@ import { MatchScore } from './MatchScore';
 import { Members } from './Members';
 import { Missions } from './Missions';
 import { Overview } from './Overview';
+import { IssuedVouchers } from './IssuedVouchers';
 import { PointLedger } from './PointLedger';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
@@ -324,6 +325,7 @@ export default function AdminApp() {
             <Route index element={<ShopIndex />} />
             <Route path="products" element={<Products />} />
             <Route path="redemptions" element={<Redemptions />} />
+            <Route path="vouchers" element={<IssuedVouchers />} />
             <Route path="ledger" element={<PointLedger />} />
           </Route>
           <Route path="redemptions" element={<Navigate to="/admin/shop/redemptions" replace />} />

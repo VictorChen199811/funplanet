@@ -533,6 +533,7 @@ export async function listStaffProducts(): Promise<StaffProduct[]> {
     return {
       ...toShopProduct(p),
       active: p.active,
+      voucherOnly: p.voucherOnly,
       sort: p.sort,
       redeemed: mine.reduce((sum, s) => sum + s.n, 0),
       pending: mine.find((s) => s.status === 'pending')?.n ?? 0,
@@ -551,10 +552,21 @@ export interface ProductInput {
   stock: number | null;
   perUserLimit: number | null;
   active: boolean;
+  voucherOnly?: boolean;
   sort: number;
 }
 
-const productAudit = (p: ProductRow) => ({ ...toShopProduct(p), active: p.active, sort: p.sort });
+const productAudit = (p: ProductRow) => ({ ...toShopProduct(p), active: p.active, voucherOnly: p.voucherOnly, sort: p.sort });
+
+/** 只供發券的商品必須是實體商品、不會上架、不用點數；商城商品至少 1 點 */
+function checkProductUse<T extends Partial<ProductInput>>(p: T): T {
+  if (p.voucherOnly) {
+    if (p.avatarFrameId || p.customTitleId || p.rankingBarId) throw badRequest('裝飾不能設為只供發券');
+    return { ...p, active: false, cost: 0, perUserLimit: null };
+  }
+  if (p.cost !== undefined && p.cost < 1) throw badRequest('所需點數至少 1');
+  return p;
+}
 
 async function lockProductDecoration(tx: Tx, p: Pick<ProductInput, 'avatarFrameId' | 'customTitleId' | 'rankingBarId'>) {
   if ([p.avatarFrameId, p.customTitleId, p.rankingBarId].filter(Boolean).length > 1) throw badRequest('每個商品只能綁定一個裝飾');
@@ -574,6 +586,7 @@ async function lockProductDecoration(tx: Tx, p: Pick<ProductInput, 'avatarFrameI
 
 export async function createProduct(staffId: number, input: ProductInput) {
   return db.transaction(async (tx) => {
+    input = checkProductUse(input);
     await lockProductDecoration(tx, input);
     const [row] = await tx.insert(products).values(input).returning();
     await writeAudit(tx, {
@@ -581,7 +594,7 @@ export async function createProduct(staffId: number, input: ProductInput) {
       action: 'product.create',
       entityType: 'product',
       entityId: String(row!.id),
-      summary: `新增商品「${row!.name}」${row!.cost} 點${row!.active ? '，已上架' : ''}`,
+      summary: row!.voucherOnly ? `新增只供發券的商品「${row!.name}」` : `新增商品「${row!.name}」${row!.cost} 點${row!.active ? '，已上架' : ''}`,
       payload: productAudit(row!),
     });
     return row!;
@@ -592,6 +605,9 @@ export async function updateProduct(staffId: number, id: number, input: Partial<
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
     if (!before) throw notFound('找不到這個商品');
+    if (before.voucherOnly && input.active === true && input.voucherOnly !== false) throw badRequest('只供發券的商品不會上架到商城');
+    const merged = checkProductUse({ ...before, ...input });
+    if (merged.voucherOnly) Object.assign(input, { active: false, cost: 0, perUserLimit: null });
     if (['avatarFrameId', 'customTitleId', 'rankingBarId'].some((key) => key in input) || input.active === true) await lockProductDecoration(tx, { ...before, ...input });
     const [row] = await tx
       .update(products)
@@ -744,7 +760,7 @@ export async function fulfillRedemption(staffId: number, target: { code: string 
   return row!;
 }
 
-/** 後台發送兌換券：不扣點；可以選任何實體商品（上架或下架），或填自訂品項 */
+/** 後台發送兌換券：不扣點；從實體商品清單選（只供發券或商城的商品都可以），會扣庫存 */
 export async function issueVouchers(staffId: number, input: IssueVoucherInput): Promise<Redemption[]> {
   const note = input.note.trim();
   if (!note) throw badRequest('請填寫發送原因');
@@ -752,20 +768,15 @@ export async function issueVouchers(staffId: number, input: IssueVoucherInput): 
   const rows = await db.transaction(async (tx) => {
     const [user] = await tx.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.id, input.userId));
     if (!user) throw notFound('找不到這位選手');
-    let productId: number | null = null;
-    let name = input.name?.trim() ?? '';
-    if (input.productId) {
-      const [p] = await tx.select().from(products).where(eq(products.id, input.productId)).for('update');
-      if (!p) throw notFound('找不到這個商品');
-      if (p.avatarFrameId || p.customTitleId || p.rankingBarId) throw badRequest('裝飾類商品不能發送兌換券');
-      if (p.stock !== null) {
-        if (p.stock < input.quantity) throw badRequest(`「${p.name}」庫存只剩 ${p.stock} 個`);
-        await tx.update(products).set({ stock: p.stock - input.quantity }).where(eq(products.id, p.id));
-      }
-      productId = p.id;
-      name = p.name;
+    const [p] = await tx.select().from(products).where(eq(products.id, input.productId)).for('update');
+    if (!p) throw notFound('找不到這個商品');
+    if (p.avatarFrameId || p.customTitleId || p.rankingBarId) throw badRequest('裝飾類商品不能發送兌換券');
+    if (p.stock !== null) {
+      if (p.stock < input.quantity) throw badRequest(`「${p.name}」庫存只剩 ${p.stock} 個`);
+      await tx.update(products).set({ stock: p.stock - input.quantity }).where(eq(products.id, p.id));
     }
-    if (!name) throw badRequest('請選擇商品或填寫品項名稱');
+    const productId = p.id;
+    const name = p.name;
     const inserted = await tx
       .insert(redemptions)
       .values(Array.from({ length: input.quantity }, () => ({ userId: user.id, productId, productName: name, cost: 0, status: 'pending' as const, issuedByStaffId: staffId, issueNote: note })))
@@ -814,10 +825,24 @@ const issuedBy = alias(staffAccounts, 'issued_by');
 const fulfilledBy = alias(staffAccounts, 'fulfilled_by');
 const cancelledBy = alias(staffAccounts, 'cancelled_by');
 
-export async function listStaffRedemptions(filter: { status?: RedemptionStatus; id?: number; limit?: number }): Promise<StaffRedemption[]> {
+export async function listStaffRedemptions(filter: {
+  status?: RedemptionStatus;
+  id?: number;
+  limit?: number;
+  /** true 只列後台發送的兌換券 */
+  issued?: boolean;
+  /** 選手名稱、選手編號或品項名稱 */
+  q?: string;
+  newestFirst?: boolean;
+}): Promise<StaffRedemption[]> {
   const where: SQL[] = [];
   if (filter.status) where.push(eq(redemptions.status, filter.status));
   if (filter.id) where.push(eq(redemptions.id, filter.id));
+  if (filter.issued) where.push(sql`${redemptions.issuedByStaffId} is not null`);
+  if (filter.q) {
+    const like = `%${filter.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    where.push(or(ilike(users.displayName, like), ilike(users.memberNo, like), ilike(redemptions.productName, like))!);
+  }
   const rows = await db
     .select({ r: redemptions, memberNo: users.memberNo, userName: users.displayName, issuedByName: issuedBy.displayName, fulfilledByName: fulfilledBy.displayName, cancelledByName: cancelledBy.displayName })
     .from(redemptions)
@@ -826,7 +851,7 @@ export async function listStaffRedemptions(filter: { status?: RedemptionStatus; 
     .leftJoin(fulfilledBy, eq(redemptions.fulfilledByStaffId, fulfilledBy.id))
     .leftJoin(cancelledBy, eq(redemptions.cancelledByStaffId, cancelledBy.id))
     .where(and(...where))
-    .orderBy(filter.status === 'pending' ? asc(redemptions.createdAt) : desc(redemptions.createdAt))
+    .orderBy(filter.status === 'pending' && !filter.newestFirst ? asc(redemptions.createdAt) : desc(redemptions.createdAt))
     .limit(filter.limit ?? 100);
   return rows.map((x) => ({
     ...toRedemption(x.r),

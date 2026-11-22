@@ -1,6 +1,5 @@
-import { REDEMPTION_STATUS_LABELS, REDEMPTION_STATUSES, type Redemption, type RedemptionStatus, type StaffProduct, type StaffRedemption } from '@funplanet/shared';
+import { REDEMPTION_STATUS_LABELS, REDEMPTION_STATUSES, type RedemptionStatus, type StaffRedemption } from '@funplanet/shared';
 import { useCallback, useRef, useState } from 'react';
-import { FormDialog } from '../components/FormDialog';
 import { ScannerCamera } from '../components/ScannerCamera';
 import { ErrorNote, Loading } from '../components/marks';
 import { errorMessage, post } from '../lib/api';
@@ -13,7 +12,7 @@ type Outcome = { kind: 'ok'; result: StaffRedemption } | { kind: 'error'; messag
 
 const REPEAT_MS = 4000;
 
-function CancelButton({ redemption, onDone }: { redemption: StaffRedemption; onDone: () => void }) {
+export function CancelButton({ redemption, onDone }: { redemption: StaffRedemption; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const cancel = useAction(() => post<StaffRedemption>(`/staff/redemptions/${redemption.id}/cancel`, { reason }));
@@ -41,147 +40,6 @@ function CancelButton({ redemption, onDone }: { redemption: StaffRedemption; onD
       </button>
       {cancel.error && <ErrorNote message={cancel.error} />}
     </form>
-  );
-}
-
-interface StaffPlayer {
-  id: number;
-  memberNo: string;
-  displayName: string;
-  teamName: string | null;
-}
-
-const CUSTOM = 'custom';
-
-/** 發送兌換券：不扣點，可選任何實體商品（含下架）或自訂品項 */
-function IssueVoucher({ onDone }: { onDone: () => void }) {
-  const [q, setQ] = useState('');
-  const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<StaffPlayer | null>(null);
-  const [item, setItem] = useState<string>(CUSTOM);
-  const [name, setName] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [note, setNote] = useState('');
-  const [done, setDone] = useState<string | null>(null);
-  const players = useResource<StaffPlayer[]>(query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
-  const products = useResource<StaffProduct[]>(picked ? '/staff/products' : null);
-  const physical = (products.data ?? []).filter((p) => !p.avatarFrameId && !p.customTitleId && !p.rankingBarId);
-  const chosen = physical.find((p) => String(p.id) === item) ?? null;
-  const count = Number(quantity);
-  const issue = useAction(() =>
-    post<Redemption[]>('/staff/redemptions/issue', {
-      userId: picked!.id,
-      ...(chosen ? { productId: chosen.id } : { name: name.trim() }),
-      quantity: count,
-      note,
-    }),
-  );
-  const valid = Number.isInteger(count) && count >= 1 && count <= 20 && note.trim() !== '' && (chosen !== null || name.trim() !== '');
-
-  return (
-    <section className={styles.panel} aria-labelledby="issue-voucher">
-      <h2 id="issue-voucher" className="section-title">
-        發送兌換券
-      </h2>
-      <p>直接發給選手，不扣點數。可以選商城的實體商品（下架的也可以），或自己填品項。選手會收到通知，在「我的兌換券」出示領取碼領取。</p>
-      <form
-        className={styles.inlineForm}
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery(q.trim());
-        }}
-      >
-        <input className="input" value={q} placeholder="名稱、選手編號或 Email" aria-label="找選手" onChange={(e) => setQ(e.target.value)} />
-        <button type="submit" className="btn btn-outline">
-          搜尋
-        </button>
-      </form>
-      {players.data && players.data.length === 0 && <p className="muted">找不到符合的選手。</p>}
-      {players.data && players.data.length > 0 && (
-        <ul className={styles.pickList}>
-          {players.data.map((p) => (
-            <li key={p.id}>
-              <button
-                type="button"
-                className="btn-link"
-                aria-haspopup="dialog"
-                onClick={() => {
-                  setPicked(p);
-                  setItem(CUSTOM);
-                  setName('');
-                  setQuantity('1');
-                  setNote('');
-                  setDone(null);
-                }}
-              >
-                {p.displayName}
-              </button>
-              <span className="muted num"> {p.memberNo}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {done && (
-        <p className="notice" role="status">
-          {done}
-        </p>
-      )}
-      <FormDialog open={picked !== null} title={picked ? `發送兌換券給 ${picked.displayName}` : '發送兌換券'} onClose={() => setPicked(null)}>
-        {picked && (
-          <form
-            className="stack"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const r = await issue.run();
-              if (r) {
-                setDone(`已發送「${r[0]!.productName}」兌換券 ${r.length} 張給 ${picked.displayName}。`);
-                setPicked(null);
-                onDone();
-              }
-            }}
-          >
-            <p className="muted">
-              <span className="num">{picked.memberNo}</span>
-              {picked.teamName ? `　${picked.teamName}` : ''}
-            </p>
-            <label className="field">
-              <span className="field-label">品項</span>
-              <select className="select" value={item} onChange={(e) => setItem(e.target.value)}>
-                <option value={CUSTOM}>自訂品項</option>
-                {physical.map((p) => (
-                  <option key={p.id} value={String(p.id)}>
-                    {p.name}
-                    {p.active ? '' : '（未上架）'}
-                    {p.stock !== null ? `　剩 ${p.stock}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!chosen && (
-              <label className="field">
-                <span className="field-label">品項名稱</span>
-                <input className="input" value={name} maxLength={60} required placeholder="例如 飲料一杯" data-autofocus="" onChange={(e) => setName(e.target.value)} />
-              </label>
-            )}
-            <div className="cluster">
-              <label className="field">
-                <span className="field-label">張數</span>
-                <input className="input num" inputMode="numeric" value={quantity} required onChange={(e) => setQuantity(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: '1 1 16rem' }}>
-                <span className="field-label">發送原因</span>
-                <input className="input" value={note} maxLength={200} required placeholder="例如 冠軍獎品" onChange={(e) => setNote(e.target.value)} />
-              </label>
-            </div>
-            <p className="field-hint">每張兌換券各有一個領取碼，一次最多 20 張。{chosen && chosen.stock !== null ? '會扣商品庫存。' : ''}選手會看到發送原因。</p>
-            <button type="submit" className="btn" disabled={issue.pending || !valid}>
-              {issue.pending ? '發送中…' : '發送'}
-            </button>
-            {issue.error && <ErrorNote message={issue.error} />}
-          </form>
-        )}
-      </FormDialog>
-    </section>
   );
 }
 
@@ -257,8 +115,6 @@ export function Redemptions() {
           交付
         </button>
       </form>
-
-      <IssueVoucher onDone={() => void list.reload()} />
 
       <section className="section">
         <div className="tabs" role="tablist" aria-label="兌換單狀態">

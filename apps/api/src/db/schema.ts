@@ -573,6 +573,8 @@ export const products = pgTable('products', {
   stock: integer('stock'),
   perUserLimit: integer('per_user_limit'),
   active: boolean('active').notNull().default(false),
+  /** 只供後台發送兌換券，不會出現在點數商城 */
+  voucherOnly: boolean('voucher_only').notNull().default(false),
   sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -585,7 +587,7 @@ export const redemptions = pgTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id),
-    /** 後台發送的自訂兌換券沒有對應商品，為 null */
+    /** 早期後台發送的自訂品項兌換券沒有對應商品，為 null */
     productId: integer('product_id').references(() => products.id),
     productName: text('product_name').notNull(),
     cost: integer('cost').notNull(),
