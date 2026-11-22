@@ -1,8 +1,8 @@
 import { wornCustomFrameIds } from './avatarFrames.js';
 import { wornRankingBars } from './rankingBars.js';
 import { displayPlayerTotals } from './rankZero.js';
-import { aggregateTeams } from '@funplanet/domain';
-import { GAMES, type Activity, type Game, type PlayerProfile, type PlayerRanking, type PlayerSeasonRecord, type TeamRanking } from '@funplanet/shared';
+import { aggregateTeams, type EventResult } from '@funplanet/domain';
+import { GAMES, type Activity, type Game, type PlayerProfile, type PlayerRanking, type PlayerSeasonRecord, type RankingRecord, type TeamRanking } from '@funplanet/shared';
 import { and, eq, gt, inArray, isNotNull, or } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { entries, events, seasonPointAdjustments, seasons, teams, users } from '../db/schema.js';
@@ -14,6 +14,19 @@ import { wornTeamFrameRanks } from './teamFrames.js';
 import { equippedTitles, wornOf } from './titles.js';
 
 export type { RankingFilter };
+
+function toRankingRecord(r: EventResult): RankingRecord {
+  return {
+    eventId: r.eventId,
+    eventName: r.eventName,
+    date: r.date,
+    venueId: r.venueId,
+    rank: r.rank,
+    points: r.points,
+    participants: r.participants,
+    placings: r.placings ?? [],
+  };
+}
 
 export async function playerRankings(filter: RankingFilter): Promise<PlayerRanking[]> {
   const results = await seasonResults(filter);
@@ -61,15 +74,7 @@ export async function playerRankings(filter: RankingFilter): Promise<PlayerRanki
       champions: t.champions,
       runnersUp: t.runnersUp,
       thirds: t.thirds,
-      records: t.records.map((r) => ({
-        eventId: r.eventId,
-        eventName: r.eventName,
-        date: r.date,
-        venueId: r.venueId,
-        rank: r.rank,
-        points: r.points,
-        participants: r.participants,
-      })),
+      records: t.records.map(toRankingRecord),
     };
   });
 }
@@ -157,15 +162,7 @@ async function playerSeasonRecords(userId: number): Promise<PlayerSeasonRecord[]
         runnersUp: total.runnersUp,
         thirds: total.thirds,
         events: total.records.filter((r) => r.eventId !== null).length,
-        records: total.records.map((r) => ({
-          eventId: r.eventId,
-          eventName: r.eventName,
-          date: r.date,
-          venueId: r.venueId,
-          rank: r.rank,
-          points: r.points,
-          participants: r.participants,
-        })),
+        records: total.records.map(toRankingRecord),
       };
     }),
   );

@@ -94,6 +94,8 @@ export interface EventResult {
   teamId: number | null;
   rank: number;
   points: number;
+  /** 買命時每條命各自的名次與積分（名次好的在前）；rank 0 表示只拿參賽積分。積分調整沒有 */
+  placings?: { rank: number; points: number }[];
   /**
    * team 只計入戰隊總分，不計入個人，也不算進隊員明細；
    * club 是團體賽關掉個人積分時的名次積分，只計入戰隊，但算進隊員明細

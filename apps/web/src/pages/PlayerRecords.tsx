@@ -30,12 +30,22 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** 買命拿到多個名次時，每個名次各列一筆，讓每次加分都看得到 */
+function byPlacing(records: RankingRecord[]) {
+  return records.flatMap((r, i) =>
+    // 舊版快取的回應可能沒有 placings
+    r.eventId !== null && (r.placings?.length ?? 0) > 1
+      ? r.placings.map((p, j) => ({ ...r, rank: p.rank, points: p.points, key: `${r.eventId}-${j}` }))
+      : [{ ...r, key: r.eventId !== null ? `${r.eventId}` : `adj-${i}` }],
+  );
+}
+
 function EventList({ records }: { records: RankingRecord[] }) {
   if (records.length === 0) return null;
   return (
     <ol className={styles.eventList}>
-      {records.map((r, i) => (
-        <li key={r.eventId ?? `adj-${i}`} className={styles.eventRow}>
+      {byPlacing(records).map((r) => (
+        <li key={r.key} className={styles.eventRow}>
           <span className={styles.eventDate}>{formatDate(r.date)}</span>
           <span className={styles.eventName}>{r.eventId !== null ? <Link to={`/events/${r.eventId}`}>{r.eventName}</Link> : r.eventName}</span>
           <span className={styles.eventPlace}>

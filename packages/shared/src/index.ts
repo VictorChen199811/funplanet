@@ -538,6 +538,14 @@ export interface RankingRecord {
   rank: number;
   points: number;
   participants: number;
+  /** 這場每條命各自的名次與積分（名次好的在前），加總等於 points；積分調整為空陣列 */
+  placings: RankingPlacing[];
+}
+
+export interface RankingPlacing {
+  /** 0 表示這條命沒有名次、只拿到參賽積分 */
+  rank: number;
+  points: number;
 }
 
 export interface PlayerRanking {
