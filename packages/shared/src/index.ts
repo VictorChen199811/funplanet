@@ -1181,10 +1181,14 @@ export const REDEMPTION_STATUS_LABELS: Record<RedemptionStatus, string> = {
 
 export interface Redemption {
   id: number;
-  productId: number;
+  /** 後台發送的自訂兌換券沒有對應商品 */
+  productId: number | null;
   productName: string;
   cost: number;
   status: RedemptionStatus;
+  /** 後台發送（不扣點）的兌換券 */
+  issued: boolean;
+  issueNote: string | null;
   createdAt: string;
   fulfilledAt: string | null;
   cancelledAt: string | null;
@@ -1195,8 +1199,18 @@ export interface StaffRedemption extends Redemption {
   userId: number;
   memberNo: string;
   userName: string;
+  issuedByName: string | null;
   fulfilledByName: string | null;
   cancelledByName: string | null;
+}
+
+export interface IssueVoucherInput {
+  userId: number;
+  /** 選商品（上架或下架都可以）；不選時要填自訂品項名稱 */
+  productId?: number;
+  name?: string;
+  quantity: number;
+  note: string;
 }
 
 export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust'] as const;

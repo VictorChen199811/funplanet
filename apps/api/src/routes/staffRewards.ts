@@ -16,6 +16,7 @@ import { badRequest, handle, idParam, parse } from '../http.js';
 import {
   adjustPoints,
   cancelRedemption,
+  issueVouchers,
   createMission,
   createMissionCodes,
   createProduct,
@@ -338,6 +339,26 @@ staffRewardsRouter.post(
   handle(async (req, res) => {
     const staff = requireStaff(req, 'staff');
     res.json(await fulfillRedemption(staff.id, { id: idParam(req) }));
+  }),
+);
+
+staffRewardsRouter.post(
+  '/redemptions/issue',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'staff');
+    const body = parse(
+      z
+        .object({
+          userId: z.number().int().positive(),
+          productId: z.number().int().positive().optional(),
+          name: z.string().trim().max(60).optional(),
+          quantity: z.number().int().min(1).max(20).default(1),
+          note: z.string().trim().min(1, '請填寫發送原因').max(200),
+        })
+        .refine((v) => v.productId || v.name, '請選擇商品或填寫品項名稱'),
+      req.body,
+    );
+    res.status(201).json(await issueVouchers(staff.id, body));
   }),
 );
 

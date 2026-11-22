@@ -497,7 +497,7 @@ describe('兌換', () => {
     const [user] = await db.select().from(users).where(eq(users.id, userId));
     expect(user!.equippedFrameId).toBe(id);
     expect(await db.select().from(userAvatarFrames).where(eq(userAvatarFrames.userId, userId))).toHaveLength(1);
-    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.post(`/api/staff/redemptions/${redemption.id}/cancel`).send({ reason: '測試' }).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
     await admin.delete(`/api/staff/avatar-frames/${id}`).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ avatarFrameId: null }).expect(200);
@@ -536,7 +536,7 @@ describe('兌換', () => {
     const [user] = await db.select().from(users).where(eq(users.id, userId));
     expect(user!.equippedDecorationTitleId).toBe(id);
     expect(await db.select().from(userCustomTitles).where(eq(userCustomTitles.userId, userId))).toHaveLength(1);
-    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.post(`/api/staff/redemptions/${redemption.id}/cancel`).send({ reason: '測試' }).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
     await admin.delete(`/api/staff/custom-titles/${id}`).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ customTitleId: null }).expect(200);
@@ -575,7 +575,7 @@ describe('兌換', () => {
     const [user] = await db.select().from(users).where(eq(users.id, userId));
     expect(user!.equippedRankingBarId).toBe(id);
     expect(await db.select().from(userRankingBars).where(eq(userRankingBars.userId, userId))).toHaveLength(1);
-    await player.post(`/api/members/redemptions/${redemption.id}/cancel`).expect(400);
+    await admin.post(`/api/staff/redemptions/${redemption.id}/cancel`).send({ reason: '測試' }).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ active: false }).expect(200);
     await admin.delete(`/api/staff/ranking-bars/${id}`).expect(400);
     await admin.patch(`/api/staff/products/${productId}`).send({ rankingBarId: null }).expect(200);
@@ -624,7 +624,7 @@ describe('兌換', () => {
     expect(await balance(p)).toBe(1);
   });
 
-  it('櫃台掃碼交付；取消會退點並補回庫存；已交付不能取消', async () => {
+  it('櫃台掃碼交付；選手不能自行取消；工作人員取消會退點並補回庫存；已交付不能取消', async () => {
     const admin = await staff('admin');
     const desk = await staff('desk');
     const p = await richPlayer(admin, 10);
@@ -637,15 +637,16 @@ describe('兌換', () => {
     const done = await desk.post('/api/staff/redemptions/fulfill').send({ code: redemptionCode(a.body.id) }).expect(200);
     expect(done.body).toMatchObject({ status: 'fulfilled', fulfilledByName: '櫃台', userName: '阿光' });
     expect((await desk.post('/api/staff/redemptions/fulfill').send({ code: redemptionCode(a.body.id) })).status).toBe(409);
-    expect((await p.post(`/api/members/redemptions/${a.body.id}/cancel`)).status).toBe(400);
+    expect((await desk.post(`/api/staff/redemptions/${a.body.id}/cancel`).send({ reason: '測試' })).status).toBe(400);
 
-    await p.post(`/api/members/redemptions/${b.body.id}/cancel`).expect(200);
+    expect((await p.post(`/api/members/redemptions/${b.body.id}/cancel`)).status).toBe(404);
+    expect(await balance(p)).toBe(2);
+    await desk.post(`/api/staff/redemptions/${b.body.id}/cancel`).send({ reason: '選手不要了' }).expect(200);
     expect(await balance(p)).toBe(6);
     const list = await admin.get('/api/staff/products').expect(200);
     expect(list.body.find((x: { id: number }) => x.id === id).stock).toBe(1);
 
     const other = await member('別人');
-    expect((await other.post(`/api/members/redemptions/${a.body.id}/cancel`)).status).toBe(404);
     expect((await other.get(`/api/members/redemptions/${a.body.id}/qr`)).status).toBe(404);
   });
 });
@@ -776,5 +777,78 @@ describe('工作人員發放點數', () => {
     expect(await balance(player)).toBe(7);
     await desk.post('/api/staff/points/verify').expect(403);
     await admin.post('/api/staff/points/verify').expect(200);
+  });
+});
+
+describe('兌換券', () => {
+  it('工作人員可以發送自訂品項的兌換券：不扣點、通知選手、出現在我的兌換券並可在櫃台交付', async () => {
+    const desk = await staff('desk');
+    const player = await member('拿獎選手');
+    const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+
+    const res = await desk.post('/api/staff/redemptions/issue').send({ userId, name: '飲料一杯', quantity: 2, note: '冠軍獎品' }).expect(201);
+    expect(res.body).toHaveLength(2);
+    expect(res.body[0]).toMatchObject({ productId: null, productName: '飲料一杯', cost: 0, status: 'pending', issued: true, issueNote: '冠軍獎品' });
+    expect(await balance(player)).toBe(0);
+
+    const mine = await player.get('/api/members/vouchers').expect(200);
+    expect(mine.body).toHaveLength(2);
+    await player.get(`/api/members/redemptions/${mine.body[0].id}/qr`).expect(200);
+    const notes = await player.get('/api/members/notifications').expect(200);
+    expect(notes.body).toEqual(expect.arrayContaining([expect.objectContaining({ title: '收到兌換券' })]));
+
+    const done = await desk.post('/api/staff/redemptions/fulfill').send({ code: redemptionCode(mine.body[0].id) }).expect(200);
+    expect(done.body).toMatchObject({ status: 'fulfilled', issued: true, issuedByName: '櫃台' });
+    const after = await player.get('/api/members/vouchers').expect(200);
+    expect(after.body[0].status).toBe('pending');
+    expect(after.body.map((r: { status: string }) => r.status).sort()).toEqual(['fulfilled', 'pending']);
+  });
+
+  it('可以發送未上架的商品並扣庫存；不佔每人兌換上限；作廢補回庫存、不寫點數帳本', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const player = await member('拿獎選手');
+    const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post('/api/staff/points/adjust').send({ userId, delta: 10, reason: '測試' }).expect(201);
+    const hidden = await product(admin, { name: '限定陀螺', cost: 3, stock: 3, active: false });
+    const listed = await product(admin, { name: '貼紙', cost: 3, perUserLimit: 1 });
+
+    const res = await desk.post('/api/staff/redemptions/issue').send({ userId, productId: hidden, quantity: 2, note: '活動獎品' }).expect(201);
+    expect(res.body[0]).toMatchObject({ productId: hidden, productName: '限定陀螺', cost: 0 });
+    let list = await admin.get('/api/staff/products').expect(200);
+    expect(list.body.find((x: { id: number }) => x.id === hidden).stock).toBe(1);
+    await desk.post('/api/staff/redemptions/issue').send({ userId, productId: hidden, quantity: 2, note: '超過庫存' }).expect(400);
+
+    await desk.post('/api/staff/redemptions/issue').send({ userId, productId: listed, quantity: 1, note: '補償' }).expect(201);
+    await player.post('/api/members/shop/redeem').send({ productId: listed }).expect(201);
+    expect(await balance(player)).toBe(7);
+
+    const ledgerBefore = await db.select().from(pointLedger);
+    await desk.post(`/api/staff/redemptions/${res.body[0].id}/cancel`).send({ reason: '發錯人' }).expect(200);
+    list = await admin.get('/api/staff/products').expect(200);
+    expect(list.body.find((x: { id: number }) => x.id === hidden).stock).toBe(2);
+    expect(await db.select().from(pointLedger)).toHaveLength(ledgerBefore.length);
+    expect(await balance(player)).toBe(7);
+    await admin.post('/api/staff/points/verify').expect(200);
+  });
+
+  it('擋下無效的發送：裁判、裝飾商品、沒選商品也沒填名稱、沒有原因', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const player = await member('拿獎選手');
+    const userId = (await player.get('/api/members/me').expect(200)).body.id as number;
+    await db.insert(staffAccounts).values({ username: 'ref', displayName: '裁判', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false });
+    const ref = await staff('ref');
+    await ref.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 1, note: 'x' }).expect(403);
+    await player.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 1, note: 'x' }).expect(401);
+
+    const frameId = `voucher-${crypto.randomUUID()}`;
+    await db.insert(avatarFrames).values({ id: frameId, staticPath: 'voucher-test.png', name: '頭像框' });
+    const deco = await product(admin, { name: '頭像框', avatarFrameId: frameId });
+    await desk.post('/api/staff/redemptions/issue').send({ userId, productId: deco, quantity: 1, note: 'x' }).expect(400);
+    await desk.post('/api/staff/redemptions/issue').send({ userId, quantity: 1, note: 'x' }).expect(400);
+    await desk.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 1, note: ' ' }).expect(400);
+    await desk.post('/api/staff/redemptions/issue').send({ userId, name: '飲料', quantity: 21, note: 'x' }).expect(400);
+    expect(await player.get('/api/members/vouchers').expect(200).then((r) => r.body)).toHaveLength(0);
   });
 });

@@ -11,7 +11,7 @@ const NAV = [
   { to: '/titles', label: '稱號', end: false },
   { to: '/rankings', label: '排名', end: false, also: ['/teams'] },
   { to: '/missions', label: '任務', end: false, also: ['/shop/claim'] },
-  { to: '/account', label: '我的', end: false },
+  { to: '/account', label: '我的', end: false, also: ['/vouchers'] },
 ];
 
 const FOOTER = [

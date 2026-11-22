@@ -337,6 +337,13 @@
       "when": 1794230000000,
       "tag": "0047_guardianships",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794240000000,
+      "tag": "0048_issued_vouchers",
+      "breakpoints": true
     }
   ]
 }

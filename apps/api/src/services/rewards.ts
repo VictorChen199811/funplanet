@@ -1,6 +1,7 @@
 import { cappedGrant, missionClaimKey, missionOpen, normalizeMissionConfig, taipeiWeekStart } from '@funplanet/domain';
 import { MISSION_REPEAT_PERIODS } from '@funplanet/shared';
 import type {
+  IssueVoucherInput,
   LedgerProblem,
   LedgerVerifyResult,
   MissionClaimResult,
@@ -27,7 +28,7 @@ import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTi
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { logoUrl } from './config.js';
-import type { NotificationInput } from './notify.js';
+import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 
 type MissionRow = typeof missions.$inferSelect;
 type ProductRow = typeof products.$inferSelect;
@@ -619,6 +620,8 @@ function toRedemption(r: RedemptionRow): Redemption {
     productName: r.productName,
     cost: r.cost,
     status: r.status,
+    issued: r.issuedByStaffId !== null,
+    issueNote: r.issueNote,
     createdAt: r.createdAt.toISOString(),
     fulfilledAt: r.fulfilledAt?.toISOString() ?? null,
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
@@ -652,7 +655,7 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
       const [mine] = await tx
         .select({ n: count() })
         .from(redemptions)
-        .where(and(eq(redemptions.userId, userId), eq(redemptions.productId, p.id), ne(redemptions.status, 'cancelled')));
+        .where(and(eq(redemptions.userId, userId), eq(redemptions.productId, p.id), ne(redemptions.status, 'cancelled'), isNull(redemptions.issuedByStaffId)));
       if ((mine?.n ?? 0) >= p.perUserLimit) throw badRequest(`這個商品每人最多兌換 ${p.perUserLimit} 個`);
     }
     const [row] = await tx.insert(redemptions).values({ userId, productId: p.id, productName: p.name, cost: p.cost, status: decoration ? 'fulfilled' : 'pending', fulfilledAt: decoration ? new Date() : null }).returning();
@@ -681,42 +684,39 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
   });
 }
 
-export type Canceller = { userId: number } | { staffId: number; reason: string };
-
-export async function cancelRedemption(redemptionId: number, by: Canceller): Promise<Redemption> {
+/** 兌換單只能由工作人員取消；選手兌換後無法自行取消 */
+export async function cancelRedemption(redemptionId: number, by: { staffId: number; reason: string }): Promise<Redemption> {
   return db.transaction(async (tx) => {
     const [r] = await tx.select().from(redemptions).where(eq(redemptions.id, redemptionId)).for('update');
     if (!r) throw notFound('找不到這張兌換單');
-    if ('userId' in by && r.userId !== by.userId) throw notFound('找不到這張兌換單');
     if (r.status !== 'pending') throw badRequest(r.status === 'fulfilled' ? '已領取的兌換單不能取消' : '這張兌換單已經取消了');
-    const reason = 'staffId' in by ? by.reason.trim() : '選手自行取消';
+    const reason = by.reason.trim();
     if (!reason) throw badRequest('請填寫取消原因');
-    const [p] = await tx.select().from(products).where(eq(products.id, r.productId)).for('update');
+    const [p] = r.productId === null ? [] : await tx.select().from(products).where(eq(products.id, r.productId)).for('update');
     if (p && p.stock !== null) await tx.update(products).set({ stock: p.stock + 1 }).where(eq(products.id, p.id));
     const [row] = await tx
       .update(redemptions)
-      .set({ status: 'cancelled', cancelledAt: new Date(), cancelledByStaffId: 'staffId' in by ? by.staffId : null, cancelReason: reason })
+      .set({ status: 'cancelled', cancelledAt: new Date(), cancelledByStaffId: by.staffId, cancelReason: reason })
       .where(eq(redemptions.id, r.id))
       .returning();
-    await applyPoints(tx, {
+    // 後台發送的兌換券沒有扣點，取消時也不用退點
+    if (r.cost > 0) await applyPoints(tx, {
       userId: r.userId,
       delta: r.cost,
       source: 'refund',
       refKey: `refund:${r.id}`,
       reason: `取消兌換「${r.productName}」：${reason}`,
       redemptionId: r.id,
-      staffId: 'staffId' in by ? by.staffId : null,
+      staffId: by.staffId,
     });
-    if ('staffId' in by) {
-      await writeAudit(tx, {
-        staffId: by.staffId,
-        action: 'redemption.cancel',
-        entityType: 'redemption',
-        entityId: String(r.id),
-        summary: `取消兌換單 #${r.id}「${r.productName}」，退回 ${r.cost} 點：${reason}`,
-        payload: { userId: r.userId, cost: r.cost, reason },
-      });
-    }
+    await writeAudit(tx, {
+      staffId: by.staffId,
+      action: 'redemption.cancel',
+      entityType: 'redemption',
+      entityId: String(r.id),
+      summary: r.cost > 0 ? `取消兌換單 #${r.id}「${r.productName}」，退回 ${r.cost} 點：${reason}` : `作廢兌換券 #${r.id}「${r.productName}」：${reason}`,
+      payload: { userId: r.userId, cost: r.cost, reason },
+    });
     return toRedemption(row!);
   });
 }
@@ -744,12 +744,73 @@ export async function fulfillRedemption(staffId: number, target: { code: string 
   return row!;
 }
 
+/** 後台發送兌換券：不扣點；可以選任何實體商品（上架或下架），或填自訂品項 */
+export async function issueVouchers(staffId: number, input: IssueVoucherInput): Promise<Redemption[]> {
+  const note = input.note.trim();
+  if (!note) throw badRequest('請填寫發送原因');
+  const notice: NotificationInput[] = [];
+  const rows = await db.transaction(async (tx) => {
+    const [user] = await tx.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.id, input.userId));
+    if (!user) throw notFound('找不到這位選手');
+    let productId: number | null = null;
+    let name = input.name?.trim() ?? '';
+    if (input.productId) {
+      const [p] = await tx.select().from(products).where(eq(products.id, input.productId)).for('update');
+      if (!p) throw notFound('找不到這個商品');
+      if (p.avatarFrameId || p.customTitleId || p.rankingBarId) throw badRequest('裝飾類商品不能發送兌換券');
+      if (p.stock !== null) {
+        if (p.stock < input.quantity) throw badRequest(`「${p.name}」庫存只剩 ${p.stock} 個`);
+        await tx.update(products).set({ stock: p.stock - input.quantity }).where(eq(products.id, p.id));
+      }
+      productId = p.id;
+      name = p.name;
+    }
+    if (!name) throw badRequest('請選擇商品或填寫品項名稱');
+    const inserted = await tx
+      .insert(redemptions)
+      .values(Array.from({ length: input.quantity }, () => ({ userId: user.id, productId, productName: name, cost: 0, status: 'pending' as const, issuedByStaffId: staffId, issueNote: note })))
+      .returning();
+    const ids = inserted.map((r) => `#${r.id}`).join('、');
+    await writeAudit(tx, {
+      staffId,
+      action: 'redemption.issue',
+      entityType: 'redemption',
+      entityId: String(inserted[0]!.id),
+      summary: `發送兌換券「${name}」×${input.quantity} 給 ${user.name}（${ids}）：${note}`,
+      payload: { userId: user.id, productId, name, quantity: input.quantity, note, ids: inserted.map((r) => r.id) },
+    });
+    notice.push({
+      userId: user.id,
+      title: '收到兌換券',
+      body: `你收到「${name}」兌換券${input.quantity > 1 ? ` ${input.quantity} 張` : ''}，到「我的兌換券」出示領取碼即可領取。`,
+      eventId: null,
+      url: '/vouchers',
+    });
+    await createNotifications(tx, notice);
+    return inserted;
+  });
+  await sendPush(notice);
+  return rows.map(toRedemption);
+}
+
+/** 我的兌換券：待領取的排前面，其餘依時間由新到舊 */
+export async function memberVouchers(userId: number): Promise<Redemption[]> {
+  const rows = await db
+    .select()
+    .from(redemptions)
+    .where(eq(redemptions.userId, userId))
+    .orderBy(sql`${redemptions.status} = 'pending' desc`, desc(redemptions.createdAt))
+    .limit(100);
+  return rows.map(toRedemption);
+}
+
 export async function memberRedemption(userId: number, id: number) {
   const [r] = await db.select().from(redemptions).where(and(eq(redemptions.id, id), eq(redemptions.userId, userId)));
   if (!r) throw notFound('找不到這張兌換單');
   return r;
 }
 
+const issuedBy = alias(staffAccounts, 'issued_by');
 const fulfilledBy = alias(staffAccounts, 'fulfilled_by');
 const cancelledBy = alias(staffAccounts, 'cancelled_by');
 
@@ -758,9 +819,10 @@ export async function listStaffRedemptions(filter: { status?: RedemptionStatus; 
   if (filter.status) where.push(eq(redemptions.status, filter.status));
   if (filter.id) where.push(eq(redemptions.id, filter.id));
   const rows = await db
-    .select({ r: redemptions, memberNo: users.memberNo, userName: users.displayName, fulfilledByName: fulfilledBy.displayName, cancelledByName: cancelledBy.displayName })
+    .select({ r: redemptions, memberNo: users.memberNo, userName: users.displayName, issuedByName: issuedBy.displayName, fulfilledByName: fulfilledBy.displayName, cancelledByName: cancelledBy.displayName })
     .from(redemptions)
     .innerJoin(users, eq(redemptions.userId, users.id))
+    .leftJoin(issuedBy, eq(redemptions.issuedByStaffId, issuedBy.id))
     .leftJoin(fulfilledBy, eq(redemptions.fulfilledByStaffId, fulfilledBy.id))
     .leftJoin(cancelledBy, eq(redemptions.cancelledByStaffId, cancelledBy.id))
     .where(and(...where))
@@ -771,6 +833,7 @@ export async function listStaffRedemptions(filter: { status?: RedemptionStatus; 
     userId: x.r.userId,
     memberNo: x.memberNo,
     userName: x.userName,
+    issuedByName: x.issuedByName,
     fulfilledByName: x.fulfilledByName,
     cancelledByName: x.cancelledByName,
   }));
@@ -786,7 +849,7 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
   ]);
   const counts = new Map<number, number>();
-  for (const r of mine) if (r.status !== 'cancelled') counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
+  for (const r of mine) if (r.status !== 'cancelled' && r.productId !== null && r.issuedByStaffId === null) counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
   const listed = [...active[0], ...active[1], ...active[2], ...active[3]].filter((m) => m.listed);
   // 只有掃碼任務會做完：不重複的領過就算，重複的看這一期領過沒；參賽、一次性 QR、其他活動都不算
   const scans = active[1].filter((m) => m.listed);

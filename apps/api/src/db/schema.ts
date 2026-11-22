@@ -585,9 +585,8 @@ export const redemptions = pgTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id),
-    productId: integer('product_id')
-      .notNull()
-      .references(() => products.id),
+    /** 後台發送的自訂兌換券沒有對應商品，為 null */
+    productId: integer('product_id').references(() => products.id),
     productName: text('product_name').notNull(),
     cost: integer('cost').notNull(),
     status: text('status').$type<RedemptionStatus>().notNull().default('pending'),
@@ -597,6 +596,9 @@ export const redemptions = pgTable(
     /** null 表示選手自己取消 */
     cancelledByStaffId: integer('cancelled_by_staff_id').references(() => staffAccounts.id),
     cancelReason: text('cancel_reason'),
+    /** 後台發送的兌換券；null 表示選手用點數兌換 */
+    issuedByStaffId: integer('issued_by_staff_id').references(() => staffAccounts.id),
+    issueNote: text('issue_note'),
     createdAt: createdAt(),
   },
   (t) => [index('redemptions_user_idx').on(t.userId, sql`${t.createdAt} desc`), index('redemptions_status_idx').on(t.status, t.createdAt)],

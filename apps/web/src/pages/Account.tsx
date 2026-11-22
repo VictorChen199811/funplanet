@@ -651,6 +651,9 @@ export function AccountPage() {
               )}
             </div>
           </section>
+          <p className={styles.passHint}>
+            要領商城商品？到 <Link to="/vouchers">我的兌換券</Link> 出示領取碼。
+          </p>
         </div>
       )}
 
