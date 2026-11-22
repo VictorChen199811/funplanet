@@ -1,6 +1,7 @@
 import type { AvatarFrameConfig, CustomTitleConfig, RankingBarConfig, StaffProduct, StaffProductCategory } from '@funplanet/shared';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
@@ -89,8 +90,7 @@ function ProductForm({
   };
 
   return (
-    <form className={styles.panel} onSubmit={submit}>
-      <h2 className="section-title">{editing ? `編輯「${editing.name}」` : '新增商品'}</h2>
+    <form onSubmit={submit}>
       <div className="form-grid">
         <label className="field">
           <span className="field-label">商品類型</span>
@@ -342,24 +342,24 @@ export function Products() {
         「只供發券」的商品不會出現在商城，用來管理在<Link to="/admin/shop/vouchers">兌換券</Link>發送的品項與庫存。
       </p>
 
-      {editing === null && (
-        <button type="button" className="btn" onClick={() => setEditing('new')}>
-          新增商品
-        </button>
-      )}
-      {editing !== null && (
-        <ProductForm
-          key={editing === 'new' ? 'new' : editing.id}
-          editing={editing === 'new' ? null : editing}
-          categories={categories.data ?? (categories.error ? [] : null)}
-          onSaved={(p) => {
-            replace(p);
-            setEditing(null);
-            void categories.reload();
-          }}
-          onCancel={() => setEditing(null)}
-        />
-      )}
+      <button type="button" className="btn" onClick={() => setEditing('new')}>
+        新增商品
+      </button>
+      <FormDialog open={editing !== null} wide title={editing === null || editing === 'new' ? '新增商品' : `編輯「${editing.name}」`} onClose={() => setEditing(null)}>
+        {editing !== null && (
+          <ProductForm
+            key={editing === 'new' ? 'new' : editing.id}
+            editing={editing === 'new' ? null : editing}
+            categories={categories.data ?? (categories.error ? [] : null)}
+            onSaved={(p) => {
+              replace(p);
+              setEditing(null);
+              void categories.reload();
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        )}
+      </FormDialog>
 
       {list.loading && !list.data && <Loading label="正在載入商品" />}
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
