@@ -13,6 +13,7 @@ import { AccountPage } from './pages/Account';
 import { MissionsPage } from './pages/Missions';
 import { DevelopersPage } from './pages/Developers';
 import { EventPage } from './pages/Event';
+import { HallOfFamePage } from './pages/HallOfFame';
 import { HomePage } from './pages/Home';
 import { PrivacyPage, TermsPage } from './pages/Legal';
 import { NotFoundPage } from './pages/NotFound';
@@ -73,6 +74,7 @@ export function App() {
             <Route path="activities" element={<Navigate to="/" replace />} />
             <Route path="missions" element={<MissionsPage />} />
             <Route path="rankings" element={<RankingsPage kind="players" />} />
+            <Route path="hall-of-fame" element={<HallOfFamePage />} />
             <Route path="players/:id" element={<PlayerPage />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
             <Route path="titles" element={<TitlesPage />} />
