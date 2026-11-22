@@ -19,6 +19,17 @@ function teamEventScope(event: typeof events.$inferSelect, teamId: number | null
   return { teamId: club ? teamId : null, kind: individual ? 'event' : 'club' };
 }
 
+type Placing = NonNullable<EventResult['placings']>[number];
+
+/**
+ * 每條命的積分 = 名次積分 + 參賽積分。參賽積分以賽事設定為準，
+ * 但不超過這條命實際拿到的分數（團體賽兩種積分都關掉時是 0 分）
+ */
+function placingOf(rank: number | null, points: number, attendance: number): Placing {
+  const attendancePoints = Math.max(0, Math.min(attendance, points));
+  return { rank: rank ?? 0, points, rankPoints: points - attendancePoints, attendancePoints };
+}
+
 export async function seasonResults(filter: RankingFilter, ex: Executor = db): Promise<EventResult[]> {
   const game = filter.game ?? 'beyblade';
   // 名次範圍外的選手沒有名次，但拿到參賽積分時仍要計入
@@ -37,7 +48,8 @@ export async function seasonResults(filter: RankingFilter, ex: Executor = db): P
 
   // 買命的多條命併成一筆：積分加總，名次與戰隊取名次最好的那條命（沒有名次的排最後）
   const people = new Map<number, Set<number>>();
-  const best = new Map<string, { row: (typeof rows)[number]; points: number }>();
+  // 每條命的名次與積分另外留著，給選手戰績逐筆列出
+  const best = new Map<string, { row: (typeof rows)[number]; points: number; placings: Placing[] }>();
   const order = (rank: number | null) => rank ?? Infinity;
   for (const r of rows) {
     people.set(r.event.id, (people.get(r.event.id) ?? new Set()).add(r.entry.userId));
@@ -45,11 +57,13 @@ export async function seasonResults(filter: RankingFilter, ex: Executor = db): P
     const kept = best.get(key);
     const points = (kept?.points ?? 0) + (r.entry.points ?? 0);
     const better = !kept || order(r.entry.finalRank) < order(kept.row.entry.finalRank);
-    best.set(key, { row: better ? r : kept.row, points });
+    const placings = [...(kept?.placings ?? []), placingOf(r.entry.finalRank, r.entry.points ?? 0, r.event.attendancePoints)];
+    best.set(key, { row: better ? r : kept.row, points, placings });
   }
   const participants = new Map([...people].map(([eventId, ids]) => [eventId, ids.size] as const));
+  const placingOrder = (rank: number) => (rank === 0 ? Infinity : rank);
 
-  const eventResults: EventResult[] = [...best.values()].map(({ row: r, points }) => ({
+  const eventResults: EventResult[] = [...best.values()].map(({ row: r, points, placings }) => ({
     eventId: r.event.id,
     eventName: r.event.name,
     date: r.event.startsAt.toISOString(),
@@ -59,6 +73,7 @@ export async function seasonResults(filter: RankingFilter, ex: Executor = db): P
     // 0 表示只拿到參賽積分、沒有名次
     rank: r.entry.finalRank ?? 0,
     points,
+    placings: placings.sort((a, b) => placingOrder(a.rank) - placingOrder(b.rank)),
     ...teamEventScope(r.event, r.entry.teamId),
   }));
 

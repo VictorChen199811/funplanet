@@ -30,28 +30,82 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+/** 這場的加分明細：每條命的名次積分各一行，參賽積分合併一行（買命時標出次數） */
+function breakdownOf(r: RankingRecord) {
+  // 舊版快取的回應可能沒有 placings 或沒有拆分欄位
+  const placings = (r.placings ?? []).filter((p) => p.rankPoints !== undefined);
+  if (r.eventId === null || placings.length === 0) return [];
+  const items: { key: string; label: ReactNode; points: number }[] = placings
+    .filter((p) => p.rank > 0 && p.rankPoints !== 0)
+    .map((p, i) => ({
+      key: `rank-${i}`,
+      label: (
+        <>
+          {p.rank <= 3 && <span aria-hidden="true">{MEDALS[p.rank - 1]} </span>}第 <span className="num">{p.rank}</span> 名積分
+        </>
+      ),
+      points: p.rankPoints,
+    }));
+  const lives = placings.filter((p) => p.attendancePoints > 0);
+  if (lives.length > 0) {
+    items.push({
+      key: 'attendance',
+      label: (
+        <>
+          參賽積分
+          {lives.length > 1 && (
+            <span className={styles.eventOf}>
+              {' '}× <span className="num">{lives.length}</span>
+            </span>
+          )}
+        </>
+      ),
+      points: lives.reduce((n, p) => n + p.attendancePoints, 0),
+    });
+  }
+  return items;
+}
+
 function EventList({ records }: { records: RankingRecord[] }) {
   if (records.length === 0) return null;
   return (
     <ol className={styles.eventList}>
-      {records.map((r, i) => (
-        <li key={r.eventId ?? `adj-${i}`} className={styles.eventRow}>
-          <span className={styles.eventDate}>{formatDate(r.date)}</span>
-          <span className={styles.eventName}>{r.eventId !== null ? <Link to={`/events/${r.eventId}`}>{r.eventName}</Link> : r.eventName}</span>
-          <span className={styles.eventPlace}>
-            {r.eventId !== null &&
-              (r.rank === 0 ? (
-                '參賽'
-              ) : (
-                <>
-                  {r.rank <= 3 && <span aria-hidden="true">{['🥇', '🥈', '🥉'][r.rank - 1]} </span>}第 <span className="num">{r.rank}</span> 名
-                  <span className={styles.eventOf}> / {r.participants} 人</span>
-                </>
-              ))}
-          </span>
-          <span className={`${styles.eventPoints} num`}>{formatPoints(r.points)} 分</span>
-        </li>
-      ))}
+      {records.map((r, i) => {
+        const breakdown = breakdownOf(r);
+        return (
+          <li key={r.eventId ?? `adj-${i}`} className={styles.eventRow}>
+            <span className={styles.eventDate}>{formatDate(r.date)}</span>
+            <span className={styles.eventName}>{r.eventId !== null ? <Link to={`/events/${r.eventId}`}>{r.eventName}</Link> : r.eventName}</span>
+            <span className={styles.eventPlace}>
+              {r.eventId !== null &&
+                (r.rank === 0 ? (
+                  '參賽'
+                ) : (
+                  <>
+                    {r.rank <= 3 && <span aria-hidden="true">{MEDALS[r.rank - 1]} </span>}第 <span className="num">{r.rank}</span> 名
+                    <span className={styles.eventOf}> / {r.participants} 人</span>
+                  </>
+                ))}
+            </span>
+            <span className={`${styles.eventPoints} num`}>{formatPoints(r.points)} 分</span>
+            {breakdown.length > 0 && (
+              <details className={styles.eventDetail}>
+                <summary className={styles.eventDetailToggle}>加分明細</summary>
+                <ul className={styles.eventBreakdown}>
+                  {breakdown.map((b) => (
+                    <li key={b.key}>
+                      <span>{b.label}</span>
+                      <span className="num">{formatPoints(b.points)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

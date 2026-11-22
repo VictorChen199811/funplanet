@@ -666,7 +666,18 @@ describe('名次與決賽圈', () => {
     const unranked = [...totals.keys()].find((userId) => rows.every((r) => r.userId !== userId || r.finalRank === null))!;
     const player = await request(app).get(`/api/dojo/players/${unranked}`).expect(200);
     expect(player.body.seasonRecords[0]).toMatchObject({ points: 2, events: 1 });
-    expect(player.body.seasonRecords[0].records[0]).toMatchObject({ eventId, rank: 0, points: 2 });
+    expect(player.body.seasonRecords[0].records[0]).toMatchObject({ eventId, rank: 0, points: 2, placings: [{ rank: 0, points: 2, rankPoints: 0, attendancePoints: 2 }] });
+
+    // 買命的兩條命仍併成一場，但每條命的名次與積分逐筆列出，名次好的在前、沒名次的最後
+    const mine = (await request(app).get(`/api/dojo/players/${me.body.id}`).expect(200)).body.seasonRecords[0];
+    expect(mine.events).toBe(1);
+    const record = mine.records.find((r: { eventId: number | null }) => r.eventId === eventId);
+    const expected = myLives
+      // 參賽積分每條命 2 分，其餘是名次積分
+      .map((r) => ({ rank: r.finalRank ?? 0, points: r.points, rankPoints: r.points! - 2, attendancePoints: 2 }))
+      .sort((x, y) => (x.rank || Infinity) - (y.rank || Infinity));
+    expect(record.placings).toEqual(expected);
+    expect(record.points).toBe(expected.reduce((n, p) => n + p.points!, 0));
   });
 
   it('8 人賽事結算後解鎖稱號，可以配戴並顯示在排名；未取得的不能配戴', async () => {
