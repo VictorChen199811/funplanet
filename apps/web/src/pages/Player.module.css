@@ -192,7 +192,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'name points'
-    'date place';
+    'date place'
+    'detail detail';
   column-gap: var(--space-3);
   row-gap: 2px;
   padding: var(--space-2) 0;
@@ -239,6 +240,57 @@
   justify-self: end;
   font-weight: 600;
   color: var(--ink);
+}
+
+/* 加分明細：預設收起，點「加分明細」展開在該場下方 */
+.eventDetail {
+  grid-area: detail;
+}
+
+.eventDetailToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  font-size: var(--fs-xs);
+  color: var(--gray);
+  cursor: pointer;
+  list-style: none;
+}
+
+.eventDetailToggle::-webkit-details-marker {
+  display: none;
+}
+
+.eventDetailToggle::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s;
+}
+
+.eventDetail[open] > .eventDetailToggle::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.eventBreakdown {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  padding: 0 0 0 var(--space-3);
+  list-style: none;
+  border-left: 2px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.eventBreakdown li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .seasonList {

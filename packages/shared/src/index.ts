@@ -546,6 +546,10 @@ export interface RankingPlacing {
   /** 0 表示這條命沒有名次、只拿到參賽積分 */
   rank: number;
   points: number;
+  /** 名次積分；rankPoints + attendancePoints = points */
+  rankPoints: number;
+  /** 參賽積分 */
+  attendancePoints: number;
 }
 
 export interface PlayerRanking {
