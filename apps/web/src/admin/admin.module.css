@@ -838,3 +838,16 @@
   border: 1px solid var(--ink);
   background: var(--wash);
 }
+
+/* ---------- 今日賽事：一週檢視 ---------- */
+
+.weekRange {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.weekToday,
+.weekToday :global(.btn-link) {
+  color: var(--ink);
+}
