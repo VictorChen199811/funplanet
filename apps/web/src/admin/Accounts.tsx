@@ -1,7 +1,7 @@
 import { STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from '@funplanet/shared';
 import { useState } from 'react';
 import { ErrorNote, Loading } from '../components/marks';
-import { patch, post } from '../lib/api';
+import { del, patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { useStaff } from './staff';
 import styles from './admin.module.css';
@@ -38,6 +38,8 @@ export function Accounts() {
   const list = useResource<Account[]>('/staff/accounts');
   const [form, setForm] = useState<{ username: string; displayName: string; role: StaffRole }>({ username: '', displayName: '', role: 'referee' });
   const [editingName, setEditingName] = useState<{ id: number; value: string } | null>(null);
+  const [editingUsername, setEditingUsername] = useState<{ id: number; value: string } | null>(null);
+  const [deleting, setDeleting] = useState<number | null>(null);
   const [nameNotice, setNameNotice] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   // 下拉選單換權限不直接生效，按「儲存」才送出，避免捲動或誤觸時改到別人的權限
@@ -45,6 +47,10 @@ export function Accounts() {
   const create = useAction(() => post<Issued>('/staff/accounts', form));
   const update = useAction((id: number, body: Partial<Account>) => patch<Account>(`/staff/accounts/${id}`, body));
   const reset = useAction((id: number) => post<Issued>(`/staff/accounts/${id}/reset-password`));
+  const remove = useAction(async (a: Account) => {
+    await del<void>(`/staff/accounts/${a.id}`);
+    return a;
+  });
 
   const apply = async (id: number, body: Partial<Account>) => {
     if (await update.run(id, body)) void list.reload();
@@ -107,7 +113,7 @@ export function Accounts() {
         </button>
       </form>
       {create.error && <ErrorNote message={create.error} />}
-      {(update.error || reset.error) && <ErrorNote message={(update.error ?? reset.error)!} />}
+      {(update.error || reset.error || remove.error) && <ErrorNote message={(update.error ?? reset.error ?? remove.error)!} />}
 
       {nameNotice && <p className="notice" role="status">{nameNotice}</p>}
       {list.loading && !list.data && <Loading />}
@@ -130,8 +136,78 @@ export function Accounts() {
                 const self = a.id === me.id;
                 return (
                   <tr key={a.id} className={a.active ? undefined : styles.dim}>
-                    <td className="num" data-label="帳號">
-                      {a.username}
+                    <td data-label="帳號">
+                      {editingUsername?.id === a.id ? (
+                        <form
+                          className={accountStyles.nameForm}
+                          onSubmit={async (event) => {
+                            event.preventDefault();
+                            const username = editingUsername.value.trim();
+                            if (!username || update.pending) return;
+                            if (username === a.username) {
+                              setEditingUsername(null);
+                              return;
+                            }
+                            const updated = await update.run(a.id, { username });
+                            if (!updated) return;
+                            list.setData(list.data!.map((account) => (account.id === updated.id ? updated : account)));
+                            if (self) setMe({ ...me, username: updated.username });
+                            setIssued((previous) => (previous?.account.id === updated.id ? { ...previous, account: updated } : previous));
+                            setEditingUsername(null);
+                            setNameNotice(`已把帳號「${a.username}」改成「${updated.username}」，下次登入請用新帳號。`);
+                          }}
+                        >
+                          <label className="field">
+                            <span className="visually-hidden">{a.displayName} 的帳號</span>
+                            <input
+                              className="input"
+                              value={editingUsername.value}
+                              required
+                              minLength={3}
+                              maxLength={30}
+                              pattern="[a-z0-9._\-]+"
+                              title="小寫英數、點、底線與連字號"
+                              autoCapitalize="none"
+                              autoFocus
+                              disabled={update.pending}
+                              onChange={(event) => setEditingUsername({ id: a.id, value: event.target.value.toLowerCase() })}
+                            />
+                          </label>
+                          <div className={accountStyles.nameActions}>
+                            <button type="submit" className="btn-link" disabled={update.pending || !editingUsername.value.trim()}>
+                              儲存
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-link"
+                              disabled={update.pending}
+                              onClick={() => {
+                                setEditingUsername(null);
+                                update.setError(null);
+                              }}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className={accountStyles.nameActions}>
+                          <span className={`num ${accountStyles.nameText}`}>{a.username}</span>
+                          <button
+                            type="button"
+                            className="btn-link"
+                            aria-label={`變更 ${a.displayName} 的帳號`}
+                            disabled={update.pending || editingUsername !== null || editingName !== null}
+                            onClick={() => {
+                              setEditingUsername({ id: a.id, value: a.username });
+                              setNameNotice(null);
+                              update.setError(null);
+                            }}
+                          >
+                            變更
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td data-label="名稱">
                       {editingName?.id === a.id ? (
@@ -161,7 +237,7 @@ export function Accounts() {
                         <div className={accountStyles.nameActions}>
                           <span className={accountStyles.nameText}>{a.displayName}</span>
                           <button type="button" className="btn-link" aria-label={`編輯 ${a.username} 的名稱`}
-                            disabled={update.pending || editingName !== null}
+                            disabled={update.pending || editingName !== null || editingUsername !== null}
                             onClick={() => { setEditingName({ id: a.id, value: a.displayName }); setNameNotice(null); update.setError(null); }}>
                             編輯
                           </button>
@@ -218,6 +294,43 @@ export function Accounts() {
                           <button type="button" className={a.active ? 'btn-link btn-link-danger' : 'btn-link'} disabled={update.pending} onClick={() => apply(a.id, { active: !a.active })}>
                             {a.active ? '停用' : '重新啟用'}
                           </button>
+                          {deleting === a.id ? (
+                            <span className={accountStyles.roleConfirm}>
+                              <span>刪除後無法登入也不能復原，過去的判分與報到紀錄仍會顯示「{a.displayName}」。</span>
+                              <button
+                                type="button"
+                                className="btn-link btn-link-danger"
+                                disabled={remove.pending}
+                                onClick={async () => {
+                                  const gone = await remove.run(a);
+                                  if (!gone) return;
+                                  list.setData(list.data!.filter((account) => account.id !== gone.id));
+                                  setIssued((previous) => (previous?.account.id === gone.id ? null : previous));
+                                  setDeleting(null);
+                                  setNameNotice(`已刪除「${gone.displayName}」（${gone.username}）的帳號。`);
+                                }}
+                              >
+                                確定刪除
+                              </button>
+                              <button type="button" className="btn-link" disabled={remove.pending} onClick={() => setDeleting(null)}>
+                                取消
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-link btn-link-danger"
+                              aria-label={`刪除 ${a.displayName} 的帳號`}
+                              disabled={remove.pending}
+                              onClick={() => {
+                                remove.setError(null);
+                                setNameNotice(null);
+                                setDeleting(a.id);
+                              }}
+                            >
+                              刪除
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>

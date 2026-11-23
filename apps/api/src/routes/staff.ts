@@ -3,7 +3,7 @@ import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
 import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
-import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -1072,11 +1072,19 @@ const accountView = (a: typeof staffAccounts.$inferSelect) => ({
   createdAt: a.createdAt.toISOString(),
 });
 
+const usernameSchema = z
+  .string()
+  .trim()
+  .min(3, '帳號至少 3 個字')
+  .max(30, '帳號最多 30 個字')
+  .regex(/^[a-z0-9._-]+$/, '帳號只能使用小寫英數、點、底線與連字號')
+  .refine((v) => !v.startsWith('deleted.'), '帳號不能以 deleted. 開頭');
+
 staffRouter.get(
   '/accounts',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    const rows = await db.select().from(staffAccounts).orderBy(asc(staffAccounts.id));
+    const rows = await db.select().from(staffAccounts).where(isNull(staffAccounts.deletedAt)).orderBy(asc(staffAccounts.id));
     res.json(rows.map(accountView));
   }),
 );
@@ -1087,12 +1095,7 @@ staffRouter.post(
     requireStaff(req, 'admin');
     const body = parse(
       z.object({
-        username: z
-          .string()
-          .trim()
-          .min(3)
-          .max(30)
-          .regex(/^[a-z0-9._-]+$/, '帳號只能使用小寫英數、點、底線與連字號'),
+        username: usernameSchema,
         displayName: z.string().trim().min(1).max(24),
         role: z.enum(STAFF_ROLES),
       }),
@@ -1115,11 +1118,24 @@ staffRouter.patch(
     const me = requireStaff(req, 'admin');
     const id = idParam(req);
     const body = parse(
-      z.object({ displayName: z.string().trim().min(1).max(24).optional(), role: z.enum(STAFF_ROLES).optional(), active: z.boolean().optional() }),
+      z.object({
+        username: usernameSchema.optional(),
+        displayName: z.string().trim().min(1).max(24).optional(),
+        role: z.enum(STAFF_ROLES).optional(),
+        active: z.boolean().optional(),
+      }),
       req.body,
     );
     if (id === me.id && (body.active === false || (body.role && body.role !== 'admin'))) throw forbidden('不能停用自己或移除自己的管理員權限');
-    const [updated] = await db.update(staffAccounts).set(body).where(eq(staffAccounts.id, id)).returning();
+    if (body.username) {
+      const [clash] = await db.select({ id: staffAccounts.id }).from(staffAccounts).where(eq(staffAccounts.username, body.username));
+      if (clash && clash.id !== id) throw conflict('這個帳號已被使用');
+    }
+    const [updated] = await db
+      .update(staffAccounts)
+      .set(body)
+      .where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)))
+      .returning();
     if (!updated) throw notFound('找不到這個帳號');
     if (body.active === false) await endStaffSessions(id);
     res.json(accountView(updated));
@@ -1135,11 +1151,32 @@ staffRouter.post(
     const [updated] = await db
       .update(staffAccounts)
       .set({ passwordHash: await hashPassword(password), mustChangePassword: true })
-      .where(eq(staffAccounts.id, id))
+      .where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)))
       .returning();
     if (!updated) throw notFound('找不到這個帳號');
     await endStaffSessions(id);
     res.json({ account: accountView(updated), initialPassword: password });
+  }),
+);
+
+/**
+ * 刪除帳號：判分、報到、發點等紀錄還指向這個帳號，所以只標記刪除並停用，紀錄上仍顯示原本的名稱。
+ * 帳號名稱改成 deleted.<id>.<原帳號>，讓原本的帳號名稱可以再給新帳號使用。
+ */
+staffRouter.delete(
+  '/accounts/:id',
+  handle(async (req, res) => {
+    const me = requireStaff(req, 'admin');
+    const id = idParam(req);
+    if (id === me.id) throw forbidden('不能刪除自己的帳號');
+    const [before] = await db.select().from(staffAccounts).where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)));
+    if (!before) throw notFound('找不到這個帳號');
+    await db
+      .update(staffAccounts)
+      .set({ active: false, deletedAt: new Date(), username: `deleted.${id}.${before.username}` })
+      .where(eq(staffAccounts.id, id));
+    await endStaffSessions(id);
+    res.status(204).end();
   }),
 );
 

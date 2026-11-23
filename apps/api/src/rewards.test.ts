@@ -106,6 +106,31 @@ async function playEvent(admin: Agent, players: Agent[], startsAt = new Date(), 
   return eventId;
 }
 
+describe('刪除任務', () => {
+  it('刪除後從後台與商城消失、QR 掃了拿不到點，已發出的點數保留', async () => {
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const player = await member('小明');
+    const { id, url } = await qrMission(admin);
+    await player.post('/api/members/missions/claim').send({ code: url }).expect(200);
+    expect(await balance(player)).toBe(5);
+
+    await desk.delete(`/api/staff/missions/${id}`).expect(403);
+    await admin.delete(`/api/staff/missions/${id}`).expect(204);
+    await admin.delete(`/api/staff/missions/${id}`).expect(404);
+    await admin.patch(`/api/staff/missions/${id}`).send({ active: true }).expect(404);
+    await admin.get(`/api/staff/missions/${id}/qr`).expect(404);
+    expect((await admin.get('/api/staff/missions').expect(200)).body).toEqual([]);
+
+    const other = await member('小華');
+    await other.post('/api/members/missions/claim').send({ code: url }).expect(400);
+    expect(await balance(player)).toBe(5);
+    const [row] = await db.select().from(missions).where(eq(missions.id, id));
+    expect(row).toMatchObject({ active: false });
+    expect(row!.deletedAt).toBeTruthy();
+  });
+});
+
 describe('QR 任務', () => {
   afterEach(() => {
     vi.useRealTimers();
