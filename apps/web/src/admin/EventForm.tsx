@@ -6,7 +6,6 @@ import { api, patch, post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { fromLocalInput, toLocalInput } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
-import { CopyPreviousDay } from './CopyPreviousDay';
 import styles from './admin.module.css';
 
 interface BandForm {
@@ -249,7 +248,6 @@ export function EventForm() {
     <div className="page">
       <h1 className="page-title">{id ? '編輯賽事' : '建立賽事'}</h1>
       {!id && <p className="page-lede">新賽事會先存成「未公開」，確認內容後再到賽事頁開放報名。</p>}
-      {!id && createdId === null && <CopyPreviousDay />}
       <form className={styles.eventForm} onSubmit={submit}>
         <section className={styles.formSection} aria-labelledby="event-basic">
           <h2 id="event-basic" className={styles.formSectionTitle}>基本資料</h2>

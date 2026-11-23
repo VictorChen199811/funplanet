@@ -6,6 +6,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { api } from '../lib/api';
 import { dateKey, formatDay } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { CopyPreviousDayDialog } from './CopyPreviousDay';
 import { useStaff } from './staff';
 import styles from './admin.module.css';
 
@@ -87,6 +88,7 @@ function Announcement({ date }: { date: string }) {
 export function Overview() {
   const { can } = useStaff();
   const [date, setDate] = useState(() => dateKey());
+  const [copying, setCopying] = useState(false);
   const data = useResource<{ date: string; events: OverviewEvent[] }>(`/staff/overview?date=${date}`, { pollMs: 15000 });
   // 已結束（含已取消）的賽事排到最後，其餘維持原本順序
   const list = [...(data.data?.events ?? [])].sort((a, b) => Number(ended(a)) - Number(ended(b)));
@@ -105,11 +107,28 @@ export function Overview() {
           </button>
         )}
         {can('staff') && (
-          <Link className="btn" to="/admin/events/new">
-            建立賽事
-          </Link>
+          <>
+            <Link className="btn" to="/admin/events/new">
+              建立賽事
+            </Link>
+            <button type="button" className="btn btn-outline" onClick={() => setCopying(true)}>
+              複製前一天
+            </button>
+          </>
         )}
       </div>
+      {can('staff') && (
+        <CopyPreviousDayDialog
+          open={copying}
+          date={date}
+          onClose={() => setCopying(false)}
+          onDone={(target) => {
+            setCopying(false);
+            setDate(target);
+            void data.reload();
+          }}
+        />
+      )}
 
       {data.loading && !data.data && <Loading />}
       {data.error && <ErrorNote message={data.error} onRetry={data.reload} />}
