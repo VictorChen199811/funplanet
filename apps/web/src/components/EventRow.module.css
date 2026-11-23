@@ -87,6 +87,26 @@
   color: inherit;
 }
 
+/* 後台列表在手機上用較小的縮圖與留白 */
+@media (max-width: 639px) {
+  /* 報名人數移到右上角，不再單獨佔一行 */
+  .dense {
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    grid-template-areas: 'thumbnail body seats';
+    column-gap: var(--space-3);
+    padding: var(--space-3) 0;
+  }
+
+  .dense .seats {
+    align-self: start;
+    font-size: var(--fs-xs);
+  }
+
+  .dense .meta {
+    column-gap: var(--space-3);
+  }
+}
+
 @media (min-width: 640px) {
   .row {
     grid-template-columns: 6rem minmax(0, 1fr) auto;
