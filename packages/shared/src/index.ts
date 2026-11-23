@@ -1325,10 +1325,11 @@ export interface ApiError {
 /* ---------- 稽核紀錄 ---------- */
 
 /** 稽核報表的分類；每類對應一組 audit_logs.action */
-export const AUDIT_CATEGORIES = ['season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance'] as const;
+export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
 export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
+  event: '賽事',
   'season-points': '賽季積分',
   'board-points': '排行榜積分',
   'shop-points': '商城點數',
@@ -1339,6 +1340,7 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'event.late-entry': '現場補報',
   'season.points.adjust': '調整個人賽季積分',
   'season.team-points.adjust': '調整戰隊賽季積分',
   'season.board-points.adjust': '調整排行榜積分',
@@ -1351,6 +1353,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'points.adjust': '調整商城點數',
   'mission.create': '新增任務',
   'mission.update': '修改任務',
+  'mission.delete': '刪除任務',
   'mission.rotate_qr': '重新產生任務 QR',
   'mission.create_codes': '產生一次性 QR',
   'mission.void_codes': '作廢一次性 QR',
@@ -1359,6 +1362,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'product-category.create': '新增商品分類',
   'product-category.update': '修改商品分類',
   'product-category.delete': '刪除商品分類',
+  'redemption.issue': '發送兌換券',
   'redemption.cancel': '取消兌換',
   'redemption.fulfill': '完成兌換',
   'avatar-frame.create': '新增頭像框',
@@ -1376,17 +1380,19 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'ranking-bar.grant': '發放排名條',
   'ranking-bar.revoke': '收回排名條',
   'ranking-bar.delete': '刪除排名條',
+  'team-ranking-bar.update': '修改戰隊排名條',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */
 export function auditCategoryOf(action: string): AuditCategory | null {
+  if (action.startsWith('event.')) return 'event';
   if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
   if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
   if (action === 'points.adjust') return 'shop-points';
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
-  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.')) return 'appearance';
+  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.') || action.startsWith('team-ranking-bar.')) return 'appearance';
   return null;
 }
 

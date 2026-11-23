@@ -21,6 +21,7 @@ import {
   createMissionCodes,
   createProduct,
   createProductCategory,
+  deleteMission,
   deleteProductCategory,
   MAX_CODES_PER_BATCH,
   missionCodeStats,
@@ -137,6 +138,15 @@ staffRewardsRouter.patch(
       endsAt: 'endsAt' in raw ? body.endsAt : undefined,
     });
     res.json((await listStaffMissions()).find((m) => m.id === id));
+  }),
+);
+
+staffRewardsRouter.delete(
+  '/missions/:id',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    await deleteMission(staff.id, idParam(req));
+    res.status(204).end();
   }),
 );
 

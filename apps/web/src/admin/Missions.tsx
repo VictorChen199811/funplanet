@@ -2,7 +2,7 @@ import { MISSION_KIND_LABELS, MISSION_KINDS, MISSION_REPEAT_LABELS, MISSION_REPE
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
-import { api, patch, post } from '../lib/api';
+import { api, del, patch, post } from '../lib/api';
 import { formatDate, formatDateTime, fromLocalInput, toLocalInput } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
@@ -522,6 +522,11 @@ export function Missions() {
     if (!zoomed && dialog.open) dialog.close();
   }, [zoomed]);
   const toggle = useAction((m: StaffMission) => patch<StaffMission>(`/staff/missions/${m.id}`, { active: !m.active }));
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const remove = useAction(async (m: StaffMission) => {
+    await del<void>(`/staff/missions/${m.id}`);
+    return m;
+  });
 
   const replace = (m: StaffMission) => {
     const rows = list.data ?? [];
@@ -567,7 +572,7 @@ export function Missions() {
 
       {list.loading && !list.data && <Loading label="正在載入任務" />}
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
-      {toggle.error && <ErrorNote message={toggle.error} />}
+      {(toggle.error || remove.error) && <ErrorNote message={(toggle.error ?? remove.error)!} />}
       {list.data && list.data.length === 0 && <p className="muted section">還沒有任務。</p>}
       {list.data && list.data.length > 0 && (
         <div className="table-scroll table-stack section">
@@ -632,6 +637,42 @@ export function Missions() {
                       >
                         {m.active ? '停用' : '啟用'}
                       </button>
+                      {deleting === m.id ? (
+                        <span className={styles.rowActions}>
+                          <span>
+                            {m.claims > 0 ? `已發出的 ${m.pointsGranted} 點不受影響，` : ''}刪除後 QR code 掃了拿不到點，也不能復原。
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-link btn-link-danger"
+                            disabled={remove.pending}
+                            onClick={async () => {
+                              const gone = await remove.run(m);
+                              if (!gone) return;
+                              list.setData((list.data ?? []).filter((r) => r.id !== gone.id));
+                              setDeleting(null);
+                              if (editing !== null && editing !== 'new' && editing.id === gone.id) setEditing(null);
+                            }}
+                          >
+                            確定刪除
+                          </button>
+                          <button type="button" className="btn-link" disabled={remove.pending} onClick={() => setDeleting(null)}>
+                            取消
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-link btn-link-danger"
+                          aria-label={`刪除「${m.title}」`}
+                          onClick={() => {
+                            remove.setError(null);
+                            setDeleting(m.id);
+                          }}
+                        >
+                          刪除
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

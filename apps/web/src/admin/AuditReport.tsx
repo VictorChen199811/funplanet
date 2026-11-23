@@ -52,6 +52,8 @@ function apiQuery(f: Filter) {
 /** 能直接跳過去看的對象 */
 function entityLink(r: AuditLogEntry) {
   switch (r.entityType) {
+    case 'event':
+      return { to: `/admin/events/${r.entityId}`, label: `賽事 #${r.entityId}` };
     case 'season':
       if (r.action === 'season.board-points.adjust') return { to: '/admin/boards', label: '排行榜' };
       return { to: '/admin/points', label: '積分' };
