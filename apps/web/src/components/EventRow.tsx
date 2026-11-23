@@ -6,11 +6,12 @@ import { formatFee, formatTime } from '../lib/format';
 import { SeatTrack, StatusMark } from './marks';
 import styles from './EventRow.module.css';
 
-export function EventRow({ event, href = `/events/${event.id}`, extra }: { event: EventSummary; href?: string; extra?: ReactNode }) {
+/** dense：手機上縮小縮圖與上下留白，一頁能看到更多場次（後台列表用） */
+export function EventRow({ event, href = `/events/${event.id}`, extra, dense = false }: { event: EventSummary; href?: string; extra?: ReactNode; dense?: boolean }) {
   const ended = event.state === 'finished' || event.state === 'cancelled';
   return (
     <li>
-      <Link to={href} className={ended ? styles.rowEnded : styles.row}>
+      <Link to={href} className={`${ended ? styles.rowEnded : styles.row}${dense ? ` ${styles.dense}` : ''}`}>
         <span className={styles.thumbnail}><EventThumbnail url={event.coverUrl} /></span>
         <span className={styles.body}>
           <span className={styles.name}>{event.name}</span>

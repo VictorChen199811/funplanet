@@ -64,7 +64,7 @@ function CoverPicker({ file, disabled, label, onPick }: { file: File | null; dis
     <div className={styles.copyCover}>
       {preview && <img className={styles.copyCoverPreview} src={preview} alt={`${label} 頂端圖片預覽`} />}
       <label className="btn btn-outline btn-small">
-        {file ? '更換圖片' : '選擇頂端圖片'}
+        {file ? '更換圖片' : '選擇圖片'}
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"
@@ -191,8 +191,7 @@ function CopyForm({ initialDate, onDone }: { initialDate: string; onDone: (date:
                     <input type="checkbox" checked={checked} disabled={copy.pending || created[e.id] !== undefined} onChange={(ev) => toggle(e.id, ev.target.checked)} />
                     <span>
                       <strong>{e.name}</strong>
-                      <span className="muted">
-                        {' '}
+                      <span className={`muted ${styles.copyMeta}`}>
                         {formatTime(e.startsAt)}・名額 {e.capacity}
                         {created[e.id] !== undefined && !coverFailed.includes(e.id) && '・已建立'}
                         {coverFailed.includes(e.id) && '・已建立，圖片未上傳'}
@@ -211,13 +210,14 @@ function CopyForm({ initialDate, onDone }: { initialDate: string; onDone: (date:
               );
             })}
           </ul>
-          {missingCovers > 0 && <p className="field-hint">還有 {missingCovers} 場沒選圖片，沒選的會建立成沒有頂端圖片的賽事。</p>}
-          <div className="cluster">
+          {/* 送出列固定在視窗底部，手機上不用捲到最下面才按得到 */}
+          <div className={styles.copyFooter}>
+            {missingCovers > 0 && <p className="field-hint">還有 {missingCovers} 場沒選圖片，沒選的會建立成沒有頂端圖片的賽事。</p>}
+            {copy.error && <ErrorNote message={copy.error} />}
             <button type="button" className="btn" disabled={copy.pending || picked.length === 0} onClick={run}>
               {copy.pending ? '建立中…' : picked.length === 0 ? '請勾選要複製的賽事' : `複製 ${picked.length} 場賽事到 ${target}`}
             </button>
           </div>
-          {copy.error && <ErrorNote message={copy.error} />}
         </>
       )}
     </div>

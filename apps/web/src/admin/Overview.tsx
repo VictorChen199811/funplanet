@@ -51,14 +51,13 @@ function Week({ date, onPickDay }: { date: string; onPickDay: (day: string) => v
               <button type="button" className="btn-link" onClick={() => onPickDay(day)}>
                 {formatDay(`${day}T12:00:00+08:00`)}
               </button>
-              {list.length > 0 && <span className="muted">・{list.length} 場</span>}
+              {/* 沒有賽事的日子只佔標題一行，手機上不用捲過一堆空白 */}
+              <span className="muted">・{list.length > 0 ? `${list.length} 場` : '沒有賽事'}</span>
             </h2>
-            {list.length === 0 ? (
-              <p className="muted">沒有賽事</p>
-            ) : (
+            {list.length > 0 && (
               <ul>
                 {[...list].sort((a, b) => Number(ended(a)) - Number(ended(b))).map((e) => (
-                  <EventRow key={e.id} event={e} href={`/admin/events/${e.id}`} extra={<span>已報到 {e.checkedIn}</span>} />
+                  <EventRow key={e.id} dense event={e} href={`/admin/events/${e.id}`} extra={<span>已報到 {e.checkedIn}</span>} />
                 ))}
               </ul>
             )}
@@ -180,15 +179,17 @@ export function Overview() {
           </>
         ) : (
           <>
-            <button type="button" className="btn btn-outline btn-small" aria-label="上一週" onClick={() => go({ date: addDays(start, -7) })}>
-              ‹ 上一週
-            </button>
-            <strong className={styles.weekRange}>
-              {monthDay(start)}–{monthDay(addDays(start, 6))}
-            </strong>
-            <button type="button" className="btn btn-outline btn-small" aria-label="下一週" onClick={() => go({ date: addDays(start, 7) })}>
-              下一週 ›
-            </button>
+            <div className={styles.weekNav}>
+              <button type="button" className="btn btn-outline btn-small" aria-label="上一週" onClick={() => go({ date: addDays(start, -7) })}>
+                ‹ 上一週
+              </button>
+              <strong className={styles.weekRange}>
+                {monthDay(start)}–{monthDay(addDays(start, 6))}
+              </strong>
+              <button type="button" className="btn btn-outline btn-small" aria-label="下一週" onClick={() => go({ date: addDays(start, 7) })}>
+                下一週 ›
+              </button>
+            </div>
             {!thisWeek && (
               <button type="button" className="btn-link" onClick={() => go({ date: dateKey() })}>
                 回到本週
@@ -197,14 +198,14 @@ export function Overview() {
           </>
         )}
         {can('staff') && (
-          <>
+          <div className={styles.overviewActions}>
             <Link className="btn" to="/admin/events/new">
               建立賽事
             </Link>
             <button type="button" className="btn btn-outline" onClick={() => setCopying(true)}>
               複製前一天
             </button>
-          </>
+          </div>
         )}
       </div>
       {can('staff') && (
@@ -236,6 +237,7 @@ export function Overview() {
                 {list.map((e) => (
                   <EventRow
                     key={e.id}
+                    dense
                     event={e}
                     href={`/admin/events/${e.id}`}
                     extra={
