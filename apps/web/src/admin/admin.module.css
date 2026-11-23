@@ -809,6 +809,8 @@
   font-weight: 700;
 }
 
+/* ---------- 複製前一天的賽事 ---------- */
+
 .copyRow {
   display: flex;
   flex-wrap: wrap;
@@ -819,12 +821,22 @@
   border-bottom: 1px solid var(--line);
 }
 
-.copyRow p {
-  margin: 0;
+.copyPick {
+  align-items: start;
 }
 
-summary.formSectionTitle {
-  cursor: pointer;
+.copyCover {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.copyCoverPreview {
+  width: 6rem;
+  height: auto;
+  border: 1px solid var(--ink);
+  background: var(--wash);
 }
 
 /* ---------- 今日賽事：一週檢視 ---------- */

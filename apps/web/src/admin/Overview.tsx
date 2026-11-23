@@ -6,6 +6,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { api } from '../lib/api';
 import { dateKey, formatDay } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { CopyPreviousDayDialog } from './CopyPreviousDay';
 import { useStaff } from './staff';
 import styles from './admin.module.css';
 
@@ -135,6 +136,7 @@ function Announcement({ date }: { date: string }) {
 export function Overview() {
   const { can } = useStaff();
   const [params, setParams] = useSearchParams();
+  const [copying, setCopying] = useState(false);
   // 檢視方式與日期放在網址上，從賽事頁按返回時會回到原本看的那一週或那一天
   const view = params.get('view') === 'week' ? 'week' : 'day';
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date')! : dateKey();
@@ -195,11 +197,29 @@ export function Overview() {
           </>
         )}
         {can('staff') && (
-          <Link className="btn" to="/admin/events/new">
-            建立賽事
-          </Link>
+          <>
+            <Link className="btn" to="/admin/events/new">
+              建立賽事
+            </Link>
+            <button type="button" className="btn btn-outline" onClick={() => setCopying(true)}>
+              複製前一天
+            </button>
+          </>
         )}
       </div>
+      {can('staff') && (
+        <CopyPreviousDayDialog
+          open={copying}
+          date={date}
+          onClose={() => setCopying(false)}
+          onDone={(target) => {
+            setCopying(false);
+            // 跳到目標日期的單日檢視，馬上看得到剛建立的賽事
+            go({ view: 'day', date: target });
+            void data.reload();
+          }}
+        />
+      )}
 
       {view === 'week' ? (
         <Week date={date} onPickDay={(day) => go({ view: 'day', date: day })} />
