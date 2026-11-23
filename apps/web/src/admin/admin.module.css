@@ -808,3 +808,21 @@
   font-size: var(--fs-xs);
   font-weight: 700;
 }
+
+.copyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.copyRow p {
+  margin: 0;
+}
+
+summary.formSectionTitle {
+  cursor: pointer;
+}
