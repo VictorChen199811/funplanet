@@ -1,6 +1,6 @@
 import type { EventSummary } from '@funplanet/shared';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { EventRow } from '../components/EventRow';
 import { ErrorNote, Loading } from '../components/marks';
 import { api } from '../lib/api';
@@ -18,6 +18,54 @@ const UPCOMING_DAYS = 7;
 /** 台北時區 YYYY-MM-DD 往後推幾天 */
 function addDays(date: string, days: number): string {
   return dateKey(new Date(new Date(`${date}T00:00:00+08:00`).getTime() + days * 24 * 60 * 60 * 1000));
+}
+
+/** 包含這天的那一週的星期一（台北時區 YYYY-MM-DD） */
+function weekStart(date: string): string {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return addDays(date, -((weekday + 6) % 7));
+}
+
+const monthDay = (date: string) => date.slice(5).replace('-', '/');
+
+/** 一次列出一週七天的賽事，依日期分組；點日期切到那天的單日檢視 */
+function Week({ date, onPickDay }: { date: string; onPickDay: (day: string) => void }) {
+  const all = useResource<EventSummary[]>('/staff/events', { pollMs: 30000 });
+  const start = weekStart(date);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const byDay = new Map<string, EventSummary[]>(days.map((d) => [d, []]));
+  for (const e of all.data ?? []) byDay.get(dateKey(e.startsAt))?.push(e);
+  for (const list of byDay.values()) list.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const today = dateKey();
+
+  if (all.loading && !all.data) return <Loading label="正在載入這週的賽事" />;
+  if (all.error) return <ErrorNote message={all.error} onRetry={all.reload} />;
+  return (
+    <section className="section">
+      {days.map((day) => {
+        const list = byDay.get(day)!;
+        return (
+          <div key={day} className={styles.upcomingDay}>
+            <h2 className={`${styles.upcomingDayTitle} ${day === today ? styles.weekToday : ''}`}>
+              <button type="button" className="btn-link" onClick={() => onPickDay(day)}>
+                {formatDay(`${day}T12:00:00+08:00`)}
+              </button>
+              {list.length > 0 && <span className="muted">・{list.length} 場</span>}
+            </h2>
+            {list.length === 0 ? (
+              <p className="muted">沒有賽事</p>
+            ) : (
+              <ul>
+                {[...list].sort((a, b) => Number(ended(a)) - Number(ended(b))).map((e) => (
+                  <EventRow key={e.id} event={e} href={`/admin/events/${e.id}`} extra={<span>已報到 {e.checkedIn}</span>} />
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 /** 選的那天沒有賽事時，列出接下來幾天的賽事，不必一天一天換日期找 */
@@ -86,23 +134,65 @@ function Announcement({ date }: { date: string }) {
 
 export function Overview() {
   const { can } = useStaff();
-  const [date, setDate] = useState(() => dateKey());
-  const data = useResource<{ date: string; events: OverviewEvent[] }>(`/staff/overview?date=${date}`, { pollMs: 15000 });
+  const [params, setParams] = useSearchParams();
+  // 檢視方式與日期放在網址上，從賽事頁按返回時會回到原本看的那一週或那一天
+  const view = params.get('view') === 'week' ? 'week' : 'day';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date')! : dateKey();
+  const go = (next: { view?: 'day' | 'week'; date?: string }) => {
+    const nextView = next.view ?? view;
+    const nextDate = next.date ?? date;
+    const search = new URLSearchParams();
+    if (nextView === 'week') search.set('view', 'week');
+    if (nextDate !== dateKey()) search.set('date', nextDate);
+    setParams(search, { replace: true });
+  };
+  const data = useResource<{ date: string; events: OverviewEvent[] }>(view === 'day' ? `/staff/overview?date=${date}` : null, { pollMs: 15000 });
   // 已結束（含已取消）的賽事排到最後，其餘維持原本順序
   const list = [...(data.data?.events ?? [])].sort((a, b) => Number(ended(a)) - Number(ended(b)));
+  const start = weekStart(date);
+  const thisWeek = start === weekStart(dateKey());
 
   return (
     <div className="page-wide">
-      <h1 className="page-title">今日賽事</h1>
+      <h1 className="page-title">{view === 'week' ? '一週賽事' : '今日賽事'}</h1>
+      <div className="tabs" role="tablist" aria-label="檢視方式">
+        <button type="button" role="tab" className="tab" aria-selected={view === 'day'} onClick={() => go({ view: 'day' })}>
+          單日
+        </button>
+        <button type="button" role="tab" className="tab" aria-selected={view === 'week'} onClick={() => go({ view: 'week' })}>
+          一週
+        </button>
+      </div>
       <div className={styles.toolbar}>
-        <label className="field">
-          <span className="field-label">日期</span>
-          <input className="input" type="date" value={date} required onChange={(e) => e.target.value && setDate(e.target.value)} />
-        </label>
-        {date !== dateKey() && (
-          <button type="button" className="btn-link" onClick={() => setDate(dateKey())}>
-            回到今天
-          </button>
+        {view === 'day' ? (
+          <>
+            <label className="field">
+              <span className="field-label">日期</span>
+              <input className="input" type="date" value={date} required onChange={(e) => e.target.value && go({ date: e.target.value })} />
+            </label>
+            {date !== dateKey() && (
+              <button type="button" className="btn-link" onClick={() => go({ date: dateKey() })}>
+                回到今天
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn btn-outline btn-small" aria-label="上一週" onClick={() => go({ date: addDays(start, -7) })}>
+              ‹ 上一週
+            </button>
+            <strong className={styles.weekRange}>
+              {monthDay(start)}–{monthDay(addDays(start, 6))}
+            </strong>
+            <button type="button" className="btn btn-outline btn-small" aria-label="下一週" onClick={() => go({ date: addDays(start, 7) })}>
+              下一週 ›
+            </button>
+            {!thisWeek && (
+              <button type="button" className="btn-link" onClick={() => go({ date: dateKey() })}>
+                回到本週
+              </button>
+            )}
+          </>
         )}
         {can('staff') && (
           <Link className="btn" to="/admin/events/new">
@@ -111,33 +201,39 @@ export function Overview() {
         )}
       </div>
 
-      {data.loading && !data.data && <Loading />}
-      {data.error && <ErrorNote message={data.error} onRetry={data.reload} />}
+      {view === 'week' ? (
+        <Week date={date} onPickDay={(day) => go({ view: 'day', date: day })} />
+      ) : (
+        <>
+          {data.loading && !data.data && <Loading />}
+          {data.error && <ErrorNote message={data.error} onRetry={data.reload} />}
 
-      <section className="section">
-        {data.data && list.length === 0 ? (
-          <p className="muted">這天沒有賽事。</p>
-        ) : (
-          <ul>
-            {list.map((e) => (
-              <EventRow
-                key={e.id}
-                event={e}
-                href={`/admin/events/${e.id}`}
-                extra={
-                  <>
-                    <span>已報到 {e.checkedIn}</span>
-                    {e.liveMatches > 0 && <span>{e.liveMatches} 場判分中</span>}
-                  </>
-                }
-              />
-            ))}
-          </ul>
-        )}
-        {/* 公告是把當天賽事整理成文字，沒有賽事時沒有東西可以複製 */}
-        {can('staff') && list.length > 0 && <Announcement date={date} />}
-      </section>
-      {data.data && list.length === 0 && <Upcoming date={date} />}
+          <section className="section">
+            {data.data && list.length === 0 ? (
+              <p className="muted">這天沒有賽事。</p>
+            ) : (
+              <ul>
+                {list.map((e) => (
+                  <EventRow
+                    key={e.id}
+                    event={e}
+                    href={`/admin/events/${e.id}`}
+                    extra={
+                      <>
+                        <span>已報到 {e.checkedIn}</span>
+                        {e.liveMatches > 0 && <span>{e.liveMatches} 場判分中</span>}
+                      </>
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+            {/* 公告是把當天賽事整理成文字，沒有賽事時沒有東西可以複製 */}
+            {can('staff') && list.length > 0 && <Announcement date={date} />}
+          </section>
+          {data.data && list.length === 0 && <Upcoming date={date} />}
+        </>
+      )}
     </div>
   );
 }
