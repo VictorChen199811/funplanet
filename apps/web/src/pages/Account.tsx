@@ -1,6 +1,4 @@
-import { MyAvatarFrames } from '../components/MyAvatarFrames';
-import { MyCustomTitles } from '../components/MyCustomTitles';
-import { MyRankingBars } from '../components/MyRankingBars';
+import { DecorationStudio } from '../components/DecorationStudio';
 import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -632,22 +630,7 @@ export function AccountPage() {
 
       {tab === 'style' && (
         <div className={styles.panel} role="tabpanel" id="account-panel-style" aria-labelledby="account-tab-style">
-          <div className={styles.stack}>
-            <MyCustomTitles member={member} onSaved={setMember} />
-            <MyRankingBars member={member} onSaved={setMember} />
-            <MyAvatarFrames member={member} onSaved={setMember} />
-            <div className="field">
-              <span className="field-label">稱號</span>
-              <span className="field-hint">成就稱號和裝飾稱號可以同時配戴：成就稱號接在名字後面，並套用專屬頭像框與暱稱特效；裝飾稱號以圖片顯示在名字下一行。</span>
-              <p>
-                成就稱號　{member.title ? <TitleBadge title={member.title} /> : <span className="muted">還沒配戴</span>}
-              </p>
-              <p>
-                裝飾稱號　{member.decorationTitle ? <TitleBadge title={member.decorationTitle} /> : <span className="muted">還沒配戴</span>}
-              </p>
-              <p><Link to="/titles">選擇稱號</Link></p>
-            </div>
-          </div>
+          <DecorationStudio key={member.id} member={member} onSaved={setMember} />
         </div>
       )}
       {tab === 'family' && (
