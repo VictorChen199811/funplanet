@@ -1,0 +1,312 @@
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+/* 窄螢幕時不成為一層，預覽才能在整個裝飾頁裡貼頂 */
+.side {
+  display: contents;
+}
+
+/* 往下挑的時候預覽留在畫面上，換了什麼馬上看得到 */
+.stage {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-4);
+  background: var(--void, var(--paper));
+}
+
+/* 列的版面都由排名列元件決定，這裡只讓寬度和排行榜一樣 */
+.preview {
+  border-top: 1px solid var(--ink);
+}
+
+.previewLoading {
+  min-height: 124px;
+}
+
+.feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.feedback span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.feedback .idle {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.slot {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slot:hover {
+  border-color: var(--ion, var(--ink));
+}
+
+.slot[aria-selected='true'] {
+  border-color: var(--ion, var(--ink));
+  background: color-mix(in srgb, var(--ion, var(--ink)) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ion, var(--ink));
+}
+
+.slotLabel {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.slotWorn,
+.slotEmpty {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slotWorn {
+  color: var(--ion, var(--ink));
+}
+
+.slotEmpty {
+  color: var(--gray);
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.hint,
+.empty {
+  max-width: 34em;
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+.hint {
+  color: var(--gray);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--space-2);
+}
+
+.grid[data-slot='frame'] {
+  grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+}
+
+.grid[data-slot='bar'] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
+.grid > li {
+  display: grid;
+  min-width: 0;
+}
+
+.choice {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 200ms ease, background-color 200ms ease;
+}
+
+.choice:hover {
+  border-color: var(--ion, var(--ink));
+}
+
+.slot:focus-visible,
+.choice:focus-visible {
+  outline: 2px solid var(--ion, var(--ink));
+  outline-offset: 2px;
+}
+
+.choice[aria-pressed='true'] {
+  border-color: var(--ion, var(--ink));
+  background: color-mix(in srgb, var(--ion, var(--ink)) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ion, var(--ink));
+  cursor: default;
+}
+
+.choice[aria-disabled='true'] {
+  cursor: default;
+}
+
+.choice[data-blocked] .art {
+  opacity: 0.45;
+}
+
+.art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+}
+
+.none {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--gray);
+  border-radius: 50%;
+  background: linear-gradient(135deg, transparent calc(50% - 1px), var(--gray) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+.barImage {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--name-bar-ratio);
+  object-fit: cover;
+  background: var(--night);
+}
+
+.choiceName {
+  max-width: 100%;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.choiceState {
+  min-height: 1.4em;
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.choice[aria-pressed='true'] .choiceState {
+  color: var(--ion, var(--ink));
+}
+
+/* 成就稱號的徽章就是名字，沒有狀態文字時置中，換上前後卡片同高 */
+.grid[data-slot='title'] .choice {
+  min-height: 5.75rem;
+}
+
+.grid[data-slot='title'] .choiceState:empty {
+  display: none;
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--fs-sm);
+}
+
+@media (min-width: 900px) {
+  .preview {
+    width: min(100%, var(--name-bar-width));
+  }
+
+  .preview > li {
+    background: #060a16;
+  }
+}
+
+@media (max-height: 520px) {
+  .stage {
+    position: static;
+  }
+}
+
+/* 側邊欄占掉一部分寬度，兩欄要夠寬才排得下 */
+@media (min-width: 1120px) {
+  .studio {
+    grid-template-columns: var(--name-bar-width) minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .side {
+    position: sticky;
+    top: var(--space-4);
+    display: grid;
+    align-self: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .stage {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .slot {
+    padding: var(--space-2) var(--space-3);
+  }
+}
+
+@media (forced-colors: active) {
+  .slot[aria-selected='true'],
+  .choice[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
+}
+
+/* 最窄的手機四格並排，四個字的標題也維持一行 */
+@media (max-width: 359px) {
+  .slotLabel {
+    font-size: var(--fs-xs);
+  }
+}

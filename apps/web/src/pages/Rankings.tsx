@@ -133,25 +133,29 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
   );
 }
 
+/** 個人排名的一列；裝飾頁的預覽也用這一列，兩邊看到的才會一樣 */
+export function PlayerRung({ player: p, yours }: { player: PlayerRanking; yours: boolean }) {
+  return (
+    <Rung
+      rank={p.rank}
+      avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
+      name={<PlayerName player={p} yours={yours} />}
+      decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
+      points={p.points}
+      sub={p.teamName ? <span className={styles.team}>{p.teamName}</span> : null}
+      medals={playerMedals(p)}
+      href={`/players/${p.userId}`}
+      bar={p.rankingBar}
+      foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
+      uniform
+    />
+  );
+}
+
 function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mineId?: number; className?: string }) {
   return (
     <ol className={className ?? styles.ladder}>
-      {rows.map((p) => (
-        <Rung
-          key={p.userId}
-          rank={p.rank}
-          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
-          name={<PlayerName player={p} yours={p.userId === mineId} />}
-          decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
-          points={p.points}
-          sub={p.teamName ? <span className={styles.team}>{p.teamName}</span> : null}
-          medals={playerMedals(p)}
-          href={`/players/${p.userId}`}
-          bar={p.rankingBar}
-          foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
-          uniform
-        />
-      ))}
+      {rows.map((p) => <PlayerRung key={p.userId} player={p} yours={p.userId === mineId} />)}
     </ol>
   );
 }
