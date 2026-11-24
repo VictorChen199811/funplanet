@@ -433,8 +433,7 @@ export function TitlesPage() {
                 tabIndex={tier.id === item.id ? 0 : -1}
                 onClick={() => setTier(String(item.id))}
               >
-                <span className={styles.tierLabel}>{item.label}</span>
-                <span className={`${styles.tierCount} num`}>{inCategory.filter((title) => item.id === 'all' || title.tier === item.id).length}</span>
+                {item.label}
               </button>
             ))}
           </div>

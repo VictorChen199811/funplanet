@@ -136,11 +136,8 @@
 }
 
 .tier {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  min-height: 48px;
-  padding: var(--space-1, 4px) 0;
+  min-height: 44px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: none;
@@ -149,6 +146,7 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   line-height: 1.25;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 200ms ease, border-color 200ms ease;
 }
@@ -160,14 +158,6 @@
 .tier:focus-visible {
   outline: 2px solid var(--ion, var(--ink));
   outline-offset: 2px;
-}
-
-.tierLabel {
-  white-space: nowrap;
-}
-
-.tierCount {
-  font-weight: 400;
 }
 
 .tier[aria-checked='true'] {
