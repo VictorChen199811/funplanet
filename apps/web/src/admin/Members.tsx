@@ -62,7 +62,7 @@ function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; t
         {editing ? (
           <input className="input" value={name} maxLength={24} aria-label="選手名稱" onChange={(e) => setName(e.target.value)} />
         ) : (
-          <>
+          <div className="cell-lines">
             <strong>{m.displayName}</strong>
             {!m.profileComplete && <span className="muted">　未填資料</span>}
             {m.email && (
@@ -83,7 +83,7 @@ function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; t
                 <span className="muted">LINE {m.lineCommunity}</span>
               </>
             )}
-          </>
+          </div>
         )}
       </td>
       <td data-label="戰隊">
@@ -99,10 +99,10 @@ function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; t
               ))}
           </select>
         ) : (
-          <>
+          <div className="cell-lines">
             {m.teamName ?? <span className="muted">—</span>}
             {isCaptain && <span className="muted">　隊長</span>}
-          </>
+          </div>
         )}
       </td>
       <td className="num" data-label="點數">

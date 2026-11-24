@@ -581,6 +581,13 @@ button:disabled {
     content: none;
   }
 
+  /* 儲存格在手機版是 flex，多段內容要包在一起，否則每一段會各佔一欄而溢出 */
+  .table-stack .cell-lines {
+    min-width: 0;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
   .table-stack .rowActions {
     justify-content: flex-start;
     margin-top: var(--space-1);
