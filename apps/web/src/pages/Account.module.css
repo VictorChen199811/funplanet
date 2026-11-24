@@ -183,6 +183,8 @@
 
 .stack {
   display: grid;
+  /* 預設的 auto 欄會被內層兩欄表單撐寬，手機上超出畫面 */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
 }
 
@@ -280,6 +282,11 @@
   object-fit: cover;
   border-radius: 50%;
   border: 1px solid var(--line);
+}
+
+/* 頭像框比頭像往外多長約 19px，預留空間才不會蓋到說明與按鈕 */
+.avatarRow > :has(picture) {
+  margin: 20px;
 }
 
 /* 頁面在桌面加寬後，選手資料表單維持兩欄，不被 auto-fit 拆成一排細欄 */
