@@ -43,6 +43,10 @@ export async function periodRange(period: DashboardPeriod, now: Date) {
     const from = taipeiWeekStart(now);
     return { from, to: new Date(from.getTime() + 7 * DAY_MS), seasonName: null };
   }
+  if (period === 'today') {
+    const from = taipeiDayStart(now);
+    return { from, to: new Date(from.getTime() + DAY_MS), seasonName: null };
+  }
   if (period === 'last_7_days') {
     // 含今天共七天
     const to = new Date(taipeiDayStart(now).getTime() + DAY_MS);
@@ -198,6 +202,8 @@ export async function dashboard(period: DashboardPeriod, now = new Date()): Prom
       registered: sql<number>`count(*)::int`,
       checkedIn: sql<number>`count(${entries.checkedInAt})::int`,
       // 買命會讓同一人在同一場有多筆報名，人數以每場每人算一次
+      // 開賽時沒到的會改成未到，完賽後還是正取的就是真的有上場
+      participants: sql<number>`(count(distinct ${entries.userId}) filter (where ${entries.status} = 'confirmed'))::int`,
       registeredPeople: sql<number>`count(distinct (${entries.eventId}, ${entries.userId}))::int`,
       // 報到時在櫃台付報名費，所以報到一筆就是收一份
       entryFees: sql<number>`(coalesce(sum(${events.entryFee}) filter (where ${entries.checkedInAt} is not null), 0))::int`,
@@ -276,7 +282,7 @@ export async function dashboard(period: DashboardPeriod, now = new Date()): Prom
       ichiban: ichiban?.amount ?? 0,
       ichibanDraws: ichiban?.draws ?? 0,
     },
-    members: { total: members?.total ?? 0, joined: members?.joined ?? 0, active30: active?.count ?? 0 },
+    members: { total: members?.total ?? 0, joined: members?.joined ?? 0, participants: attendance?.participants ?? 0, active30: active?.count ?? 0 },
     points: { outstanding: members?.outstanding ?? 0, issued: points?.issued ?? 0, redeemed: points?.redeemed ?? 0, topProducts },
     trend: await trend(from, to),
     ledger: { ok: ledger.ok, problems: ledger.problems.length },

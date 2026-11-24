@@ -77,8 +77,28 @@
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-top: 1px solid var(--ink);
+}
+
+/* 兩欄時落單的最後一格佔滿整列，底線才不會只有一半 */
+.stat:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* 每組是 3、6 格用三欄，4 格用四欄，剛好填滿，六位數金額也放得下 */
+@media (min-width: 640px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stats:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stat:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
 }
 
 .stat {
