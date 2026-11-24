@@ -82,7 +82,7 @@ describe('儀表板', () => {
     const res = await (await staff('admin')).get('/api/staff/dashboard?period=month').expect(200);
     const d = res.body as Dashboard;
     expect(d.events).toEqual({ held: 2, registered: 5, checkedIn: 3, registeredPeople: 3, checkedInPeople: 2 });
-    expect(d.members).toEqual({ total: 3, joined: 3, active30: 1 });
+    expect(d.members).toEqual({ total: 3, joined: 3, participants: 1, active30: 1 });
     expect(d.todo.pendingRedemptions).toBe(1);
     expect(d.todo.unfinalized.map((e) => e.id)).toEqual([unfinalized!.id]);
     expect(d.todo.draftsSoon.map((e) => e.id)).toEqual([draft!.id]);
@@ -176,9 +176,10 @@ describe('儀表板', () => {
     const now = new Date('2026-11-22T16:30:00Z');
     const at = (day: string) => new Date(`${day}T00:00:00+08:00`);
     expect(await periodRange('week', now)).toMatchObject({ from: at('2026-11-23'), to: at('2026-11-30') });
+    expect(await periodRange('today', now)).toMatchObject({ from: at('2026-11-23'), to: at('2026-11-24') });
     expect(await periodRange('last_7_days', now)).toMatchObject({ from: at('2026-11-17'), to: at('2026-11-24') });
     const agent = await staff('admin');
-    for (const period of ['week', 'last_7_days']) await agent.get(`/api/staff/dashboard?period=${period}`).expect(200);
+    for (const period of ['today', 'week', 'last_7_days']) await agent.get(`/api/staff/dashboard?period=${period}`).expect(200);
   });
 
   it('上月沒有資料時數字都是 0', async () => {

@@ -179,7 +179,8 @@ export function Dashboard() {
               </select>
             </div>
             <p className="muted">
-              {label}：{formatDate(d.from)} – {formatDate(new Date(new Date(d.to).getTime() - 1).toISOString())}
+              {label}：{formatDate(d.from)}
+              {d.period !== 'today' && ` – ${formatDate(new Date(new Date(d.to).getTime() - 1).toISOString())}`}
             </p>
 
             <h3 className={styles.groupTitle}>趨勢</h3>
@@ -215,6 +216,7 @@ export function Dashboard() {
             <ul className={styles.stats}>
               <Stat label="會員總數" value={num(d.members.total)} to="/admin/members" />
               <Stat label={`${label}新增`} value={num(d.members.joined)} />
+              <Stat label={`${label}參賽`} value={num(d.members.participants)} note="完賽場次，每人只算一次" />
               <Stat label="活躍會員" value={num(d.members.active30)} note="近 30 天有報到" />
             </ul>
 

@@ -1035,10 +1035,11 @@ export const DASHBOARD_USERNAME = 'admin';
 
 export const canViewDashboard = (me: Pick<StaffMe, 'username'>) => me.username === DASHBOARD_USERNAME;
 
-export const DASHBOARD_PERIODS = ['week', 'last_7_days', 'month', 'last_month', 'season'] as const;
+export const DASHBOARD_PERIODS = ['today', 'week', 'last_7_days', 'month', 'last_month', 'season'] as const;
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
 
 export const DASHBOARD_PERIOD_LABELS: Record<DashboardPeriod, string> = {
+  today: '今日',
   week: '本週',
   last_7_days: '過去七天',
   month: '本月',
@@ -1115,6 +1116,8 @@ export interface Dashboard {
   members: {
     total: number;
     joined: number;
+    /** 期間內實際參賽的會員，跨場次與買命都只算一次 */
+    participants: number;
     /** 近 30 天至少報到一次 */
     active30: number;
   };
