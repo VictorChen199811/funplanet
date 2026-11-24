@@ -1,6 +1,6 @@
 import { MyAvatarFrames } from '../components/MyAvatarFrames';
 import { MyCustomTitles } from '../components/MyCustomTitles';
-import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type RankingBarConfig, type TeamFrameRank, type TitleBoard, type TitleCategory, type TitleView } from '@funplanet/shared';
+import { TITLE_CATEGORIES, TITLE_CATEGORY_LABELS, type Member, type RankingBarConfig, type TeamFrameRank, type TitleBoard, type TitleCategory, type TitleTier, type TitleView } from '@funplanet/shared';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -135,7 +135,7 @@ function AppearancePreview({ title, member, equipped, replacing, busy, error, on
         </div>
         {appearance?.label && <p className={styles.appearanceLabel}>{appearance.label}</p>}
         <p className={styles.previewDesc}>{title.description}</p>
-        <p className={styles.previewHint}>{appearance?.assetBase ? '配戴後，頭像框與暱稱特效會一起顯示在個人頁與排名。' : '配戴後，暱稱特效會顯示在個人頁與排名；這個稱號的專屬頭像框製作中。'}</p>
+        <p className={styles.previewHint}>配戴後，頭像框與暱稱特效會一起顯示在個人頁與排名。</p>
         {error && <ErrorNote message={error} />}
         <div className={styles.previewActions}>
           {!member ? <Link className="btn" to="/account?next=/titles">登入查看解鎖進度</Link> : !title.unlocked ? (
@@ -276,6 +276,15 @@ const FILTERS = [
 
 type Filter = (typeof FILTERS)[number]['id'];
 
+const TIERS: readonly { id: TitleTier | 'all'; label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 1, label: '一級' },
+  { id: 2, label: '二級' },
+  { id: 3, label: '三級' },
+  { id: 4, label: '四級' },
+  { id: 5, label: '五級' },
+];
+
 function isCategory(value: string | null): value is TitleCategory {
   return TITLE_CATEGORIES.includes(value as TitleCategory);
 }
@@ -306,6 +315,8 @@ export function TitlesPage() {
   const wornCategory = data?.titles.find((title) => title.id === data.equippedId)?.category;
   const category: TitleCategory = isCategory(requested) ? requested : wornCategory ?? 'team';
 
+  const tier = TIERS.find((item) => String(item.id) === params.get('tier')) ?? TIERS[0]!;
+
   const onEquip = async (titleId: string | null) => {
     const m = await equip.run(titleId);
     if (!m || !data) return;
@@ -330,8 +341,17 @@ export function TitlesPage() {
     setParams(query, { replace: true });
   };
 
+  /** 等級記在網址上，換分類時保留 */
+  const setTier = (next: string) => {
+    const query = new URLSearchParams(params);
+    if (next === 'all') query.delete('tier');
+    else query.set('tier', next);
+    setParams(query, { replace: true });
+  };
+
   const shown = (data?.titles ?? []).filter((title) => (filter === 'got' ? title.unlocked : filter === 'todo' ? !title.unlocked : true));
-  const rows = shown.filter((title) => title.category === category);
+  const inCategory = shown.filter((title) => title.category === category);
+  const rows = inCategory.filter((title) => tier.id === 'all' || title.tier === tier.id);
   const counts: Record<Filter, number> = {
     all: data?.titles.filter((title) => title.category === category).length ?? 0,
     got: data?.titles.filter((title) => title.category === category && title.unlocked).length ?? 0,
@@ -400,6 +420,24 @@ export function TitlesPage() {
               </button>
             ))}
           </div>
+          <div className={styles.tiers} data-title-category={category} role="radiogroup" aria-label="稱號等級" onKeyDown={(event) => moveSelection(event, TIERS.map((item) => `title-tier-${item.id}`), `title-tier-${tier.id}`, (id) => setTier(id.replace('title-tier-', '')))}>
+            {TIERS.map((item) => (
+              <button
+                key={item.id}
+                id={`title-tier-${item.id}`}
+                type="button"
+                role="radio"
+                data-tier={item.id}
+                className={styles.tier}
+                aria-checked={tier.id === item.id}
+                tabIndex={tier.id === item.id ? 0 : -1}
+                onClick={() => setTier(String(item.id))}
+              >
+                <span className={styles.tierLabel}>{item.label}</span>
+                <span className={`${styles.tierCount} num`}>{inCategory.filter((title) => item.id === 'all' || title.tier === item.id).length}</span>
+              </button>
+            ))}
+          </div>
         </>
       )}
 
@@ -409,7 +447,7 @@ export function TitlesPage() {
         <div id="title-list" role="tabpanel" aria-labelledby={`title-category-${category}`}>
           {rows.length === 0 ? (
             <p className={styles.empty}>
-              {filter === 'got' ? `「${TITLE_CATEGORY_LABELS[category]}」還沒有取得的稱號。` : filter === 'todo' ? `「${TITLE_CATEGORY_LABELS[category]}」都取得了。` : '這個分類還沒有稱號。'}
+              {tier.id !== 'all' && inCategory.length > 0 ? `「${TITLE_CATEGORY_LABELS[category]}」沒有符合的${tier.label}稱號。` : filter === 'got' ? `「${TITLE_CATEGORY_LABELS[category]}」還沒有取得的稱號。` : filter === 'todo' ? `「${TITLE_CATEGORY_LABELS[category]}」都取得了。` : '這個分類還沒有稱號。'}
             </p>
           ) : (
             <ul className={styles.list}>
