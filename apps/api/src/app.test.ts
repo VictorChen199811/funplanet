@@ -104,6 +104,42 @@ describe('報名', () => {
   });
 });
 
+describe('工作人員帳號管理', () => {
+  it('管理員可以變更帳號名稱，舊帳號不能再登入、新帳號可以', async () => {
+    const admin = await staff('admin');
+    const list = (await admin.get('/api/staff/accounts').expect(200)).body as { id: number; username: string }[];
+    const ref1 = list.find((a) => a.username === 'ref1')!;
+    await admin.patch(`/api/staff/accounts/${ref1.id}`).send({ username: 'ref2' }).expect(409);
+    await admin.patch(`/api/staff/accounts/${ref1.id}`).send({ username: 'Bad Name' }).expect(400);
+    await admin.patch(`/api/staff/accounts/${ref1.id}`).send({ username: 'deleted.x' }).expect(400);
+    const renamed = await admin.patch(`/api/staff/accounts/${ref1.id}`).send({ username: 'judge.one' }).expect(200);
+    expect(renamed.body.username).toBe('judge.one');
+    await request(app).post('/api/staff/auth/login').send({ username: 'ref1', password: PASSWORD }).expect(401);
+    await staff('judge.one');
+  });
+
+  it('刪除帳號後登入狀態失效、從列表消失，原帳號名稱可以再用，不能刪自己', async () => {
+    const admin = await staff('admin');
+    const ref = await staff('ref1');
+    const list = (await admin.get('/api/staff/accounts').expect(200)).body as { id: number; username: string }[];
+    const me = list.find((a) => a.username === 'admin')!;
+    const ref1 = list.find((a) => a.username === 'ref1')!;
+    await admin.delete(`/api/staff/accounts/${me.id}`).expect(403);
+    await ref.delete(`/api/staff/accounts/${ref1.id}`).expect(403);
+
+    await admin.delete(`/api/staff/accounts/${ref1.id}`).expect(204);
+    await ref.get('/api/staff/events').expect(401);
+    await request(app).post('/api/staff/auth/login').send({ username: 'ref1', password: PASSWORD }).expect(401);
+    const after = (await admin.get('/api/staff/accounts').expect(200)).body as { username: string }[];
+    expect(after.map((a) => a.username)).toEqual(['admin', 'ref2']);
+    await admin.delete(`/api/staff/accounts/${ref1.id}`).expect(404);
+    await admin.patch(`/api/staff/accounts/${ref1.id}`).send({ active: true }).expect(404);
+    await admin.post(`/api/staff/accounts/${ref1.id}/reset-password`).expect(404);
+
+    await admin.post('/api/staff/accounts').send({ username: 'ref1', displayName: '新裁判', role: 'referee' }).expect(201);
+  });
+});
+
 describe('工作人員權限', () => {
   it('未登入或權限不足時擋下', async () => {
     await request(app).get('/api/staff/events').expect(401);
@@ -550,6 +586,10 @@ describe('名次與決賽圈', () => {
     expect(filled).toMatchObject({ isBye: false, status: 'ready' });
     expect(filled.player1!.name).toBe(opponent);
     expect((board.matches as MatchView[]).find((m) => m.id === played.id)!.status).toBe('done');
+    const [audit] = await db.select().from(auditLogs).where(eq(auditLogs.action, 'event.late-entry'));
+    const [eventRow] = await db.select().from(events).where(eq(events.id, eventId));
+    expect(audit!.summary).toBe(eventRow!.name);
+    expect(audit!.payload).toMatchObject({ playerName: 'F', opponentName: opponent });
 
     // 沒報名的 G 也能補，新增一筆已報到的報名
     const g = await member('G');
@@ -737,8 +777,25 @@ describe('名次與決賽圈', () => {
     expect(kept.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃', category: 'placing', tier: 2 });
     expect((await unlocked(champion.agent)).find((t) => t.id === 'champion-1')!.unlocked).toBe(true);
 
+    // 頭像框和稱號分開設定
+    expect(kept.body.titleFrameId).toBeNull();
+    await champion.agent.put('/api/members/me/title-frame').send({ titleId: 'events-10' }).expect(400);
+    await champion.agent.put('/api/members/me/title-frame').send({ titleId: 'team-rank-1' }).expect(400);
+    await request(app).put('/api/members/me/title-frame').send({ titleId: 'events-1' }).expect(401);
+    const framed = await champion.agent.put('/api/members/me/title-frame').send({ titleId: 'podium-1' }).expect(200);
+    expect(framed.body).toMatchObject({ equippedTitleFrameId: 'podium-1', titleFrameId: 'podium-1', title: { id: 'champion-1' } });
+    const switched = await champion.agent.put('/api/members/me/title').send({ titleId: 'events-1' }).expect(200);
+    expect(switched.body).toMatchObject({ titleFrameId: 'podium-1', title: { id: 'events-1' } });
+
     const removed = await champion.agent.put('/api/members/me/title').send({ titleId: null }).expect(200);
-    expect(removed.body.title).toBeNull();
+    expect(removed.body).toMatchObject({ title: null, titleFrameId: 'podium-1' });
+    expect((await request(app).get(`/api/dojo/players/${champion.id}`)).body).toMatchObject({ title: null, titleFrameId: 'podium-1' });
+    const framedBoard = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
+    expect(framedBoard.body.find((r: { userId: number }) => r.userId === champion.id)).toMatchObject({ title: null, titleFrameId: 'podium-1' });
+
+    await champion.agent.put('/api/members/me/title').send({ titleId: 'champion-1' }).expect(200);
+    const bare = await champion.agent.put('/api/members/me/title-frame').send({ titleId: null }).expect(200);
+    expect(bare.body).toMatchObject({ equippedTitleFrameId: null, titleFrameId: null, title: { id: 'champion-1' } });
   });
 
   it('手動調整戰隊積分達標時取得稱號並收到通知', async () => {
@@ -1157,6 +1214,12 @@ describe('選手戰隊', () => {
     const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
     expect(ranking.body.find((row: { userId: number }) => row.userId === lead.body.id).teamFrameRank).toBe(1);
     expect(ranking.body.find((row: { userId: number }) => row.userId === runnerMe.body.id).teamFrameRank).toBeNull();
+
+    // 套用成就頭像框會換下戰隊框，稱號不動
+    const own = await leader.put('/api/members/me/title-frame').send({ titleId: 'team-points-5' }).expect(200);
+    expect(own.body).toMatchObject({ teamFrame: false, titleFrameId: 'team-points-5', title: titled.body.title });
+    const again = await leader.put('/api/members/me/frame').send({ teamFrame: true }).expect(200);
+    expect(again.body).toMatchObject({ teamFrame: true, titleFrameId: 'team-points-5' });
 
     const removed = await leader.put('/api/members/me/frame').send({ teamFrame: false }).expect(200);
     expect(removed.body).toMatchObject({ teamFrame: false, teamFrameRank: 1, title: titled.body.title });

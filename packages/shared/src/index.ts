@@ -212,6 +212,11 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   referee: '裁判',
 };
 
+/** 最高權限只給這個帳號；其他帳號即使角色是管理員也沒有 */
+export const OWNER_USERNAME = 'admin';
+
+export const isOwnerAccount = (a: { username: string; role: StaffRole }) => a.username === OWNER_USERNAME && a.role === 'admin';
+
 export const MATCH_STATUSES = ['pending', 'ready', 'live', 'done'] as const;
 export type MatchStatus = (typeof MATCH_STATUSES)[number];
 
@@ -464,6 +469,8 @@ export interface RosterEntry {
   decorationTitle?: UploadedTitleRef | null;
   teamFrameRank?: TeamFrameRank | null;
   equippedFrameId?: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
 }
 
@@ -498,6 +505,8 @@ export interface MatchPlayer {
   decorationTitle?: UploadedTitleRef | null;
   teamFrameRank?: TeamFrameRank | null;
   equippedFrameId?: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
   entryId: number;
   name: string;
@@ -563,6 +572,8 @@ export interface PlayerRanking {
   /** 有套用、而且戰隊在所查賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   /** 配戴中、且仍啟用的排名條；沒有時整列維持原本樣子 */
   rankingBar: RankingBarImage | null;
   instagram: string;
@@ -723,6 +734,8 @@ export interface BoardRanking {
   title: EarnedTitleRef | null;
   decorationTitle: UploadedTitleRef | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   rankingBar: RankingBarImage | null;
   instagram: string;
   points: number;
@@ -742,6 +755,8 @@ export interface PlayerProfile {
   /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
   rankingBar: RankingBarImage | null;
   /** 目前賽季；沒有任何賽季時為 null */
@@ -795,8 +810,8 @@ export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
   battle: '對戰',
 };
 
-/** 稀有度，1 最常見、4 最難取得；決定稱號在畫面上的份量 */
-export type TitleTier = 1 | 2 | 3 | 4;
+/** 稀有度，1 最常見、5 最難取得；決定稱號在畫面上的份量。5 是各類別的頂點，只給極少數稱號 */
+export type TitleTier = 1 | 2 | 3 | 4 | 5;
 
 /** 戰隊頭像框：1 冠軍金框、2 亞軍銀框、3 季軍銅框 */
 export type TeamFrameRank = 1 | 2 | 3;
@@ -905,7 +920,15 @@ export interface RankingBarRecipient {
   grantedAt: string;
 }
 
+/** 站長正以會員角度唯讀檢視前台 */
+export interface ViewAsInfo {
+  staffName: string;
+  expiresAt: string;
+}
+
 export interface Member {
+  /** 只有站長檢視會員角度時才有 */
+  viewAs?: ViewAsInfo;
   avatarFrames: AvatarFrameConfig[];
   id: number;
   memberNo: string;
@@ -929,6 +952,8 @@ export interface Member {
   decorationTitle: UploadedTitleRef | null;
   /** 目前選定的成就稱號 */
   equippedTitleId: string | null;
+  /** 目前選定的成就頭像框 */
+  equippedTitleFrameId: string | null;
   /** 目前選定的裝飾稱號；停用時 decorationTitle 為 null，這裡仍保留選定 */
   equippedDecorationTitleId: string | null;
   /** 管理員發送、可自行配戴的稱號 */
@@ -937,11 +962,13 @@ export interface Member {
   equippedRankingBarId: string | null;
   /** 管理員發送、可自行配戴的排名條 */
   rankingBars: RankingBarConfig[];
-  /** 有套用時，頭像改用本賽季戰隊名次框，稱號與暱稱特效維持不變 */
+  /** 有套用時，頭像改用本賽季戰隊名次框，成就頭像框、稱號與暱稱特效維持不變 */
   teamFrame: boolean;
   /** 所屬戰隊在本賽季的前三名；不是前三名或沒有戰隊時為 null */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   /** 點數商城可用點數 */
   pointBalance: number;
 }
@@ -1391,10 +1418,11 @@ export interface ApiError {
 /* ---------- 稽核紀錄 ---------- */
 
 /** 稽核報表的分類；每類對應一組 audit_logs.action */
-export const AUDIT_CATEGORIES = ['season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance'] as const;
+export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'member'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
 export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
+  event: '賽事',
   'season-points': '賽季積分',
   'board-points': '排行榜積分',
   'shop-points': '商城點數',
@@ -1402,9 +1430,13 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
   product: '商品',
   redemption: '兌換',
   appearance: '外觀',
+  member: '會員',
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'event.late-entry': '現場補報',
+  'member.view-as.start': '開始檢視會員角度',
+  'member.view-as.end': '結束檢視會員角度',
   'season.points.adjust': '調整個人賽季積分',
   'season.team-points.adjust': '調整戰隊賽季積分',
   'season.board-points.adjust': '調整排行榜積分',
@@ -1417,6 +1449,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'points.adjust': '調整商城點數',
   'mission.create': '新增任務',
   'mission.update': '修改任務',
+  'mission.delete': '刪除任務',
   'mission.rotate_qr': '重新產生任務 QR',
   'mission.create_codes': '產生一次性 QR',
   'mission.void_codes': '作廢一次性 QR',
@@ -1425,6 +1458,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'product-category.create': '新增商品分類',
   'product-category.update': '修改商品分類',
   'product-category.delete': '刪除商品分類',
+  'redemption.issue': '發送兌換券',
   'redemption.cancel': '取消兌換',
   'redemption.fulfill': '完成兌換',
   'avatar-frame.create': '新增頭像框',
@@ -1442,17 +1476,20 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'ranking-bar.grant': '發放排名條',
   'ranking-bar.revoke': '收回排名條',
   'ranking-bar.delete': '刪除排名條',
+  'team-ranking-bar.update': '修改戰隊排名條',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */
 export function auditCategoryOf(action: string): AuditCategory | null {
+  if (action.startsWith('event.')) return 'event';
+  if (action.startsWith('member.')) return 'member';
   if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
   if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
   if (action === 'points.adjust') return 'shop-points';
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
-  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.')) return 'appearance';
+  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.') || action.startsWith('team-ranking-bar.')) return 'appearance';
   return null;
 }
 

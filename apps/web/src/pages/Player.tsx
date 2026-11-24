@@ -27,7 +27,7 @@ export function PlayerPage() {
       </Link>
       {p.rankingBar && <RankingBarEffect bar={p.rankingBar} className={styles.banner} />}
       <header className={styles.identity}>
-        <Avatar src={p.avatarUrl} name={p.name} size={96} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
+        <Avatar src={p.avatarUrl} name={p.name} size={96} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
         <div>
           <h1 className="page-title">
             <Nickname name={p.name} title={p.title} />

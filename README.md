@@ -63,6 +63,7 @@ pnpm db:seed -- --reset
 ```bash
 pnpm dev              # 同時跑 web 與 api
 pnpm test             # domain + api 測試
+pnpm verify           # 與 CI 相同：migration、型別、測試、建置（會清空測試庫）
 pnpm typecheck
 pnpm db:generate      # 依 schema 產生 Drizzle migration
 pnpm db:migrate
@@ -82,6 +83,8 @@ pnpm staff:create <帳號> [顯示名稱] [admin|staff|referee]
 | 工作人員帳號、賽季與積分規則、手動調分 | | | ✓ |
 | 商城兌換單交付、取消 | | ✓ | ✓ |
 | 任務、商品上架、點數稽核與手動調點 | | | ✓ |
+
+**檢視前台**（只有帳號 `admin`，其他管理員不行）：會員清單按「檢視前台」，以該會員的角度唯讀瀏覽，30 分鐘後失效。伺服器擋下所有寫入，也不顯示報到碼與領取碼，開始與結束都寫入稽核。`admin` 帳號不能改名，其他管理員也不能變更它或重設它的密碼。
 
 選手端：查看賽事與即時賽程、報名／取消、帳號與報到碼、點數商城。Google 登入可選；沒設 OAuth 時開發環境可用測試登入。
 

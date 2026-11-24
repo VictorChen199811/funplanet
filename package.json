@@ -12,6 +12,8 @@
     "start": "pnpm --filter @funplanet/api start",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "verify": "pnpm check:migrations && pnpm typecheck && pnpm test && pnpm build",
     "db:generate": "pnpm --filter @funplanet/api db:generate",
     "db:migrate": "pnpm --filter @funplanet/api db:migrate",
     "db:seed": "pnpm --filter @funplanet/api db:seed",

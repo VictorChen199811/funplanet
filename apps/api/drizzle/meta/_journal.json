@@ -358,6 +358,27 @@
       "when": 1794260000000,
       "tag": "0050_product_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1794270000000,
+      "tag": "0051_soft_delete_missions_staff",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1794280000000,
+      "tag": "0052_late_entry_audit_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794290000000,
+      "tag": "0053_title_frame_slot",
+      "breakpoints": true
     }
   ]
 }

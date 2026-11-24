@@ -122,6 +122,71 @@
   vertical-align: 0.05em;
 }
 
+.categories:has(+ .tiers) {
+  margin-bottom: var(--space-3);
+}
+
+/* 等級導航：六格等寬，手機一排放得下；選到的格子用該等級徽章的樣子 */
+.tiers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 34rem;
+  margin-bottom: var(--space-5);
+}
+
+.tier {
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--gray);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 200ms ease, border-color 200ms ease;
+}
+
+.tier:hover {
+  color: var(--title-deep, var(--ink));
+}
+
+.tier:focus-visible {
+  outline: 2px solid var(--ion, var(--ink));
+  outline-offset: 2px;
+}
+
+.tier[aria-checked='true'] {
+  border-color: var(--title-star, var(--ink));
+  background: var(--title-wash, var(--wash));
+  color: var(--title-deep, var(--ink));
+}
+
+.tier[data-tier='4'][aria-checked='true'],
+.tier[data-tier='5'][aria-checked='true'] {
+  background: var(--title-solid, var(--ink));
+  color: var(--title-on-solid, var(--white));
+}
+
+.tier[data-tier='5'] {
+  border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+}
+
+.tier[data-tier='5'][aria-checked='true'] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 10px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+@media (forced-colors: active) {
+  .tier[aria-checked='true'] {
+    border: 2px solid Highlight;
+  }
+}
+
 .bars {
   display: grid;
   gap: var(--space-2);
@@ -362,6 +427,13 @@
   align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-3);
+}
+
+.slot {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .wearing {

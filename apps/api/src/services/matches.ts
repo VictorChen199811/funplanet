@@ -888,8 +888,8 @@ export async function addLateEntry(eventId: number, userId: number, staff: Staff
       action: 'event.late-entry',
       entityType: 'event',
       entityId: String(eventId),
-      summary: `${event.name}：現場補報 ${user.displayName}，首輪對上 ${vs}`,
-      payload: { entryId, userId, opponentEntryId: plan.opponent, reusedNoShow: Boolean(noShow) },
+      summary: event.name,
+      payload: { entryId, userId, playerName: user.displayName, opponentEntryId: plan.opponent, opponentName: vs, reusedNoShow: Boolean(noShow) },
     });
     const items: NotificationInput[] = [
       { userId, title: '已補進賽程', body: `你已補進「${event.name}」的賽程，第一輪對手是 ${vs}。`, eventId },

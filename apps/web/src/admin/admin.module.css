@@ -808,3 +808,115 @@
   font-size: var(--fs-xs);
   font-weight: 700;
 }
+
+/* ---------- 複製前一天的賽事 ---------- */
+
+.copyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.copyPick {
+  flex: 1 1 10rem;
+  min-width: 0;
+  align-items: start;
+}
+
+.copyMeta {
+  display: block;
+  font-size: var(--fs-sm);
+}
+
+.copyCover {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.copyCoverPreview {
+  width: 6rem;
+  height: auto;
+  border: 1px solid var(--ink);
+  background: var(--wash);
+}
+
+/* ---------- 今日賽事：一週檢視 ---------- */
+
+.weekRange {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.weekToday,
+.weekToday :global(.btn-link) {
+  color: var(--ink);
+}
+
+.copyFooter {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-bottom: calc(-1 * var(--space-5));
+  padding: var(--space-3) 0 var(--space-5);
+  border-top: 1px solid var(--line);
+  background: var(--white);
+}
+
+@media (max-width: 639px) {
+  .copyCoverPreview {
+    width: 4rem;
+  }
+
+  .copyFooter :global(.btn) {
+    width: 100%;
+  }
+}
+
+/* ---------- 今日賽事：手機版工具列 ---------- */
+
+.weekNav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.overviewActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (max-width: 639px) {
+  /* 上一週／日期範圍／下一週排成一列，日期置中 */
+  .weekNav {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .weekNav .weekRange {
+    justify-content: center;
+  }
+
+  /* 建立賽事與複製前一天各佔一半寬，排在同一列 */
+  .overviewActions {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .overviewActions > * {
+    justify-content: center;
+    text-align: center;
+  }
+}

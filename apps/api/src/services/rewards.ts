@@ -171,7 +171,7 @@ function toMissionView(m: MissionRow): MissionView {
 }
 
 export async function listStaffMissions(): Promise<StaffMission[]> {
-  const rows = await db.select().from(missions).orderBy(desc(missions.active), desc(missions.id));
+  const rows = await db.select().from(missions).where(isNull(missions.deletedAt)).orderBy(desc(missions.active), desc(missions.id));
   const stats = await db
     .select({ missionId: pointLedger.missionId, claims: count(), points: sql<number>`coalesce(sum(${pointLedger.delta}), 0)::int` })
     .from(pointLedger)
@@ -190,7 +190,7 @@ export async function listStaffMissions(): Promise<StaffMission[]> {
 }
 
 export async function getMission(id: number): Promise<MissionRow> {
-  const [m] = await db.select().from(missions).where(eq(missions.id, id));
+  const [m] = await db.select().from(missions).where(and(eq(missions.id, id), isNull(missions.deletedAt)));
   if (!m) throw notFound('找不到這個任務');
   return m;
 }
@@ -234,7 +234,7 @@ export async function createMission(staffId: number, input: MissionInput) {
 export async function updateMission(staffId: number, id: number, input: Partial<Omit<MissionInput, 'kind'>> & { imagePath?: string | null }) {
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(missions).where(eq(missions.id, id)).for('update');
-    if (!before) throw notFound('找不到這個任務');
+    if (!before || before.deletedAt) throw notFound('找不到這個任務');
     const startsAt = input.startsAt !== undefined ? input.startsAt : before.startsAt;
     const endsAt = input.endsAt !== undefined ? input.endsAt : before.endsAt;
     checkWindow(startsAt, endsAt);
@@ -256,6 +256,27 @@ export async function updateMission(staffId: number, id: number, input: Partial<
       },
     });
     return { before, after: row! };
+  });
+}
+
+/**
+ * 刪除任務：已發出的點數紀錄還指向這個任務，所以只標記刪除並停用。
+ * 停用後 QR code（含一次性 QR）掃了都拿不到點，賽事結算也不會再發。
+ */
+export async function deleteMission(staffId: number, id: number) {
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(missions).where(eq(missions.id, id)).for('update');
+    if (!before || before.deletedAt) throw notFound('找不到這個任務');
+    const now = new Date();
+    await tx.update(missions).set({ active: false, deletedAt: now, updatedAt: now }).where(eq(missions.id, id));
+    await writeAudit(tx, {
+      staffId,
+      action: 'mission.delete',
+      entityType: 'mission',
+      entityId: String(id),
+      summary: `刪除任務「${before.title}」`,
+      payload: { ...toMissionView(before), active: before.active, listed: before.listed },
+    });
   });
 }
 

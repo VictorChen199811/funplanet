@@ -43,6 +43,8 @@ export interface AuditFilter {
 
 function categoryWhere(category: AuditCategory): SQL {
   switch (category) {
+    case 'event':
+      return like(auditLogs.action, 'event.%');
     case 'season-points':
       return inArray(auditLogs.action, ['season.points.adjust', 'season.team-points.adjust']);
     case 'board-points':
@@ -53,6 +55,8 @@ function categoryWhere(category: AuditCategory): SQL {
       return like(auditLogs.action, 'mission.%');
     case 'product':
       return or(like(auditLogs.action, 'product.%'), like(auditLogs.action, 'product-category.%'))!;
+    case 'member':
+      return like(auditLogs.action, 'member.%');
     case 'redemption':
       return like(auditLogs.action, 'redemption.%');
     case 'appearance':

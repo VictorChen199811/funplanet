@@ -23,7 +23,7 @@ export function PrivacyPage() {
 
         <section className="section">
           <h2 className="section-title">通知</h2>
-          <p>若你在「我的」開啟通知，會留下這台裝置的推播資料，用來在候補轉正取、開始對戰或賽事取消時通知你。關掉通知就會刪掉。</p>
+          <p>若你在右上角的通知鈴鐺裡開啟通知，會留下這台裝置的推播資料，用來在候補轉正取、開始對戰或賽事取消時通知你。關掉通知就會刪掉。</p>
         </section>
 
         <section className="section">

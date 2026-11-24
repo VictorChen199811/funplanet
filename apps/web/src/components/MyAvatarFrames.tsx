@@ -11,7 +11,7 @@ export function MyAvatarFrames({ member, onSaved }: { member: Member; onSaved: (
   });
   return <section className="section" aria-label="我的頭像框">
     <h2 className="section-title">我的頭像框</h2>
-    <p className="section-note">這裡是管理員發送給你的頭像框。配戴不會改變稱號或暱稱特效；取下後恢復原本可用的框。</p>
+    <p className="section-note">這裡是管理員發送給你的頭像框。配戴不會改變稱號、成就頭像框或暱稱特效；取下後恢復原本可用的框。</p>
     {!member.avatarFrames.length && <p className="muted">尚未收到自訂頭像框。</p>}
     <ul className={styles.list}>{member.avatarFrames.map((frame) => <li className={styles.row} key={frame.id}>
       <Avatar src={member.avatarUrl} name={member.displayName} customFrameId={frame.id} size={64} />

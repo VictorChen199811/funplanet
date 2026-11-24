@@ -106,6 +106,8 @@ export const users = pgTable('users', {
   teamChosenAt: ts('team_chosen_at'),
   /** 成就稱號；顯示前會再確認仍持有 */
   equippedTitleId: text('equipped_title_id'),
+  /** 成就頭像框（成就稱號的 id），和成就稱號分開配戴；顯示前會再確認仍持有該稱號 */
+  equippedTitleFrameId: text('equipped_title_frame_id'),
   /** 管理員發送或兌換得到的裝飾稱號，和成就稱號分開配戴、同時顯示 */
   equippedDecorationTitleId: text('equipped_decoration_title_id'),
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
@@ -162,6 +164,8 @@ export const staffAccounts = pgTable('staff_accounts', {
   role: text('role').$type<StaffRole>().notNull(),
   mustChangePassword: boolean('must_change_password').notNull().default(true),
   active: boolean('active').notNull().default(true),
+  /** 刪除後保留資料列，讓操作紀錄與賽事紀錄仍對得上；刪除的帳號不會出現在帳號列表 */
+  deletedAt: ts('deleted_at'),
   createdAt: createdAt(),
 });
 
@@ -169,7 +173,7 @@ export const sessions = pgTable(
   'sessions',
   {
     id: text('id').primaryKey(),
-    kind: text('kind').$type<'member' | 'staff'>().notNull(),
+    kind: text('kind').$type<'member' | 'staff' | 'view'>().notNull(),
     userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
     staffId: integer('staff_id').references(() => staffAccounts.id, { onDelete: 'cascade' }),
     /** 家長切換到小孩身分時，選手端的操作都以這位小孩為準 */
@@ -537,6 +541,8 @@ export const missions = pgTable('missions', {
   createdByStaffId: integer('created_by_staff_id')
     .notNull()
     .references(() => staffAccounts.id),
+  /** 刪除後保留資料列，讓點數紀錄仍對得上；刪除的任務同時停用，不會出現在後台與商城 */
+  deletedAt: ts('deleted_at'),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
