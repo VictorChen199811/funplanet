@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一個 PR 有新推送時取消舊的；main 每次都跑完
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: 驗證
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: funplanet
+          POSTGRES_PASSWORD: funplanet
+          POSTGRES_DB: funplanet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U funplanet -d funplanet_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://funplanet:funplanet@localhost:5432/funplanet_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # 版本取自 package.json 的 packageManager
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: 安裝套件
+        run: pnpm install --frozen-lockfile
+      - name: 檢查 migration
+        run: pnpm check:migrations
+      - name: 型別檢查
+        if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - name: 測試
+        if: ${{ !cancelled() }}
+        run: pnpm test
+      - name: 建置前台
+        if: ${{ !cancelled() }}
+        run: pnpm build
