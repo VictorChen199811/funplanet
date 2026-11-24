@@ -137,7 +137,7 @@ function AvatarField({ member, onSaved }: { member: Member; onSaved: (m: Member)
     <div className="field">
       <span className="field-label">頭像</span>
       <span className="field-hint">預設使用 Google 頭像。可以上傳 PNG、JPG 或 WebP，2MB 以內，建議正方形。</span>
-      <div className="cluster">
+      <div className={`cluster ${styles.avatarRow}`}>
         <Avatar src={member.avatarUrl} name={member.displayName} size={56} titleFrameId={member.titleFrameId} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
         <label className="btn btn-outline btn-small">
           {upload.pending ? '上傳中' : '上傳頭像'}
