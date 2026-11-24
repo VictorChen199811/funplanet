@@ -140,7 +140,7 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
         <Rung
           key={p.userId}
           rank={p.rank}
-          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
+          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
           name={<PlayerName player={p} yours={p.userId === mineId} />}
           decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
           points={p.points}
@@ -227,7 +227,7 @@ function BoardLadder({ rows, mineId, unit }: { rows: (BoardRanking | IchibanRow)
         <Rung
           key={p.userId}
           rank={p.rank}
-          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} title={p.title} customFrameId={p.equippedFrameId} />}
+          avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} />}
           name={
             <>
               <Nickname name={p.name} title={p.title} />
@@ -388,7 +388,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       key: r.userId,
       rank: r.rank,
       name: r.name,
-      avatar: <Avatar src={r.avatarUrl} name={r.name} size={56} title={r.title} customFrameId={r.equippedFrameId} />,
+      avatar: <Avatar src={r.avatarUrl} name={r.name} size={56} titleFrameId={r.titleFrameId} customFrameId={r.equippedFrameId} />,
       points: r.points,
       href: `/players/${r.userId}`,
     }));

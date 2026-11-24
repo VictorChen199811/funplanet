@@ -477,7 +477,7 @@ export function EventPage() {
               <Rung
                 key={r.entryId}
                 rank={r.finalRank!}
-                avatar={<Avatar src={r.avatarUrl ?? null} name={r.name} size={44} title={r.title} customFrameId={r.equippedFrameId} frame={teamRankFrame(r.teamFrameRank)} />}
+                avatar={<Avatar src={r.avatarUrl ?? null} name={r.name} size={44} titleFrameId={r.titleFrameId} customFrameId={r.equippedFrameId} frame={teamRankFrame(r.teamFrameRank)} />}
                 name={
                   <>
                     <Nickname name={r.name} title={r.title ?? null} />

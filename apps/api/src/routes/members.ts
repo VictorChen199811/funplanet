@@ -24,7 +24,7 @@ import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
 import { claimQrMission, memberLedger, memberRedemption, memberVouchers, redeem, shopOverview } from '../services/rewards.js';
 import { setTeamFrame } from '../services/teamFrames.js';
-import { equipTitle } from '../services/titles.js';
+import { equipTitle, equipTitleFrame } from '../services/titles.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
 
@@ -250,6 +250,12 @@ membersRouter.put(
     res.json(await toMember(await equipTitle(member.id, body.titleId, body.slot)));
   }),
 );
+
+membersRouter.put('/me/title-frame', handle(async (req, res) => {
+  const member = requireMember(req);
+  const { titleId } = parse(z.object({ titleId: z.string().max(80).nullable() }).strict(), req.body);
+  res.json(await toMember(await equipTitleFrame(member.id, titleId)));
+}));
 
 membersRouter.put('/me/avatar-frame', handle(async (req, res) => {
   const member = requireMember(req);

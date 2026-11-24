@@ -429,6 +429,13 @@
   margin-top: var(--space-3);
 }
 
+.slot {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .wearing {
   font-size: var(--fs-sm);
   font-weight: 600;

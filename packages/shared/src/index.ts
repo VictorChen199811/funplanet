@@ -469,6 +469,8 @@ export interface RosterEntry {
   decorationTitle?: UploadedTitleRef | null;
   teamFrameRank?: TeamFrameRank | null;
   equippedFrameId?: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
 }
 
@@ -503,6 +505,8 @@ export interface MatchPlayer {
   decorationTitle?: UploadedTitleRef | null;
   teamFrameRank?: TeamFrameRank | null;
   equippedFrameId?: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
   entryId: number;
   name: string;
@@ -568,6 +572,8 @@ export interface PlayerRanking {
   /** 有套用、而且戰隊在所查賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   /** 配戴中、且仍啟用的排名條；沒有時整列維持原本樣子 */
   rankingBar: RankingBarImage | null;
   instagram: string;
@@ -728,6 +734,8 @@ export interface BoardRanking {
   title: EarnedTitleRef | null;
   decorationTitle: UploadedTitleRef | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   rankingBar: RankingBarImage | null;
   instagram: string;
   points: number;
@@ -747,6 +755,8 @@ export interface PlayerProfile {
   /** 有套用、而且戰隊在目前賽季是前三名時才有值 */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
   rankingBar: RankingBarImage | null;
   /** 目前賽季；沒有任何賽季時為 null */
@@ -942,6 +952,8 @@ export interface Member {
   decorationTitle: UploadedTitleRef | null;
   /** 目前選定的成就稱號 */
   equippedTitleId: string | null;
+  /** 目前選定的成就頭像框 */
+  equippedTitleFrameId: string | null;
   /** 目前選定的裝飾稱號；停用時 decorationTitle 為 null，這裡仍保留選定 */
   equippedDecorationTitleId: string | null;
   /** 管理員發送、可自行配戴的稱號 */
@@ -950,11 +962,13 @@ export interface Member {
   equippedRankingBarId: string | null;
   /** 管理員發送、可自行配戴的排名條 */
   rankingBars: RankingBarConfig[];
-  /** 有套用時，頭像改用本賽季戰隊名次框，稱號與暱稱特效維持不變 */
+  /** 有套用時，頭像改用本賽季戰隊名次框，成就頭像框、稱號與暱稱特效維持不變 */
   teamFrame: boolean;
   /** 所屬戰隊在本賽季的前三名；不是前三名或沒有戰隊時為 null */
   teamFrameRank: TeamFrameRank | null;
   equippedFrameId: string | null;
+  /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
+  titleFrameId: string | null;
   /** 點數商城可用點數 */
   pointBalance: number;
 }

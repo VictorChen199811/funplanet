@@ -18,7 +18,7 @@ export function MatchIdentity({ player, hideBar = false, avatar = 24, compact = 
         }} />
       </picture>}
       <span className={styles.avatarSlot} style={{ width: avatar / 0.6, height: avatar / 0.6 }}>
-        <Avatar src={player.avatarUrl ?? null} name={player.name} size={avatar} title={player.title} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
+        <Avatar src={player.avatarUrl ?? null} name={player.name} size={avatar} titleFrameId={player.titleFrameId} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
       </span>
       <span className={styles.text}>
         <span className={styles.name} title={player.name}>{player.name}</span>

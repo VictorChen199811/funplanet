@@ -106,6 +106,8 @@ export const users = pgTable('users', {
   teamChosenAt: ts('team_chosen_at'),
   /** 成就稱號；顯示前會再確認仍持有 */
   equippedTitleId: text('equipped_title_id'),
+  /** 成就頭像框（成就稱號的 id），和成就稱號分開配戴；顯示前會再確認仍持有該稱號 */
+  equippedTitleFrameId: text('equipped_title_frame_id'),
   /** 管理員發送或兌換得到的裝飾稱號，和成就稱號分開配戴、同時顯示 */
   equippedDecorationTitleId: text('equipped_decoration_title_id'),
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */

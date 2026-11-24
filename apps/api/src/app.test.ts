@@ -777,8 +777,25 @@ describe('名次與決賽圈', () => {
     expect(kept.body.title).toEqual({ id: 'champion-1', name: '第一座獎盃', category: 'placing', tier: 2 });
     expect((await unlocked(champion.agent)).find((t) => t.id === 'champion-1')!.unlocked).toBe(true);
 
+    // 頭像框和稱號分開設定
+    expect(kept.body.titleFrameId).toBeNull();
+    await champion.agent.put('/api/members/me/title-frame').send({ titleId: 'events-10' }).expect(400);
+    await champion.agent.put('/api/members/me/title-frame').send({ titleId: 'team-rank-1' }).expect(400);
+    await request(app).put('/api/members/me/title-frame').send({ titleId: 'events-1' }).expect(401);
+    const framed = await champion.agent.put('/api/members/me/title-frame').send({ titleId: 'podium-1' }).expect(200);
+    expect(framed.body).toMatchObject({ equippedTitleFrameId: 'podium-1', titleFrameId: 'podium-1', title: { id: 'champion-1' } });
+    const switched = await champion.agent.put('/api/members/me/title').send({ titleId: 'events-1' }).expect(200);
+    expect(switched.body).toMatchObject({ titleFrameId: 'podium-1', title: { id: 'events-1' } });
+
     const removed = await champion.agent.put('/api/members/me/title').send({ titleId: null }).expect(200);
-    expect(removed.body.title).toBeNull();
+    expect(removed.body).toMatchObject({ title: null, titleFrameId: 'podium-1' });
+    expect((await request(app).get(`/api/dojo/players/${champion.id}`)).body).toMatchObject({ title: null, titleFrameId: 'podium-1' });
+    const framedBoard = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
+    expect(framedBoard.body.find((r: { userId: number }) => r.userId === champion.id)).toMatchObject({ title: null, titleFrameId: 'podium-1' });
+
+    await champion.agent.put('/api/members/me/title').send({ titleId: 'champion-1' }).expect(200);
+    const bare = await champion.agent.put('/api/members/me/title-frame').send({ titleId: null }).expect(200);
+    expect(bare.body).toMatchObject({ equippedTitleFrameId: null, titleFrameId: null, title: { id: 'champion-1' } });
   });
 
   it('手動調整戰隊積分達標時取得稱號並收到通知', async () => {
@@ -1197,6 +1214,12 @@ describe('選手戰隊', () => {
     const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
     expect(ranking.body.find((row: { userId: number }) => row.userId === lead.body.id).teamFrameRank).toBe(1);
     expect(ranking.body.find((row: { userId: number }) => row.userId === runnerMe.body.id).teamFrameRank).toBeNull();
+
+    // 套用成就頭像框會換下戰隊框，稱號不動
+    const own = await leader.put('/api/members/me/title-frame').send({ titleId: 'team-points-5' }).expect(200);
+    expect(own.body).toMatchObject({ teamFrame: false, titleFrameId: 'team-points-5', title: titled.body.title });
+    const again = await leader.put('/api/members/me/frame').send({ teamFrame: true }).expect(200);
+    expect(again.body).toMatchObject({ teamFrame: true, titleFrameId: 'team-points-5' });
 
     const removed = await leader.put('/api/members/me/frame').send({ teamFrame: false }).expect(200);
     expect(removed.body).toMatchObject({ teamFrame: false, teamFrameRank: 1, title: titled.body.title });
