@@ -261,6 +261,17 @@ export async function dashboard(period: DashboardPeriod, now = new Date()): Prom
     .orderBy(desc(productCount), desc(productPoints), asc(products.id))
     .limit(TOP_PRODUCTS);
 
+  // 與上面的 redeemed 同一套算法，只是拆到每位會員
+  const spent = sql<number>`(-sum(${pointLedger.delta}))::int`;
+  const spenders = await db
+    .select({ id: users.id, memberNo: users.memberNo, name: users.displayName, points: spent })
+    .from(pointLedger)
+    .innerJoin(users, eq(pointLedger.userId, users.id))
+    .where(and(inArray(pointLedger.source, ['redemption', 'refund']), gte(pointLedger.createdAt, from), lt(pointLedger.createdAt, to)))
+    .groupBy(users.id)
+    .having(ne(spent, 0))
+    .orderBy(desc(spent), asc(users.id));
+
   const ledger = await verifyLedger();
 
   return {
@@ -283,7 +294,7 @@ export async function dashboard(period: DashboardPeriod, now = new Date()): Prom
       ichibanDraws: ichiban?.draws ?? 0,
     },
     members: { total: members?.total ?? 0, joined: members?.joined ?? 0, participants: attendance?.participants ?? 0, active30: active?.count ?? 0 },
-    points: { outstanding: members?.outstanding ?? 0, issued: points?.issued ?? 0, redeemed: points?.redeemed ?? 0, topProducts },
+    points: { outstanding: members?.outstanding ?? 0, issued: points?.issued ?? 0, redeemed: points?.redeemed ?? 0, topProducts, spenders },
     trend: await trend(from, to),
     ledger: { ok: ledger.ok, problems: ledger.problems.length },
   };

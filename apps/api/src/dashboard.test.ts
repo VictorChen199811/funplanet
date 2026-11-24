@@ -7,7 +7,7 @@ import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { periodRange } from './services/dashboard.js';
-import { entries, events, ichibanDraws, productCategories, products, redemptions, seasons, staffAccounts, users, venues } from './db/schema.js';
+import { entries, events, ichibanDraws, pointLedger, productCategories, products, redemptions, seasons, staffAccounts, users, venues } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'dashboard-test-password';
@@ -169,6 +169,39 @@ describe('儀表板', () => {
       { id: b!.id, name: '發射器', count: 2, points: 20 },
       { id: a!.id, name: '貼紙', count: 1, points: 10 },
     ]);
+  });
+
+  it('會員花費點數扣除退回、由多到少，不含發點、手動扣點與期間外，加總等於兌換點數', async () => {
+    const [a, b, c, , e] = await db
+      .insert(users)
+      .values([1, 2, 3, 4, 5].map((i) => ({ memberNo: `M${i}`, displayName: `選手${i}` })))
+      .returning();
+    let n = 0;
+    const row = (userId: number, delta: number, source: 'adjust' | 'redemption' | 'refund', extra = {}) => ({
+      userId, delta, source, createdAt: new Date(), balanceAfter: 0, reason: '測試', refKey: `test:${++n}`, prevHash: '', hash: `h${n}`, ...extra,
+    });
+    await db.insert(pointLedger).values([
+      row(a!.id, 100, 'adjust'),
+      row(a!.id, -30, 'redemption'),
+      row(a!.id, -20, 'redemption'),
+      row(a!.id, 20, 'refund'),
+      row(b!.id, -80, 'redemption'),
+      row(b!.id, -15, 'adjust'),
+      row(b!.id, -500, 'redemption', { createdAt: new Date(Date.now() - 100 * 24 * HOUR) }),
+      // 同期兌換又取消，抵銷為 0 不列出
+      row(c!.id, -10, 'redemption'),
+      row(c!.id, 10, 'refund'),
+      // 上期兌換、這期取消
+      row(e!.id, 25, 'refund'),
+    ]);
+    const res = await (await staff('admin')).get('/api/staff/dashboard?period=month').expect(200);
+    const { spenders, redeemed } = (res.body as Dashboard).points;
+    expect(spenders).toEqual([
+      { id: b!.id, memberNo: 'M2', name: '選手2', points: 80 },
+      { id: a!.id, memberNo: 'M1', name: '選手1', points: 30 },
+      { id: e!.id, memberNo: 'M5', name: '選手5', points: -25 },
+    ]);
+    expect(spenders.reduce((sum, m) => sum + m.points, 0)).toBe(redeemed);
   });
 
   it('本週從台北時間週一起算，過去七天含今天', async () => {
