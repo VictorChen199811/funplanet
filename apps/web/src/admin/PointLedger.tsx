@@ -304,12 +304,16 @@ export function PointLedger() {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td data-label="時間" className="num">
-                      {formatDateTime(r.createdAt)}
-                      <div className="muted">#{r.id}</div>
+                      <div className="cell-lines">
+                        {formatDateTime(r.createdAt)}
+                        <div className="muted">#{r.id}</div>
+                      </div>
                     </td>
                     <td data-label="選手">
-                      {r.userName}
-                      <div className="muted num">{r.memberNo}</div>
+                      <div className="cell-lines">
+                        {r.userName}
+                        <div className="muted num">{r.memberNo}</div>
+                      </div>
                     </td>
                     <td data-label="來源">{POINT_SOURCE_LABELS[r.source]}</td>
                     <td data-label="內容">{describe(r)}</td>

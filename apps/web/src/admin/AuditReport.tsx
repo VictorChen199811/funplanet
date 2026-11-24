@@ -209,8 +209,10 @@ export function AuditReport() {
                 return (
                   <tr key={r.id}>
                     <td data-label="時間" className="num">
-                      {formatDateTime(r.createdAt)}
-                      <div className="muted">#{r.id}</div>
+                      <div className="cell-lines">
+                        {formatDateTime(r.createdAt)}
+                        <div className="muted">#{r.id}</div>
+                      </div>
                     </td>
                     <td data-label="分類">{r.category ? AUDIT_CATEGORY_LABELS[r.category] : '其他'}</td>
                     <td data-label="動作">{AUDIT_ACTION_LABELS[r.action] ?? r.action}</td>

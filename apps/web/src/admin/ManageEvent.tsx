@@ -123,10 +123,12 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
   return (
     <tr className={active ? undefined : styles.dim}>
       <td data-label="選手">
-        <strong>{entry.name}</strong>
-        <br />
-        <span className="muted num">{entry.memberNo}</span>
-        {entry.teamName && <span className="muted">　{entry.teamName}</span>}
+        <div className="cell-lines">
+          <strong>{entry.name}</strong>
+          <br />
+          <span className="muted num">{entry.memberNo}</span>
+          {entry.teamName && <span className="muted">　{entry.teamName}</span>}
+        </div>
       </td>
       <td data-label="狀態">
         {entry.status === 'waitlisted' ? `候補 ${waitIndex + 1}` : ENTRY_STATUS_LABELS[entry.status]}
