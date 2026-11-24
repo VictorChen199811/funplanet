@@ -63,6 +63,7 @@ pnpm db:seed -- --reset
 ```bash
 pnpm dev              # 同時跑 web 與 api
 pnpm test             # domain + api 測試
+pnpm verify           # 與 CI 相同：migration、型別、測試、建置（會清空測試庫）
 pnpm typecheck
 pnpm db:generate      # 依 schema 產生 Drizzle migration
 pnpm db:migrate
