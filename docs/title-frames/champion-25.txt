@@ -1,0 +1,16 @@
+Use case: stylized-concept.
+Asset type: transparent animated avatar-frame sprite atlas for a game ranking UI. Square image, exactly 4 columns by 4 rows, 16 equal square cells, no gutters, no labels.
+
+References: the attached images show ONLY the material and brushwork of the existing set: hand-painted 2.5D sculpted metal, soft broad bevels, visible painterly highlights, faceted crystals with a bright core. Design a NEW silhouette. Do not copy, trace or recombine ornaments from the references.
+
+Title: Supernova. Theme: champion, a star at the instant it bursts.
+Silhouette: a RADIANT SUNBURST. Broad tapered rays explode outward around the whole ring in an irregular long, short, medium rhythm, longest in the upper half, shortest near the bottom. This is the only fully radial frame of the four.
+Details: rays are thick sculpted gold blades with a raised central ridge, layered in two depths, the back layer pale ivory-gold; a wide smooth inner band with engraved shockwave arcs. Top: a large eight-pointed exploding star with a faceted amber core and a cracked golden shell opening around it. Left and right: one smaller four-pointed amber star each. Bottom: one kite-shaped amber crystal with two broad curved flares sweeping up along the ring.
+Palette: rich warm gold 55%, ivory gold 20%, deep bronze shadows 13%, amber crystal with near-white core 12%.
+Avoid: laurels, leaves, feathers, wings, pillars, a crown of three stars, thin needle spikes, blue or silver accents.
+
+Family rules (tier 5, highest rank): chunky, few, large shapes rather than many thin ones; smooth flowing edges with clear large-to-small rhythm; moderate contrast, no pure black outlines, no neon, no plastic or chrome CGI look. Light from upper left. Must read at 44 px. No text, numbers, logos, characters or faces.
+
+Technical composition: the entire ornament fits within the central 87% of each cell, centred identically in all 16 cells. One clear circular opening at the exact cell centre, diameter 62% of the cell, fully empty: ornaments stay outside it. Background and opening are real alpha 0. Hard clean edges: no outer glow, haze, smoke or drop shadow spilling onto transparency; draw light only on the surfaces of the object.
+
+Animation, row-major, seamless loop: the SAME fixed geometry in every cell. A soft glint travels once clockwise around the frame across the 16 cells and crystals twinkle as it passes. The amber core of the top star brightens and settles once per loop. No rotation, no shape morph, no camera movement, no moving particles. Cell 16 flows back into cell 1.

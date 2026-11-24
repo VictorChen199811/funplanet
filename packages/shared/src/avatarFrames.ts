@@ -176,6 +176,132 @@ export const BUILTIN_AVATAR_FRAMES: readonly AvatarFrameDefinition[] = [
     "animatedUrl": "/title-effects/spin-20/frame.gif"
   },
   {
+    "id": "team-points-50",
+    "name": "戰隊曲速引擎",
+    "kind": "title",
+    "staticUrl": "/title-effects/team-points-50/frame.png",
+    "animatedUrl": "/title-effects/team-points-50/frame.gif"
+  },
+  {
+    "id": "team-points-100",
+    "name": "戰隊躍遷核心",
+    "kind": "title",
+    "staticUrl": "/title-effects/team-points-100/frame.png",
+    "animatedUrl": "/title-effects/team-points-100/frame.gif"
+  },
+  {
+    "id": "team-points-150",
+    "name": "戰隊永恆動力爐",
+    "kind": "title",
+    "staticUrl": "/title-effects/team-points-150/frame.png",
+    "animatedUrl": "/title-effects/team-points-150/frame.gif"
+  },
+  {
+    "id": "streak-months-3",
+    "name": "穩定軌道",
+    "kind": "title",
+    "staticUrl": "/title-effects/streak-months-3/frame.png",
+    "animatedUrl": "/title-effects/streak-months-3/frame.gif"
+  },
+  {
+    "id": "month-12",
+    "name": "道館地縛靈",
+    "kind": "title",
+    "staticUrl": "/title-effects/month-12/frame.png",
+    "animatedUrl": "/title-effects/month-12/frame.gif"
+  },
+  {
+    "id": "podium-streak-2",
+    "name": "連續登台",
+    "kind": "title",
+    "staticUrl": "/title-effects/podium-streak-2/frame.png",
+    "animatedUrl": "/title-effects/podium-streak-2/frame.gif"
+  },
+  {
+    "id": "all-finishes-1",
+    "name": "全能選手",
+    "kind": "title",
+    "staticUrl": "/title-effects/all-finishes-1/frame.png",
+    "animatedUrl": "/title-effects/all-finishes-1/frame.gif"
+  },
+  {
+    "id": "xtreme-25",
+    "name": "極限推進",
+    "kind": "title",
+    "staticUrl": "/title-effects/xtreme-25/frame.png",
+    "animatedUrl": "/title-effects/xtreme-25/frame.gif"
+  },
+  {
+    "id": "burst-5",
+    "name": "第一次爆裂",
+    "kind": "title",
+    "staticUrl": "/title-effects/burst-5/frame.png",
+    "animatedUrl": "/title-effects/burst-5/frame.gif"
+  },
+  {
+    "id": "over-50",
+    "name": "場外送客",
+    "kind": "title",
+    "staticUrl": "/title-effects/over-50/frame.png",
+    "animatedUrl": "/title-effects/over-50/frame.gif"
+  },
+  {
+    "id": "spin-50",
+    "name": "陀螺儀",
+    "kind": "title",
+    "staticUrl": "/title-effects/spin-50/frame.png",
+    "animatedUrl": "/title-effects/spin-50/frame.gif"
+  },
+  {
+    "id": "events-100",
+    "name": "星球之魂",
+    "kind": "title",
+    "staticUrl": "/title-effects/events-100/frame.png",
+    "animatedUrl": "/title-effects/events-100/frame.gif"
+  },
+  {
+    "id": "champion-25",
+    "name": "超新星",
+    "kind": "title",
+    "staticUrl": "/title-effects/champion-25/frame.png",
+    "animatedUrl": "/title-effects/champion-25/frame.gif"
+  },
+  {
+    "id": "xtreme-100",
+    "name": "極限奇點",
+    "kind": "title",
+    "staticUrl": "/title-effects/xtreme-100/frame.png",
+    "animatedUrl": "/title-effects/xtreme-100/frame.gif"
+  },
+  {
+    "id": "runner-up-10",
+    "name": "永遠的銀月",
+    "kind": "title",
+    "staticUrl": "/title-effects/runner-up-10/frame.png",
+    "animatedUrl": "/title-effects/runner-up-10/frame.gif"
+  },
+  {
+    "id": "runner-up-25",
+    "name": "無冕之月",
+    "kind": "title",
+    "staticUrl": "/title-effects/runner-up-25/frame.png",
+    "animatedUrl": "/title-effects/runner-up-25/frame.gif"
+  },
+  {
+    "id": "third-10",
+    "name": "銅牆鐵壁",
+    "kind": "title",
+    "staticUrl": "/title-effects/third-10/frame.png",
+    "animatedUrl": "/title-effects/third-10/frame.gif"
+  },
+  {
+    "id": "third-25",
+    "name": "青銅傳說",
+    "kind": "title",
+    "staticUrl": "/title-effects/third-25/frame.png",
+    "animatedUrl": "/title-effects/third-25/frame.gif"
+  },
+  {
     "id": "team-rank-1",
     "name": "冠軍金框",
     "kind": "team",

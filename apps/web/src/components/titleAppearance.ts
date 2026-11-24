@@ -2,11 +2,19 @@ import type { TitleRef } from '@funplanet/shared';
 import type { CSSProperties } from 'react';
 
 interface TitleAppearance {
+  /** 頭像框圖檔的說明 */
   label: string;
   color: string;
   ink: string;
   assetBase: string;
 }
+
+const TEAM = { color: '#9eb6ff', ink: '#304d9c' };
+const ATTENDANCE = { color: '#7ddec0', ink: '#216b58' };
+const PLACING = { color: '#e4c56a', ink: '#806016' };
+const SILVER = { color: '#d5dee8', ink: '#536276' };
+const BRONZE = { color: '#e7b08a', ink: '#874b2b' };
+const BATTLE = { color: '#d2b8ff', ink: '#71419b' };
 
 /** Each stable title ID has its own generated transparent animation assets. */
 export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
@@ -147,7 +155,25 @@ export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
     "color": "#d2b8ff",
     "ink": "#71419b",
     "assetBase": "/title-effects/spin-20"
-  }
+  },
+  "team-points-50": { ...TEAM, label: "曲速雙翼・躍進箭光", assetBase: "/title-effects/team-points-50" },
+  "team-points-100": { ...TEAM, label: "三核躍遷・重甲晶環", assetBase: "/title-effects/team-points-100" },
+  "team-points-150": { ...TEAM, label: "六角反應爐・電漿爐心", assetBase: "/title-effects/team-points-150" },
+  "streak-months-3": { ...ATTENDANCE, label: "三月同軌・穩定星環", assetBase: "/title-effects/streak-months-3" },
+  "month-12": { ...ATTENDANCE, label: "月相冠冕・翡翠靈葉", assetBase: "/title-effects/month-12" },
+  "podium-streak-2": { ...PLACING, label: "雙星連登・階上桂葉", assetBase: "/title-effects/podium-streak-2" },
+  "all-finishes-1": { ...BATTLE, label: "四式徽印・全能星環", assetBase: "/title-effects/all-finishes-1" },
+  "xtreme-25": { ...BATTLE, label: "四刃推進・極限雷冠", assetBase: "/title-effects/xtreme-25" },
+  "burst-5": { ...BATTLE, label: "初裂雙晶・碎光星芒", assetBase: "/title-effects/burst-5" },
+  "over-50": { ...BATTLE, label: "雙星飛逸・彗尾羽翼", assetBase: "/title-effects/over-50" },
+  "spin-50": { ...BATTLE, label: "交錯旋環・七珠核心", assetBase: "/title-effects/spin-50" },
+  "events-100": { ...ATTENDANCE, label: "雙藤纏環・翠葉行星", assetBase: "/title-effects/events-100" },
+  "champion-25": { ...PLACING, label: "爆星核心・放射光芒", assetBase: "/title-effects/champion-25" },
+  "xtreme-100": { ...BATTLE, label: "黑洞光環・吸積旋臂", assetBase: "/title-effects/xtreme-100" },
+  "runner-up-10": { ...SILVER, label: "雙月銀弧・並蒂星芒", assetBase: "/title-effects/runner-up-10" },
+  "runner-up-25": { ...SILVER, label: "無冕銀翼・滿月星冠", assetBase: "/title-effects/runner-up-25" },
+  "third-10": { ...BRONZE, label: "銅甲六角・雙翼銅葉", assetBase: "/title-effects/third-10" },
+  "third-25": { ...BRONZE, label: "傳說銅翼・三星銅冠", assetBase: "/title-effects/third-25" }
 };
 
 export function titleAppearance(title?: TitleRef | null) {

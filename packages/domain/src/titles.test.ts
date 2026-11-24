@@ -82,6 +82,67 @@ describe('稱號', () => {
     expect(only({ kind: 'captain' }, stats({})).unlocked).toBe(false);
   });
 
+  it('同一場用上四種得分方式才算一場全能', () => {
+    const all = { spin: 1, over: 2, burst: 1, xtreme: 3 };
+    const s = stats({
+      events: [
+        played(1, { finishes: { spin: 2, over: 1, burst: 1 } }),
+        played(2, { finishes: all }),
+        played(3, { finishes: all, participants: MIN_VALID_PARTICIPANTS - 1 }),
+        played(4, { finishes: all }),
+      ],
+    });
+    expect(only({ kind: 'allFinishes', count: 1 }, s)).toMatchObject({ current: 1, unlockedAt: day(2) });
+    expect(only({ kind: 'allFinishes', count: 2 }, s)).toMatchObject({ current: 2, unlockedAt: day(4) });
+    expect(only({ kind: 'allFinishes', count: 3 }, s)).toMatchObject({ current: 2, unlocked: false });
+  });
+
+  it('連續月份以台北時間切月，中間空一個月就重算', () => {
+    const at = (iso: string, values: Partial<TitleEventRecord> = {}) => played(0, { date: iso, ...values });
+    const s = stats({
+      events: [
+        at('2026-01-10T10:00:00.000Z'),
+        at('2026-02-28T16:30:00.000Z'), // 台北已是 3 月 1 日
+        at('2026-03-15T10:00:00.000Z'),
+        at('2026-05-02T10:00:00.000Z'),
+        at('2026-06-02T10:00:00.000Z'),
+      ],
+    });
+    // 1 月、3 月中間缺 2 月：最長連續是 3、(空)、5、6 → 2
+    expect(only({ kind: 'monthStreak', count: 2 }, s)).toMatchObject({ current: 2, unlockedAt: '2026-06-02T10:00:00.000Z' });
+    expect(only({ kind: 'monthStreak', count: 3 }, s)).toMatchObject({ current: 2, unlocked: false });
+
+    const yearEnd = stats({ events: [at('2025-11-03T10:00:00.000Z'), at('2025-12-20T10:00:00.000Z'), at('2026-01-04T10:00:00.000Z'), at('2026-01-20T10:00:00.000Z')] });
+    expect(only({ kind: 'monthStreak', count: 3 }, yearEnd)).toMatchObject({ current: 3, unlockedAt: '2026-01-04T10:00:00.000Z' });
+  });
+
+  it('連續月份只算有效賽事', () => {
+    const s = stats({
+      events: [
+        played(0, { date: '2026-01-10T10:00:00.000Z' }),
+        played(0, { date: '2026-02-10T10:00:00.000Z', participants: MIN_VALID_PARTICIPANTS - 1 }),
+        played(0, { date: '2026-03-10T10:00:00.000Z' }),
+      ],
+    });
+    expect(only({ kind: 'monthStreak', count: 2 }, s)).toMatchObject({ current: 1, unlocked: false });
+  });
+
+  it('連續登台被沒進前三的有效賽事打斷，人數不足的賽事不影響', () => {
+    const s = stats({
+      events: [
+        played(1, { rank: 2 }),
+        played(2, { rank: 5 }),
+        played(3, { rank: 1 }),
+        played(4, { rank: 9, participants: MIN_VALID_PARTICIPANTS - 1 }),
+        played(5, { rank: 3 }),
+        played(6, { rank: null }),
+        played(7, { rank: 1 }),
+      ],
+    });
+    expect(only({ kind: 'podiumStreak', count: 2 }, s)).toMatchObject({ current: 2, unlocked: true, unlockedAt: day(5) });
+    expect(only({ kind: 'podiumStreak', count: 3 }, s)).toMatchObject({ current: 2, unlocked: false });
+  });
+
   it('預設清單的 id 不重複', () => {
     const ids = evaluateTitles(stats({})).map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
