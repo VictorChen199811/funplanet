@@ -1,7 +1,7 @@
 import { MyAvatarFrames } from '../components/MyAvatarFrames';
 import { MyCustomTitles } from '../components/MyCustomTitles';
 import { MyRankingBars } from '../components/MyRankingBars';
-import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type Notification } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -16,7 +16,6 @@ import { useApp } from '../lib/app';
 import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMediaQuery } from '../lib/homeScreenInstall';
-import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import styles from './Account.module.css';
 
 function safeNext(value: string | null): string | null {
@@ -292,58 +291,6 @@ function EntryList({ entries, empty }: { entries: MemberEntry[]; empty: ReactNod
   );
 }
 
-function Notifications({ list }: { list: Notification[] }) {
-  if (list.length === 0) return <p className="muted">目前沒有通知。</p>;
-  return (
-    <ul className={styles.notes}>
-      {list.map((n) => (
-        <li key={n.id} className={n.readAt ? styles.note : styles.noteNew}>
-          <strong>{n.title}</strong>
-          <span>{n.body}</span>
-          <span className={styles.noteMeta}>
-            {formatDay(n.createdAt)} {formatTime(n.createdAt)}
-            {n.eventId && (
-              <>
-                　<Link to={`/events/${n.eventId}`}>查看賽事</Link>
-              </>
-            )}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function PushToggle() {
-  const { config } = useApp();
-  const [state, setState] = useState<PushState | null>(null);
-  const toggle = useAction(async () => setState(state === 'on' ? await disablePush() : await enablePush(config.pushPublicKey!)));
-  useEffect(() => {
-    void pushState().then(setState);
-  }, []);
-  if (!config.pushPublicKey || !state) return null;
-
-  const hint: Record<PushState, string> = {
-    unsupported: '這個瀏覽器不支援推播。iPhone 需先把網站加入主畫面。',
-    unavailable: '推播需要在正式網址開啟網站後才能使用。',
-    denied: '你已封鎖這個網站的通知，請到瀏覽器設定中重新允許。',
-    off: '候補轉正取、開始對戰或賽事取消時，用手機通知提醒你。',
-    on: '已開啟。候補轉正取、開始對戰或賽事取消時，會通知這台裝置。',
-  };
-  const canToggle = state === 'on' || state === 'off';
-  return (
-    <div className={styles.push}>
-      <p>{hint[state]}</p>
-      {canToggle && (
-        <button type="button" className="btn btn-outline btn-small" disabled={toggle.pending} onClick={() => toggle.run()}>
-          {state === 'on' ? '關閉通知' : '開啟通知'}
-        </button>
-      )}
-      {toggle.error && <ErrorNote message={toggle.error} />}
-    </div>
-  );
-}
-
 function TeamMark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (logoUrl && failed !== logoUrl) {
@@ -466,7 +413,6 @@ function TeamSheet({ member, onSaved }: { member: Member; onSaved: (m: Member) =
 const TABS = [
   { id: 'checkin', label: '報到' },
   { id: 'events', label: '賽事' },
-  { id: 'notices', label: '通知' },
   { id: 'team', label: '戰隊' },
   { id: 'profile', label: '資料' },
   { id: 'style', label: '裝飾' },
@@ -485,13 +431,9 @@ export function AccountPage() {
   const navigate = useNavigate();
   const tab = accountTab(params.get('tab'));
   const entries = useResource<MemberEntry[]>(member?.profileComplete ? '/members/me/entries' : null);
-  const notices = useResource<Notification[]>(member?.profileComplete ? '/members/notifications' : null);
   const logout = useAction(() => post('/members/logout'));
   const next = safeNext(params.get('next'));
   const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
-  const [noticesSeen, setNoticesSeen] = useState(false);
-  const pendingNotices = notices.data?.filter((n) => !n.readAt).length ?? 0;
-  const unread = noticesSeen ? 0 : pendingNotices;
   const narrow = useMediaQuery('(max-width: 899px)');
   const standalone = useMediaQuery('(display-mode: standalone)') || isStandalone();
   const offerHomeScreen = Boolean(member?.profileComplete) && narrow && !standalone;
@@ -506,12 +448,6 @@ export function AccountPage() {
   useEffect(() => {
     if (!narrow || standalone) setGuideOpen(false);
   }, [narrow, standalone]);
-
-  useEffect(() => {
-    if (member?.viewAs || tab !== 'notices' || noticesSeen || pendingNotices === 0) return;
-    setNoticesSeen(true);
-    void post('/members/notifications/read').catch(() => {});
-  }, [member?.viewAs, tab, noticesSeen, pendingNotices]);
 
   if (memberLoading && !member) return <div className="page"><Loading /></div>;
   if (!member) return <SignIn />;
@@ -611,12 +547,6 @@ export function AccountPage() {
               onClick={() => selectTab(item.id)}
             >
               {item.label}
-              {item.id === 'notices' && unread > 0 && (
-                <span className={styles.tabMark}>
-                  <span className="visually-hidden">，未讀 </span>
-                  {unread}
-                </span>
-              )}
             </button>
           );
         })}
@@ -682,13 +612,6 @@ export function AccountPage() {
               <EntryList entries={past} empty="還沒有完賽紀錄。" />
             </section>
           )}
-        </div>
-      )}
-
-      {tab === 'notices' && (
-        <div className={styles.panel} role="tabpanel" id="account-panel-notices" aria-labelledby="account-tab-notices">
-          <PushToggle />
-          {notices.data ? <Notifications list={notices.data} /> : notices.error ? <ErrorNote message={notices.error} /> : <Loading />}
         </div>
       )}
 

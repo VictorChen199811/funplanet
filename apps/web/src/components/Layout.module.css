@@ -181,6 +181,8 @@
   border-bottom: 1px solid var(--night-line);
   background: var(--hull);
   color: var(--starlight);
+  /* 右上角留給通知鈴鐺 */
+  padding-right: calc(var(--space-4) + 44px);
   backdrop-filter: blur(16px);
 }
 
@@ -500,7 +502,7 @@
   /* 側邊欄的 sticky 範圍只到主內容底部，捲到頁尾時才不會蓋住頁尾 */
   .body {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: 220px minmax(0, 1fr) 72px;
   }
 
   .side {
