@@ -16,7 +16,7 @@ function addDays(date: string, days: number): string {
 
 const shift = (iso: string | null) => (iso === null ? null : new Date(new Date(iso).getTime() + DAY_MS).toISOString());
 
-/** 把前一天的賽事設定原樣搬到隔天；頂端圖片另外上傳 */
+/** 把前一天的賽事設定搬到隔天；開放報名為複製當下，截止報名沒設定時為賽事開始；頂端圖片另外上傳 */
 function copyBody(e: StaffEventDetail) {
   return {
     name: e.name,
@@ -33,8 +33,8 @@ function copyBody(e: StaffEventDetail) {
     game: e.game,
     format: e.format,
     formatOptions: e.formatOptions,
-    registrationOpensAt: shift(e.registrationOpensAt),
-    registrationClosesAt: shift(e.registrationClosesAt),
+    registrationOpensAt: new Date().toISOString(),
+    registrationClosesAt: shift(e.registrationClosesAt ?? e.startsAt),
     publicRoster: e.publicRoster,
     prizes: e.prizes,
     description: e.description,

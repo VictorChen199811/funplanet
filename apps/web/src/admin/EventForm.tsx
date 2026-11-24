@@ -62,7 +62,7 @@ function blank(venueId: string, seasonId: number | null): FormState {
     game: 'beyblade',
     format: 'single_elimination',
     formatOptions: { seeding: 'random', thirdPlaceMatch: true, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 },
-    registrationOpensAt: '',
+    registrationOpensAt: toLocalInput(new Date().toISOString()),
     registrationClosesAt: '',
     publicRoster: true,
     prizes: [emptyPrize()],
@@ -215,6 +215,9 @@ export function EventForm() {
   const savedAlready = id !== undefined || createdId !== null;
   const shownCover = coverPreview ?? (removeCover ? null : (existing.data?.coverUrl ?? null));
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm({ ...form, [key]: value });
+  /** 截止報名預設等於賽事開始，會跟著一起改；另外改過或清空的就不動 */
+  const setStartsAt = (startsAt: string) =>
+    setForm({ ...form, startsAt, registrationClosesAt: form.registrationClosesAt === form.startsAt ? startsAt : form.registrationClosesAt });
   const setOpt = <K extends keyof FormatOptions>(key: K, value: FormatOptions[K]) => setForm({ ...form, formatOptions: { ...form.formatOptions, [key]: value } });
 
   const updateBand = (index: number, next: Partial<BandForm>) =>
@@ -258,7 +261,7 @@ export function EventForm() {
             </label>
             <label className="field">
               <span className="field-label">開賽時間</span>
-              <input className="input" type="datetime-local" value={form.startsAt} required onChange={(e) => set('startsAt', e.target.value)} />
+              <input className="input" type="datetime-local" value={form.startsAt} required onChange={(e) => setStartsAt(e.target.value)} />
             </label>
             <label className="field">
               <span className="field-label">賽季</span>
@@ -342,12 +345,12 @@ export function EventForm() {
             <div className="cluster">
               <label className="field">
                 <span className="field-label">開放報名時間</span>
-                <span className="field-hint">留空表示開放後立即可報名。</span>
+                <span className="field-hint">預設為建立賽事的時間；留空表示開放後立即可報名。</span>
                 <input className="input" type="datetime-local" value={form.registrationOpensAt} onChange={(e) => set('registrationOpensAt', e.target.value)} />
               </label>
               <label className="field">
                 <span className="field-label">截止報名時間</span>
-                <span className="field-hint">留空表示到開始報到為止。</span>
+                <span className="field-hint">預設為賽事開始的時間；留空表示到開始報到為止。</span>
                 <input className="input" type="datetime-local" value={form.registrationClosesAt} onChange={(e) => set('registrationClosesAt', e.target.value)} />
               </label>
             </div>
