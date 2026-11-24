@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApp } from '../lib/app';
 import { EntranceNotice } from './EntranceNotice';
 import { ActingBanner } from './Household';
+import { NotificationBell } from './NotificationBell';
 import { ViewAsBanner } from './ViewAsBanner';
 import { Mark } from './Logo';
 import styles from './Layout.module.css';
@@ -98,6 +99,7 @@ export function Layout() {
           </nav>
           <p className={styles.who}>{member ? <Link to="/account">{accountName ? `${accountName} 正在操作：${member.displayName}` : `已登入：${member.displayName}`}</Link> : <Link to="/account">登入或加入</Link>}</p>
         </header>
+        <NotificationBell />
         <main id="main" className={styles.main}>
           <div key={pathname} className={styles.enter}>
             <ActingBanner />
