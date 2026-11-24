@@ -27,6 +27,39 @@
   color: var(--identity-color);
 }
 
+/* 第五級：類別色和金色交替流動，排行榜上不看徽章也認得出來 */
+.nicknameApex {
+  composes: nickname;
+  --apex-edge: var(--identity-ink);
+  --apex-mid: var(--gold);
+  --apex-peak: #f3d98a;
+  background: linear-gradient(90deg, var(--apex-edge) 0%, var(--apex-mid) 35%, var(--apex-peak) 50%, var(--apex-mid) 65%, var(--apex-edge) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+:global([data-cosmos]) .nicknameApex {
+  --apex-edge: var(--identity-color);
+  --apex-mid: #f3d98a;
+  --apex-peak: #fff;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nicknameApex {
+    animation: apex-flow 6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes apex-flow {
+  to {
+    background-position: 100% 0;
+  }
+}
+
 @media (forced-colors: active) {
   .nickname { color: CanvasText !important; }
+  .nicknameApex { background: none; }
 }

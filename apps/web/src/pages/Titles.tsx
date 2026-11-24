@@ -15,12 +15,17 @@ import { formatDate } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './Titles.module.css';
 
-/** 刻度軌：一格代表一場、一次或一分，填滿就取得 */
+/** 刻度軌最多畫幾格；目標更大時一格代表好幾分，手機上才排得下 */
+const MAX_NOTCHES = 50;
+
+/** 刻度軌：一格代表一場、一次或一分（目標很大時一格代表數分），填滿就取得 */
 function Rail({ title }: { title: TitleView }) {
-  const filled = title.unlocked ? title.target : (title.current ?? 0);
+  const per = Math.ceil(title.target / MAX_NOTCHES);
+  const notches = Math.ceil(title.target / per);
+  const filled = title.unlocked ? notches : Math.floor((title.current ?? 0) / per);
   return (
-    <span className={title.unlocked ? styles.railDone : styles.rail} style={{ '--n': title.target } as CSSProperties} aria-hidden="true">
-      {Array.from({ length: title.target }, (_, i) => (
+    <span className={title.unlocked ? styles.railDone : styles.rail} style={{ '--n': notches } as CSSProperties} aria-hidden="true">
+      {Array.from({ length: notches }, (_, i) => (
         <span key={i} className={i < filled ? styles.notchOn : styles.notch} style={{ '--i': i } as CSSProperties} />
       ))}
     </span>
@@ -104,6 +109,7 @@ function AppearancePreview({ title, member, equipped, replacing, busy, error, on
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const labelId = useId();
+  const appearance = titleAppearance(title);
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -127,9 +133,9 @@ function AppearancePreview({ title, member, equipped, replacing, busy, error, on
           <p className={styles.previewName}><Nickname name={member?.displayName ?? '星際選手'} title={title} /></p>
           <TitleBadge title={title} />
         </div>
-        <p className={styles.appearanceLabel}>{titleAppearance(title)?.label}</p>
+        {appearance?.label && <p className={styles.appearanceLabel}>{appearance.label}</p>}
         <p className={styles.previewDesc}>{title.description}</p>
-        <p className={styles.previewHint}>配戴後，頭像框與暱稱特效會一起顯示在個人頁與排名。</p>
+        <p className={styles.previewHint}>{appearance?.assetBase ? '配戴後，頭像框與暱稱特效會一起顯示在個人頁與排名。' : '配戴後，暱稱特效會顯示在個人頁與排名；這個稱號的專屬頭像框製作中。'}</p>
         {error && <ErrorNote message={error} />}
         <div className={styles.previewActions}>
           {!member ? <Link className="btn" to="/account?next=/titles">登入查看解鎖進度</Link> : !title.unlocked ? (

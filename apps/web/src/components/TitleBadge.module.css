@@ -40,14 +40,16 @@
 }
 
 .badge[data-tier='3'],
-.badge[data-tier='4'] {
+.badge[data-tier='4'],
+.badge[data-tier='5'] {
   padding: 0.12em 0.5em 0.12em 0.4em;
   border-radius: var(--radius);
   background: var(--title-wash, var(--wash));
 }
 
 /* 最高等級是一塊琺瑯：本身有金屬深淺與上下兩條邊，不是平塗 */
-.badge[data-tier='4'] {
+.badge[data-tier='4'],
+.badge[data-tier='5'] {
   position: relative;
   isolation: isolate;
   color: var(--title-on-solid, var(--white));
@@ -62,10 +64,75 @@
     inset 0 -1px 0 rgb(0 0 0 / 28%);
 }
 
-.badge[data-tier='4']::before {
+.badge[data-tier='4']::before,
+.badge[data-tier='5']::before {
   position: relative;
   z-index: 1;
   background: currentColor;
+}
+
+/* 第五級是各類別的頂點：琺瑯再深一階、外圈金色微光、八角星、一圈轉動的金邊 */
+.badge[data-tier='5'] {
+  --gold-light: #f3d98a;
+  margin: 2px;
+  background: linear-gradient(
+    168deg,
+    color-mix(in srgb, var(--title-solid, var(--ink)) 78%, #fff) 0%,
+    var(--title-solid, var(--ink)) 38%,
+    color-mix(in srgb, var(--title-solid, var(--ink)) 58%, #000) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent),
+    inset 0 -1px 0 rgb(0 0 0 / 28%),
+    0 0 10px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+/* 八角星：兩顆四角星交疊，比標誌的四角星多一層 */
+.badge[data-tier='5']::before {
+  width: 0.9em;
+  height: 0.9em;
+  background: linear-gradient(135deg, #fff 0%, var(--gold-light) 55%, var(--gold) 100%);
+  clip-path: polygon(50% 0%, 59.2% 27.8%, 85.4% 14.6%, 72.2% 40.8%, 100% 50%, 72.2% 59.2%, 85.4% 85.4%, 59.2% 72.2%, 50% 100%, 40.8% 72.2%, 14.6% 85.4%, 27.8% 59.2%, 0% 50%, 27.8% 40.8%, 14.6% 14.6%, 40.8% 27.8%);
+}
+
+/* 名次類底色本身就是金色，星星改用白到深金，才不會糊在一起 */
+.badge[data-title-category='placing'][data-tier='5']::before {
+  background: linear-gradient(135deg, #fff 0%, #fff7dc 50%, var(--gold-deep) 100%);
+}
+
+@property --ring-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* 金邊只畫外框一圈，不蓋住文字 */
+.ring {
+  position: absolute;
+  z-index: 2;
+  inset: -2px;
+  padding: 2px;
+  border-radius: calc(var(--radius) + 2px);
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--ring-angle),
+    var(--gold-deep) 0deg,
+    var(--gold-light) 50deg,
+    #fff 70deg,
+    var(--gold) 100deg,
+    color-mix(in srgb, var(--title-solid, var(--ink)) 70%, var(--gold)) 180deg,
+    var(--gold) 260deg,
+    #fff 290deg,
+    var(--gold-light) 310deg,
+    var(--gold-deep) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
 }
 
 /* 反光限制在徽章裡、走在文字後面 */
@@ -97,7 +164,7 @@
 
 /* 剛配戴時星星轉一下，只回應這個動作。最高等級的星星跟著反光走，不另播這一下 */
 @media (prefers-reduced-motion: no-preference) {
-  .glint:not([data-tier='4'])::before {
+  .glint:not([data-tier='4'], [data-tier='5'])::before {
     animation: glint 420ms ease-out;
   }
 
@@ -108,6 +175,43 @@
 
   .badge[data-tier='4']::before {
     animation: title-star 7.2s ease-in-out infinite;
+  }
+
+  /* 第五級：反光更頻繁，金邊和八角星一直慢慢轉 */
+  .badge[data-tier='5'] .shine::before {
+    animation-duration: 5.4s;
+  }
+
+  .badge[data-tier='5']::before {
+    animation: star-turn 12s linear infinite;
+  }
+
+  .ring {
+    animation: ring-spin 8s linear infinite;
+  }
+}
+
+@keyframes star-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ring-spin {
+  to {
+    --ring-angle: 360deg;
+  }
+}
+
+/* 高對比模式下金邊與光暈都交給系統顏色 */
+@media (forced-colors: active) {
+  .ring {
+    display: none;
+  }
+
+  .badge[data-tier='5'] {
+    box-shadow: none;
+    border: 2px solid CanvasText;
   }
 }
 

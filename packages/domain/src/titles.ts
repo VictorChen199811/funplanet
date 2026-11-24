@@ -1,4 +1,4 @@
-import type { EarnedTitleRef, FinishType, TitleCategory, TitleTier } from '@funplanet/shared';
+import { FINISH_TYPES, type EarnedTitleRef, type FinishType, type TitleCategory, type TitleTier } from '@funplanet/shared';
 
 /** 成就類稱號只計實際參賽達這個人數、且已結算的賽事；戰隊貢獻不受限 */
 export const MIN_VALID_PARTICIPANTS = 8;
@@ -10,7 +10,13 @@ export type TitleRule =
   | { kind: 'podiums'; count: number }
   | { kind: 'placed'; rank: 1 | 2 | 3; count: number }
   | { kind: 'teamPoints'; count: number }
-  | { kind: 'finishes'; finish: FinishType; count: number };
+  | { kind: 'finishes'; finish: FinishType; count: number }
+  /** 同一場用上全部得分方式的場數 */
+  | { kind: 'allFinishes'; count: number }
+  /** 連續幾個月（台北時間）每月至少一場 */
+  | { kind: 'monthStreak'; count: number }
+  /** 連續幾場有效賽事都進前三名 */
+  | { kind: 'podiumStreak'; count: number };
 
 export interface TitleDef {
   /** 配戴紀錄靠 id 對應，上線後不要改 */
@@ -27,28 +33,39 @@ export const TITLES: readonly TitleDef[] = [
   { id: 'team-points-5', name: '戰隊推進器', category: 'team', tier: 1, description: '替同一支戰隊累積 5 分戰隊積分。', rule: { kind: 'teamPoints', count: 5 } },
   { id: 'team-points-10', name: '戰隊主引擎', category: 'team', tier: 2, description: '替同一支戰隊累積 10 分戰隊積分。', rule: { kind: 'teamPoints', count: 10 } },
   { id: 'team-points-15', name: '戰隊引力核心', category: 'team', tier: 3, description: '替同一支戰隊累積 15 分戰隊積分。', rule: { kind: 'teamPoints', count: 15 } },
+  { id: 'team-points-50', name: '戰隊曲速引擎', category: 'team', tier: 4, description: '替同一支戰隊累積 50 分戰隊積分。', rule: { kind: 'teamPoints', count: 50 } },
+  { id: 'team-points-100', name: '戰隊躍遷核心', category: 'team', tier: 4, description: '替同一支戰隊累積 100 分戰隊積分。', rule: { kind: 'teamPoints', count: 100 } },
+  { id: 'team-points-150', name: '戰隊永恆動力爐', category: 'team', tier: 5, description: '替同一支戰隊累積 150 分戰隊積分。', rule: { kind: 'teamPoints', count: 150 } },
 
   { id: 'events-1', name: '初次著陸', category: 'attendance', tier: 1, description: '完成第 1 場有效賽事。', rule: { kind: 'eventsPlayed', count: 1 } },
+  { id: 'streak-months-3', name: '穩定軌道', category: 'attendance', tier: 2, description: '連續 3 個月，每個月都完成至少 1 場有效賽事。', rule: { kind: 'monthStreak', count: 3 } },
   { id: 'events-10', name: '道館常客', category: 'attendance', tier: 2, description: '累積完成 10 場有效賽事。', rule: { kind: 'eventsPlayed', count: 10 } },
   { id: 'events-30', name: '星球居民', category: 'attendance', tier: 3, description: '累積完成 30 場有效賽事。', rule: { kind: 'eventsPlayed', count: 30 } },
   { id: 'events-50', name: '星球原住民', category: 'attendance', tier: 4, description: '累積完成 50 場有效賽事。', rule: { kind: 'eventsPlayed', count: 50 } },
   { id: 'month-8', name: '這個月住在道館', category: 'attendance', tier: 3, description: '同一個月內完成 8 場有效賽事。', rule: { kind: 'eventsInMonth', count: 8 } },
+  { id: 'month-12', name: '道館地縛靈', category: 'attendance', tier: 4, description: '同一個月內完成 12 場有效賽事。', rule: { kind: 'eventsInMonth', count: 12 } },
 
   { id: 'podium-1', name: '初登頒獎台', category: 'placing', tier: 1, description: '在 1 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 1 } },
   { id: 'podium-5', name: '頒獎台熟面孔', category: 'placing', tier: 2, description: '在 5 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 5 } },
   { id: 'podium-10', name: '頒獎台常駐', category: 'placing', tier: 3, description: '在 10 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 10 } },
   { id: 'podium-20', name: '頒獎台是我家', category: 'placing', tier: 4, description: '在 20 場有效賽事取得前三名。', rule: { kind: 'podiums', count: 20 } },
+  { id: 'podium-streak-2', name: '連續登台', category: 'placing', tier: 3, description: '連續 2 場有效賽事都取得前三名。', rule: { kind: 'podiumStreak', count: 2 } },
   { id: 'champion-1', name: '第一座獎盃', category: 'placing', tier: 2, description: '在有效賽事拿下第 1 次冠軍。', rule: { kind: 'placed', rank: 1, count: 1 } },
   { id: 'champion-3', name: '金牌收藏家', category: 'placing', tier: 3, description: '在有效賽事拿下 3 次冠軍。', rule: { kind: 'placed', rank: 1, count: 3 } },
   { id: 'champion-10', name: '恆星', category: 'placing', tier: 4, description: '在有效賽事拿下 10 次冠軍。', rule: { kind: 'placed', rank: 1, count: 10 } },
   { id: 'runner-up-3', name: '差一步摘星', category: 'placing', tier: 2, description: '在有效賽事拿下 3 次亞軍。', rule: { kind: 'placed', rank: 2, count: 3 } },
   { id: 'third-3', name: '老銅學', category: 'placing', tier: 2, description: '在有效賽事拿下 3 次季軍。', rule: { kind: 'placed', rank: 3, count: 3 } },
 
+  { id: 'all-finishes-1', name: '全能選手', category: 'battle', tier: 2, description: '在同一場有效賽事裡，旋轉、擊飛、爆裂、極限四種得分都至少拿到 1 次。', rule: { kind: 'allFinishes', count: 1 } },
   { id: 'xtreme-10', name: '極限衝刺', category: 'battle', tier: 2, description: '在有效賽事累積 10 次極限得分。', rule: { kind: 'finishes', finish: 'xtreme', count: 10 } },
+  { id: 'xtreme-25', name: '極限推進', category: 'battle', tier: 3, description: '在有效賽事累積 25 次極限得分。', rule: { kind: 'finishes', finish: 'xtreme', count: 25 } },
   { id: 'xtreme-50', name: '極限之王', category: 'battle', tier: 4, description: '在有效賽事累積 50 次極限得分。', rule: { kind: 'finishes', finish: 'xtreme', count: 50 } },
+  { id: 'burst-5', name: '第一次爆裂', category: 'battle', tier: 1, description: '在有效賽事累積 5 次爆裂得分。', rule: { kind: 'finishes', finish: 'burst', count: 5 } },
   { id: 'burst-20', name: '爆裂專家', category: 'battle', tier: 2, description: '在有效賽事累積 20 次爆裂得分。', rule: { kind: 'finishes', finish: 'burst', count: 20 } },
   { id: 'over-20', name: '擊飛專家', category: 'battle', tier: 2, description: '在有效賽事累積 20 次擊飛得分。', rule: { kind: 'finishes', finish: 'over', count: 20 } },
+  { id: 'over-50', name: '場外送客', category: 'battle', tier: 3, description: '在有效賽事累積 50 次擊飛得分。', rule: { kind: 'finishes', finish: 'over', count: 50 } },
   { id: 'spin-20', name: '轉到最後', category: 'battle', tier: 2, description: '在有效賽事累積 20 次旋轉得分。', rule: { kind: 'finishes', finish: 'spin', count: 20 } },
+  { id: 'spin-50', name: '陀螺儀', category: 'battle', tier: 3, description: '在有效賽事累積 50 次旋轉得分。', rule: { kind: 'finishes', finish: 'spin', count: 50 } },
 ];
 
 export function findTitle(id: string): TitleDef | undefined {
@@ -119,6 +136,45 @@ function climb(steps: Step[], target: number): { peak: number; unlockedAt: strin
   return { peak, unlockedAt };
 }
 
+/** 依時間走過每場，條件連續成立的最長段；中斷就從 0 重來，達標過一次就算解鎖 */
+function streak(events: TitleEventRecord[], target: number, hit: (e: TitleEventRecord) => boolean): { peak: number; unlockedAt: string | null } {
+  let run = 0;
+  let peak = 0;
+  let unlockedAt: string | null = null;
+  for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date))) {
+    run = hit(e) ? run + 1 : 0;
+    peak = Math.max(peak, run);
+    if (unlockedAt === null && run >= target) unlockedAt = e.date;
+  }
+  return { peak, unlockedAt };
+}
+
+/** 台北時間 YYYY-MM 換成連續的月序號，相鄰月份差 1 */
+function monthIndex(month: string): number {
+  const [y, m] = month.split('-').map(Number);
+  return y! * 12 + m! - 1;
+}
+
+/** 連續有出賽的月份數；解鎖日是達標那個月的第一場 */
+function monthStreak(events: TitleEventRecord[], target: number): { peak: number; unlockedAt: string | null } {
+  const firstOfMonth = new Map<number, string>();
+  for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date))) {
+    const month = monthIndex(taipeiMonth(e.date));
+    if (!firstOfMonth.has(month)) firstOfMonth.set(month, e.date);
+  }
+  let run = 0;
+  let prev: number | null = null;
+  let peak = 0;
+  let unlockedAt: string | null = null;
+  for (const [month, date] of [...firstOfMonth].sort((a, b) => a[0] - b[0])) {
+    run = prev !== null && month === prev + 1 ? run + 1 : 1;
+    prev = month;
+    peak = Math.max(peak, run);
+    if (unlockedAt === null && run >= target) unlockedAt = date;
+  }
+  return { peak, unlockedAt };
+}
+
 function earliest(results: { peak: number; unlockedAt: string | null }[]): { peak: number; unlockedAt: string | null } {
   const dates = results.map((r) => r.unlockedAt).filter((d): d is string => d !== null);
   return {
@@ -151,6 +207,15 @@ function evaluate(rule: TitleRule, stats: TitleStats, valid: TitleEventRecord[])
       break;
     case 'finishes':
       result = counted((e) => e.finishes[rule.finish] ?? 0);
+      break;
+    case 'allFinishes':
+      result = counted((e) => (FINISH_TYPES.every((f) => (e.finishes[f] ?? 0) > 0) ? 1 : 0));
+      break;
+    case 'monthStreak':
+      result = monthStreak(valid, target);
+      break;
+    case 'podiumStreak':
+      result = streak(valid, target, (e) => e.rank !== null && e.rank <= 3);
       break;
     case 'eventsInMonth':
       result = earliest(groupBy(valid, (e) => taipeiMonth(e.date)).map((month) => climb(month.map((e) => ({ date: e.date, amount: 1 })), target)));

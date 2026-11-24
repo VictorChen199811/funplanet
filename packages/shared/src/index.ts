@@ -795,8 +795,8 @@ export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
   battle: '對戰',
 };
 
-/** 稀有度，1 最常見、4 最難取得；決定稱號在畫面上的份量 */
-export type TitleTier = 1 | 2 | 3 | 4;
+/** 稀有度，1 最常見、5 最難取得；決定稱號在畫面上的份量。5 是各類別的頂點，只給極少數稱號 */
+export type TitleTier = 1 | 2 | 3 | 4 | 5;
 
 /** 戰隊頭像框：1 冠軍金框、2 亞軍銀框、3 季軍銅框 */
 export type TeamFrameRank = 1 | 2 | 3;

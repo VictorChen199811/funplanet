@@ -2,13 +2,20 @@ import type { TitleRef } from '@funplanet/shared';
 import type { CSSProperties } from 'react';
 
 interface TitleAppearance {
-  label: string;
+  /** 頭像框圖檔的說明；還沒有專屬頭像框的稱號不填 */
+  label?: string;
   color: string;
   ink: string;
-  assetBase: string;
+  assetBase?: string;
 }
 
-/** Each stable title ID has its own generated transparent animation assets. */
+const TEAM = { color: '#9eb6ff', ink: '#304d9c' };
+const ATTENDANCE = { color: '#7ddec0', ink: '#216b58' };
+const PLACING = { color: '#e4c56a', ink: '#806016' };
+const BATTLE = { color: '#d2b8ff', ink: '#71419b' };
+
+/** Each stable title ID has its own generated transparent animation assets.
+ *  The later titles only have a nickname colour until their avatar frame art is made. */
 export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
   "captain": {
     "label": "艦橋徽翼・領航星芒",
@@ -147,7 +154,18 @@ export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
     "color": "#d2b8ff",
     "ink": "#71419b",
     "assetBase": "/title-effects/spin-20"
-  }
+  },
+  "team-points-50": TEAM,
+  "team-points-100": TEAM,
+  "team-points-150": TEAM,
+  "streak-months-3": ATTENDANCE,
+  "month-12": ATTENDANCE,
+  "podium-streak-2": PLACING,
+  "all-finishes-1": BATTLE,
+  "xtreme-25": BATTLE,
+  "burst-5": BATTLE,
+  "over-50": BATTLE,
+  "spin-50": BATTLE
 };
 
 export function titleAppearance(title?: TitleRef | null) {
