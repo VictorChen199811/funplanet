@@ -3,7 +3,7 @@ import { RankingBars, SeasonRankingBars } from './RankingBars';
 import { AvatarFrames } from './AvatarFrames';
 import { CustomTitles } from './CustomTitles';
 import type { StaffMe, StaffRole } from '@funplanet/shared';
-import { STAFF_ROLE_LABELS } from '@funplanet/shared';
+import { DASHBOARD_USERNAME, STAFF_ROLE_LABELS, canViewDashboard } from '@funplanet/shared';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router';
 import { Mark } from '../components/Logo';
@@ -11,6 +11,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { Accounts } from './Accounts';
+import { Dashboard } from './Dashboard';
 import { AuditReport } from './AuditReport';
 import { EventForm } from './EventForm';
 import { ManageEvent } from './ManageEvent';
@@ -173,7 +174,8 @@ function Profile() {
   );
 }
 
-type NavItem = { to: string; label: string; role: StaffRole; end?: boolean };
+/** owner：只有站長本人的 admin 帳號看得到，不是所有管理員 */
+type NavItem = { to: string; label: string; role: StaffRole; end?: boolean; owner?: boolean };
 
 /** 導覽依用途分組，組與組之間有分隔線，十幾個項目才好找；每項仍是一次點擊 */
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -182,6 +184,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin', label: '今日', role: 'referee', end: true },
       { to: '/admin/referee', label: '判分', role: 'referee' },
+      { to: '/admin/dashboard', label: '儀表板', role: 'admin', owner: true },
     ],
   },
   {
@@ -213,6 +216,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 
 function Shell({ children }: { children: ReactNode }) {
   const { me, setMe, can } = useStaff();
+  const visible = (n: NavItem) => can(n.role) && (!n.owner || canViewDashboard(me));
   const logout = useAction(() => post('/staff/auth/logout'));
   return (
     <div className={styles.shell}>
@@ -222,7 +226,7 @@ function Shell({ children }: { children: ReactNode }) {
           <span>工作台</span>
         </Link>
         <nav className={styles.nav} aria-label="工作人員導覽">
-          {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((n) => can(n.role)) }))
+          {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) }))
             .filter((group) => group.items.length > 0)
             .map((group) => (
               <div key={group.label} role="group" aria-label={group.label} className={styles.navGroup}>
@@ -266,6 +270,19 @@ function Guard({ role, children }: { role: StaffRole; children: ReactNode }) {
   return children;
 }
 
+function OwnerGuard({ children }: { children: ReactNode }) {
+  const { me } = useStaff();
+  if (!canViewDashboard(me)) {
+    return (
+      <div className="page">
+        <h1 className="page-title">沒有權限</h1>
+        <p>這個頁面只開放 {DASHBOARD_USERNAME} 帳號。</p>
+      </div>
+    );
+  }
+  return children;
+}
+
 export default function AdminApp() {
   const res = useResource<StaffMe | null>('/staff/me');
   const me = res.data ?? null;
@@ -286,6 +303,7 @@ export default function AdminApp() {
         <Routes>
           <Route index element={<Overview />} />
           <Route path="me" element={<Profile />} />
+          <Route path="dashboard" element={<OwnerGuard><Dashboard /></OwnerGuard>} />
           <Route path="referee" element={<RefereeList />} />
           <Route path="matches/:id" element={<MatchScore />} />
           <Route path="heats/:id" element={<HeatScore />} />

@@ -1030,6 +1030,106 @@ export interface StaffMe {
   mustChangePassword: boolean;
 }
 
+/** 只有這個帳號能看儀表板；帳號名稱建立後不能更改，所以用它辨識站長本人 */
+export const DASHBOARD_USERNAME = 'admin';
+
+export const canViewDashboard = (me: Pick<StaffMe, 'username'>) => me.username === DASHBOARD_USERNAME;
+
+export const DASHBOARD_PERIODS = ['week', 'last_7_days', 'month', 'last_month', 'season'] as const;
+export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
+
+export const DASHBOARD_PERIOD_LABELS: Record<DashboardPeriod, string> = {
+  week: '本週',
+  last_7_days: '過去七天',
+  month: '本月',
+  last_month: '上月',
+  season: '本賽季',
+};
+
+export interface DashboardEventRef {
+  id: number;
+  name: string;
+  startsAt: string;
+}
+
+export interface DashboardRegistrationAlert extends DashboardEventRef {
+  confirmed: number;
+  capacity: number;
+  registrationClosesAt: string | null;
+}
+
+/** 趨勢圖的一個點；日期為台北時間 YYYY-MM-DD，含起訖 */
+export interface DashboardTrendPoint {
+  date: string;
+  endDate: string;
+  income: number;
+  checkedIn: number;
+  joined: number;
+  pointsIssued: number;
+}
+
+export interface DashboardTrend {
+  /** 期間太長時以週為單位，週一起算 */
+  unit: 'day' | 'week';
+  points: DashboardTrendPoint[];
+}
+
+export interface Dashboard {
+  period: DashboardPeriod;
+  /** 統計區間的起訖（含起不含訖） */
+  from: string;
+  to: string;
+  /** 期間選本賽季時的賽季名稱 */
+  seasonName: string | null;
+  todo: {
+    pendingRedemptions: number;
+    oldestPendingRedemptionAt: string | null;
+    /** 已完賽但還沒結算積分與點數 */
+    unfinalized: DashboardEventRef[];
+    /** 快開賽卻還是草稿 */
+    draftsSoon: DashboardEventRef[];
+    /** 報名快額滿或快截止 */
+    registration: DashboardRegistrationAlert[];
+    lowStock: { id: number; name: string; stock: number }[];
+  };
+  events: {
+    /** 期間內完賽的場次 */
+    held: number;
+    /** 這些場次的報名人次（正取＋未到），買命每條命各算一次 */
+    registered: number;
+    checkedIn: number;
+    /** 報名人數：同一人在同一場只算一次，跨場次各算一次 */
+    registeredPeople: number;
+    checkedInPeople: number;
+  };
+  /** 依登記資料推算的收入（元）；網站不收款，不是實際入帳紀錄 */
+  income: {
+    /** 期間內完賽場次：報名費 × 已報到的報名筆數（買命與團體賽隊員各算一筆） */
+    entryFees: number;
+    /** 有收報名費的報到筆數 */
+    paidEntries: number;
+    /** 期間內登記的一番賞消費金額 */
+    ichiban: number;
+    ichibanDraws: number;
+  };
+  members: {
+    total: number;
+    joined: number;
+    /** 近 30 天至少報到一次 */
+    active30: number;
+  };
+  points: {
+    /** 所有選手目前的點數餘額加總 */
+    outstanding: number;
+    issued: number;
+    redeemed: number;
+    /** 期間內選手用點數兌換最多次的商品，不含已取消與後台發送的兌換券 */
+    topProducts: { id: number; name: string; count: number; points: number }[];
+  };
+  trend: DashboardTrend;
+  ledger: { ok: boolean; problems: number };
+}
+
 export interface StaffEventEntry {
   id: number;
   userId: number;

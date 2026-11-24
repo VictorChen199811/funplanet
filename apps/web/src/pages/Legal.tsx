@@ -27,6 +27,11 @@ export function PrivacyPage() {
         </section>
 
         <section className="section">
+          <h2 className="section-title">網站分析</h2>
+          <p>這個網站用 Google Analytics 了解頁面的使用情況。Google 會在瀏覽器存放 Cookie，並收到瀏覽的頁面、操作、裝置與大致地區等資料。工作人員後台不追蹤。</p>
+        </section>
+
+        <section className="section">
           <h2 className="section-title">修改與刪除</h2>
           <p>選手名稱、頭像、自我介紹和 Instagram 可以在「我的」修改。戰隊選定後要更換，請聯絡管理員。這個網站沒有自行刪除帳號的按鈕。要刪除帳號，<WriteMochi>寫信給麻糬</WriteMochi>。</p>
         </section>

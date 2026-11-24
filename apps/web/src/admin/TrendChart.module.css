@@ -1,0 +1,90 @@
+.metrics {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+
+.caption {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
+.chart {
+  position: relative;
+  min-height: 220px;
+  /* 蓋住頁面浮水印，折線才讀得清楚 */
+  background: var(--paper);
+}
+
+.chart svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.chart svg:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+.grid {
+  stroke: var(--line);
+}
+
+.axis {
+  stroke: var(--gray);
+}
+
+.crosshair {
+  stroke: var(--gray);
+}
+
+.tick {
+  fill: var(--gray);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  fill: none;
+  stroke: #2f55cc;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dot {
+  fill: #2f55cc;
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip span {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
+.details {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.details summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  cursor: pointer;
+}
