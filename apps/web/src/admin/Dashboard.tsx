@@ -136,6 +136,33 @@ function Todo({ todo }: { todo: DashboardData['todo'] }) {
   );
 }
 
+const SPENDERS_SHOWN = 10;
+
+function Spenders({ spenders }: { spenders: DashboardData['points']['spenders'] }) {
+  const [all, setAll] = useState(false);
+  if (spenders.length === 0) return <p className="muted">這段期間沒有會員花費點數。</p>;
+  return (
+    <>
+      <ol id="dash-spenders" className={styles.ranked}>
+        {(all ? spenders : spenders.slice(0, SPENDERS_SHOWN)).map((m) => (
+          <li key={m.id}>
+            <span className={styles.rankedName}>
+              {m.name} <span className={styles.rankedMemberNo}>{m.memberNo}</span>
+            </span>
+            <span className={styles.rankedCount}>{num(m.points)} 點</span>
+          </li>
+        ))}
+      </ol>
+      {spenders.length > SPENDERS_SHOWN && (
+        <button type="button" className={`btn-link ${styles.more}`} aria-expanded={all} aria-controls="dash-spenders" onClick={() => setAll(!all)}>
+          {all ? '收合' : `顯示全部 ${num(spenders.length)} 人`}
+        </button>
+      )}
+      {spenders.some((m) => m.points < 0) && <p className={styles.incomeNote}>負數代表這段期間退回的點數比兌換的多。</p>}
+    </>
+  );
+}
+
 export function Dashboard() {
   const [period, setPeriod] = useState<DashboardPeriod>('month');
   const res = useResource<DashboardData>(`/staff/dashboard?period=${period}`);
@@ -240,6 +267,8 @@ export function Dashboard() {
                 ))}
               </ol>
             )}
+            <h4 className={styles.listTitle}>{label}會員花費點數（已扣除退回）</h4>
+            <Spenders key={d.period} spenders={d.points.spenders} />
           </section>
         </>
       )}

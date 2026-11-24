@@ -107,10 +107,11 @@ const missionSchema = z.object({
   listed: z.boolean().default(true),
 });
 
+// 工作人員可以查看任務與出示、列印現有的 QR；新增、修改、產生與作廢 QR 只有管理員可以
 staffRewardsRouter.get(
   '/missions',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     res.json(await listStaffMissions());
   }),
 );
@@ -163,7 +164,7 @@ async function qrMission(id: number) {
 staffRewardsRouter.get(
   '/missions/:id/qr',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     const m = await qrMission(idParam(req));
     res.set('cache-control', 'private, no-store').json({ url: missionUrl(m) });
   }),
@@ -172,7 +173,7 @@ staffRewardsRouter.get(
 staffRewardsRouter.get(
   '/missions/:id/qr.svg',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     const m = await qrMission(idParam(req));
     const svg = await QRCode.toString(missionUrl(m), { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
     res.type('image/svg+xml').set('cache-control', 'private, no-store').send(svg);
@@ -205,7 +206,7 @@ async function printableCodes(missionId: number, ids: number[]): Promise<Mission
 staffRewardsRouter.get(
   '/missions/:id/codes',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     res.set('cache-control', 'private, no-store').json(await missionCodeStats(idParam(req)));
   }),
 );
@@ -224,7 +225,7 @@ staffRewardsRouter.post(
 staffRewardsRouter.get(
   '/missions/:id/codes/print',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireStaff(req, 'staff');
     const id = idParam(req);
     res.set('cache-control', 'private, no-store').json(await printableCodes(id, await unusedMissionCodeIds(id)));
   }),

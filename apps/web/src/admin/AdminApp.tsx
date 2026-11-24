@@ -201,7 +201,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/admin/boards', label: '排行榜', role: 'staff' },
       { to: '/admin/points', label: '積分', role: 'admin' },
       { to: '/admin/shop', label: '商城', role: 'staff' },
-      { to: '/admin/missions', label: '任務', role: 'admin' },
+      { to: '/admin/missions', label: '任務', role: 'staff' },
     ],
   },
   {
@@ -351,7 +351,7 @@ export default function AdminApp() {
           <Route path="redemptions" element={<Navigate to="/admin/shop/redemptions" replace />} />
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />
           <Route path="ledger" element={<Navigate to="/admin/shop/ledger" replace />} />
-          <Route path="missions" element={<Guard role="admin"><Missions /></Guard>} />
+          <Route path="missions" element={<Guard role="staff"><Missions /></Guard>} />
           <Route path="audit" element={<Guard role="admin"><AuditReport /></Guard>} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>

@@ -1128,6 +1128,11 @@ export interface Dashboard {
     redeemed: number;
     /** 期間內選手用點數兌換最多次的商品，不含已取消與後台發送的兌換券 */
     topProducts: { id: number; name: string; count: number; points: number }[];
+    /**
+     * 期間內每位會員花費的點數（兌換扣除退回），由多到少，加總等於 redeemed。
+     * 退回算在退回當天，跨期取消時可能是負數；剛好抵銷為 0 的會員不列出
+     */
+    spenders: { id: number; memberNo: string; name: string; points: number }[];
   };
   trend: DashboardTrend;
   ledger: { ok: boolean; problems: number };

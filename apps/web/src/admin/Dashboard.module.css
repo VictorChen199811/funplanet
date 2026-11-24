@@ -161,6 +161,15 @@
   overflow-wrap: anywhere;
 }
 
+.rankedMemberNo {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
+.more {
+  margin-top: var(--space-2);
+}
+
 .rankedCount {
   font-weight: 700;
   white-space: nowrap;

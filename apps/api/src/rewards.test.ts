@@ -326,6 +326,29 @@ describe('一次性 QR 任務', () => {
     expect(await balance(p)).toBe(3);
   });
 
+  it('工作人員可以查看與出示現有 QR，不能新增、修改、產生或作廢；裁判都不行', async () => {
+    await db.insert(staffAccounts).values({ username: 'judge1', displayName: '裁判', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false });
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    const judge = await staff('judge1');
+    const plain = await qrMission(admin);
+    const single = await singleUse(admin, 2);
+    const reads = ['', `/${plain.id}/qr`, `/${plain.id}/qr.svg`, `/${single.id}/codes`, `/${single.id}/codes/print`].map((p) => `/api/staff/missions${p}`);
+    for (const url of reads) {
+      await desk.get(url).expect(200);
+      await judge.get(url).expect(403);
+      await request(app).get(url).expect(401);
+    }
+    expect((await desk.get(`/api/staff/missions/${plain.id}/qr`)).body.url).toBe(plain.url);
+    expect((await desk.get(`/api/staff/missions/${single.id}/codes/print`)).body.map((c: { url: string }) => c.url)).toEqual(single.urls);
+    expect(JSON.stringify((await desk.get('/api/staff/missions')).body)).not.toContain('qrSecret');
+    await desk.post('/api/staff/missions').send({ kind: 'manual', title: 'x', points: 1 }).expect(403);
+    await desk.patch(`/api/staff/missions/${plain.id}`).send({ active: false }).expect(403);
+    await desk.post(`/api/staff/missions/${plain.id}/rotate-qr`).expect(403);
+    await desk.post(`/api/staff/missions/${single.id}/codes`).send({ count: 1 }).expect(403);
+    await desk.post(`/api/staff/missions/${single.id}/codes/void`).expect(403);
+  });
+
   it('只有管理員能產生；一般 QR 任務不能產生多張，一次性任務也沒有共用 QR', async () => {
     const admin = await staff('admin');
     const desk = await staff('desk');
