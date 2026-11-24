@@ -62,10 +62,10 @@
   gap: 0 var(--space-5);
 }
 
-.statsHead :global(.tabs) {
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  border-bottom: 0;
+.period {
+  width: auto;
+  min-width: 8em;
+  margin-bottom: var(--space-2);
 }
 
 .groupTitle {
@@ -115,6 +115,47 @@
 }
 
 .statNote {
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
+.listTitle {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.ranked li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.rankedName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rankedCount {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rankedNote {
+  min-width: 6em;
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.incomeNote {
+  margin-top: var(--space-2);
   color: var(--gray);
   font-size: var(--fs-xs);
 }

@@ -1035,10 +1035,12 @@ export const DASHBOARD_USERNAME = 'admin';
 
 export const canViewDashboard = (me: Pick<StaffMe, 'username'>) => me.username === DASHBOARD_USERNAME;
 
-export const DASHBOARD_PERIODS = ['month', 'last_month', 'season'] as const;
+export const DASHBOARD_PERIODS = ['week', 'last_7_days', 'month', 'last_month', 'season'] as const;
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
 
 export const DASHBOARD_PERIOD_LABELS: Record<DashboardPeriod, string> = {
+  week: '本週',
+  last_7_days: '過去七天',
   month: '本月',
   last_month: '上月',
   season: '本賽季',
@@ -1054,6 +1056,22 @@ export interface DashboardRegistrationAlert extends DashboardEventRef {
   confirmed: number;
   capacity: number;
   registrationClosesAt: string | null;
+}
+
+/** 趨勢圖的一個點；日期為台北時間 YYYY-MM-DD，含起訖 */
+export interface DashboardTrendPoint {
+  date: string;
+  endDate: string;
+  income: number;
+  checkedIn: number;
+  joined: number;
+  pointsIssued: number;
+}
+
+export interface DashboardTrend {
+  /** 期間太長時以週為單位，週一起算 */
+  unit: 'day' | 'week';
+  points: DashboardTrendPoint[];
 }
 
 export interface Dashboard {
@@ -1077,9 +1095,22 @@ export interface Dashboard {
   events: {
     /** 期間內完賽的場次 */
     held: number;
-    /** 這些場次的報名人次（正取＋未到） */
+    /** 這些場次的報名人次（正取＋未到），買命每條命各算一次 */
     registered: number;
     checkedIn: number;
+    /** 報名人數：同一人在同一場只算一次，跨場次各算一次 */
+    registeredPeople: number;
+    checkedInPeople: number;
+  };
+  /** 依登記資料推算的收入（元）；網站不收款，不是實際入帳紀錄 */
+  income: {
+    /** 期間內完賽場次：報名費 × 已報到的報名筆數（買命與團體賽隊員各算一筆） */
+    entryFees: number;
+    /** 有收報名費的報到筆數 */
+    paidEntries: number;
+    /** 期間內登記的一番賞消費金額 */
+    ichiban: number;
+    ichibanDraws: number;
   };
   members: {
     total: number;
@@ -1092,7 +1123,10 @@ export interface Dashboard {
     outstanding: number;
     issued: number;
     redeemed: number;
+    /** 期間內選手用點數兌換最多次的商品，不含已取消與後台發送的兌換券 */
+    topProducts: { id: number; name: string; count: number; points: number }[];
   };
+  trend: DashboardTrend;
   ledger: { ok: boolean; problems: number };
 }
 

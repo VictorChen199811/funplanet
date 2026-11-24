@@ -6,7 +6,8 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { entries, events, productCategories, products, redemptions, staffAccounts, users, venues } from './db/schema.js';
+import { periodRange } from './services/dashboard.js';
+import { entries, events, ichibanDraws, productCategories, products, redemptions, seasons, staffAccounts, users, venues } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'dashboard-test-password';
@@ -22,7 +23,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate point_ledger, redemptions, products, product_categories, scores, matches, entries, events, sessions, users, staff_accounts, venues restart identity cascade`,
+    sql`truncate ichiban_draws, seasons, point_ledger, redemptions, products, product_categories, scores, matches, entries, events, sessions, users, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   const passwordHash = await hashPassword(PASSWORD);
@@ -64,6 +65,11 @@ describe('儀表板', () => {
       .returning();
     await db.insert(entries).values([
       { eventId: done!.id, userId: people[0]!.id, status: 'confirmed', checkedInAt: new Date() },
+      // 買命：同一人同一場的第二、三筆，人次各算一次，人數只算一次
+      { eventId: done!.id, userId: people[0]!.id, life: 2, status: 'confirmed', checkedInAt: new Date() },
+      { eventId: done!.id, userId: people[0]!.id, life: 3, status: 'no_show' },
+      // 同一人參加另一場，人數另外算一次
+      { eventId: unfinalized!.id, userId: people[0]!.id, status: 'confirmed', checkedInAt: new Date() },
       { eventId: done!.id, userId: people[1]!.id, status: 'no_show' },
       { eventId: done!.id, userId: people[2]!.id, status: 'cancelled' },
       { eventId: full!.id, userId: people[0]!.id, status: 'confirmed' },
@@ -75,7 +81,7 @@ describe('儀表板', () => {
 
     const res = await (await staff('admin')).get('/api/staff/dashboard?period=month').expect(200);
     const d = res.body as Dashboard;
-    expect(d.events).toEqual({ held: 2, registered: 2, checkedIn: 1 });
+    expect(d.events).toEqual({ held: 2, registered: 5, checkedIn: 3, registeredPeople: 3, checkedInPeople: 2 });
     expect(d.members).toEqual({ total: 3, joined: 3, active30: 1 });
     expect(d.todo.pendingRedemptions).toBe(1);
     expect(d.todo.unfinalized.map((e) => e.id)).toEqual([unfinalized!.id]);
@@ -85,9 +91,99 @@ describe('儀表板', () => {
     expect(d.ledger.ok).toBe(true);
   });
 
+  it('收入依已報到的報名費與一番賞登記計算，不含未到、未報到的保留席位與未完賽場次', async () => {
+    const now = Date.now();
+    const [u, v] = await db
+      .insert(users)
+      .values([1, 2].map((i) => ({ memberNo: `M${i}`, displayName: `選手${i}` })))
+      .returning();
+    const [paid, free, cancelled, upcoming] = await db
+      .insert(events)
+      .values([
+        { name: '收費', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'finished', entryFee: 200 },
+        { name: '免費', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'finished' },
+        { name: '取消', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'cancelled', entryFee: 500 },
+        { name: '報名中', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'registration', entryFee: 500 },
+      ])
+      .returning();
+    const checkedInAt = new Date();
+    await db.insert(entries).values([
+      { eventId: paid!.id, userId: u!.id, status: 'confirmed', checkedInAt },
+      { eventId: paid!.id, userId: u!.id, life: 2, status: 'confirmed', checkedInAt },
+      { eventId: paid!.id, userId: u!.id, life: 3, status: 'cancelled', checkedInAt },
+      { eventId: paid!.id, userId: v!.id, status: 'no_show' },
+      { eventId: paid!.id, userId: v!.id, life: 2, status: 'confirmed', reserved: true },
+      { eventId: free!.id, userId: u!.id, status: 'confirmed', checkedInAt },
+      { eventId: cancelled!.id, userId: u!.id, status: 'confirmed', checkedInAt },
+      { eventId: upcoming!.id, userId: u!.id, status: 'confirmed', checkedInAt },
+    ]);
+    const [boss] = await db.select().from(staffAccounts).limit(1);
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: 'S1', startsAt: new Date(now - 200 * 24 * HOUR), endsAt: new Date(now + 24 * HOUR) })
+      .returning();
+    const draw = { seasonId: season!.id, userId: u!.id, createdByStaffId: boss!.id };
+    await db.insert(ichibanDraws).values([
+      { ...draw, draws: 3, amount: 900 },
+      { ...draw, draws: 1, amount: 300, createdAt: new Date(now - 100 * 24 * HOUR) },
+    ]);
+    const agent = await staff('admin');
+    const month = await agent.get('/api/staff/dashboard?period=month').expect(200);
+    expect((month.body as Dashboard).income).toEqual({ entryFees: 400, paidEntries: 2, ichiban: 900, ichibanDraws: 3 });
+    const all = await agent.get('/api/staff/dashboard?period=season').expect(200);
+    expect((all.body as Dashboard).income).toEqual({ entryFees: 400, paidEntries: 2, ichiban: 1200, ichibanDraws: 4 });
+
+    // 趨勢加總要等於上方欄位；賽季超過 62 天以週為單位
+    const total = (d: Dashboard, key: 'income' | 'checkedIn' | 'joined') => d.trend.points.reduce((a, p) => a + p[key], 0);
+    for (const d of [month.body, all.body] as Dashboard[]) {
+      expect(total(d, 'income')).toBe(d.income.entryFees + d.income.ichiban);
+      expect(total(d, 'checkedIn')).toBe(d.events.checkedIn);
+      expect(total(d, 'joined')).toBe(d.members.joined);
+    }
+    expect((month.body as Dashboard).trend.unit).toBe('day');
+    expect((all.body as Dashboard).trend.unit).toBe('week');
+    const weeks = (all.body as Dashboard).trend.points;
+    expect(weeks.slice(1).every((p) => new Date(`${p.date}T00:00:00Z`).getUTCDay() === 1)).toBe(true);
+  });
+
+  it('熱門商品依兌換次數排序，不含已取消與後台發送的兌換券', async () => {
+    const [user] = await db.insert(users).values({ memberNo: 'M1', displayName: '選手' }).returning();
+    const [boss] = await db.select().from(staffAccounts).limit(1);
+    const [category] = await db.insert(productCategories).values({ name: '周邊' }).returning();
+    const [a, b, c] = await db
+      .insert(products)
+      .values(['貼紙', '發射器', '帽子'].map((name) => ({ name, cost: 10, categoryId: category!.id })))
+      .returning();
+    const r = (p: { id: number; name: string }, extra = {}) => ({ userId: user!.id, productId: p.id, productName: p.name, cost: 10, ...extra });
+    await db.insert(redemptions).values([
+      r(a!),
+      r(b!),
+      r(b!, { status: 'fulfilled' as const }),
+      r(a!, { status: 'cancelled' as const }),
+      r(a!, { issuedByStaffId: boss!.id, cost: 0 }),
+      r(c!, { issuedByStaffId: boss!.id, cost: 0 }),
+      r(c!, { createdAt: new Date(Date.now() - 100 * 24 * HOUR) }),
+    ]);
+    const res = await (await staff('admin')).get('/api/staff/dashboard?period=month').expect(200);
+    expect((res.body as Dashboard).points.topProducts).toEqual([
+      { id: b!.id, name: '發射器', count: 2, points: 20 },
+      { id: a!.id, name: '貼紙', count: 1, points: 10 },
+    ]);
+  });
+
+  it('本週從台北時間週一起算，過去七天含今天', async () => {
+    // 台北 2026/11/23（週一）00:30，UTC 還是週日
+    const now = new Date('2026-11-22T16:30:00Z');
+    const at = (day: string) => new Date(`${day}T00:00:00+08:00`);
+    expect(await periodRange('week', now)).toMatchObject({ from: at('2026-11-23'), to: at('2026-11-30') });
+    expect(await periodRange('last_7_days', now)).toMatchObject({ from: at('2026-11-17'), to: at('2026-11-24') });
+    const agent = await staff('admin');
+    for (const period of ['week', 'last_7_days']) await agent.get(`/api/staff/dashboard?period=${period}`).expect(200);
+  });
+
   it('上月沒有資料時數字都是 0', async () => {
     const res = await (await staff('admin')).get('/api/staff/dashboard?period=last_month').expect(200);
-    expect(res.body.events).toEqual({ held: 0, registered: 0, checkedIn: 0 });
+    expect(res.body.events).toEqual({ held: 0, registered: 0, checkedIn: 0, registeredPeople: 0, checkedInPeople: 0 });
     expect(new Date(res.body.from) < new Date(res.body.to)).toBe(true);
   });
 });
