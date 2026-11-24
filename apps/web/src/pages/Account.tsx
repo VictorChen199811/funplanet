@@ -498,7 +498,7 @@ export function AccountPage() {
   const [guideOpen, setGuideOpen] = useState(false);
 
   useEffect(() => {
-    if (!offerHomeScreen || !member || next || tab !== 'checkin') return;
+    if (!offerHomeScreen || !member || member.viewAs || next || tab !== 'checkin') return;
     if (homeScreenDismissed(member.memberNo)) return;
     setGuideOpen(true);
   }, [offerHomeScreen, member, next, tab]);
@@ -508,15 +508,15 @@ export function AccountPage() {
   }, [narrow, standalone]);
 
   useEffect(() => {
-    if (tab !== 'notices' || noticesSeen || pendingNotices === 0) return;
+    if (member?.viewAs || tab !== 'notices' || noticesSeen || pendingNotices === 0) return;
     setNoticesSeen(true);
     void post('/members/notifications/read').catch(() => {});
-  }, [tab, noticesSeen, pendingNotices]);
+  }, [member?.viewAs, tab, noticesSeen, pendingNotices]);
 
   if (memberLoading && !member) return <div className="page"><Loading /></div>;
   if (!member) return <SignIn />;
 
-  const signOut = (
+  const signOut = member.viewAs ? null : (
     <button
       type="button"
       className={`btn-link ${styles.signOut}`}

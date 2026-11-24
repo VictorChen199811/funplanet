@@ -1,4 +1,4 @@
-import type { StaffRole } from '@funplanet/shared';
+import { isOwnerAccount, type StaffRole } from '@funplanet/shared';
 import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { db } from '../db/client.js';
@@ -9,9 +9,12 @@ import { randomToken, sha256 } from './crypto.js';
 
 export const MEMBER_COOKIE = 'fp_member';
 export const STAFF_COOKIE = 'fp_staff';
+/** 站長以會員角度檢視前台；和會員登入分開，不會覆蓋站長自己的會員登入 */
+export const VIEW_COOKIE = 'fp_view';
 
 const MEMBER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const STAFF_TTL_MS = 14 * 60 * 60 * 1000;
+export const VIEW_TTL_MS = 30 * 60 * 1000;
 
 export type MemberUser = typeof users.$inferSelect;
 export type StaffUser = typeof staffAccounts.$inferSelect;
@@ -25,6 +28,10 @@ declare global {
       account?: MemberUser;
       memberSessionId?: string;
       staff?: StaffUser;
+      /** 有效的會員角度檢視；此時 member 與 account 都是被檢視的會員，只能讀取 */
+      viewAs?: { sessionId: string; staff: StaffUser; user: MemberUser; expiresAt: Date };
+      /** 帶著檢視 cookie，但檢視已經失效 */
+      viewEnded?: boolean;
     }
   }
 }
@@ -57,6 +64,25 @@ export async function endSession(req: Request, res: Response, kind: 'member' | '
   const token = req.cookies?.[name];
   if (typeof token === 'string') await db.delete(sessions).where(eq(sessions.id, sha256(token)));
   res.clearCookie(name, { path: '/' });
+}
+
+export function clearViewCookie(res: Response) {
+  res.clearCookie(VIEW_COOKIE, { path: '/' });
+}
+
+/** 開始以會員角度檢視；同一位站長一次只有一個檢視，30 分鐘後失效 */
+export async function startView(res: Response, staffId: number, userId: number): Promise<Date> {
+  const token = randomToken();
+  const expiresAt = new Date(Date.now() + VIEW_TTL_MS);
+  await endViews(staffId);
+  await db.insert(sessions).values({ id: sha256(token), kind: 'view', userId, staffId, expiresAt });
+  // cookie 留得比檢視久：失效後的寫入才認得出來自檢視中的頁面，不會落到站長自己的會員帳號
+  res.cookie(VIEW_COOKIE, token, cookieOptions(STAFF_TTL_MS));
+  return expiresAt;
+}
+
+export async function endViews(staffId: number) {
+  await db.delete(sessions).where(and(eq(sessions.staffId, staffId), eq(sessions.kind, 'view')));
 }
 
 export async function endStaffSessions(staffId: number) {
@@ -95,10 +121,33 @@ export async function loadSessions(req: Request, _res: Response, next: NextFunct
         .where(and(eq(sessions.id, sha256(staffToken)), eq(sessions.kind, 'staff'), gt(sessions.expiresAt, new Date())));
       if (row?.staff.active) req.staff = row.staff;
     }
+    const viewToken = req.cookies?.[VIEW_COOKIE];
+    if (typeof viewToken === 'string') await loadView(req, sha256(viewToken));
     next();
   } catch (err) {
     next(err);
   }
+}
+
+/** 檢視必須搭配同一個瀏覽器裡、同一位站長仍有效的後台登入 */
+async function loadView(req: Request, sessionId: string) {
+  const staff = req.staff;
+  const [row] =
+    staff && isOwner(staff)
+      ? await db
+          .select({ user: users, expiresAt: sessions.expiresAt })
+          .from(sessions)
+          .innerJoin(users, eq(sessions.userId, users.id))
+          .where(and(eq(sessions.id, sessionId), eq(sessions.kind, 'view'), eq(sessions.staffId, staff.id), gt(sessions.expiresAt, new Date())))
+      : [];
+  if (!staff || !row) {
+    req.viewEnded = true;
+    return;
+  }
+  req.viewAs = { sessionId, staff, user: row.user, expiresAt: row.expiresAt };
+  req.account = row.user;
+  req.member = row.user;
+  req.memberSessionId = undefined;
 }
 
 /** 家長仍在管理這位小孩時回傳小孩的資料 */
@@ -135,6 +184,15 @@ export function requireStaff(req: Request, minimum: StaffRole = 'referee'): Staf
   if (!staff) throw unauthorized('請先登入工作人員帳號');
   if (staff.mustChangePassword) throw forbidden('請先設定新密碼');
   if (ROLE_RANK[staff.role] < ROLE_RANK[minimum]) throw forbidden();
+  return staff;
+}
+
+const isOwner = (staff: StaffUser) => isOwnerAccount(staff) && staff.active && !staff.mustChangePassword;
+
+/** 只有站長帳號（admin）；其他管理員也不行 */
+export function requireOwner(req: Request): StaffUser {
+  const staff = requireStaff(req, 'admin');
+  if (!isOwner(staff)) throw forbidden('只有站長帳號可以使用這個功能');
   return staff;
 }
 

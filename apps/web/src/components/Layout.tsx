@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApp } from '../lib/app';
 import { EntranceNotice } from './EntranceNotice';
 import { ActingBanner } from './Household';
+import { ViewAsBanner } from './ViewAsBanner';
 import { Mark } from './Logo';
 import styles from './Layout.module.css';
 
@@ -81,6 +82,7 @@ export function Layout() {
       <a className={styles.skip} href="#main">
         跳到主要內容
       </a>
+      <ViewAsBanner />
       <div className={styles.body}>
         <header className={styles.side}>
           <Link to="/" className={styles.brand} aria-label="FUNPLANET 首頁">

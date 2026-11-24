@@ -2,13 +2,13 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, type StaffMe } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, isOwnerAccount, OWNER_USERNAME, type StaffMe } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
-import { endSession, endStaffSessions, requireStaff, startSession, type StaffUser } from '../auth/session.js';
+import { clearViewCookie, endSession, endStaffSessions, endViews, requireOwner, requireStaff, startSession, startView, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
@@ -16,7 +16,7 @@ import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '..
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
 import { adjustBoardPoints, boardLedger, deleteBoardAdjustment, recentBoardAdjustments, updateBoardAdjustment } from '../services/staffBoards.js';
 import { ichibanLedger, recentIchibanDraws, deleteIchibanDraw, recordIchibanDraw, seasonIchibanSettings, updateIchibanDraw, updateIchibanSettings } from '../services/ichiban.js';
-import { auditReport, auditReportCsv, auditStaff } from '../services/audit.js';
+import { auditReport, auditReportCsv, auditStaff, writeAudit } from '../services/audit.js';
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
@@ -131,6 +131,8 @@ staffRouter.post(
 staffRouter.post(
   '/auth/logout',
   handle(async (req, res) => {
+    if (req.staff) await endViews(req.staff.id);
+    clearViewCookie(res);
     await endSession(req, res, 'staff');
     res.json({ ok: true });
   }),
@@ -959,6 +961,48 @@ staffRouter.get(
   }),
 );
 
+/* ---------- 以會員角度檢視前台（站長） ---------- */
+
+staffRouter.post(
+  '/members/:id/view-as',
+  handle(async (req, res) => {
+    const staff = requireOwner(req);
+    const id = idParam(req);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    if (!user) throw notFound('找不到這位會員');
+    // 先留下紀錄再開始檢視，紀錄寫不進去就不能檢視
+    await writeAudit(db, {
+      staffId: staff.id,
+      action: 'member.view-as.start',
+      entityType: 'user',
+      entityId: String(id),
+      summary: `${user.displayName}（${user.memberNo}）`,
+    });
+    const expiresAt = await startView(res, staff.id, id);
+    res.status(201).json({ expiresAt: expiresAt.toISOString() });
+  }),
+);
+
+/** 後台登入已失效時也要能清掉檢視，所以不要求登入 */
+staffRouter.post(
+  '/view-as/end',
+  handle(async (req, res) => {
+    clearViewCookie(res);
+    if (req.viewAs) {
+      const { staff, user } = req.viewAs;
+      await endViews(staff.id);
+      await writeAudit(db, {
+        staffId: staff.id,
+        action: 'member.view-as.end',
+        entityType: 'user',
+        entityId: String(user.id),
+        summary: `${user.displayName}（${user.memberNo}）`,
+      });
+    }
+    res.json({ ok: true });
+  }),
+);
+
 staffRouter.patch(
   '/players/:id',
   handle(async (req, res) => {
@@ -1078,7 +1122,16 @@ const usernameSchema = z
   .min(3, '帳號至少 3 個字')
   .max(30, '帳號最多 30 個字')
   .regex(/^[a-z0-9._-]+$/, '帳號只能使用小寫英數、點、底線與連字號')
-  .refine((v) => !v.startsWith('deleted.'), '帳號不能以 deleted. 開頭');
+  .refine((v) => !v.startsWith('deleted.'), '帳號不能以 deleted. 開頭')
+  .refine((v) => v !== OWNER_USERNAME, `「${OWNER_USERNAME}」保留給站長帳號`);
+
+/** 站長帳號只有本人能動，否則其他管理員重設密碼就能取得站長權限；帳號名稱連本人也不能改 */
+async function assertOwnerProtected(me: StaffUser, id: number, renaming = false) {
+  const [target] = await db.select().from(staffAccounts).where(eq(staffAccounts.id, id));
+  if (!target || !isOwnerAccount(target)) return;
+  if (me.id !== id) throw forbidden('站長帳號只有本人可以變更');
+  if (renaming) throw forbidden('站長的帳號不能改名');
+}
 
 staffRouter.get(
   '/accounts',
@@ -1126,6 +1179,7 @@ staffRouter.patch(
       }),
       req.body,
     );
+    await assertOwnerProtected(me, id, body.username !== undefined);
     if (id === me.id && (body.active === false || (body.role && body.role !== 'admin'))) throw forbidden('不能停用自己或移除自己的管理員權限');
     if (body.username) {
       const [clash] = await db.select({ id: staffAccounts.id }).from(staffAccounts).where(eq(staffAccounts.username, body.username));
@@ -1145,8 +1199,9 @@ staffRouter.patch(
 staffRouter.post(
   '/accounts/:id/reset-password',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    const me = requireStaff(req, 'admin');
     const id = idParam(req);
+    await assertOwnerProtected(me, id);
     const password = initialPassword();
     const [updated] = await db
       .update(staffAccounts)
@@ -1169,6 +1224,7 @@ staffRouter.delete(
     const me = requireStaff(req, 'admin');
     const id = idParam(req);
     if (id === me.id) throw forbidden('不能刪除自己的帳號');
+    await assertOwnerProtected(me, id);
     const [before] = await db.select().from(staffAccounts).where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)));
     if (!before) throw notFound('找不到這個帳號');
     await db

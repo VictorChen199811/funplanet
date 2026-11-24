@@ -212,6 +212,11 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   referee: '裁判',
 };
 
+/** 最高權限只給這個帳號；其他帳號即使角色是管理員也沒有 */
+export const OWNER_USERNAME = 'admin';
+
+export const isOwnerAccount = (a: { username: string; role: StaffRole }) => a.username === OWNER_USERNAME && a.role === 'admin';
+
 export const MATCH_STATUSES = ['pending', 'ready', 'live', 'done'] as const;
 export type MatchStatus = (typeof MATCH_STATUSES)[number];
 
@@ -905,7 +910,15 @@ export interface RankingBarRecipient {
   grantedAt: string;
 }
 
+/** 站長正以會員角度唯讀檢視前台 */
+export interface ViewAsInfo {
+  staffName: string;
+  expiresAt: string;
+}
+
 export interface Member {
+  /** 只有站長檢視會員角度時才有 */
+  viewAs?: ViewAsInfo;
   avatarFrames: AvatarFrameConfig[];
   id: number;
   memberNo: string;
@@ -1325,7 +1338,7 @@ export interface ApiError {
 /* ---------- 稽核紀錄 ---------- */
 
 /** 稽核報表的分類；每類對應一組 audit_logs.action */
-export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance'] as const;
+export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'member'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
 export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
@@ -1337,10 +1350,13 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
   product: '商品',
   redemption: '兌換',
   appearance: '外觀',
+  member: '會員',
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'event.late-entry': '現場補報',
+  'member.view-as.start': '開始檢視會員角度',
+  'member.view-as.end': '結束檢視會員角度',
   'season.points.adjust': '調整個人賽季積分',
   'season.team-points.adjust': '調整戰隊賽季積分',
   'season.board-points.adjust': '調整排行榜積分',
@@ -1386,6 +1402,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 /** 動作屬於哪一類；不認得的動作回傳 null */
 export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('event.')) return 'event';
+  if (action.startsWith('member.')) return 'member';
   if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
   if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
   if (action === 'points.adjust') return 'shop-points';

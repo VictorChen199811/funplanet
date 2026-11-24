@@ -1,7 +1,8 @@
+import { isOwnerAccount } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
-import { patch } from '../lib/api';
+import { patch, post } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { useStaff } from './staff';
@@ -33,13 +34,17 @@ interface MemberList {
 
 const PROVIDER_LABEL: Record<string, string> = { google: 'Google', dev: '測試登入' };
 
-function MemberLine({ m, teams, canAdjust, onSaved }: { m: MemberRow; teams: StaffTeam[]; canAdjust: boolean; onSaved: () => void }) {
+function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; teams: StaffTeam[]; canAdjust: boolean; canView: boolean; onSaved: () => void }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(m.displayName);
   const [teamId, setTeamId] = useState<number | null>(m.teamId);
   const save = useAction(async () => {
     await patch(`/staff/players/${m.id}`, { displayName: name, teamId });
     return true;
+  });
+  const view = useAction(async () => {
+    await post(`/staff/members/${m.id}/view-as`);
+    window.location.assign('/account');
   });
   const captain = useAction(async () => {
     await patch(`/staff/teams/${m.teamId}`, { captainUserId: m.id });
@@ -146,6 +151,11 @@ function MemberLine({ m, teams, canAdjust, onSaved }: { m: MemberRow; teams: Sta
                   積分
                 </Link>
               )}
+              {canView && (
+                <button type="button" className="btn-link" aria-label={`以 ${m.displayName} 的角度檢視前台`} disabled={view.pending} onClick={() => view.run()}>
+                  檢視前台
+                </button>
+              )}
               {m.teamId && !isCaptain && (
                 <button
                   type="button"
@@ -161,14 +171,14 @@ function MemberLine({ m, teams, canAdjust, onSaved }: { m: MemberRow; teams: Sta
             </>
           )}
         </div>
-        {(save.error || captain.error) && <p className="field-hint">{save.error ?? captain.error}</p>}
+        {(save.error || captain.error || view.error) && <p className="field-hint">{save.error ?? captain.error ?? view.error}</p>}
       </td>
     </tr>
   );
 }
 
 export function Members() {
-  const { can } = useStaff();
+  const { me, can } = useStaff();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -237,6 +247,7 @@ export function Members() {
                   m={m}
                   teams={teams.data ?? []}
                   canAdjust={can('admin')}
+                  canView={isOwnerAccount(me)}
                   onSaved={() => {
                     void list.reload();
                     void teams.reload();
