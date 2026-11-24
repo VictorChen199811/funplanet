@@ -1,22 +1,22 @@
-import type { TitleRef } from '@funplanet/shared';
 import { useState } from 'react';
 import { AvatarFrame, type AvatarFrameAppearance } from './AvatarFrame';
 import { resolveAvatarFrame, useAvatarFrames } from './avatarFrameConfig';
 import styles from './Avatar.module.css';
 
 /** 沒有圖或圖載入失敗時，改用名字第一個字 */
-export function Avatar({ src, name, size = 40, title, frame, customFrameId, animated = true }: {
+export function Avatar({ src, name, size = 40, titleFrameId, frame, customFrameId, animated = true }: {
   src: string | null;
   name: string;
   size?: number;
-  title?: TitleRef | null;
+  /** 成就頭像框，和稱號分開設定 */
+  titleFrameId?: string | null;
   frame?: AvatarFrameAppearance;
   customFrameId?: string | null;
   animated?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const { frames } = useAvatarFrames();
-  const effectiveFrame = (customFrameId ? resolveAvatarFrame(frames, customFrameId) : undefined) ?? resolveAvatarFrame(frames, frame?.id, title?.id);
+  const effectiveFrame = (customFrameId ? resolveAvatarFrame(frames, customFrameId) : undefined) ?? resolveAvatarFrame(frames, frame?.id, titleFrameId ?? undefined);
   const framed = Boolean(effectiveFrame);
   const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
   const face = src && failed !== src ? (
@@ -39,7 +39,7 @@ export function Avatar({ src, name, size = 40, title, frame, customFrameId, anim
   return framed ? (
     <span className={styles.framed} style={{ width: size, height: size }}>
       {face}
-      {effectiveFrame && <AvatarFrame frame={effectiveFrame} animated={animated} titleId={effectiveFrame.id === title?.id ? title.id : undefined} />}
+      {effectiveFrame && <AvatarFrame frame={effectiveFrame} animated={animated} titleId={effectiveFrame.id === titleFrameId ? titleFrameId : undefined} />}
     </span>
   ) : face;
 }

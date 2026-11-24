@@ -67,6 +67,7 @@ export async function toMember(user: MemberUser): Promise<Member> {
     profileComplete: user.profileCompletedAt !== null,
     ...wornOf(await equippedTitles([user.id]), user.id),
     equippedTitleId: user.equippedTitleId,
+    equippedTitleFrameId: user.equippedTitleFrameId,
     equippedDecorationTitleId: user.equippedDecorationTitleId,
     customTitles: await ownedCustomTitles(user.id),
     equippedRankingBarId: user.equippedRankingBarId,

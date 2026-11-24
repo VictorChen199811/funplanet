@@ -13,6 +13,7 @@ import { and, count, countDistinct, eq, inArray, isNotNull, or, sql } from 'driz
 import { db, type Executor } from '../db/client.js';
 import { entries, events, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
 import { badRequest } from '../http.js';
+import { getAvatarFrame } from './avatarFrames.js';
 import { equipGrantedTitle, wornCustomTitleRefs } from './customTitles.js';
 import type { NotificationInput } from './notify.js';
 
@@ -194,14 +195,15 @@ export async function titleBoard(userId: number | null): Promise<TitleBoard> {
   };
 }
 
-/** 選手同時配戴的兩種稱號：成就稱號與裝飾稱號；沒有配戴或目前不能顯示時為 null */
+/** 選手同時配戴的成就稱號、裝飾稱號與成就頭像框，三者各自設定；沒有配戴或目前不能顯示時為 null */
 export interface WornTitles {
   title: EarnedTitleRef | null;
   decorationTitle: UploadedTitleRef | null;
+  titleFrameId: string | null;
 }
 
 export function wornOf(worn: Map<number, WornTitles>, userId: number | null | undefined): WornTitles {
-  return (userId != null ? worn.get(userId) : undefined) ?? { title: null, decorationTitle: null };
+  return (userId != null ? worn.get(userId) : undefined) ?? { title: null, decorationTitle: null, titleFrameId: null };
 }
 
 /** 選手配戴中、而且目前仍可顯示的稱號；已卸任的職務稱號與停用的管理員稱號略過 */
@@ -209,11 +211,11 @@ export async function equippedTitles(userIds: number[]): Promise<Map<number, Wor
   const shown = new Map<number, WornTitles>();
   if (userIds.length === 0) return shown;
   const wearing = await db
-    .select({ id: users.id, titleId: users.equippedTitleId, decorationId: users.equippedDecorationTitleId })
+    .select({ id: users.id, titleId: users.equippedTitleId, decorationId: users.equippedDecorationTitleId, frameId: users.equippedTitleFrameId })
     .from(users)
-    .where(and(inArray(users.id, userIds), or(isNotNull(users.equippedTitleId), isNotNull(users.equippedDecorationTitleId))));
+    .where(and(inArray(users.id, userIds), or(isNotNull(users.equippedTitleId), isNotNull(users.equippedDecorationTitleId), isNotNull(users.equippedTitleFrameId))));
   if (wearing.length === 0) return shown;
-  const builtin = wearing.filter((row) => row.titleId && findTitle(row.titleId));
+  const builtin = wearing.filter((row) => (row.titleId && findTitle(row.titleId)) || (row.frameId && findTitle(row.frameId)));
   const decorated = wearing.filter((row) => row.decorationId);
   const [held, granted] = await Promise.all([
     heldTitles(builtin.map((row) => row.id)),
@@ -221,12 +223,14 @@ export async function equippedTitles(userIds: number[]): Promise<Map<number, Wor
   ]);
   const slot = (userId: number) => {
     let worn = shown.get(userId);
-    if (!worn) shown.set(userId, (worn = { title: null, decorationTitle: null }));
+    if (!worn) shown.set(userId, (worn = { title: null, decorationTitle: null, titleFrameId: null }));
     return worn;
   };
   for (const row of builtin) {
-    const def = findTitle(row.titleId!)!;
-    if (held.get(row.id)!.has(def.id)) slot(row.id).title = titleRef(def);
+    const owned = held.get(row.id)!;
+    const def = row.titleId ? findTitle(row.titleId) : undefined;
+    if (def && owned.has(def.id)) slot(row.id).title = titleRef(def);
+    if (row.frameId && owned.has(row.frameId)) slot(row.id).titleFrameId = row.frameId;
   }
   for (const [userId, title] of granted) slot(userId).decorationTitle = title;
   return shown;
@@ -234,7 +238,7 @@ export async function equippedTitles(userIds: number[]): Promise<Map<number, Wor
 
 export type TitleSlot = 'achievement' | 'decoration';
 
-/** 配戴或取下一種稱號；另一種稱號不受影響。取下時用 slot 指定哪一種。 */
+/** 配戴或取下一種稱號；另一種稱號與頭像框不受影響。取下時用 slot 指定哪一種。 */
 export async function equipTitle(userId: number, titleId: string | null, slot: TitleSlot = 'achievement') {
   if (titleId !== null && !findTitle(titleId)) return equipGrantedTitle(userId, titleId);
   if (titleId === null && slot === 'decoration') {
@@ -246,5 +250,21 @@ export async function equipTitle(userId: number, titleId: string | null, slot: T
     if (!(await heldTitles([userId])).get(userId)!.has(titleId)) throw badRequest('還沒取得這個稱號');
   }
   const [updated] = await db.update(users).set({ equippedTitleId: titleId }).where(eq(users.id, userId)).returning();
+  return updated!;
+}
+
+/** 套用或取下成就頭像框；成就稱號不受影響。套用時改用這個框，所以一併卸下自訂框與戰隊框。 */
+export async function equipTitleFrame(userId: number, titleId: string | null) {
+  if (titleId !== null) {
+    if (!findTitle(titleId)) throw badRequest('找不到這個成就頭像框');
+    if (!(await getAvatarFrame(titleId)).enabled) throw badRequest('這個頭像框目前無法配戴');
+    await grantTitles(db, [userId]);
+    if (!(await heldTitles([userId])).get(userId)!.has(titleId)) throw badRequest('還沒取得這個頭像框');
+  }
+  const [updated] = await db
+    .update(users)
+    .set(titleId === null ? { equippedTitleFrameId: null } : { equippedTitleFrameId: titleId, equippedFrameId: null, teamFrame: false })
+    .where(eq(users.id, userId))
+    .returning();
   return updated!;
 }

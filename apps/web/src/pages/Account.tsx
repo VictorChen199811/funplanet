@@ -139,7 +139,7 @@ function AvatarField({ member, onSaved }: { member: Member; onSaved: (m: Member)
       <span className="field-label">頭像</span>
       <span className="field-hint">預設使用 Google 頭像。可以上傳 PNG、JPG 或 WebP，2MB 以內，建議正方形。</span>
       <div className="cluster">
-        <Avatar src={member.avatarUrl} name={member.displayName} size={56} title={member.title} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
+        <Avatar src={member.avatarUrl} name={member.displayName} size={56} titleFrameId={member.titleFrameId} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
         <label className="btn btn-outline btn-small">
           {upload.pending ? '上傳中' : '上傳頭像'}
           <input
@@ -628,7 +628,7 @@ export function AccountPage() {
             <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={176} height={176} />
             <div className={styles.passText}>
               <div className={styles.passHead}>
-                <Avatar src={member.avatarUrl} name={member.displayName} size={44} title={member.title} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
+                <Avatar src={member.avatarUrl} name={member.displayName} size={44} titleFrameId={member.titleFrameId} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
                 <h2 id="pass-title" className={styles.passName}>
                   <Nickname name={member.displayName} title={member.title} />
                 </h2>
