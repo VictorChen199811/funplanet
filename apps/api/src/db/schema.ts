@@ -171,7 +171,7 @@ export const sessions = pgTable(
   'sessions',
   {
     id: text('id').primaryKey(),
-    kind: text('kind').$type<'member' | 'staff'>().notNull(),
+    kind: text('kind').$type<'member' | 'staff' | 'view'>().notNull(),
     userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
     staffId: integer('staff_id').references(() => staffAccounts.id, { onDelete: 'cascade' }),
     /** 家長切換到小孩身分時，選手端的操作都以這位小孩為準 */

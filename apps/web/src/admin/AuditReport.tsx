@@ -64,6 +64,7 @@ function entityLink(r: AuditLogEntry) {
     case 'redemption':
       return { to: '/admin/shop/redemptions', label: `兌換單 #${r.entityId}` };
     case 'user':
+      if (r.action.startsWith('member.')) return { to: '/admin/members', label: '會員' };
       return { to: '/admin/shop/ledger', label: '點數帳本' };
     case 'avatar-frame':
       return { to: '/admin/appearance/frames', label: '頭像框' };
@@ -112,7 +113,7 @@ export function AuditReport() {
     <div className="page-wide">
       <h1 className="page-title">稽核報表</h1>
       <p className="page-lede">
-        所有工作人員的後台操作：賽季與排行榜積分調整、商城點數調整、任務、商品、兌換與外觀設定，依時間由新到舊。紀錄無法修改或刪除。選手取得與使用點數的明細在
+        所有工作人員的後台操作：賽季與排行榜積分調整、商城點數調整、任務、商品、兌換、外觀設定與會員角度檢視，依時間由新到舊。紀錄無法修改或刪除。選手取得與使用點數的明細在
         <Link to="/admin/shop/ledger">點數帳本</Link>。
       </p>
 

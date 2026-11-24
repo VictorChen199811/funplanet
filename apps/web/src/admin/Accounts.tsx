@@ -1,4 +1,4 @@
-import { STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from '@funplanet/shared';
+import { isOwnerAccount, STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from '@funplanet/shared';
 import { useState } from 'react';
 import { ErrorNote, Loading } from '../components/marks';
 import { del, patch, post } from '../lib/api';
@@ -193,7 +193,7 @@ export function Accounts() {
                       ) : (
                         <div className={accountStyles.nameActions}>
                           <span className={`num ${accountStyles.nameText}`}>{a.username}</span>
-                          <button
+                          {!isOwnerAccount(a) && <button
                             type="button"
                             className="btn-link"
                             aria-label={`變更 ${a.displayName} 的帳號`}
@@ -205,7 +205,7 @@ export function Accounts() {
                             }}
                           >
                             變更
-                          </button>
+                          </button>}
                         </div>
                       )}
                     </td>
@@ -236,11 +236,11 @@ export function Accounts() {
                       ) : (
                         <div className={accountStyles.nameActions}>
                           <span className={accountStyles.nameText}>{a.displayName}</span>
-                          <button type="button" className="btn-link" aria-label={`編輯 ${a.username} 的名稱`}
+                          {(self || !isOwnerAccount(a)) && <button type="button" className="btn-link" aria-label={`編輯 ${a.username} 的名稱`}
                             disabled={update.pending || editingName !== null || editingUsername !== null}
                             onClick={() => { setEditingName({ id: a.id, value: a.displayName }); setNameNotice(null); update.setError(null); }}>
                             編輯
-                          </button>
+                          </button>}
                         </div>
                       )}
                     </td>
@@ -248,7 +248,7 @@ export function Accounts() {
                       <RoleSelect
                         label={`${a.displayName} 的權限`}
                         value={roleDraft?.id === a.id ? roleDraft.role : a.role}
-                        disabled={self || update.pending || (roleDraft !== null && roleDraft.id !== a.id)}
+                        disabled={self || isOwnerAccount(a) || update.pending || (roleDraft !== null && roleDraft.id !== a.id)}
                         onChange={(role) => setRoleDraft(role === a.role ? null : { id: a.id, role })}
                       />
                       {roleDraft?.id === a.id && (
@@ -275,7 +275,7 @@ export function Accounts() {
                     </td>
                     <td data-label="狀態">{!a.active ? '已停用' : a.mustChangePassword ? '尚未設定密碼' : '使用中'}</td>
                     <td>
-                      {!self && (
+                      {!self && !isOwnerAccount(a) && (
                         <div className={styles.rowActions}>
                           <button
                             type="button"

@@ -12,7 +12,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { checkInCode, randomToken, redemptionCode, safeEqual } from '../auth/crypto.js';
 import { authorizationUrl, exchangeCode } from '../auth/google.js';
-import { endSession, managedChild, requireAccount, requireMember, setActingUser, startSession } from '../auth/session.js';
+import { clearViewCookie, endSession, managedChild, requireAccount, requireMember, setActingUser, startSession } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, notifications, pushSubscriptions, teams, users } from '../db/schema.js';
 import { env, googleEnabled } from '../env.js';
@@ -46,6 +46,33 @@ const upload = multer({
 });
 
 export const membersRouter = Router();
+
+const VIEW_NO_CODE_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#fff"/><text x="100" y="94" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#444">檢視模式</text><text x="100" y="122" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#444">不顯示 QR 碼</text></svg>';
+
+/**
+ * 以會員角度檢視時一律唯讀：只放行讀取，其餘方法在進到任何路由（含圖片上傳）之前就擋下，
+ * 之後新增的路由也自動受保護。報到碼與領取碼等同會員本人的憑證，不提供。
+ */
+membersRouter.use((req, res, next) => {
+  const reading = req.method === 'GET' || req.method === 'HEAD';
+  if (req.viewAs) {
+    if (!reading || /^\/google(\/|$)/i.test(req.path)) throw forbidden('目前是唯讀檢視，不能變更會員的任何資料');
+    res.set('cache-control', 'private, no-store');
+    if (/\/qr\/?$/i.test(req.path)) {
+      res.type('image/svg+xml').send(VIEW_NO_CODE_SVG);
+      return;
+    }
+  } else if (req.viewEnded) {
+    // 檢視中的頁面還開著：第一次寫入先擋下，避免誤改到站長自己的會員帳號
+    if (!reading) {
+      clearViewCookie(res);
+      throw forbidden('會員角度檢視已結束，請重新整理頁面');
+    }
+    if (/^\/me\/?$/i.test(req.path)) clearViewCookie(res);
+  }
+  next();
+});
 
 membersRouter.get(
   '/google',
@@ -96,7 +123,8 @@ membersRouter.post(
 membersRouter.get(
   '/me',
   handle(async (req, res) => {
-    res.json(await toMember(requireMember(req)));
+    const member = await toMember(requireMember(req));
+    res.json(req.viewAs ? { ...member, viewAs: { staffName: req.viewAs.staff.displayName, expiresAt: req.viewAs.expiresAt.toISOString() } } : member);
   }),
 );
 
