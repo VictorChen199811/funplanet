@@ -5,6 +5,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { api, del, patch, post } from '../lib/api';
 import { formatDate, formatDateTime, fromLocalInput, toLocalInput } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { useStaff } from './staff';
 import styles from './rewards.module.css';
 
 interface Draft {
@@ -331,6 +332,8 @@ function openPrintWindow(): Window {
 }
 
 function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () => void }) {
+  const { can } = useStaff();
+  const canEdit = can('admin');
   const stats = useResource<MissionCodeStats>(`/staff/missions/${mission.id}/codes`);
   const [count, setCount] = useState('30');
   const [confirming, setConfirming] = useState(false);
@@ -386,27 +389,29 @@ function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () =
             </div>
           </dl>
         )}
-        <form
-          className="cluster"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void create.run();
-          }}
-        >
-          <label className="field">
-            <span className="field-label">產生張數</span>
-            <input className="input num" type="number" min={1} max={200} required value={count} onChange={(e) => setCount(e.target.value)} />
-            <span className="field-hint">一次最多 200 張，產生後直接開列印。</span>
-          </label>
-          <button type="submit" className="btn" disabled={create.pending}>
-            產生並列印
-          </button>
-        </form>
+        {canEdit && (
+          <form
+            className="cluster"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void create.run();
+            }}
+          >
+            <label className="field">
+              <span className="field-label">產生張數</span>
+              <input className="input num" type="number" min={1} max={200} required value={count} onChange={(e) => setCount(e.target.value)} />
+              <span className="field-hint">一次最多 200 張，產生後直接開列印。</span>
+            </label>
+            <button type="submit" className="btn" disabled={create.pending}>
+              產生並列印
+            </button>
+          </form>
+        )}
         <div className="cluster">
           <button type="button" className="btn btn-outline" disabled={reprint.pending || !s || s.unused === 0} onClick={() => void reprint.run()}>
             重印未使用的 QR code
           </button>
-          {confirming ? (
+          {!canEdit ? null : confirming ? (
             <>
               <span>未使用的 {s?.unused ?? 0} 張會立刻失效，已發出去的掃了也拿不到點。</span>
               <button
@@ -443,6 +448,7 @@ function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () =
 }
 
 function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => void }) {
+  const { can } = useStaff();
   const [version, setVersion] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const link = useResource<{ url: string }>(`/staff/missions/${mission.id}/qr?v=${version}`);
@@ -464,7 +470,7 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
             <button type="button" className="btn btn-outline" disabled={printing.pending} onClick={() => void printing.run()}>
               列印
             </button>
-            {confirming ? (
+            {!can('admin') ? null : confirming ? (
               <>
                 <span>舊的 QR code 會立刻失效，已張貼的要換新。</span>
                 <button
@@ -501,6 +507,8 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
 }
 
 export function Missions() {
+  const { can } = useStaff();
+  const canEdit = can('admin');
   const list = useResource<StaffMission[]>('/staff/missions');
   const [editing, setEditing] = useState<StaffMission | 'new' | null>(null);
   const [showing, setShowing] = useState<StaffMission | null>(null);
@@ -540,7 +548,7 @@ export function Missions() {
         選手完成任務會拿到點數，可以在點數商城兌換商品。每次發點都記在<Link to="/admin/shop/ledger">點數</Link>裡。
       </p>
 
-      {editing === null && (
+      {canEdit && editing === null && (
         <button type="button" className="btn" onClick={() => setEditing('new')}>
           新增任務
         </button>
@@ -623,55 +631,59 @@ export function Missions() {
                           QR code
                         </button>
                       )}
-                      <button type="button" className="btn-link" onClick={() => setEditing(m)}>
-                        編輯
-                      </button>
-                      <button
-                        type="button"
-                        className={m.active ? 'btn-link btn-link-danger' : 'btn-link'}
-                        disabled={toggle.pending}
-                        onClick={async () => {
-                          const next = await toggle.run(m);
-                          if (next) replace(next);
-                        }}
-                      >
-                        {m.active ? '停用' : '啟用'}
-                      </button>
-                      {deleting === m.id ? (
-                        <span className={styles.rowActions}>
-                          <span>
-                            {m.claims > 0 ? `已發出的 ${m.pointsGranted} 點不受影響，` : ''}刪除後 QR code 掃了拿不到點，也不能復原。
-                          </span>
+                      {canEdit && (
+                        <>
+                          <button type="button" className="btn-link" onClick={() => setEditing(m)}>
+                            編輯
+                          </button>
                           <button
                             type="button"
-                            className="btn-link btn-link-danger"
-                            disabled={remove.pending}
+                            className={m.active ? 'btn-link btn-link-danger' : 'btn-link'}
+                            disabled={toggle.pending}
                             onClick={async () => {
-                              const gone = await remove.run(m);
-                              if (!gone) return;
-                              list.setData((list.data ?? []).filter((r) => r.id !== gone.id));
-                              setDeleting(null);
-                              if (editing !== null && editing !== 'new' && editing.id === gone.id) setEditing(null);
+                              const next = await toggle.run(m);
+                              if (next) replace(next);
                             }}
                           >
-                            確定刪除
+                            {m.active ? '停用' : '啟用'}
                           </button>
-                          <button type="button" className="btn-link" disabled={remove.pending} onClick={() => setDeleting(null)}>
-                            取消
-                          </button>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn-link btn-link-danger"
-                          aria-label={`刪除「${m.title}」`}
-                          onClick={() => {
-                            remove.setError(null);
-                            setDeleting(m.id);
-                          }}
-                        >
-                          刪除
-                        </button>
+                          {deleting === m.id ? (
+                            <span className={styles.rowActions}>
+                              <span>
+                                {m.claims > 0 ? `已發出的 ${m.pointsGranted} 點不受影響，` : ''}刪除後 QR code 掃了拿不到點，也不能復原。
+                              </span>
+                              <button
+                                type="button"
+                                className="btn-link btn-link-danger"
+                                disabled={remove.pending}
+                                onClick={async () => {
+                                  const gone = await remove.run(m);
+                                  if (!gone) return;
+                                  list.setData((list.data ?? []).filter((r) => r.id !== gone.id));
+                                  setDeleting(null);
+                                  if (editing !== null && editing !== 'new' && editing.id === gone.id) setEditing(null);
+                                }}
+                              >
+                                確定刪除
+                              </button>
+                              <button type="button" className="btn-link" disabled={remove.pending} onClick={() => setDeleting(null)}>
+                                取消
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-link btn-link-danger"
+                              aria-label={`刪除「${m.title}」`}
+                              onClick={() => {
+                                remove.setError(null);
+                                setDeleting(m.id);
+                              }}
+                            >
+                              刪除
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </td>
