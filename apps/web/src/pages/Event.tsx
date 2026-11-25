@@ -69,6 +69,50 @@ function formatRule(e: EventDetail): string {
   return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。${playoff}${cut}`;
 }
 
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // LINE 等內建瀏覽器或非 HTTPS 環境不支援 Clipboard API，改用舊方法
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+    }
+  }
+}
+
+function CopyLinkButton({ eventId }: { eventId: number }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      className={`btn-link ${styles.copyLink}`}
+      aria-live="polite"
+      onClick={async () => {
+        const ok = await copyText(`${window.location.origin}/events/${eventId}`);
+        setState(ok ? 'copied' : 'failed');
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setState('idle'), 2000);
+      }}
+    >
+      {state === 'copied' ? '已複製連結' : state === 'failed' ? '複製失敗，請手動複製網址' : '複製賽事連結'}
+    </button>
+  );
+}
+
 function MyLife({ event, mine, numbered, onChange }: { event: EventDetail; mine: MyEntry; numbered: boolean; onChange: (e: EventDetail) => void }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const cancel = useAction((entryId: number) => post<EventDetail>(`/members/entries/${entryId}/cancel`));
@@ -400,9 +444,12 @@ export function EventPage() {
 
   return (
     <div className="page-wide">
-      <Link to="/" className={styles.back}>
-        所有賽事
-      </Link>
+      <div className={styles.nav}>
+        <Link to="/" className={styles.back}>
+          所有賽事
+        </Link>
+        <CopyLinkButton eventId={e.id} />
+      </div>
       {e.coverUrl && <img className={styles.cover} src={largeCoverUrl(e.coverUrl)} onError={imageFallback(largeCoverUrl(e.coverUrl), e.coverUrl)} alt={`${e.name}的公告圖`} />}
       <header className={styles.head}>
         <p className={styles.when}>
