@@ -17,6 +17,7 @@ import { NotFoundPage } from './NotFound';
 import { Rung } from './Rankings';
 import rankStyles from './Rankings.module.css';
 import { SquadPanel } from './SquadPanel';
+import { imageFallback, largeCoverUrl } from '../lib/thumbnail';
 import styles from './Event.module.css';
 
 function registrationOpen(e: EventDetail): boolean {
@@ -402,7 +403,7 @@ export function EventPage() {
       <Link to="/" className={styles.back}>
         所有賽事
       </Link>
-      {e.coverUrl && <img className={styles.cover} src={e.coverUrl} alt={`${e.name}的公告圖`} />}
+      {e.coverUrl && <img className={styles.cover} src={largeCoverUrl(e.coverUrl)} onError={imageFallback(largeCoverUrl(e.coverUrl), e.coverUrl)} alt={`${e.name}的公告圖`} />}
       <header className={styles.head}>
         <p className={styles.when}>
           <span className={`${styles.time} num`}>{formatTime(e.startsAt)}</span>

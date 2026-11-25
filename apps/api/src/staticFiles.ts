@@ -4,7 +4,7 @@ import path from 'node:path';
 import express, { type RequestHandler } from 'express';
 import { env } from './env.js';
 import { handle } from './http.js';
-import { thumbnailFile } from './services/uploadImages.js';
+import { type ImageVariant, type ThumbnailResult, thumbnailFile } from './services/uploadImages.js';
 
 const ART_DIRS = new Set(['title-effects', 'team-frames', 'team-ranking-bars']);
 
@@ -33,26 +33,43 @@ export function webStatic(root: string): RequestHandler {
 }
 
 const UPLOAD_CACHE = { maxAge: '365d', immutable: true } as const;
+// 轉檔失敗或還沒轉好時送原圖，只短暫快取，之後能拿到縮圖
+const SHORT_CACHE = { maxAge: '5m' } as const;
+/** 轉檔超過這個時間就先送原圖，轉檔在背景繼續 */
+export const thumbnailWait = { ms: 3000 };
 
-/** 上傳檔名不會重複使用，可長期快取 */
-export function uploadsRouter(): express.Router {
-  const router = express.Router();
-  router.get('/thumb/:file', handle(async (req, res) => {
+function variantRoute(variant: ImageVariant): RequestHandler {
+  return handle(async (req, res) => {
     const name = String(req.params.file);
-    let file: string | null;
+    let file: ThumbnailResult | null | 'slow';
     try {
-      file = await thumbnailFile(name);
+      const job = thumbnailFile(name, variant);
+      let timer: NodeJS.Timeout | undefined;
+      const slow = new Promise<'slow'>((resolve) => { timer = setTimeout(() => resolve('slow'), thumbnailWait.ms); });
+      job.catch(() => {});
+      file = await Promise.race([job, slow]).finally(() => clearTimeout(timer));
     } catch (err) {
       console.warn(`縮圖失敗，改送原圖：${name}`, err);
-      res.sendFile(name, { root: env.uploadDir, maxAge: '5m' });
+      res.sendFile(name, { root: env.uploadDir, ...SHORT_CACHE });
+      return;
+    }
+    if (file === 'slow') {
+      res.sendFile(name, { root: env.uploadDir, ...SHORT_CACHE });
       return;
     }
     if (!file) {
       res.set('cache-control', 'no-store').status(404).end();
       return;
     }
-    res.sendFile(path.basename(file), { root: path.dirname(file), ...UPLOAD_CACHE });
-  }));
+    res.sendFile(path.basename(file.file), { root: path.dirname(file.file), ...UPLOAD_CACHE });
+  });
+}
+
+/** 上傳檔名不會重複使用，可長期快取 */
+export function uploadsRouter(): express.Router {
+  const router = express.Router();
+  router.get('/thumb/:file', variantRoute('thumb'));
+  router.get('/large/:file', variantRoute('large'));
   router.use(express.static(env.uploadDir, { ...UPLOAD_CACHE, fallthrough: false }));
   return router;
 }

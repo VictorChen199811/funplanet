@@ -13,6 +13,7 @@ import { TitleBadge } from '../components/TitleBadge';
 import { useApp } from '../lib/app';
 import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
+import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './Rankings.module.css';
 
 function InstagramLink({ handle }: { handle: string }) {
@@ -451,7 +452,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           <aside className={styles.bannerAside}>
             {/* 點圖開原圖看細節 */}
             <a href={banner} target="_blank" rel="noreferrer" className={styles.bannerLink} aria-label={`開啟${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖原圖`}>
-              <img key={slot} className={styles.banner} src={banner} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
+              <img key={slot} className={styles.banner} src={thumbnailUrl(banner)} onError={imageFallback(thumbnailUrl(banner), banner)} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
             </a>
           </aside>
         )}

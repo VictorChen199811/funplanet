@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../lib/app';
+import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './EntranceNotice.module.css';
 
 const SEEN_KEY = 'funplanet.entrance-notice';
@@ -96,7 +97,7 @@ export function EntranceNotice() {
         onMouseDown={(event) => event.stopPropagation()}
       >
         {notice.imageUrl && (
-          <img className={styles.image} src={notice.imageUrl} alt={notice.title.trim() ? '' : '公告'} />
+          <img className={styles.image} src={thumbnailUrl(notice.imageUrl)} onError={imageFallback(thumbnailUrl(notice.imageUrl), notice.imageUrl)} alt={notice.title.trim() ? '' : '公告'} />
         )}
         <div className={styles.copy}>
           {notice.title.trim() && (

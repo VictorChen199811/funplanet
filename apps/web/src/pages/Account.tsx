@@ -14,6 +14,7 @@ import { useApp } from '../lib/app';
 import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMediaQuery } from '../lib/homeScreenInstall';
+import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './Account.module.css';
 
 function safeNext(value: string | null): string | null {
@@ -184,7 +185,7 @@ function TeamField({ member, onSaved }: { member: Member; onSaved: (m: Member) =
       <div className={styles.team}>
         {member.team ? (
           <p className={styles.teamName}>
-            {member.team.logoUrl && <img className={styles.teamLogo} src={member.team.logoUrl} alt="" />}
+            {member.team.logoUrl && <img className={styles.teamLogo} src={thumbnailUrl(member.team.logoUrl)} alt="" onError={imageFallback(thumbnailUrl(member.team.logoUrl), member.team.logoUrl)} />}
             {member.team.name}
             {member.isCaptain && <span className="muted">隊長</span>}
           </p>
@@ -292,7 +293,7 @@ function EntryList({ entries, empty }: { entries: MemberEntry[]; empty: ReactNod
 function TeamMark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (logoUrl && failed !== logoUrl) {
-    return <img className={styles.crestMark} src={logoUrl} alt="" width={128} height={128} onError={() => setFailed(logoUrl)} />;
+    return <img className={styles.crestMark} src={thumbnailUrl(logoUrl)} alt="" width={128} height={128} onError={() => setFailed(logoUrl)} />;
   }
   return (
     <span className={`${styles.crestMark} ${styles.crestInitial}`} aria-hidden="true">
