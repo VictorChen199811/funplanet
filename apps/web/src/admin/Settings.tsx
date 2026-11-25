@@ -6,6 +6,7 @@ import { api, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { dateKey } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './admin.module.css';
 import { RankZeroSetting } from './RankZeroSetting';
 
@@ -79,7 +80,7 @@ function SeasonImage({
     <div className="field">
       <span className="field-label">{label}</span>
       {hint && <span className="field-hint">{hint}</span>}
-      {url ? <img className={styles.poster} src={url} alt={`${season.name}的${label}`} /> : <p className="muted">還沒有{kind === 'ranking' ? '排名圖' : label}。</p>}
+      {url ? <img className={styles.poster} src={thumbnailUrl(url)} onError={imageFallback(thumbnailUrl(url), url)} alt={`${season.name}的${label}`} /> : <p className="muted">還沒有{kind === 'ranking' ? '排名圖' : label}。</p>}
       <div className="cluster">
         <label className="btn btn-outline btn-small">
           {upload.pending ? '上傳中' : url ? '更換圖片' : '上傳圖片'}

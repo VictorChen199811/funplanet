@@ -93,6 +93,9 @@ describe('賽季結束發放戰隊前三名姓名條', () => {
     await access(path.join(env.uploadDir, goldBar.animatedPath!));
     const silverBar = bars.find((bar) => bar.name.includes('亞軍'))!;
     await access(path.join(env.uploadDir, silverBar.staticPath));
+    // 內建亞軍圖已改成動態 WebP，複製時沿用副檔名
+    expect(silverBar.animatedPath).toMatch(/\.webp$/);
+    await access(path.join(env.uploadDir, silverBar.animatedPath!));
 
     // 隊員可以自己配戴
     await champMate.agent.put('/api/members/me/ranking-bar').send({ barId: goldBar.id }).expect(200);

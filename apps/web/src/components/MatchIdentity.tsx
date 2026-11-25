@@ -2,6 +2,7 @@ import type { MatchPlayer } from '@funplanet/shared';
 import { Avatar } from './Avatar';
 import { TitleBadge } from './TitleBadge';
 import { teamRankFrame } from './teamFrames';
+import { motionImage } from '../lib/thumbnail';
 import styles from './MatchIdentity.module.css';
 
 /** Reserve the full frame footprint so decorations never cover the player name. */
@@ -9,13 +10,12 @@ import styles from './MatchIdentity.module.css';
 export function MatchIdentity({ player, hideBar = false, avatar = 24, compact = false }: { player: MatchPlayer | null; hideBar?: boolean; avatar?: number; compact?: boolean }) {
   if (!player) return <span className={styles.name}>待定</span>;
   const bar = hideBar ? null : player.rankingBar;
+  const image = bar ? motionImage(bar.staticUrl, bar.animatedUrl) : null;
   return (
     <span className={compact ? `${styles.identity} ${styles.compact}` : styles.identity}>
-      {bar && <picture className={styles.bar} aria-hidden="true">
-        {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
-        <img src={bar.animatedUrl ?? bar.staticUrl} alt="" onError={(event) => {
-          if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
-        }} />
+      {image && <picture className={styles.bar} aria-hidden="true">
+        {image.reducedSrc && <source media="(prefers-reduced-motion: reduce)" srcSet={image.reducedSrc} />}
+        <img src={image.src} alt="" onError={image.onError} />
       </picture>}
       <span className={styles.avatarSlot} style={{ width: avatar / 0.6, height: avatar / 0.6 }}>
         <Avatar src={player.avatarUrl ?? null} name={player.name} size={avatar} titleFrameId={player.titleFrameId} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />

@@ -7,6 +7,7 @@ import { seedDemoData } from './db/seed.js';
 import { env, googleEnabled, pushEnabled } from './env.js';
 import { awardEndedSeasonTeamBars } from './services/teamRankingBars.js';
 import { backfillTitles } from './services/titles.js';
+import { prewarmAnimatedUploads } from './services/uploadImages.js';
 
 await runMigrations(db);
 if (env.demo) {
@@ -50,3 +51,11 @@ const awardTeamBars = () => {
 };
 awardTeamBars();
 setInterval(awardTeamBars, 60 * 60 * 1000).unref();
+
+// 啟動後在背景先把動圖縮圖轉好；使用者要的圖會插隊
+setTimeout(() => {
+  const started = Date.now();
+  prewarmAnimatedUploads()
+    .then((count) => { if (count > 0) console.log(`已預先轉好 ${count} 張稱號、姓名條、頭像框縮圖（${Math.round((Date.now() - started) / 1000)} 秒）`); })
+    .catch((err) => console.warn('預先轉換縮圖失敗', err));
+}, 15_000).unref();

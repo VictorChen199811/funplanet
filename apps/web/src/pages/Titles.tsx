@@ -13,6 +13,7 @@ import { put } from '../lib/api';
 import { resolveAvatarFrame, useAvatarFrames } from '../components/avatarFrameConfig';
 import { useApp } from '../lib/app';
 import { formatDate } from '../lib/format';
+import { motionImage } from '../lib/thumbnail';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './Titles.module.css';
 
@@ -193,12 +194,13 @@ function AppearancePreview({ title, member, equipped, replacing, busy, error, on
 const FRAME_PLACE: Record<TeamFrameRank, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
 
 function NameOnBar({ member, bar, glint = false }: { member: Member; bar: RankingBarConfig | null; glint?: boolean }) {
+  const image = bar ? motionImage(bar.staticUrl, bar.animatedUrl) : null;
   return (
     <>
-      {bar && (
+      {image && (
         <picture className={styles.barEffect} aria-hidden="true">
-          {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
-          <img src={bar.animatedUrl ?? bar.staticUrl} alt="" />
+          {image.reducedSrc && <source media="(prefers-reduced-motion: reduce)" srcSet={image.reducedSrc} />}
+          <img src={image.src} alt="" onError={image.onError} />
         </picture>
       )}
       <Avatar src={member.avatarUrl} name={member.displayName} titleFrameId={member.titleFrameId} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} size={44} />

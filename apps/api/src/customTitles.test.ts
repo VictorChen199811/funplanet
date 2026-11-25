@@ -24,7 +24,15 @@ beforeAll(async () => {
   png = await sharp({ create: { width: 128, height: 32, channels: 4, background: '#00000000' } }).png().toBuffer();
   webp = await sharp(png).webp().toBuffer();
   portrait = await sharp({ create: { width: 32, height: 96, channels: 4, background: 'red' } }).png().toBuffer();
-  gif = await readFile(new URL('../../web/public/title-effects/captain/name.gif', import.meta.url));
+  // 透明底、4 格動畫的橫向稱號，和實際上傳的稱號 GIF 一樣有透明邊緣
+  const frames = 4;
+  const pixels = Buffer.alloc(256 * 60 * frames * 4);
+  for (let f = 0; f < frames; f += 1) {
+    for (let y = 10; y < 50; y += 1) {
+      for (let x = 40 + f * 40; x < 100 + f * 40; x += 1) pixels.set([200, 150 + f * 20, 40, 255], ((f * 60 + y) * 256 + x) * 4);
+    }
+  }
+  gif = await sharp(pixels, { raw: { width: 256, height: 60 * frames, channels: 4, pageHeight: 60 } }).gif({ delay: Array(frames).fill(120), loop: 0 }).toBuffer();
 });
 beforeEach(async () => {
   await db.execute(sql`truncate custom_titles, audit_logs, sessions, staff_accounts restart identity cascade`);

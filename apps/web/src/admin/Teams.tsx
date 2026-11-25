@@ -4,6 +4,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { useStaff } from './staff';
+import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './admin.module.css';
 
 export interface StaffTeam {
@@ -40,7 +41,7 @@ function TeamRow({ t, canRename, onSaved }: { t: StaffTeam; canRename: boolean; 
           <span className="cluster">
             {/* 沒有圖像的戰隊也佔同樣的位置，戰隊名稱才會上下對齊 */}
             {t.logoUrl ? (
-              <img src={t.logoUrl} alt="" width={28} height={28} className={styles.teamLogo} />
+              <img src={thumbnailUrl(t.logoUrl)} alt="" width={28} height={28} className={styles.teamLogo} onError={imageFallback(thumbnailUrl(t.logoUrl), t.logoUrl)} />
             ) : (
               <span className={styles.teamLogo} aria-hidden="true">{[...t.name][0]}</span>
             )}
