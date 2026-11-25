@@ -1,7 +1,7 @@
 import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type LateEntryStatus, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { BoardView } from '../components/Board';
+import { AdminBoard } from './AdminBoard';
 import { Squads } from './Squads';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { api, del, post } from '../lib/api';
@@ -268,7 +268,7 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
   const board = useResource<EventBoard & { canFinish: boolean; lateEntry: LateEntryStatus | null }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
   const finish = useAction(() => post<StaffEventDetail>(`/staff/events/${e.id}/finish`));
   const boardView = board.data ? (
-    <BoardView
+    <AdminBoard
       board={board.data}
       matchHref={(m) => (m.isBye || !m.player1 || !m.player2 ? undefined : `/admin/matches/${m.id}`)}
       heatHref={(h) => (h.status === 'pending' ? undefined : `/admin/heats/${h.id}`)}

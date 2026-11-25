@@ -1,0 +1,143 @@
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.title {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--gray);
+  margin: 0 0 var(--space-2);
+}
+
+.stageTitle {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  margin: 0;
+}
+
+/* 樹狀圖比畫面寬時自己橫向捲動，不撐寬整頁 */
+.scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: var(--space-2);
+}
+
+.tree {
+  position: relative;
+  display: flex;
+  gap: var(--space-5);
+  min-width: max-content;
+}
+
+.connectors {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.connectorWon {
+  stroke: var(--text);
+  stroke-opacity: 0.45;
+}
+
+.column {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 11rem;
+}
+
+.columnList {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* 每一格平分整欄高度、卡片置中：下一輪的卡落在兩張來源卡正中間，連接線才對得齊 */
+.slot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 11rem);
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  border: 1px solid var(--line);
+  background: var(--white);
+  font-size: var(--fs-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cardLive {
+  composes: card;
+  border-color: var(--live);
+  box-shadow: inset 3px 0 0 var(--live);
+}
+
+a.card:hover,
+a.cardLive:hover {
+  background: var(--wash);
+}
+
+.line,
+.lineWon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+
+.line + .line,
+.line + .lineWon,
+.lineWon + .line,
+.lineWon + .lineWon {
+  border-top: 1px solid var(--line);
+}
+
+.lineWon {
+  font-weight: 700;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score {
+  min-width: 1.5em;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.heatHead {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--gray);
+  border-bottom: 1px solid var(--line);
+}
