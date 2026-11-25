@@ -5,6 +5,11 @@
   color: var(--gray);
 }
 
+.copyLink {
+  flex: 0 0 auto;
+  gap: var(--space-1);
+}
+
 .cover {
   display: block;
   width: 100%;
@@ -139,6 +144,27 @@
   padding: var(--space-4) 0;
   border-bottom: 1px solid var(--line);
   font-size: var(--fs-md);
+}
+
+.entry {
+  border-bottom: 1px solid var(--line);
+}
+
+/* 報名區與分享按鈕共用一條底線 */
+.entry .panel {
+  border-bottom: 0;
+}
+
+.share {
+  padding: 0 0 var(--space-4);
+}
+
+.entry > .panel + .share {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.entry > .share:first-child {
+  padding-top: var(--space-4);
 }
 
 .panel :global(.btn) {
@@ -282,7 +308,28 @@
     padding: var(--space-5) 0;
   }
 
-  .panel :global(.btn) {
+  .entry {
+  border-bottom: 1px solid var(--line);
+}
+
+/* 報名區與分享按鈕共用一條底線 */
+.entry .panel {
+  border-bottom: 0;
+}
+
+.share {
+  padding: 0 0 var(--space-4);
+}
+
+.entry > .panel + .share {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.entry > .share:first-child {
+  padding-top: var(--space-4);
+}
+
+.panel :global(.btn) {
     width: auto;
   }
 }

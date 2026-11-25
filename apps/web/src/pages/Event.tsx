@@ -69,6 +69,60 @@ function formatRule(e: EventDetail): string {
   return `循環賽，每位選手與其他人各打一場，先得 ${o.pointsToWin} 分獲勝。${playoff}${cut}`;
 }
 
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // LINE 等內建瀏覽器或非 HTTPS 環境不支援 Clipboard API，改用舊方法
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+    }
+  }
+}
+
+function CopyLinkButton({ eventId }: { eventId: number }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      className={`btn btn-outline btn-small ${styles.copyLink}`}
+      aria-live="polite"
+      onClick={async () => {
+        const ok = await copyText(`${window.location.origin}/events/${eventId}`);
+        setState(ok ? 'copied' : 'failed');
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setState('idle'), 2000);
+      }}
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {state === 'copied' ? (
+          <path d="M20 6 9 17l-5-5" />
+        ) : (
+          <>
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </>
+        )}
+      </svg>
+      {state === 'copied' ? '已複製連結' : state === 'failed' ? '複製失敗，請手動複製網址' : '複製賽事連結'}
+    </button>
+  );
+}
+
 function MyLife({ event, mine, numbered, onChange }: { event: EventDetail; mine: MyEntry; numbered: boolean; onChange: (e: EventDetail) => void }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const cancel = useAction((entryId: number) => post<EventDetail>(`/members/entries/${entryId}/cancel`));
@@ -450,7 +504,12 @@ export function EventPage() {
 
       {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
 
-      <EntryPanel event={e} onChange={event.setData} />
+      <div className={styles.entry}>
+        <EntryPanel event={e} onChange={event.setData} />
+        <div className={styles.share}>
+          <CopyLinkButton eventId={e.id} />
+        </div>
+      </div>
 
       {live && (
         <section className={`section ${styles.board}`} aria-labelledby="board-title">
