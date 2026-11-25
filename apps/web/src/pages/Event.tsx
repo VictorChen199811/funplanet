@@ -471,10 +471,7 @@ export function EventPage() {
             ) : null}
           </span>
         </p>
-        <div className={styles.titleRow}>
-          <h1 className={styles.title}>{e.name}</h1>
-          <CopyLinkButton eventId={e.id} />
-        </div>
+        <h1 className={styles.title}>{e.name}</h1>
         <div className={styles.facts}>
           <StatusMark state={e.state} />
           <span>{GAME_LABELS[e.game]}</span>
@@ -507,7 +504,12 @@ export function EventPage() {
 
       {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
 
-      <EntryPanel event={e} onChange={event.setData} />
+      <div className={styles.entry}>
+        <EntryPanel event={e} onChange={event.setData} />
+        <div className={styles.share}>
+          <CopyLinkButton eventId={e.id} />
+        </div>
+      </div>
 
       {live && (
         <section className={`section ${styles.board}`} aria-labelledby="board-title">
