@@ -43,11 +43,7 @@ function variantRoute(variant: ImageVariant): RequestHandler {
     const name = String(req.params.file);
     let file: ThumbnailResult | null | 'slow';
     try {
-      const job = thumbnailFile(name, variant);
-      let timer: NodeJS.Timeout | undefined;
-      const slow = new Promise<'slow'>((resolve) => { timer = setTimeout(() => resolve('slow'), thumbnailWait.ms); });
-      job.catch(() => {});
-      file = await Promise.race([job, slow]).finally(() => clearTimeout(timer));
+      file = await thumbnailFile(name, variant, thumbnailWait.ms);
     } catch (err) {
       console.warn(`縮圖失敗，改送原圖：${name}`, err);
       res.sendFile(name, { root: env.uploadDir, ...SHORT_CACHE });
