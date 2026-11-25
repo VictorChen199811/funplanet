@@ -1470,8 +1470,23 @@ describe('頁首圖片', () => {
     expect(uploaded.body.coverUrl).toMatch(/^\/uploads\/cover-.+\.png$/);
     expect((await request(app).get(`/api/dojo/events/${eventId}`)).body.coverUrl).toBe(uploaded.body.coverUrl);
 
+    // 同一張圖多場共用一個檔案，最後一場移除後才刪檔
+    const otherId = await openEvent(8);
+    const shared = await admin
+      .post(`/api/staff/events/${otherId}/cover`)
+      .attach('cover', PNG, { filename: 'b.png', contentType: 'image/png' })
+      .expect(200);
+    expect(shared.body.coverUrl).toBe(uploaded.body.coverUrl);
+    await admin
+      .post(`/api/staff/events/${otherId}/cover`)
+      .attach('cover', PNG, { filename: 'b.png', contentType: 'image/png' })
+      .expect(200);
+    await admin.delete(`/api/staff/events/${otherId}/cover`).expect(200);
+    await request(app).get(uploaded.body.coverUrl).expect(200);
+
     const removed = await admin.delete(`/api/staff/events/${eventId}/cover`).expect(200);
     expect(removed.body.coverUrl).toBeNull();
+    expect((await request(app).get(uploaded.body.coverUrl)).status).not.toBe(200);
 
     const created = await admin
       .post('/api/staff/seasons')
