@@ -99,7 +99,7 @@ function CopyLinkButton({ eventId }: { eventId: number }) {
   return (
     <button
       type="button"
-      className={`btn-link ${styles.copyLink}`}
+      className={`btn btn-outline btn-small ${styles.copyLink}`}
       aria-live="polite"
       onClick={async () => {
         const ok = await copyText(`${window.location.origin}/events/${eventId}`);
@@ -108,6 +108,16 @@ function CopyLinkButton({ eventId }: { eventId: number }) {
         timer.current = setTimeout(() => setState('idle'), 2000);
       }}
     >
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {state === 'copied' ? (
+          <path d="M20 6 9 17l-5-5" />
+        ) : (
+          <>
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </>
+        )}
+      </svg>
       {state === 'copied' ? '已複製連結' : state === 'failed' ? '複製失敗，請手動複製網址' : '複製賽事連結'}
     </button>
   );
@@ -444,12 +454,9 @@ export function EventPage() {
 
   return (
     <div className="page-wide">
-      <div className={styles.nav}>
-        <Link to="/" className={styles.back}>
-          所有賽事
-        </Link>
-        <CopyLinkButton eventId={e.id} />
-      </div>
+      <Link to="/" className={styles.back}>
+        所有賽事
+      </Link>
       {e.coverUrl && <img className={styles.cover} src={largeCoverUrl(e.coverUrl)} onError={imageFallback(largeCoverUrl(e.coverUrl), e.coverUrl)} alt={`${e.name}的公告圖`} />}
       <header className={styles.head}>
         <p className={styles.when}>
@@ -464,7 +471,10 @@ export function EventPage() {
             ) : null}
           </span>
         </p>
-        <h1 className={styles.title}>{e.name}</h1>
+        <div className={styles.titleRow}>
+          <h1 className={styles.title}>{e.name}</h1>
+          <CopyLinkButton eventId={e.id} />
+        </div>
         <div className={styles.facts}>
           <StatusMark state={e.state} />
           <span>{GAME_LABELS[e.game]}</span>
