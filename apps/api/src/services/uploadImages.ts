@@ -116,8 +116,11 @@ function schedule(variant: ImageVariant, filename: string, size: WebpSize, urgen
   return promise;
 }
 
-/** 回傳縮圖檔；不支援的檔名或原檔不存在時回 null，無法縮圖時丟出錯誤 */
-export async function thumbnailFile(filename: string, variant: ImageVariant = 'thumb'): Promise<ThumbnailResult | null> {
+/**
+ * 回傳縮圖檔；不支援的檔名或原檔不存在時回 null，無法縮圖時丟出錯誤。
+ * 給了 waitMs 時，需要轉檔且超過這個時間就回 'slow'，轉檔在背景繼續；已轉好的圖不受影響。
+ */
+export async function thumbnailFile(filename: string, variant: ImageVariant = 'thumb', waitMs?: number): Promise<ThumbnailResult | null | 'slow'> {
   const size = sizeFor(variant, filename);
   if (!size) return null;
   try {
@@ -133,7 +136,12 @@ export async function thumbnailFile(filename: string, variant: ImageVariant = 't
     if (alive) return existing;
     ready.delete(key);
   }
-  return schedule(variant, filename, size, true);
+  const job = schedule(variant, filename, size, true);
+  if (waitMs === undefined) return job;
+  job.catch(() => {});
+  let timer: NodeJS.Timeout | undefined;
+  const slow = new Promise<'slow'>((resolve) => { timer = setTimeout(() => resolve('slow'), waitMs); });
+  return Promise.race([job, slow]).finally(() => clearTimeout(timer));
 }
 
 /** 啟動後在背景把既有的稱號、姓名條、頭像框圖轉好，第一位訪客就不必等 */
