@@ -908,9 +908,9 @@ export interface TeamRankingBarConfig extends RankingBarImage {
 }
 
 export const BUILTIN_TEAM_RANKING_BARS: readonly (RankingBarImage & { rank: TeamFrameRank; name: string })[] = [
-  { rank: 1, name: '冠軍金色姓名條', staticUrl: '/team-ranking-bars/champion-gold.png', animatedUrl: '/team-ranking-bars/champion-gold.gif' },
-  { rank: 2, name: '亞軍銀色姓名條', staticUrl: '/team-ranking-bars/runner-up-silver.png', animatedUrl: '/team-ranking-bars/runner-up-silver.gif' },
-  { rank: 3, name: '季軍銅色姓名條', staticUrl: '/team-ranking-bars/third-place-bronze.png', animatedUrl: '/team-ranking-bars/third-place-bronze.gif' },
+  { rank: 1, name: '冠軍金色姓名條', staticUrl: '/team-ranking-bars/champion-gold.png', animatedUrl: '/team-ranking-bars/champion-gold.webp' },
+  { rank: 2, name: '亞軍銀色姓名條', staticUrl: '/team-ranking-bars/runner-up-silver.png', animatedUrl: '/team-ranking-bars/runner-up-silver.webp' },
+  { rank: 3, name: '季軍銅色姓名條', staticUrl: '/team-ranking-bars/third-place-bronze.png', animatedUrl: '/team-ranking-bars/third-place-bronze.webp' },
 ];
 
 export interface RankingBarRecipient {

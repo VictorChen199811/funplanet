@@ -2,6 +2,7 @@ import { MatchIdentity } from './MatchIdentity';
 import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
+import { motionImage } from '../lib/thumbnail';
 import styles from './Board.module.css';
 
 export function roundLabel(matchCount: number, round: number): string {
@@ -21,16 +22,11 @@ export function roundLabel(matchCount: number, round: number): string {
 function RowBar({ player }: { player: MatchView['player1'] }) {
   const bar = player?.rankingBar;
   if (!bar) return null;
+  const image = motionImage(bar.staticUrl, bar.animatedUrl);
   return (
     <picture className={styles.rowBar} aria-hidden="true">
-      {bar.animatedUrl && <source media="(prefers-reduced-motion: reduce)" srcSet={bar.staticUrl} />}
-      <img
-        src={bar.animatedUrl ?? bar.staticUrl}
-        alt=""
-        onError={(event) => {
-          if (event.currentTarget.getAttribute('src') !== bar.staticUrl) event.currentTarget.src = bar.staticUrl;
-        }}
-      />
+      {image.reducedSrc && <source media="(prefers-reduced-motion: reduce)" srcSet={image.reducedSrc} />}
+      <img src={image.src} alt="" onError={image.onError} />
     </picture>
   );
 }

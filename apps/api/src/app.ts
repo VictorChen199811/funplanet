@@ -16,6 +16,7 @@ import { staffCustomTitlesRouter } from './routes/staffCustomTitles.js';
 import { staffRankingBarsRouter } from './routes/staffRankingBars.js';
 import { staffRewardsRouter } from './routes/staffRewards.js';
 import { createPublicCaches } from './publicCache.js';
+import { uploadsRouter, webStatic } from './staticFiles.js';
 import { getBoard } from './services/matches.js';
 import { getPublicConfig } from './services/config.js';
 import { handle, idParam } from './http.js';
@@ -74,10 +75,10 @@ export function createApp() {
   });
   app.use('/api', errorHandler);
 
-  app.use('/uploads', express.static(env.uploadDir, { maxAge: '7d', fallthrough: false }));
+  app.use('/uploads', uploadsRouter());
 
   if (existsSync(webDist)) {
-    app.use(express.static(webDist, { index: false, maxAge: '1h' }));
+    app.use(webStatic(webDist));
     app.get('*', (req, res) => {
       res.set('cache-control', 'no-cache');
       const file = path.join(webDist, 'index.html');

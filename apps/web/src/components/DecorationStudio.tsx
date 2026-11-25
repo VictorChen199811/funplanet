@@ -9,6 +9,7 @@ import { TitleBadge } from './TitleBadge';
 import { put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { PlayerRung } from '../pages/Rankings';
+import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './DecorationStudio.module.css';
 
 const SLOTS = [
@@ -160,7 +161,7 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
     bar: [
       none(!member.equippedRankingBarId, [wearBar(null)]),
       ...member.rankingBars.map((bar): Choice => ({
-        key: bar.id, name: bar.name, preview: <img className={styles.barImage} src={bar.staticUrl} alt="" loading="lazy" />,
+        key: bar.id, name: bar.name, preview: <img className={styles.barImage} src={thumbnailUrl(bar.staticUrl)} onError={imageFallback(thumbnailUrl(bar.staticUrl), bar.staticUrl)} alt="" loading="lazy" />,
         worn: member.equippedRankingBarId === bar.id, blocked: bar.enabled ? undefined : '暫停使用', steps: [wearBar(bar.id)],
       })),
     ],

@@ -93,7 +93,7 @@ describe('頭像框管理', () => {
     const config = await request(app).get('/api/dojo/config').expect(200);
     expect(config.body.avatarFrames.find((frame: { id: string }) => frame.id === 'captain')).toMatchObject({ enabled: false, staticUrl: second.body.staticUrl });
     const restored = await admin.delete(asset).expect(200);
-    expect(restored.body).toMatchObject({ enabled: false, custom: false, staticUrl: '/title-effects/captain/frame.png', animatedUrl: '/title-effects/captain/frame.gif' });
+    expect(restored.body).toMatchObject({ enabled: false, custom: false, staticUrl: '/title-effects/captain/frame.png', animatedUrl: '/title-effects/captain/frame.webp' });
     await expect(readFile(path.join(env.uploadDir, path.basename(second.body.staticUrl)))).rejects.toThrow();
     const enabled = await admin.patch(`${base}/captain`).send({ enabled: true }).expect(200);
     expect(enabled.body.enabled).toBe(true);

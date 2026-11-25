@@ -55,6 +55,7 @@ import {
   takeMatch,
 } from '../services/matches.js';
 import { createNotifications, sendPush } from '../services/notify.js';
+import { setEventCover } from '../services/uploadImages.js';
 import { assignSquad, createSquad, deleteSquad, renameSquad, staffRebuySquad } from '../services/squads.js';
 
 mkdirSync(env.uploadDir, { recursive: true });
@@ -401,12 +402,11 @@ staffRouter.post(
     const id = idParam(req);
     const file = req.file;
     if (!file) throw badRequest('請選擇圖片');
-    const event = await getEventRow(id).catch(async (err) => {
+    await getEventRow(id).catch(async (err) => {
       await unlink(file.path).catch(() => {});
       throw err;
     });
-    await db.update(events).set({ coverPath: file.filename }).where(eq(events.id, id));
-    if (event.coverPath) await unlink(path.join(env.uploadDir, event.coverPath)).catch(() => {});
+    await setEventCover(id, file);
     res.json(await getStaffEventDetail(id));
   }),
 );
@@ -416,9 +416,8 @@ staffRouter.delete(
   handle(async (req, res) => {
     requireStaff(req, 'staff');
     const id = idParam(req);
-    const event = await getEventRow(id);
-    await db.update(events).set({ coverPath: null }).where(eq(events.id, id));
-    if (event.coverPath) await unlink(path.join(env.uploadDir, event.coverPath)).catch(() => {});
+    await getEventRow(id);
+    await setEventCover(id, null);
     res.json(await getStaffEventDetail(id));
   }),
 );

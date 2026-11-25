@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AvatarFrame, type AvatarFrameAppearance } from './AvatarFrame';
 import { resolveAvatarFrame, useAvatarFrames } from './avatarFrameConfig';
+import { thumbnailUrl } from '../lib/thumbnail';
 import styles from './Avatar.module.css';
 
 /** 沒有圖或圖載入失敗時，改用名字第一個字 */
@@ -23,7 +24,7 @@ export function Avatar({ src, name, size = 40, titleFrameId, frame, customFrameI
     <img
       className={styles.avatar}
       style={style}
-      src={src}
+      src={thumbnailUrl(src)}
       alt=""
       width={size}
       height={size}
