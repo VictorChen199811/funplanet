@@ -498,6 +498,25 @@ describe('比賽當天', () => {
     const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
     expect(detail.body.entries.find((e: { finalRank: number }) => e.finalRank === 1).points).toBe(17);
     expect(detail.body.entries.find((e: { finalRank: number }) => e.finalRank === 2).points).toBe(8);
+
+    // 賽事結束後：只有管理員能刪判分紀錄，只扣回比分、勝負與積分不變；刪掉後勝負會改變就擋下
+    const m1Done = (await admin.get(`/api/staff/matches/${m1.id}`).expect(200)).body;
+    expect(m1Done.canDeleteAfterFinish).toBe(true);
+    expect((await ref.get(`/api/staff/matches/${m1.id}`).expect(200)).body.canDeleteAfterFinish).toBe(false);
+    expect(m1Done.scores.map((s: { points: number }) => s.points)).toEqual([3, 2]);
+    await ref.delete(`/api/staff/matches/${m1.id}/scores/${m1Done.scores[1].id}`).expect(403);
+    const trimmed = await admin.delete(`/api/staff/matches/${m1.id}/scores/${m1Done.scores[1].id}`).expect(200);
+    expect(trimmed.body.scores).toHaveLength(1);
+    expect(trimmed.body.score1).toBe(3);
+    expect(trimmed.body.winnerEntryId).toBe(m1.player1.entryId);
+    expect(trimmed.body.status).toBe('done');
+    const flip = await admin.delete(`/api/staff/matches/${m1.id}/scores/${m1Done.scores[0].id}`);
+    expect(flip.status).toBe(409);
+    expect(flip.body.error).toContain('勝負會改變');
+    expect((await admin.get(`/api/staff/matches/${m1.id}`).expect(200)).body.scores).toHaveLength(1);
+    const unchanged = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    expect(unchanged.body.state).toBe('finished');
+    expect(unchanged.body.entries.find((e: { finalRank: number }) => e.finalRank === 1).points).toBe(17);
     await admin.patch(`/api/staff/events/${eventId}`).send({ pointsRule: { bands: [{ maxParticipants: null, table: [99] }] } }).expect(400);
   });
 });
