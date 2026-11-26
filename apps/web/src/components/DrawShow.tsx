@@ -1,5 +1,5 @@
 import { DRAW_ANIMATION_WINDOW_MS, type EventDraw, type EventDraws, type EventState } from '@funplanet/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './DrawShow.module.css';
@@ -29,31 +29,23 @@ function markSeen(id: number) {
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** 第一位轉久一點，之後每位轉短一些，抽很多位時才不會等太久 */
-const FIRST_SPIN_MS = 5200;
-const NEXT_SPIN_MS = 3400;
-/** 每位停下後停留多久再轉下一位 */
+/** 第一位跑久一點，之後每位短一些，抽很多位時才不會等太久 */
+const FIRST_RUN_MS = 4800;
+const NEXT_RUN_MS = 3400;
+/** 每位停下後停留多久再抽下一位 */
 const PAUSE_MS = 1400;
-/** 超過這麼多格就不在轉盤上寫名字，只看指針下方的名字 */
-const MAX_LABELS = 48;
 
-const SIZE = 400;
-const C = SIZE / 2;
-const R = 188;
+/** 名單排成接近正方形：欄數取平方根 */
+const columnsFor = (n: number) => Math.max(2, Math.ceil(Math.sqrt(n)));
 
-/** 轉盤格子的配色：金、深藍交錯 */
-const SLICE_FILLS = ['#c29a2e', '#1f2a47', '#8c6a16', '#2b3760'];
-const SLICE_TEXT = ['#12182a', '#ffffff', '#ffffff', '#ffffff'];
+/** 欄數越多字越小，名字才放得下 */
+const cellFontFor = (cols: number) => (cols <= 3 ? '1.25rem' : cols <= 5 ? '1.0625rem' : cols <= 7 ? '0.9375rem' : '0.8125rem');
 
-const point = (deg: number, r: number) => {
-  const rad = (deg * Math.PI) / 180;
-  return `${(C + r * Math.sin(rad)).toFixed(2)} ${(C - r * Math.cos(rad)).toFixed(2)}`;
-};
+const mod = (x: number, m: number) => ((x % m) + m) % m;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
-const short = (name: string) => ([...name].length > 6 ? `${[...name].slice(0, 5).join('')}…` : name);
-
-/** 得獎者對應到轉盤上的哪一格：同名的人依序對應，不重複 */
-function winnerSlices(draw: EventDraw): number[] {
+/** 得獎者對應到名單上的哪一格：同名的人依序對應，不重複 */
+function winnerCells(draw: EventDraw): number[] {
   const used = new Set<number>();
   return draw.winners.map((w) => {
     const i = draw.pool.findIndex((name, j) => name === w.name && !used.has(j));
@@ -63,147 +55,76 @@ function winnerSlices(draw: EventDraw): number[] {
   });
 }
 
-/** 轉盤：依序為每位得獎者轉一次，指針停在得獎者那一格 */
-function Wheel({
-  pool,
-  rotation,
-  duration,
-  won,
-  onStop,
-  onTick,
-}: {
-  pool: string[];
-  rotation: number;
-  duration: number;
-  won: Set<number>;
-  onStop: () => void;
-  onTick: (index: number) => void;
-}) {
-  const ref = useRef<SVGGElement>(null);
-  const n = pool.length;
-  const step = 360 / n;
-  const labels = n <= MAX_LABELS;
-  const fontSize = Math.min(R * 0.1, ((2 * Math.PI * R * 0.7) / n) * 0.55);
-
-  // 轉動中隨時讀出指針指到哪一格，顯示在轉盤下方
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      const el = ref.current;
-      if (el) {
-        const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-        const deg = (Math.atan2(m.b, m.a) * 180) / Math.PI;
-        const atPointer = (((-deg % 360) + 360) % 360) / step;
-        onTick(Math.floor(atPointer) % n);
-      }
-      frame = requestAnimationFrame(read);
-    };
-    frame = requestAnimationFrame(read);
-    return () => cancelAnimationFrame(frame);
-  }, [n, step, onTick]);
-
-  return (
-    <div className={styles.wheelWrap}>
-      <svg className={styles.wheel} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
-        <circle cx={C} cy={C} r={R + 8} fill="#12182a" stroke="#c29a2e" strokeWidth="4" />
-        <g
-          ref={ref}
-          className={styles.wheelSpin}
-          style={{ transform: `rotate(${rotation}deg)`, transitionDuration: `${duration}ms` }}
-          onTransitionEnd={(ev) => {
-            if (ev.target === ev.currentTarget) onStop();
-          }}
-        >
-          {pool.map((name, i) => {
-            const a0 = i * step;
-            const a1 = (i + 1) * step;
-            // 首尾相鄰的兩格不要同色
-            const color = n % SLICE_FILLS.length === 1 && i === n - 1 ? 1 : i % SLICE_FILLS.length;
-            return (
-              <g key={i} opacity={won.has(i) ? 0.35 : 1}>
-                <path
-                  d={`M ${C} ${C} L ${point(a0, R)} A ${R} ${R} 0 ${step > 180 ? 1 : 0} 1 ${point(a1, R)} Z`}
-                  fill={SLICE_FILLS[color]}
-                  stroke="#12182a"
-                  strokeWidth={n > 60 ? 0.5 : 1.5}
-                />
-                {labels && (
-                  <text
-                    transform={`rotate(${a0 + step / 2 - 90} ${C} ${C})`}
-                    x={C + R - 14}
-                    y={C}
-                    textAnchor="end"
-                    dominantBaseline="central"
-                    fontSize={fontSize}
-                    fontWeight={700}
-                    fill={SLICE_TEXT[color]}
-                  >
-                    {short(name)}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </g>
-        <circle cx={C} cy={C} r={30} fill="#12182a" stroke="#c29a2e" strokeWidth="4" />
-        <path d={`M ${C} ${C - 16} L ${C + 5} ${C - 5} L ${C + 16} ${C} L ${C + 5} ${C + 5} L ${C} ${C + 16} L ${C - 5} ${C + 5} L ${C - 16} ${C} L ${C - 5} ${C - 5} Z`} fill="#c29a2e" />
-      </svg>
-      <span className={styles.pointer} aria-hidden="true" />
-    </div>
-  );
-}
-
-/** 全螢幕抽獎動畫：轉盤依序轉出每位得獎者，全部轉完後揭曉名單 */
+/** 全螢幕抽獎動畫：亮光在 n×n 名單上跑 1～3 輪後停在得獎者，依序抽出每一位，最後揭曉名單 */
 function DrawOverlay({ draw, onClose }: { draw: EventDraw; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const targets = useMemo(() => winnerSlices(draw), [draw]);
+  const targets = useMemo(() => winnerCells(draw), [draw]);
   const animate = !reducedMotion() && draw.pool.length >= 2;
-  /** 已轉出幾位 */
+  /** 已抽出幾位 */
   const [revealed, setRevealed] = useState(animate ? 0 : draw.winners.length);
-  const [spinning, setSpinning] = useState(false);
-  const [rotation, setRotation] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [pointing, setPointing] = useState<number | null>(null);
-  /** 全部轉完並停留一下後，才換成得獎名單 */
+  const [running, setRunning] = useState(false);
+  /** 亮光目前停在哪一格 */
+  const [lit, setLit] = useState<number | null>(null);
+  /** 全部抽完並停留一下後，才換成得獎名單 */
   const [done, setDone] = useState(!animate);
-  const allSpun = revealed >= draw.winners.length;
+  const allDrawn = revealed >= draw.winners.length;
+  const n = draw.pool.length;
+  const cols = columnsFor(n);
 
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
-  // 開始轉下一位：至少多轉幾圈，停在目標格子裡的隨機位置（不貼著格線）
+  // 抽下一位：亮光只在還沒中獎的格子間跑，先跑 1～3 整輪，再停到得獎者那格，越跑越慢
   useEffect(() => {
-    if (done || spinning) return;
-    if (allSpun) {
+    if (done) return;
+    if (allDrawn) {
       const handle = window.setTimeout(() => setDone(true), PAUSE_MS);
       return () => window.clearTimeout(handle);
     }
-    const delay = revealed === 0 ? 400 : PAUSE_MS;
-    const handle = window.setTimeout(() => {
-      const step = 360 / draw.pool.length;
-      const jitter = step * (0.2 + Math.random() * 0.6);
-      const target = targets[revealed]! * step + jitter;
-      setRotation((current) => {
-        const turns = Math.ceil(current / 360) + (revealed === 0 ? 6 : 4);
-        return turns * 360 - target;
-      });
-      setDuration(revealed === 0 ? FIRST_SPIN_MS : NEXT_SPIN_MS);
-      setSpinning(true);
-    }, delay);
-    return () => window.clearTimeout(handle);
-  }, [done, allSpun, spinning, revealed, targets, draw.pool.length]);
+    let frame = 0;
+    const handle = window.setTimeout(
+      () => {
+        const wonSoFar = new Set(targets.slice(0, revealed));
+        const active = draw.pool.map((_, i) => i).filter((i) => !wonSoFar.has(i));
+        const m = active.length;
+        const target = targets[revealed]!;
+        // 從目前亮著的位置接著跑（那格可能剛中獎、已不在 active 裡）
+        const from = lit === null ? -1 : active.findIndex((i) => i > lit) - 1;
+        const start = lit === null ? -1 : from === -2 ? m - 1 : from;
+        const laps = 1 + Math.floor(Math.random() * 3);
+        const steps = laps * m + mod(active.indexOf(target) - start, m || 1);
+        const duration = revealed === 0 ? FIRST_RUN_MS : NEXT_RUN_MS;
+        const began = performance.now();
+        setRunning(true);
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - began) / duration);
+          const pos = Math.max(1, Math.round(steps * easeOut(t)));
+          setLit(active[mod(start + pos, m)]!);
+          if (t < 1) {
+            frame = requestAnimationFrame(tick);
+          } else {
+            setLit(target);
+            setRunning(false);
+            setRevealed((r) => r + 1);
+          }
+        };
+        frame = requestAnimationFrame(tick);
+      },
+      revealed === 0 ? 500 : PAUSE_MS,
+    );
+    return () => {
+      window.clearTimeout(handle);
+      cancelAnimationFrame(frame);
+    };
+    // 只在抽下一位時重新開始；lit、running 在跑動中會變，不能放進依賴，否則會把正在跑的動畫取消
+  }, [done, allDrawn, revealed, targets, draw.pool]);
 
-  const stop = useCallback(() => {
-    setSpinning(false);
-    setRevealed((r) => r + 1);
-  }, []);
-
-  // 已中獎的格子變暗；剛停下的那格先保持亮著
-  const won = useMemo(() => new Set(targets.slice(0, spinning ? revealed : Math.max(0, revealed - 1))), [targets, revealed, spinning]);
+  // 已中獎的格子低亮度；剛停下的那格先保持亮著
+  const won = useMemo(() => new Set(targets.slice(0, running ? revealed : Math.max(0, revealed - 1))), [targets, revealed, running]);
   const current = draw.winners[revealed - 1];
-  const onTick = useCallback((i: number) => setPointing(i), []);
+  const landed = !running && current !== undefined;
 
   return (
     <dialog ref={ref} className={styles.overlay} aria-labelledby="draw-show-title" onClose={onClose}>
@@ -212,8 +133,8 @@ function DrawOverlay({ draw, onClose }: { draw: EventDraw; onClose: () => void }
           {done ? '恭喜中獎' : '抽獎中'}
         </p>
         <p className={styles.meta}>
-          {draw.pool.length} 位參賽者中抽出 {draw.winners.length} 位
-          {!done && draw.winners.length > 1 && `．第 ${spinning || revealed === 0 ? revealed + 1 : revealed} 位`}
+          {n} 位參賽者中抽出 {draw.winners.length} 位
+          {!done && draw.winners.length > 1 && `．第 ${running || revealed === 0 ? revealed + 1 : revealed} 位`}
         </p>
         {done ? (
           <ul className={styles.winners} aria-live="assertive">
@@ -226,9 +147,26 @@ function DrawOverlay({ draw, onClose }: { draw: EventDraw; onClose: () => void }
           </ul>
         ) : (
           <>
-            <Wheel pool={draw.pool} rotation={rotation} duration={duration} won={won} onStop={stop} onTick={onTick} />
-            <p className={`${styles.pointing} ${!spinning && current ? styles.pointingWon : ''}`} aria-hidden="true">
-              {!spinning && current ? current.name : pointing !== null ? draw.pool[pointing] : ' '}
+            <ol
+              className={styles.board}
+              style={{ ['--cols' as string]: cols, ['--cell-fs' as string]: cellFontFor(cols) }}
+              aria-hidden="true"
+            >
+              {draw.pool.map((name, i) => (
+                <li
+                  key={i}
+                  className={[
+                    styles.cell,
+                    won.has(i) ? styles.cellWon : '',
+                    lit === i ? (landed ? styles.cellHit : styles.cellLit) : '',
+                  ].join(' ')}
+                >
+                  {name}
+                </li>
+              ))}
+            </ol>
+            <p className={`${styles.pointing} ${landed ? styles.pointingWon : ''}`} aria-hidden="true">
+              {landed ? current.name : lit !== null ? draw.pool[lit] : ' '}
             </p>
             {revealed > 0 && (
               <ol className={styles.revealed} aria-live="polite">
@@ -246,14 +184,13 @@ function DrawOverlay({ draw, onClose }: { draw: EventDraw; onClose: () => void }
             ))}
           </span>
         )}
-        {!done && (
-          <button type="button" className={`btn btn-outline ${styles.skip}`} onClick={() => setDone(true)}>
-            略過
-          </button>
-        )}
-        {done && (
+        {done ? (
           <button type="button" className={`btn ${styles.close}`} onClick={() => ref.current?.close()}>
             關閉
+          </button>
+        ) : (
+          <button type="button" className={`btn btn-outline ${styles.skip}`} onClick={() => setDone(true)}>
+            略過
           </button>
         )}
       </div>
