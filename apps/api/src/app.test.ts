@@ -338,6 +338,46 @@ describe('比賽當天', () => {
     return { eventId, admin, board: board.body };
   }
 
+  it('抽獎：從參賽人員抽出、存檔給前台播放動畫，已中獎不再抽，可清除', async () => {
+    const { eventId, admin } = await runningEvent();
+    const ref = await staff('ref1');
+    const first = await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 3, excludeWon: true }).expect(201);
+    expect(first.body).toHaveLength(1);
+    expect(first.body[0].winners).toHaveLength(3);
+    expect(first.body[0].poolSize).toBe(4);
+    const second = await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 3, excludeWon: true }).expect(201);
+    // 只剩一人沒中，抽 3 位也只會抽出那一位
+    expect(second.body[0].winners).toHaveLength(1);
+    const all = new Set([...first.body[0].winners, ...second.body[0].winners].map((w: { userId: number }) => w.userId));
+    expect(all.size).toBe(4);
+    const none = await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 1, excludeWon: true });
+    expect(none.status).toBe(400);
+    await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 2, excludeWon: false }).expect(201);
+    await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 0 }).expect(400);
+
+    const pub = await request(app).get(`/api/dojo/events/${eventId}/draws`).expect(200);
+    expect(pub.body.draws).toHaveLength(3);
+    expect(pub.body.draws[0].pool).toHaveLength(4);
+    expect(pub.body.draws[0].winners[0]).not.toHaveProperty('memberNo');
+    expect(pub.body.draws[0].winners[0]).not.toHaveProperty('userId');
+    expect(typeof pub.body.now).toBe('string');
+
+    await request(app).post(`/api/staff/events/${eventId}/draws`).send({ count: 1 }).expect(401);
+    // 清除只有管理員可以
+    await ref.delete(`/api/staff/events/${eventId}/draws`).expect(403);
+    const cleared = await admin.delete(`/api/staff/events/${eventId}/draws`).expect(200);
+    expect(cleared.body).toHaveLength(0);
+    expect((await request(app).get(`/api/dojo/events/${eventId}/draws`).expect(200)).body.draws).toHaveLength(0);
+  });
+
+  it('還沒開放報名的賽事不能抽獎', async () => {
+    const eventId = await openEvent(4);
+    const admin = await staff('admin');
+    await admin.post(`/api/staff/events/${eventId}/state`).send({ state: 'draft' });
+    const res = await admin.post(`/api/staff/events/${eventId}/draws`).send({ count: 1 });
+    expect(res.status).toBe(400);
+  });
+
   it('偽造的報到碼會被拒絕', async () => {
     const eventId = await openEvent(4);
     const admin = await staff('admin');
@@ -403,6 +443,19 @@ describe('比賽當天', () => {
 
     await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
     await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'xtreme' }).expect(201);
+    await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'burst' }).expect(201);
+    const judged = await ref.post(`/api/staff/matches/${m1.id}/complete`).expect(200);
+
+    // 已完賽刪除單筆判分：退回判分中、由刪除的人接手，其他裁判不能刪
+    const lastScore = judged.body.scores.at(-1).id;
+    const other = await staff('ref2');
+    await other.delete(`/api/staff/matches/${m1.id}/scores/${lastScore}`).expect(403);
+    const removed = await ref.delete(`/api/staff/matches/${m1.id}/scores/${lastScore}`).expect(200);
+    expect(removed.body.winnerEntryId).toBeNull();
+    expect(removed.body.status).toBe('live');
+    expect(removed.body.scores).toHaveLength(1);
+    expect(removed.body.score1).toBe(judged.body.score1 - judged.body.scores.at(-1).points);
+    await other.delete(`/api/staff/matches/${m1.id}/scores/${removed.body.scores[0].id}`).expect(409);
     await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'burst' }).expect(201);
     await ref.post(`/api/staff/matches/${m1.id}/complete`).expect(200);
 

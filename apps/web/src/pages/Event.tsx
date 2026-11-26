@@ -13,6 +13,7 @@ import { post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDay, formatFee, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { DrawShow } from '../components/DrawShow';
 import { NotFoundPage } from './NotFound';
 import { Rung } from './Rankings';
 import rankStyles from './Rankings.module.css';
@@ -503,6 +504,8 @@ export function EventPage() {
       )}
 
       {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
+
+      <DrawShow eventId={e.id} state={e.state} />
 
       <div className={styles.entry}>
         <EntryPanel event={e} onChange={event.setData} />

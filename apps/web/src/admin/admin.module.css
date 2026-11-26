@@ -926,3 +926,50 @@
     text-align: center;
   }
 }
+
+/* ---------- 賽事抽獎 ---------- */
+
+.drawRolling {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--ink);
+  padding: var(--space-3) 0;
+}
+
+.drawRounds {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.drawRounds > li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--line);
+}
+
+.drawRounds > li.drawLatest {
+  border-left-color: var(--gold);
+  background: var(--gold-wash);
+}
+
+.drawLatest .drawNames {
+  font-size: var(--fs-lg);
+}
+
+.drawNames {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* 勾選框和左右 44px 高的欄位、按鈕垂直置中 */
+.drawCheck {
+  min-height: 44px;
+  align-items: center;
+}

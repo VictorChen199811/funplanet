@@ -107,6 +107,7 @@ export function MatchScore() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [offerFinish, setOfferFinish] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [scorers, setScorers] = useState<Record<number, number | null>>({});
   const navigate = useNavigate();
   const act = useAction(async (fn: () => Promise<MatchDetail>) => {
@@ -140,6 +141,8 @@ export function MatchScore() {
   const p2 = m.player2;
   const winOnly = WIN_ONLY_GAMES.includes(m.game);
   const started = m.lockedByStaffId !== null || m.score1 + m.score2 > 0;
+  /** 單筆刪除判分紀錄：判分中由接手的裁判或管理員；已完賽沿用修正比分的權限 */
+  const canDeleteScore = done ? m.canCorrect : mine || me.role === 'admin';
   const canCancel = done ? m.canCorrect : started && (mine || me.role === 'admin' || !m.lockedByName);
 
   if (!p1 || !p2) {
@@ -304,6 +307,7 @@ export function MatchScore() {
 
       {!winOnly && <section className="section">
         <h2 className="section-title">判分紀錄</h2>
+        {canDeleteScore && done && m.scores.length > 0 && <p className="field-hint">這場已完賽，刪除任一筆紀錄後會退回判分中，由你接手重新確認勝負。</p>}
         {m.scores.length === 0 ? (
           <p className="muted">還沒有得分。</p>
         ) : (
@@ -316,11 +320,26 @@ export function MatchScore() {
                   {s.memberEntryId !== null && <> {memberNames.get(s.memberEntryId)}</>} {FINISH_LABELS[s.finish]} <span className="num">+{s.points}</span>
                 </span>
                 <span className="muted">{s.refereeName}</span>
-                {mine && !done && (
-                  <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => del<MatchDetail>(`${base}/scores/${s.id}`))}>
-                    撤銷
-                  </button>
-                )}
+                {canDeleteScore &&
+                  (confirmDelete === s.id ? (
+                    <span className={styles.logConfirm}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-small"
+                        disabled={act.pending}
+                        onClick={() => act.run(() => del<MatchDetail>(`${base}/scores/${s.id}`)).then(() => setConfirmDelete(null))}
+                      >
+                        確定刪除
+                      </button>
+                      <button type="button" className="btn-link" onClick={() => setConfirmDelete(null)}>
+                        保留
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn-link" disabled={act.pending} onClick={() => setConfirmDelete(s.id)}>
+                      刪除
+                    </button>
+                  ))}
               </li>
             ))}
           </ol>

@@ -2,6 +2,7 @@ import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATU
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AdminBoard } from './AdminBoard';
+import { EventDraw } from './EventDraw';
 import { Squads } from './Squads';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { api, del, post } from '../lib/api';
@@ -564,10 +565,43 @@ export function ManageEvent() {
     e.state === 'finished' && a.finalRank && b.finalRank ? a.finalRank - b.finalRank : order[a.status] - order[b.status] || a.position - b.position,
   );
 
+  const cancelledToggle = (
+    <label className="check">
+      <input type="checkbox" checked={showCancelled} onChange={(ev) => setShowCancelled(ev.target.checked)} />
+      顯示已取消與未到
+    </label>
+  );
+  const entryTable =
+    sorted.length === 0 ? (
+      <p className="muted">還沒有人報名。</p>
+    ) : (
+      <div className="table-scroll table-stack">
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">選手</th>
+              <th scope="col">狀態</th>
+              <th scope="col">報到</th>
+              {e.state === 'finished' && <th scope="col">名次</th>}
+              {e.state === 'finished' && <th scope="col">積分</th>}
+              <th scope="col">
+                <span className="visually-hidden">操作</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((entry) => (
+              <EntryRow key={entry.id} entry={entry} e={e} onChange={res.setData} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+
   return (
     <div className="page-wide">
       <p className="muted">
-        <Link to="/admin">今日賽事</Link>
+        <Link to="/admin">賽事</Link>
       </p>
       <h1 className="page-title">{e.name}</h1>
       <p className="cluster">
@@ -614,40 +648,26 @@ export function ManageEvent() {
             </section>
           )}
 
-          <section className="section">
-            <div className="cluster">
-              <h2 className="section-title">報名名單</h2>
-              <label className="check">
-                <input type="checkbox" checked={showCancelled} onChange={(ev) => setShowCancelled(ev.target.checked)} />
-                顯示已取消與未到
-              </label>
-            </div>
-            {sorted.length === 0 ? (
-              <p className="muted">還沒有人報名。</p>
-            ) : (
-              <div className="table-scroll table-stack">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th scope="col">選手</th>
-                      <th scope="col">狀態</th>
-                      <th scope="col">報到</th>
-                      {e.state === 'finished' && <th scope="col">名次</th>}
-                      {e.state === 'finished' && <th scope="col">積分</th>}
-                      <th scope="col">
-                        <span className="visually-hidden">操作</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sorted.map((entry) => (
-                      <EntryRow key={entry.id} entry={entry} e={e} onChange={res.setData} />
-                    ))}
-                  </tbody>
-                </table>
+          {e.state === 'finished' ? (
+            // 賽事結束後名單和賽程結果一樣預設收折
+            <details className="section">
+              <summary className="section-title">報名名單</summary>
+              <div className="stack">
+                {cancelledToggle}
+                {entryTable}
               </div>
-            )}
-          </section>
+            </details>
+          ) : (
+            <section className="section">
+              <div className="cluster">
+                <h2 className="section-title">報名名單</h2>
+                {cancelledToggle}
+              </div>
+              {entryTable}
+            </section>
+          )}
+
+          {can('referee') && ['registration', 'check_in', 'running', 'finished'].includes(e.state) && <EventDraw e={e} />}
         </div>
         {(staff || e.photos.length > 0) && (
           <aside className={styles.manageAside}>

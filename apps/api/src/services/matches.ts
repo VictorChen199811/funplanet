@@ -597,13 +597,30 @@ export async function addScore(matchId: number, staff: StaffUser, entryId: numbe
   });
 }
 
+/**
+ * 刪除單筆判分紀錄。判分中由接手的裁判或管理員刪除；
+ * 已完賽沿用修正比分的權限，刪除後這場退回判分中、由刪除的人接手重新確認勝負。
+ */
 export async function deleteScore(matchId: number, scoreId: number, staff: StaffUser) {
   await db.transaction(async (tx) => {
-    const { m } = await lockForScoring(tx, matchId);
-    requireLockHolder(m, staff);
-    if (m.winnerEntryId !== null) throw badRequest('這場已完賽，請先修正比分');
+    const { event, m } = await lockForScoring(tx, matchId);
+    const done = m.winnerEntryId !== null;
+    if (done) {
+      if (!(await correctionContext(tx, event, m, staff))) {
+        throw forbidden('這場已無法自行修正：後續場次已開打，或該輪已全部完賽，請洽管理員');
+      }
+    } else if (m.lockedByStaffId !== staff.id && staff.role !== 'admin') {
+      throw conflict('請先接手這場再判分');
+    }
     const removed = await tx.delete(scores).where(and(eq(scores.id, scoreId), eq(scores.matchId, matchId))).returning();
     if (removed.length === 0) throw notFound('找不到這筆判分');
+    if (done) {
+      await tx
+        .update(matches)
+        .set({ winnerEntryId: null, status: 'live', lockedByStaffId: staff.id, lockedAt: new Date(), completedAt: null, updatedAt: new Date() })
+        .where(eq(matches.id, matchId));
+      if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+    }
     await retally(tx, m);
   });
 }
