@@ -1,4 +1,4 @@
-import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type LateEntryStatus, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type LateEntryStatus, type ReplacementStatus, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AdminBoard } from './AdminBoard';
@@ -266,7 +266,7 @@ function AddPlayer({ e, onChange, late = false }: { e: StaffEventDetail; onChang
 
 function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: StaffEventDetail) => void }) {
   const running = e.state === 'running';
-  const board = useResource<EventBoard & { canFinish: boolean; lateEntry: LateEntryStatus | null }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
+  const board = useResource<EventBoard & { canFinish: boolean; lateEntry: LateEntryStatus | null; replacement: ReplacementStatus | null }>(`/staff/events/${e.id}/board`, { pollMs: running ? 3000 : undefined });
   const finish = useAction(() => post<StaffEventDetail>(`/staff/events/${e.id}/finish`));
   const boardView = board.data ? (
     <AdminBoard
@@ -347,8 +347,148 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
           }}
         />
       )}
+      {running && board.data?.replacement && (
+        <ReplacePlayer
+          e={e}
+          status={board.data.replacement}
+          onChange={(d) => {
+            onFinished(d);
+            board.reload();
+          }}
+        />
+      )}
       {boardView}
     </section>
+  );
+}
+
+/** 已排好的賽程上，把還沒開打的選手換成另一位選手 */
+function ReplacePlayer({ e, status, onChange }: { e: StaffEventDetail; status: ReplacementStatus; onChange: (d: StaffEventDetail) => void }) {
+  const { can } = useStaff();
+  const [open, setOpen] = useState(false);
+  const [outgoing, setOutgoing] = useState<number | null>(null);
+  const [done, setDone] = useState('');
+  const [q, setQ] = useState('');
+  const [query, setQuery] = useState('');
+  const hits = useResource<PlayerHit[]>(open && query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
+  const replace = useAction((userId: number) => post<StaffEventDetail>(`/staff/events/${e.id}/replace-entry`, { outgoingEntryId: outgoing, userId }));
+  if (!can('referee')) return null;
+  const out = status.outgoing.find((p) => p.entryId === outgoing) ?? null;
+  const candidateIds = new Set(status.candidates.map((c) => c.userId));
+  const run = async (userId: number, name: string) => {
+    if (!out) return;
+    const d = await replace.run(userId);
+    if (d) {
+      setDone(`已由 ${name} 換下 ${out.name}，${out.name} 記為未到。`);
+      setOpen(false);
+      setOutgoing(null);
+      setQ('');
+      setQuery('');
+      onChange(d);
+    }
+  };
+  const swapButton = (userId: number, name: string) => (
+    <button type="button" className="btn-link" disabled={!out || replace.pending} onClick={() => run(userId, name)}>
+      {out ? `換上，取代 ${out.name}` : '換上'}
+    </button>
+  );
+
+  return (
+    <div className="stack" style={{ marginBottom: 'var(--space-5)' }}>
+      <div className="cluster">
+        <h3 className="section-title">替換選手</h3>
+        {!open && status.outgoing.length > 0 && (
+          <button type="button" className="btn btn-outline btn-small" onClick={() => { setOpen(true); setDone(''); }}>
+            替換一位選手
+          </button>
+        )}
+        {open && (
+          <button type="button" className="btn-link" onClick={() => setOpen(false)}>
+            收起
+          </button>
+        )}
+      </div>
+      {done && (
+        <p className="notice" role="status">
+          {done}
+        </p>
+      )}
+      <p className="field-hint">
+        {status.outgoing.length > 0
+          ? '把還沒開打的選手換成另一位選手，換上的人接手他所有的場次，換下的人記為未到。已開打過的選手不能換。'
+          : '目前沒有可以替換的選手：賽程中的選手都已經開打過。'}
+      </p>
+      {open && (
+        <div className="stack">
+          <label className="field">
+            <span className="field-label">換下的選手</span>
+            <select className="input" value={outgoing ?? ''} onChange={(ev) => setOutgoing(ev.target.value ? Number(ev.target.value) : null)}>
+              <option value="">請選擇</option>
+              {status.outgoing.map((p) => (
+                <option key={p.entryId} value={p.entryId}>
+                  {p.name}
+                  {p.teamName ? `（${p.teamName}）` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="stack">
+            <span className="field-label">換上的選手</span>
+            {status.candidates.length === 0 ? (
+              <p className="muted">報名名單裡沒有不在賽程中的選手，可以在下面搜尋其他選手。</p>
+            ) : (
+              <ul>
+                {status.candidates.map((c) => (
+                  <li key={c.userId} className="cluster">
+                    <span>
+                      <strong>{c.name}</strong> <span className="muted num">{c.memberNo}</span>
+                      {c.teamName && <span className="muted">　{c.teamName}</span>}
+                      <span className="muted">　{ENTRY_STATUS_LABELS[c.status]}</span>
+                    </span>
+                    {swapButton(c.userId, c.name)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <form
+            className={styles.toolbar}
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              setQuery(q.trim());
+            }}
+          >
+            <label className="field">
+              <span className="field-label">搜尋其他選手</span>
+              <input className="input" value={q} placeholder="名稱、選手編號或 Email" onChange={(ev) => setQ(ev.target.value)} />
+            </label>
+            <button type="submit" className="btn btn-outline" disabled={!q.trim()}>
+              搜尋
+            </button>
+          </form>
+          {hits.loading && <Loading />}
+          {hits.error && <ErrorNote message={hits.error} />}
+          {hits.data && hits.data.length === 0 && <p className="muted">找不到符合的選手。選手需要先登入網站一次才會有帳號。</p>}
+          {hits.data && hits.data.length > 0 && (
+            <ul>
+              {hits.data
+                .filter((p) => !candidateIds.has(p.id))
+                .map((p) => (
+                  <li key={p.id} className="cluster">
+                    <span>
+                      <strong>{p.displayName}</strong> <span className="muted num">{p.memberNo}</span>
+                      {p.teamName && <span className="muted">　{p.teamName}</span>}
+                    </span>
+                    {swapButton(p.id, p.displayName)}
+                  </li>
+                ))}
+            </ul>
+          )}
+          {!out && <p className="field-hint">先選擇換下的選手。</p>}
+          {replace.error && <ErrorNote message={replace.error} />}
+        </div>
+      )}
+    </div>
   );
 }
 

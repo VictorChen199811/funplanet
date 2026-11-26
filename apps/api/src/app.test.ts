@@ -721,6 +721,85 @@ describe('名次與決賽圈', () => {
     await admin.post(`/api/staff/events/${swiss}/late-entry`).send({ userId: dId }).expect(400);
   });
 
+  it('替換選手：還沒開打的選手可換成報名但不在賽程的人，接手所有場次，換下的人記為未到', async () => {
+    const eventId = await openEvent(8, 3);
+    const admin = await staff('admin');
+    const agents = new Map<string, Awaited<ReturnType<typeof member>>>();
+    for (const name of ['A', 'B', 'C', 'D', 'E']) {
+      const agent = await member(name);
+      agents.set(name, agent);
+      await agent.post(`/api/members/events/${eventId}/entries`).expect(201);
+    }
+    const idOf = async (name: string) => (await agents.get(name)!.get('/api/members/me').expect(200)).body.id as number;
+    const sub = await idOf('E');
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    for (const entry of detail.body.entries as { id: number; userId: number }[]) {
+      if (entry.userId !== sub) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    }
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    // 4 人兩場首輪：先打完一場，那兩位就不能再換
+    let board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(board.replacement.outgoing).toHaveLength(4);
+    expect(board.replacement.candidates).toEqual([expect.objectContaining({ userId: sub, name: 'E', status: 'no_show' })]);
+    const [played, other] = (board.matches as MatchView[]).filter((m) => m.round === 1 && m.status === 'ready');
+    await admin.post(`/api/staff/matches/${played!.id}/take`).expect(200);
+    await admin.post(`/api/staff/matches/${played!.id}/scores`).send({ entryId: played!.player1!.entryId, finish: 'xtreme' }).expect(201);
+    await admin.post(`/api/staff/matches/${played!.id}/complete`).expect(200);
+    board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect((board.replacement.outgoing as { entryId: number }[]).map((x) => x.entryId).sort()).toEqual([other!.player1!.entryId, other!.player2!.entryId].sort());
+    const blocked = await admin.post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: played!.player2!.entryId, userId: sub }).expect(400);
+    expect(blocked.body.error).toContain('已有場次開打');
+
+    // E 換下 other 的一號位：沿用 E 的報名，原選手記為未到
+    const outgoing = other!.player1!;
+    const replaced = await admin.post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: outgoing.entryId, userId: sub }).expect(200);
+    const rows = replaced.body.entries as { id: number; userId: number; status: string; checkedInAt: string | null }[];
+    expect(rows.filter((x) => x.userId === sub)).toEqual([expect.objectContaining({ status: 'confirmed' })]);
+    expect(rows.find((x) => x.userId === sub)!.checkedInAt).not.toBeNull();
+    expect(rows.find((x) => x.id === outgoing.entryId)!.status).toBe('no_show');
+    board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const swapped = (board.matches as MatchView[]).find((m) => m.id === other!.id)!;
+    expect(swapped.player1!.name).toBe('E');
+    expect(swapped.player2!.entryId).toBe(other!.player2!.entryId);
+    expect(board.replacement.candidates).toEqual([expect.objectContaining({ name: outgoing.name, status: 'no_show' })]);
+    const [audit] = await db.select().from(auditLogs).where(eq(auditLogs.action, 'event.replace-entry'));
+    expect(audit!.payload).toMatchObject({ outgoingName: outgoing.name, playerName: 'E', reusedEntry: true });
+
+    // 沒報名的人也能換上，新增一筆已報到的報名；已在賽程中的人不能重複上
+    const f = await member('F');
+    const fId = (await f.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: other!.player2!.entryId, userId: sub }).expect(400);
+    await admin.post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: other!.player2!.entryId, userId: fId }).expect(200);
+
+    await playAll(eventId, admin);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const final = await ranks(eventId);
+    expect([...final.values()].filter((r) => r !== null)).toHaveLength(4);
+    const notes = await agents.get('E')!.get('/api/members/notifications').expect(200);
+    expect(notes.body.some((n: { title: string }) => n.title === '已替補進賽程')).toBe(true);
+  });
+
+  it('替換選手：循環賽換上的人接手每一輪的場次；團體賽不提供', async () => {
+    const eventId = await openEvent(8, 3, { format: 'round_robin' });
+    const admin = await staff('admin');
+    for (const name of ['A', 'B', 'C']) await (await member(name)).post(`/api/members/events/${eventId}/entries`).expect(201);
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    for (const entry of detail.body.entries as { id: number }[]) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+    const target = (detail.body.entries as { id: number; name: string }[]).find((x) => x.name === 'A')!.id;
+    const d = await member('D');
+    const dId = (await d.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: target, userId: dId }).expect(200);
+    const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const names = (board.matches as MatchView[]).flatMap((m) => [m.player1?.name, m.player2?.name]);
+    expect(names).not.toContain('A');
+    expect(names.filter((n) => n === 'D')).toHaveLength(2);
+
+    const team = await openEvent(8, 3, { format: 'team' });
+    await admin.post(`/api/staff/events/${team}/replace-entry`).send({ outgoingEntryId: target, userId: dId }).expect(400);
+  });
+
   it('參賽積分：每位參賽者不論名次都加，買幾次命就加幾次，名次範圍外的選手也計入排行榜', async () => {
     const [season] = await db
       .insert(seasons)

@@ -38,6 +38,8 @@ import { dashboard } from '../services/dashboard.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addLateEntry,
+  replaceEntry,
+  replacementStatus,
   addScore,
   canFinish,
   cancelMatch,
@@ -523,7 +525,7 @@ staffRouter.get(
   handle(async (req, res) => {
     requireStaff(req);
     const id = idParam(req);
-    res.json({ ...(await getBoard(id)), canFinish: await canFinish(id), lateEntry: await lateEntryStatus(id) });
+    res.json({ ...(await getBoard(id)), canFinish: await canFinish(id), lateEntry: await lateEntryStatus(id), replacement: await replacementStatus(id) });
   }),
 );
 
@@ -578,6 +580,18 @@ staffRouter.post(
     const body = parse(z.object({ userId: z.number().int().positive() }), req.body);
     await addLateEntry(id, body.userId, staff);
     res.status(201).json(await getStaffEventDetail(id));
+  }),
+);
+
+/** 已排好的賽程上，把還沒開打的選手換成另一位選手 */
+staffRouter.post(
+  '/events/:id/replace-entry',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'referee');
+    const id = idParam(req);
+    const body = parse(z.object({ outgoingEntryId: z.number().int().positive(), userId: z.number().int().positive() }), req.body);
+    await replaceEntry(id, body.outgoingEntryId, body.userId, staff);
+    res.json(await getStaffEventDetail(id));
   }),
 );
 

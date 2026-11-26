@@ -1209,6 +1209,14 @@ export interface LateEntryStatus {
   opponent: string | null;
 }
 
+/** 已排好的賽程上替換選手：哪些人還能被換下、哪些報名了但不在賽程裡的人可以換上 */
+export interface ReplacementStatus {
+  /** 在賽程中、所有場次都還沒開打的選手 */
+  outgoing: { entryId: number; name: string; teamName: string | null }[];
+  /** 這場有報名、目前不在賽程中的選手（未到、候補） */
+  candidates: { userId: number; name: string; memberNo: string; teamName: string | null; status: EntryStatus }[];
+}
+
 export interface CheckInResult {
   entryId: number;
   name: string;
@@ -1513,6 +1521,7 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'event.late-entry': '現場補報',
+  'event.replace-entry': '替換賽程選手',
   'event.draw': '賽事抽獎',
   'event.draw.clear': '清除抽獎結果',
   'member.view-as.start': '開始檢視會員角度',

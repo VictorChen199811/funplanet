@@ -43,11 +43,12 @@ import {
   type MatchStage,
   type MatchStatus,
   type MatchView,
+  type ReplacementStatus,
   type StandingRow,
 } from '@funplanet/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { entries, events, matches, scores, staffAccounts, users } from '../db/schema.js';
+import { entries, events, heatLanes, heats, matches, scores, staffAccounts, teams, users } from '../db/schema.js';
 import type { StaffUser } from '../auth/session.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { entriesByIds, eventSeats, lockEvent, toEntryState } from './events.js';
@@ -912,6 +913,161 @@ export async function addLateEntry(eventId: number, userId: number, staff: Staff
       { userId, title: '已補進賽程', body: `你已補進「${event.name}」的賽程，第一輪對手是 ${vs}。`, eventId },
     ];
     if (opponent) items.push({ userId: opponent.userId, title: '第一輪有對手了', body: `「${event.name}」有選手現場補報，你的第一輪輪空改為對上 ${user.displayName}。`, eventId });
+    await createNotifications(tx, items);
+    return items;
+  });
+  await sendPush(pushes);
+}
+
+/* ---------- 替換賽程中的選手 ---------- */
+
+interface ScheduleSlots {
+  matchIds: number[];
+  heatIds: number[];
+  /** 其中有場次或組別已經開打（接手判分、有得分或已完賽） */
+  started: boolean;
+}
+
+type LoadedHeats = Awaited<ReturnType<typeof loadHeats>>;
+
+/** 每位在賽程中的選手出現在哪些場次／組；輪空場不算開打 */
+function scheduleSlots(rows: MatchRow[], heatRows: LoadedHeats): Map<number, ScheduleSlots> {
+  const map = new Map<number, ScheduleSlots>();
+  const slot = (id: number) => {
+    let s = map.get(id);
+    if (!s) map.set(id, (s = { matchIds: [], heatIds: [], started: false }));
+    return s;
+  };
+  for (const m of rows) {
+    for (const id of new Set([m.player1EntryId, m.player2EntryId, m.winnerEntryId])) {
+      if (id === null) continue;
+      const s = slot(id);
+      s.matchIds.push(m.id);
+      if (started(m)) s.started = true;
+    }
+  }
+  for (const h of heatRows) {
+    const begun = h.lockedByStaffId !== null || h.completedAt !== null;
+    for (const lane of h.lanes) {
+      if (lane.entryId === null) continue;
+      const s = slot(lane.entryId);
+      s.heatIds.push(h.id);
+      if (begun) s.started = true;
+    }
+  }
+  return map;
+}
+
+const replaceable = (event: EventRow) => event.state === 'running' && event.format !== 'team';
+
+/** 工作台顯示：哪些選手還能換下、哪些有報名但不在賽程裡的人可以換上 */
+export async function replacementStatus(eventId: number): Promise<ReplacementStatus | null> {
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!event || !replaceable(event)) return null;
+  const [rows, heatRows] = await Promise.all([eventMatches(db, eventId), event.format === 'heats' ? loadHeats(db, eventId) : []]);
+  const slots = scheduleSlots(rows, heatRows);
+  const outIds = [...slots].filter(([, s]) => !s.started).map(([id]) => id);
+  const people = await entriesByIds(outIds);
+  const outgoing = people.map((p) => ({ entryId: p.id, name: p.name, teamName: p.teamName })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+
+  const registered = await db
+    .select({ entry: entries, name: users.displayName, memberNo: users.memberNo, teamName: teams.name })
+    .from(entries)
+    .innerJoin(users, eq(entries.userId, users.id))
+    .leftJoin(teams, eq(entries.teamId, teams.id))
+    .where(eq(entries.eventId, eventId))
+    .orderBy(asc(entries.id));
+  const seen = new Set<number>();
+  const candidates: ReplacementStatus['candidates'] = [];
+  for (const r of registered) {
+    if (r.entry.status === 'cancelled' || slots.has(r.entry.id) || seen.has(r.entry.userId)) continue;
+    seen.add(r.entry.userId);
+    candidates.push({ userId: r.entry.userId, name: r.name, memberNo: r.memberNo, teamName: r.teamName, status: r.entry.status });
+  }
+  return { outgoing, candidates };
+}
+
+/**
+ * 已排好的賽程上，把一位還沒開打的選手換成另一位選手：換上的人接手他所有的場次（含輪空），
+ * 換下的人記為未到。換上的人有報名但不在賽程裡時沿用那筆報名，否則新增一筆（買命同樣受上限限制）。
+ */
+export async function replaceEntry(eventId: number, outgoingEntryId: number, userId: number, staff: StaffUser) {
+  const pushes = await db.transaction(async (tx) => {
+    const event = await lockEvent(tx, eventId);
+    if (event.state !== 'running') throw badRequest('只有進行中的賽事可以替換選手');
+    if (event.format === 'team') throw badRequest('團體賽請在隊伍裡調整隊員');
+    const [user] = await tx.select().from(users).where(eq(users.id, userId));
+    if (!user) throw notFound('找不到這位選手');
+
+    const rows = await eventMatches(tx, eventId);
+    const heatRows = event.format === 'heats' ? await loadHeats(tx, eventId) : [];
+    const slots = scheduleSlots(rows, heatRows);
+    const slot = slots.get(outgoingEntryId);
+    if (!slot) throw badRequest('這位選手不在賽程中');
+    if (slot.started) throw badRequest('這位選手已有場次開打，無法替換');
+
+    const mine = await tx.select().from(entries).where(eq(entries.eventId, eventId));
+    const out = mine.find((r) => r.id === outgoingEntryId)!;
+    if (out.userId === userId) throw badRequest('換上的是同一位選手');
+
+    // 對手（或同組的人）是換上選手的另一條命時不能換
+    const owners = new Map(mine.map((r) => [r.id, r.userId] as const));
+    const others = [
+      ...rows.filter((m) => slot.matchIds.includes(m.id)).flatMap((m) => [m.player1EntryId, m.player2EntryId]),
+      ...heatRows.filter((h) => slot.heatIds.includes(h.id)).flatMap((h) => h.lanes.map((l) => l.entryId)),
+    ];
+    if (others.some((id) => id !== null && id !== outgoingEntryId && owners.get(id) === userId)) {
+      throw badRequest('換上去會和自己的另一條命同場，無法替換');
+    }
+
+    const now = new Date();
+    const spare = mine.filter((r) => r.userId === userId && r.status !== 'cancelled' && !slots.has(r.id)).sort((a, b) => a.life - b.life)[0];
+    let entryId: number;
+    if (spare) {
+      await tx.update(entries).set({ status: 'confirmed', checkedInAt: spare.checkedInAt ?? now, checkedInBy: spare.checkedInBy ?? staff.id }).where(eq(entries.id, spare.id));
+      entryId = spare.id;
+    } else {
+      const life = await claimLife(tx, event, mine, userId);
+      if (life === null) {
+        throw conflict(event.formatOptions.maxEntries > 1 ? `這位選手已報名 ${event.formatOptions.maxEntries} 次，達到上限` : '這位選手已經在賽程中');
+      }
+      const [created] = await tx
+        .insert(entries)
+        .values({ eventId, userId, teamId: user.teamId, life, status: 'confirmed', checkedInAt: now, checkedInBy: staff.id })
+        .returning({ id: entries.id });
+      entryId = created!.id;
+    }
+
+    const swap = (id: number | null) => (id === outgoingEntryId ? entryId : id);
+    for (const m of rows.filter((r) => slot.matchIds.includes(r.id))) {
+      await tx
+        .update(matches)
+        .set({ player1EntryId: swap(m.player1EntryId), player2EntryId: swap(m.player2EntryId), winnerEntryId: swap(m.winnerEntryId), updatedAt: now })
+        .where(eq(matches.id, m.id));
+    }
+    for (const h of heatRows.filter((r) => slot.heatIds.includes(r.id))) {
+      await tx
+        .update(heatLanes)
+        .set({ entryId })
+        .where(and(eq(heatLanes.heatId, h.id), eq(heatLanes.entryId, outgoingEntryId)));
+      const seats = h.seats.map((s) => ('entryId' in s && s.entryId === outgoingEntryId ? { entryId } : s));
+      await tx.update(heats).set({ seats, updatedAt: now }).where(eq(heats.id, h.id));
+    }
+    await tx.update(entries).set({ status: 'no_show' }).where(eq(entries.id, outgoingEntryId));
+
+    const [outName] = await entriesByIds([outgoingEntryId], tx);
+    await writeAudit(tx, {
+      staffId: staff.id,
+      action: 'event.replace-entry',
+      entityType: 'event',
+      entityId: String(eventId),
+      summary: event.name,
+      payload: { outgoingEntryId, outgoingName: outName?.name ?? null, entryId, userId, playerName: user.displayName, reusedEntry: Boolean(spare) },
+    });
+    const items: NotificationInput[] = [
+      { userId, title: '已替補進賽程', body: `你已替補進「${event.name}」的賽程，接手 ${outName?.name ?? '原選手'} 的位置。`, eventId },
+      { userId: out.userId, title: '賽程位置已替換', body: `你在「${event.name}」賽程中的位置已由 ${user.displayName} 替補。`, eventId },
+    ];
     await createNotifications(tx, items);
     return items;
   });
