@@ -1,4 +1,4 @@
-import type { EventSummary } from '@funplanet/shared';
+import type { EventDraw, EventSummary } from '@funplanet/shared';
 import type { Request } from 'express';
 import { createReadCache } from './httpCache.js';
 import type { getPublicConfig } from './services/config.js';
@@ -15,6 +15,7 @@ export function createPublicCaches() {
     config: createReadCache<'config', Awaited<ReturnType<typeof getPublicConfig>>>(1000, 1),
     eventLists: createReadCache<string, EventSummary[]>(1000, 64),
     eventDetails: createReadCache<number, EventDetailBase>(1000, 64),
+    draws: createReadCache<number, EventDraw[]>(1000, 64),
   };
   return {
     ...caches,

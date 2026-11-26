@@ -967,3 +967,9 @@
   display: grid;
   gap: var(--space-1);
 }
+
+/* 勾選框和左右 44px 高的欄位、按鈕垂直置中 */
+.drawCheck {
+  min-height: 44px;
+  align-items: center;
+}

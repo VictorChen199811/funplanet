@@ -338,6 +338,44 @@ describe('比賽當天', () => {
     return { eventId, admin, board: board.body };
   }
 
+  it('抽獎：從參賽人員抽出、存檔給前台播放動畫，已中獎不再抽，可清除', async () => {
+    const { eventId, admin } = await runningEvent();
+    const ref = await staff('ref1');
+    const first = await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 3, excludeWon: true }).expect(201);
+    expect(first.body).toHaveLength(1);
+    expect(first.body[0].winners).toHaveLength(3);
+    expect(first.body[0].poolSize).toBe(4);
+    const second = await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 3, excludeWon: true }).expect(201);
+    // 只剩一人沒中，抽 3 位也只會抽出那一位
+    expect(second.body[0].winners).toHaveLength(1);
+    const all = new Set([...first.body[0].winners, ...second.body[0].winners].map((w: { userId: number }) => w.userId));
+    expect(all.size).toBe(4);
+    const none = await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 1, excludeWon: true });
+    expect(none.status).toBe(400);
+    await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 2, excludeWon: false }).expect(201);
+    await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 0 }).expect(400);
+
+    const pub = await request(app).get(`/api/dojo/events/${eventId}/draws`).expect(200);
+    expect(pub.body.draws).toHaveLength(3);
+    expect(pub.body.draws[0].pool).toHaveLength(4);
+    expect(pub.body.draws[0].winners[0]).not.toHaveProperty('memberNo');
+    expect(pub.body.draws[0].winners[0]).not.toHaveProperty('userId');
+    expect(typeof pub.body.now).toBe('string');
+
+    await request(app).post(`/api/staff/events/${eventId}/draws`).send({ count: 1 }).expect(401);
+    const cleared = await admin.delete(`/api/staff/events/${eventId}/draws`).expect(200);
+    expect(cleared.body).toHaveLength(0);
+    expect((await request(app).get(`/api/dojo/events/${eventId}/draws`).expect(200)).body.draws).toHaveLength(0);
+  });
+
+  it('還沒開放報名的賽事不能抽獎', async () => {
+    const eventId = await openEvent(4);
+    const admin = await staff('admin');
+    await admin.post(`/api/staff/events/${eventId}/state`).send({ state: 'draft' });
+    const res = await admin.post(`/api/staff/events/${eventId}/draws`).send({ count: 1 });
+    expect(res.status).toBe(400);
+  });
+
   it('偽造的報到碼會被拒絕', async () => {
     const eventId = await openEvent(4);
     const admin = await staff('admin');

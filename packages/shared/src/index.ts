@@ -1173,6 +1173,33 @@ export interface StaffEventDetail extends EventDetail {
   entries: StaffEventEntry[];
 }
 
+/** 前台看到的一次抽獎結果 */
+export interface EventDraw {
+  id: number;
+  createdAt: string;
+  winners: { name: string; teamName: string | null }[];
+  /** 抽獎當下可抽的人名，動畫輪播用 */
+  pool: string[];
+}
+
+export interface EventDraws {
+  draws: EventDraw[];
+  /** 伺服器時間，前台用來判斷抽獎是不是剛發生 */
+  now: string;
+}
+
+/** 前台在抽獎後這段時間內進來或輪詢到，才播放抽獎動畫 */
+export const DRAW_ANIMATION_WINDOW_MS = 60_000;
+
+/** 後台看到的抽獎紀錄 */
+export interface StaffEventDraw {
+  id: number;
+  createdAt: string;
+  winners: { userId: number; name: string; memberNo: string; teamName: string | null }[];
+  poolSize: number;
+  staffName: string | null;
+}
+
 /** 單淘汰開賽後能不能現場補報；只在進行中的單淘汰賽事提供 */
 export interface LateEntryStatus {
   available: boolean;
@@ -1486,6 +1513,8 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'event.late-entry': '現場補報',
+  'event.draw': '賽事抽獎',
+  'event.draw.clear': '清除抽獎結果',
   'member.view-as.start': '開始檢視會員角度',
   'member.view-as.end': '結束檢視會員角度',
   'staff.view-as.start': '開始以其他身分檢視後台',

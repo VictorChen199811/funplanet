@@ -245,6 +245,23 @@ export const eventPhotos = pgTable(
   (t) => [index('event_photos_event_idx').on(t.eventId, t.id)],
 );
 
+/** 賽事抽獎：每按一次抽獎一列，名單存當下的快照，選手改名也不影響 */
+export const eventDraws = pgTable(
+  'event_draws',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    winners: jsonb('winners').$type<{ userId: number; name: string; memberNo: string; teamName: string | null }[]>().notNull(),
+    /** 抽獎當下可抽的人名，前台動畫輪播用 */
+    pool: jsonb('pool').$type<string[]>().notNull(),
+    staffId: integer('staff_id').references(() => staffAccounts.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('event_draws_event_idx').on(t.eventId, t.id)],
+);
+
 /** 團體賽的隊伍；現場組隊，只屬於這場賽事。開賽時記下代表這隊進籤表的報名 */
 export const eventSquads = pgTable(
   'event_squads',

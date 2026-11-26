@@ -56,6 +56,7 @@ import {
 } from '../services/matches.js';
 import { createNotifications, sendPush } from '../services/notify.js';
 import { setEventCover } from '../services/uploadImages.js';
+import { clearDraws, createDraw, listStaffDraws, MAX_DRAW_COUNT } from '../services/draws.js';
 import { assignSquad, createSquad, deleteSquad, renameSquad, staffRebuySquad } from '../services/squads.js';
 
 mkdirSync(env.uploadDir, { recursive: true });
@@ -523,6 +524,37 @@ staffRouter.get(
     requireStaff(req);
     const id = idParam(req);
     res.json({ ...(await getBoard(id)), canFinish: await canFinish(id), lateEntry: await lateEntryStatus(id) });
+  }),
+);
+
+/* ---------- 賽事抽獎 ---------- */
+
+staffRouter.get(
+  '/events/:id/draws',
+  handle(async (req, res) => {
+    requireStaff(req);
+    res.json(await listStaffDraws(idParam(req)));
+  }),
+);
+
+staffRouter.post(
+  '/events/:id/draws',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    const body = parse(z.object({ count: z.number().int().min(1).max(MAX_DRAW_COUNT), excludeWon: z.boolean().default(true) }), req.body);
+    await createDraw(id, staff, body.count, body.excludeWon);
+    res.status(201).json(await listStaffDraws(id));
+  }),
+);
+
+staffRouter.delete(
+  '/events/:id/draws',
+  handle(async (req, res) => {
+    const staff = requireStaff(req);
+    const id = idParam(req);
+    await clearDraws(id, staff);
+    res.json(await listStaffDraws(id));
   }),
 );
 

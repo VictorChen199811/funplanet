@@ -19,6 +19,8 @@ import { createPublicCaches } from './publicCache.js';
 import { uploadsRouter, webStatic } from './staticFiles.js';
 import { getBoard } from './services/matches.js';
 import { getPublicConfig } from './services/config.js';
+import { listPublicDraws } from './services/draws.js';
+import type { EventDraws } from '@funplanet/shared';
 import { handle, idParam } from './http.js';
 
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url));
@@ -60,6 +62,13 @@ export function createApp() {
     res.set('cache-control', 'no-cache');
     const id = idParam(req);
     res.json(await caches.boards.get(id, () => getBoard(id)));
+  }));
+  // 抽獎結果同樣對所有觀眾都一樣；前台賽事頁輪詢它來播放抽獎動畫
+  app.get('/api/dojo/events/:id/draws', handle(async (req, res) => {
+    res.set('cache-control', 'no-store');
+    const id = idParam(req);
+    const draws = await caches.draws.get(id, () => listPublicDraws(id));
+    res.json({ draws, now: new Date().toISOString() } satisfies EventDraws);
   }));
   app.get('/api/dojo/config', handle(async (_req, res) => {
     // config 每次要 6 個查詢、會佔滿整個連線池；內容對所有人都一樣
