@@ -1246,6 +1246,8 @@ export interface MatchDetail extends MatchView {
   lockedByName: string | null;
   scores: ScoreRecord[];
   canCorrect: boolean;
+  /** 賽事已結束時，管理員仍可刪除判分紀錄（勝負不能因此改變） */
+  canDeleteAfterFinish: boolean;
 }
 
 /* ---------- 任務與點數商城（點數與賽季積分分開計算） ---------- */
@@ -1524,6 +1526,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'event.replace-entry': '替換賽程選手',
   'event.draw': '賽事抽獎',
   'event.draw.clear': '清除抽獎結果',
+  'event.finished-score.delete': '賽事結束後刪除判分紀錄',
   'member.view-as.start': '開始檢視會員角度',
   'member.view-as.end': '結束檢視會員角度',
   'staff.view-as.start': '開始以其他身分檢視後台',

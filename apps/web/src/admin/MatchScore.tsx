@@ -141,8 +141,8 @@ export function MatchScore() {
   const p2 = m.player2;
   const winOnly = WIN_ONLY_GAMES.includes(m.game);
   const started = m.lockedByStaffId !== null || m.score1 + m.score2 > 0;
-  /** 單筆刪除判分紀錄：判分中由接手的裁判或管理員；已完賽沿用修正比分的權限 */
-  const canDeleteScore = done ? m.canCorrect : mine || me.role === 'admin';
+  /** 單筆刪除判分紀錄：判分中由接手的裁判或管理員；已完賽沿用修正比分的權限；賽事結束後只有管理員 */
+  const canDeleteScore = m.canDeleteAfterFinish || (done ? m.canCorrect : mine || me.role === 'admin');
   const canCancel = done ? m.canCorrect : started && (mine || me.role === 'admin' || !m.lockedByName);
 
   if (!p1 || !p2) {
@@ -279,7 +279,7 @@ export function MatchScore() {
             </button>
           ))}
       </div>
-      {done && !m.canCorrect && <p className="field-hint">後續場次已開打或這一輪已全部完賽，需要修正或取消判分請找管理員。</p>}
+      {done && !m.canCorrect && !m.canDeleteAfterFinish && <p className="field-hint">後續場次已開打或這一輪已全部完賽，需要修正或取消判分請找管理員。</p>}
       {act.error && <ErrorNote message={act.error} />}
 
       <FormDialog open={offerFinish} title="所有場次都已完賽" onClose={() => !finish.pending && setOfferFinish(false)}>
@@ -307,7 +307,11 @@ export function MatchScore() {
 
       {!winOnly && <section className="section">
         <h2 className="section-title">判分紀錄</h2>
-        {canDeleteScore && done && m.scores.length > 0 && <p className="field-hint">這場已完賽，刪除任一筆紀錄後會退回判分中，由你接手重新確認勝負。</p>}
+        {m.canDeleteAfterFinish && m.scores.length > 0 ? (
+          <p className="field-hint">賽事已結束：刪除只會拿掉這筆紀錄並扣回比分，勝負、名次與積分都不變。刪掉後勝負會改變的紀錄不能刪。</p>
+        ) : (
+          canDeleteScore && done && m.scores.length > 0 && <p className="field-hint">這場已完賽，刪除任一筆紀錄後會退回判分中，由你接手重新確認勝負。</p>
+        )}
         {m.scores.length === 0 ? (
           <p className="muted">還沒有得分。</p>
         ) : (

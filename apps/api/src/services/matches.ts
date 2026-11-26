@@ -490,6 +490,7 @@ export async function getMatchDetail(matchId: number, staff: StaffUser): Promise
     })),
     game: event!.game,
     canCorrect: event!.state === 'running' ? await correctionContext(db, event!, m, staff) : false,
+    canDeleteAfterFinish: event!.state === 'finished' && staff.role === 'admin',
   };
 }
 
@@ -599,11 +600,42 @@ export async function addScore(matchId: number, staff: StaffUser, entryId: numbe
 }
 
 /**
+ * 賽事結束後，管理員刪除單筆判分紀錄：只刪紀錄並扣回比分，勝負、名次、積分與已發放的獎勵都不動。
+ * 刪掉後若勝負會改變（勝方不再領先或沒達到目標分）就擋下，避免比分和結算結果對不起來。
+ */
+async function deleteFinishedScore(tx: Tx, event: EventRow, matchId: number, scoreId: number, staff: StaffUser) {
+  if (staff.role !== 'admin') throw forbidden('賽事已結束，只有管理員可以刪除判分紀錄');
+  const [m] = await tx.select().from(matches).where(eq(matches.id, matchId)).for('update');
+  if (!m) throw notFound('找不到這個場次');
+  const removed = await tx.delete(scores).where(and(eq(scores.id, scoreId), eq(scores.matchId, matchId))).returning();
+  if (removed.length === 0) throw notFound('找不到這筆判分');
+  const rows = await tx.select().from(scores).where(eq(scores.matchId, matchId));
+  const { score1, score2 } = tallyScores(rows, m.player1EntryId, m.player2EntryId);
+  if (m.winnerEntryId !== null && decidedWinner(score1, score2, event.formatOptions.pointsToWin, m.player1EntryId, m.player2EntryId) !== m.winnerEntryId) {
+    throw conflict(`刪除後比分會變成 ${score1}:${score2}，勝負會改變，賽事結束後不能刪除這筆`);
+  }
+  await tx.update(matches).set({ score1, score2, updatedAt: new Date() }).where(eq(matches.id, matchId));
+  await writeAudit(tx, {
+    staffId: staff.id,
+    action: 'event.finished-score.delete',
+    entityType: 'match',
+    entityId: String(matchId),
+    summary: `${event.name}：第 ${m.round} 輪，比分 ${m.score1}:${m.score2} → ${score1}:${score2}`,
+    payload: { eventId: event.id, scoreId, entryId: removed[0]!.entryId, finish: removed[0]!.finish, points: removed[0]!.points },
+  });
+}
+
+/**
  * 刪除單筆判分紀錄。判分中由接手的裁判或管理員刪除；
  * 已完賽沿用修正比分的權限，刪除後這場退回判分中、由刪除的人接手重新確認勝負。
+ * 賽事結束後只有管理員可以刪，且勝負不能改變（見 deleteFinishedScore）。
  */
 export async function deleteScore(matchId: number, scoreId: number, staff: StaffUser) {
   await db.transaction(async (tx) => {
+    const [peek] = await tx.select({ eventId: matches.eventId }).from(matches).where(eq(matches.id, matchId));
+    if (!peek) throw notFound('找不到這個場次');
+    const locked = await lockEvent(tx, peek.eventId);
+    if (locked.state === 'finished') return deleteFinishedScore(tx, locked, matchId, scoreId, staff);
     const { event, m } = await lockForScoring(tx, matchId);
     const done = m.winnerEntryId !== null;
     if (done) {
