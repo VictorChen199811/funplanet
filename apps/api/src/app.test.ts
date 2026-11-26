@@ -363,6 +363,8 @@ describe('比賽當天', () => {
     expect(typeof pub.body.now).toBe('string');
 
     await request(app).post(`/api/staff/events/${eventId}/draws`).send({ count: 1 }).expect(401);
+    // 清除只有管理員可以
+    await ref.delete(`/api/staff/events/${eventId}/draws`).expect(403);
     const cleared = await admin.delete(`/api/staff/events/${eventId}/draws`).expect(200);
     expect(cleared.body).toHaveLength(0);
     expect((await request(app).get(`/api/dojo/events/${eventId}/draws`).expect(200)).body.draws).toHaveLength(0);

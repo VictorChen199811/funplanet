@@ -551,7 +551,8 @@ staffRouter.post(
 staffRouter.delete(
   '/events/:id/draws',
   handle(async (req, res) => {
-    const staff = requireStaff(req);
+    // 清除會刪掉整場的抽獎結果，只有管理員可以
+    const staff = requireStaff(req, 'admin');
     const id = idParam(req);
     await clearDraws(id, staff);
     res.json(await listStaffDraws(id));

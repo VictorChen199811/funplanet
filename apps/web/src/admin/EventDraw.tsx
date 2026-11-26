@@ -5,6 +5,7 @@ import { del, post } from '../lib/api';
 import { formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './admin.module.css';
+import { useStaff } from './staff';
 
 const MAX_DRAW_COUNT = 50;
 const ROLL_MS = 1600;
@@ -23,6 +24,7 @@ function candidatesOf(e: StaffEventDetail) {
 
 /** 對本次參賽人員抽獎：由伺服器抽出並存檔，前台賽事頁會同步播放抽獎動畫 */
 export function EventDraw({ e }: { e: StaffEventDetail }) {
+  const { can } = useStaff();
   const pool = candidatesOf(e);
   const draws = useResource<StaffEventDraw[]>(`/staff/events/${e.id}/draws`);
   const [count, setCount] = useState(1);
@@ -122,7 +124,7 @@ export function EventDraw({ e }: { e: StaffEventDetail }) {
             </ol>
           )}
         </div>
-        {history.length > 0 && rolling === null && (
+        {can('admin') && history.length > 0 && rolling === null && (
           <div className="cluster">
             {confirmClear ? (
               <>
