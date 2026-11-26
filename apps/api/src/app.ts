@@ -10,7 +10,7 @@ import { env } from './env.js';
 import { errorHandler } from './http.js';
 import { membersRouter } from './routes/members.js';
 import { publicRouter } from './routes/public.js';
-import { staffRouter } from './routes/staff.js';
+import { staffRouter, staffViewGuard } from './routes/staff.js';
 import { staffAvatarFramesRouter } from './routes/staffAvatarFrames.js';
 import { staffCustomTitlesRouter } from './routes/staffCustomTitles.js';
 import { staffRankingBarsRouter } from './routes/staffRankingBars.js';
@@ -69,7 +69,7 @@ export function createApp() {
   app.use('/api', sameOrigin, loadSessions);
   app.use('/api/dojo', publicRouter);
   app.use('/api/members', membersRouter);
-  app.use('/api/staff', staffRouter, staffRewardsRouter, staffAvatarFramesRouter, staffCustomTitlesRouter, staffRankingBarsRouter);
+  app.use('/api/staff', staffViewGuard, staffRouter, staffRewardsRouter, staffAvatarFramesRouter, staffCustomTitlesRouter, staffRankingBarsRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: '找不到此 API' });
   });

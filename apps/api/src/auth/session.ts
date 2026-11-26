@@ -11,6 +11,8 @@ export const MEMBER_COOKIE = 'fp_member';
 export const STAFF_COOKIE = 'fp_staff';
 /** 站長以會員角度檢視前台；和會員登入分開，不會覆蓋站長自己的會員登入 */
 export const VIEW_COOKIE = 'fp_view';
+/** 站長以其他工作人員身分唯讀檢視後台；和站長自己的後台登入分開 */
+export const STAFF_VIEW_COOKIE = 'fp_staff_view';
 
 const MEMBER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const STAFF_TTL_MS = 14 * 60 * 60 * 1000;
@@ -32,6 +34,10 @@ declare global {
       viewAs?: { sessionId: string; staff: StaffUser; user: MemberUser; expiresAt: Date };
       /** 帶著檢視 cookie，但檢視已經失效 */
       viewEnded?: boolean;
+      /** 有效的後台身分檢視；此時 staff 是被檢視的帳號，owner 是站長本人，只能讀取 */
+      staffView?: { sessionId: string; owner: StaffUser; target: StaffUser; expiresAt: Date };
+      /** 帶著後台身分檢視 cookie，但檢視已經失效 */
+      staffViewEnded?: boolean;
     }
   }
 }
@@ -85,6 +91,25 @@ export async function endViews(staffId: number) {
   await db.delete(sessions).where(and(eq(sessions.staffId, staffId), eq(sessions.kind, 'view')));
 }
 
+export function clearStaffViewCookie(res: Response) {
+  res.clearCookie(STAFF_VIEW_COOKIE, { path: '/' });
+}
+
+/** 開始以其他工作人員身分檢視後台；同一位站長一次只有一個，30 分鐘後失效 */
+export async function startStaffView(res: Response, ownerId: number, targetId: number): Promise<Date> {
+  const token = randomToken();
+  const expiresAt = new Date(Date.now() + VIEW_TTL_MS);
+  await endStaffViews(ownerId);
+  await db.insert(sessions).values({ id: sha256(token), kind: 'staff_view', staffId: ownerId, viewStaffId: targetId, expiresAt });
+  // cookie 留得比檢視久：失效後的寫入才認得出來自檢視中的頁面，不會以站長本人的身分送出
+  res.cookie(STAFF_VIEW_COOKIE, token, cookieOptions(STAFF_TTL_MS));
+  return expiresAt;
+}
+
+export async function endStaffViews(ownerId: number) {
+  await db.delete(sessions).where(and(eq(sessions.staffId, ownerId), eq(sessions.kind, 'staff_view')));
+}
+
 export async function endStaffSessions(staffId: number) {
   await db.delete(sessions).where(eq(sessions.staffId, staffId));
 }
@@ -123,6 +148,9 @@ export async function loadSessions(req: Request, _res: Response, next: NextFunct
     }
     const viewToken = req.cookies?.[VIEW_COOKIE];
     if (typeof viewToken === 'string') await loadView(req, sha256(viewToken));
+    // 會員角度檢視以站長本人判斷，所以後台身分檢視放在最後才換掉 req.staff
+    const staffViewToken = req.cookies?.[STAFF_VIEW_COOKIE];
+    if (typeof staffViewToken === 'string') await loadStaffView(req, sha256(staffViewToken));
     next();
   } catch (err) {
     next(err);
@@ -149,6 +177,36 @@ async function loadView(req: Request, sessionId: string) {
   req.member = row.user;
   req.memberSessionId = undefined;
 }
+
+/** 後台身分檢視必須搭配同一個瀏覽器裡、同一位站長仍有效的後台登入；被檢視的帳號停用或刪除就結束 */
+async function loadStaffView(req: Request, sessionId: string) {
+  const owner = req.staff;
+  const [row] =
+    owner && isOwner(owner)
+      ? await db
+          .select({ target: staffAccounts, expiresAt: sessions.expiresAt })
+          .from(sessions)
+          .innerJoin(staffAccounts, eq(sessions.viewStaffId, staffAccounts.id))
+          .where(
+            and(
+              eq(sessions.id, sessionId),
+              eq(sessions.kind, 'staff_view'),
+              eq(sessions.staffId, owner.id),
+              gt(sessions.expiresAt, new Date()),
+              isNull(staffAccounts.deletedAt),
+            ),
+          )
+      : [];
+  if (!owner || !row || !canBeViewed(row.target)) {
+    req.staffViewEnded = true;
+    return;
+  }
+  req.staffView = { sessionId, owner, target: row.target, expiresAt: row.expiresAt };
+  req.staff = row.target;
+}
+
+/** 可以被站長檢視的帳號：啟用中、已設定密碼，而且不是站長本人 */
+export const canBeViewed = (target: StaffUser) => target.active && !target.mustChangePassword && !isOwnerAccount(target) && target.deletedAt === null;
 
 /** 家長仍在管理這位小孩時回傳小孩的資料 */
 export async function managedChild(guardianUserId: number, childUserId: number): Promise<MemberUser | null> {
@@ -189,7 +247,7 @@ export function requireStaff(req: Request, minimum: StaffRole = 'referee'): Staf
 
 const isOwner = (staff: StaffUser) => isOwnerAccount(staff) && staff.active && !staff.mustChangePassword;
 
-/** 只有站長帳號（admin）；其他管理員也不行 */
+/** 只有站長帳號（admin）；其他管理員也不行。檢視其他身分時以被檢視的帳號判斷，所以也不行 */
 export function requireOwner(req: Request): StaffUser {
   const staff = requireStaff(req, 'admin');
   if (!isOwner(staff)) throw forbidden('只有站長帳號可以使用這個功能');

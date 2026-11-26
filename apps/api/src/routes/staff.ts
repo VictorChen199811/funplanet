@@ -8,7 +8,7 @@ import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
-import { clearViewCookie, endSession, endStaffSessions, endViews, requireOwner, requireStaff, startSession, startView, type StaffUser } from '../auth/session.js';
+import { canBeViewed, clearStaffViewCookie, clearViewCookie, endSession, endStaffSessions, endStaffViews, endViews, requireOwner, requireStaff, startSession, startStaffView, startView, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
@@ -78,12 +78,37 @@ const upload = multer({
 
 export const staffRouter = Router();
 
-const toStaffMe = (s: StaffUser): StaffMe => ({
+/** 以其他身分檢視時仍可以結束檢視、登出或重新登入，其餘寫入都擋下 */
+const STAFF_VIEW_ALLOWED = /^\/(staff-view\/end|auth\/logout|auth\/login)\/?$/i;
+
+/**
+ * 站長以其他工作人員身分檢視後台時一律唯讀：只放行讀取，其餘方法在進到任何後台路由（含上傳）之前就擋下，
+ * 之後新增的路由也自動受保護。掛在所有後台路由的最前面。
+ */
+export const staffViewGuard = Router();
+staffViewGuard.use((req, res, next) => {
+  const reading = req.method === 'GET' || req.method === 'HEAD';
+  if (reading || STAFF_VIEW_ALLOWED.test(req.path)) {
+    if (req.staffView) res.set('cache-control', 'private, no-store');
+    next();
+    return;
+  }
+  if (req.staffView) throw forbidden(`目前是以「${req.staffView.target.displayName}」的身分唯讀檢視後台，不能變更任何資料`);
+  if (req.staffViewEnded) {
+    // 檢視中的頁面還開著：第一次寫入先擋下，避免以站長本人的身分誤送出
+    clearStaffViewCookie(res);
+    throw forbidden('以其他身分檢視後台已結束，請重新整理頁面');
+  }
+  next();
+});
+
+const toStaffMe = (s: StaffUser, req?: Request): StaffMe => ({
   id: s.id,
   username: s.username,
   displayName: s.displayName,
   role: s.role,
   mustChangePassword: s.mustChangePassword,
+  ...(req?.staffView ? { viewAs: { ownerName: req.staffView.owner.displayName, expiresAt: req.staffView.expiresAt.toISOString() } } : {}),
 });
 
 const TAIPEI_OFFSET = '+08:00';
@@ -125,6 +150,7 @@ staffRouter.post(
       throw unauthorized('帳號或密碼錯誤');
     }
     loginFailures.delete(key);
+    clearStaffViewCookie(res);
     await startSession(res, 'staff', account.id);
     res.json(toStaffMe(account));
   }),
@@ -133,8 +159,13 @@ staffRouter.post(
 staffRouter.post(
   '/auth/logout',
   handle(async (req, res) => {
-    if (req.staff) await endViews(req.staff.id);
+    const self = req.staffView?.owner ?? req.staff;
+    if (self) {
+      await endViews(self.id);
+      await endStaffViews(self.id);
+    }
     clearViewCookie(res);
+    clearStaffViewCookie(res);
     await endSession(req, res, 'staff');
     res.json({ ok: true });
   }),
@@ -144,7 +175,7 @@ staffRouter.get(
   '/me',
   handle(async (req, res) => {
     if (!req.staff) throw unauthorized('請先登入工作人員帳號');
-    res.json(toStaffMe(req.staff));
+    res.json(toStaffMe(req.staff, req));
   }),
 );
 
@@ -1233,6 +1264,50 @@ staffRouter.delete(
       .where(eq(staffAccounts.id, id));
     await endStaffSessions(id);
     res.status(204).end();
+  }),
+);
+
+/* ---------- 以其他工作人員身分檢視後台（站長） ---------- */
+
+staffRouter.post(
+  '/accounts/:id/view-as',
+  handle(async (req, res) => {
+    const owner = requireOwner(req);
+    const id = idParam(req);
+    const [target] = await db.select().from(staffAccounts).where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)));
+    if (!target) throw notFound('找不到這個帳號');
+    if (target.id === owner.id || isOwnerAccount(target)) throw badRequest('不能檢視自己的帳號');
+    if (!canBeViewed(target)) throw badRequest('只能檢視啟用中、已設定密碼的帳號');
+    // 先留下紀錄再開始檢視，紀錄寫不進去就不能檢視
+    await writeAudit(db, {
+      staffId: owner.id,
+      action: 'staff.view-as.start',
+      entityType: 'staff',
+      entityId: String(id),
+      summary: `${target.displayName}（${target.username}）`,
+    });
+    const expiresAt = await startStaffView(res, owner.id, id);
+    res.status(201).json({ expiresAt: expiresAt.toISOString() });
+  }),
+);
+
+/** 後台登入已失效時也要能清掉檢視，所以不要求登入 */
+staffRouter.post(
+  '/staff-view/end',
+  handle(async (req, res) => {
+    clearStaffViewCookie(res);
+    if (req.staffView) {
+      const { owner, target } = req.staffView;
+      await endStaffViews(owner.id);
+      await writeAudit(db, {
+        staffId: owner.id,
+        action: 'staff.view-as.end',
+        entityType: 'staff',
+        entityId: String(target.id),
+        summary: `${target.displayName}（${target.username}）`,
+      });
+    }
+    res.json({ ok: true });
   }),
 );
 

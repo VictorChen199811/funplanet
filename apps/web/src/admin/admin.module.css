@@ -29,6 +29,12 @@
   min-height: 100dvh;
 }
 
+.viewBanner {
+  position: static;
+  flex-basis: 100%;
+  border-radius: var(--radius);
+}
+
 .bar {
   position: sticky;
   top: 0;

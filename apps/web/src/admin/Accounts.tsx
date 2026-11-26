@@ -1,4 +1,4 @@
-import { isOwnerAccount, STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from '@funplanet/shared';
+import { canViewDashboard, isOwnerAccount, STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from '@funplanet/shared';
 import { useState } from 'react';
 import { ErrorNote, Loading } from '../components/marks';
 import { del, patch, post } from '../lib/api';
@@ -47,6 +47,13 @@ export function Accounts() {
   const create = useAction(() => post<Issued>('/staff/accounts', form));
   const update = useAction((id: number, body: Partial<Account>) => patch<Account>(`/staff/accounts/${id}`, body));
   const reset = useAction((id: number) => post<Issued>(`/staff/accounts/${id}/reset-password`));
+  // 站長本人可以用其他帳號的身分唯讀檢視後台
+  const canViewAs = canViewDashboard(me) && !me.viewAs;
+  const viewAs = useAction(async (a: Account) => {
+    await post(`/staff/accounts/${a.id}/view-as`);
+    window.location.assign('/admin');
+    return true;
+  });
   const remove = useAction(async (a: Account) => {
     await del<void>(`/staff/accounts/${a.id}`);
     return a;
@@ -113,7 +120,7 @@ export function Accounts() {
         </button>
       </form>
       {create.error && <ErrorNote message={create.error} />}
-      {(update.error || reset.error || remove.error) && <ErrorNote message={(update.error ?? reset.error ?? remove.error)!} />}
+      {(update.error || reset.error || remove.error || viewAs.error) && <ErrorNote message={(update.error ?? reset.error ?? remove.error ?? viewAs.error)!} />}
 
       {nameNotice && <p className="notice" role="status">{nameNotice}</p>}
       {list.loading && !list.data && <Loading />}
@@ -277,6 +284,18 @@ export function Accounts() {
                     <td>
                       {!self && !isOwnerAccount(a) && (
                         <div className={styles.rowActions}>
+                          {canViewAs && a.active && !a.mustChangePassword && (
+                            <button
+                              type="button"
+                              className="btn-link"
+                              aria-label={`以 ${a.displayName} 的身分檢視後台`}
+                              title="唯讀檢視 30 分鐘，不能變更任何資料"
+                              disabled={viewAs.pending}
+                              onClick={() => viewAs.run(a)}
+                            >
+                              以此身分檢視
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="btn-link"
