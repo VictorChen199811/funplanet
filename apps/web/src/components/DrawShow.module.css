@@ -248,9 +248,9 @@
   color: var(--gray);
 }
 
+/* 一位得獎者一行 */
 .resultNames {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
+  display: grid;
+  gap: var(--space-1);
   font-size: var(--fs-md);
 }

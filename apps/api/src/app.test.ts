@@ -352,7 +352,7 @@ describe('比賽當天', () => {
     expect(all.size).toBe(4);
     const none = await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 1, excludeWon: true });
     expect(none.status).toBe(400);
-    await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 2, excludeWon: false }).expect(201);
+    await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 2, excludeWon: false, perEntry: true }).expect(201);
     await ref.post(`/api/staff/events/${eventId}/draws`).send({ count: 0 }).expect(400);
 
     const pub = await request(app).get(`/api/dojo/events/${eventId}/draws`).expect(200);

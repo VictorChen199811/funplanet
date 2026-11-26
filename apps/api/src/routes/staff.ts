@@ -542,8 +542,16 @@ staffRouter.post(
   handle(async (req, res) => {
     const staff = requireStaff(req);
     const id = idParam(req);
-    const body = parse(z.object({ count: z.number().int().min(1).max(MAX_DRAW_COUNT), excludeWon: z.boolean().default(true) }), req.body);
-    await createDraw(id, staff, body.count, body.excludeWon);
+    const body = parse(
+      z.object({
+        count: z.number().int().min(1).max(MAX_DRAW_COUNT),
+        excludeWon: z.boolean().default(true),
+        // 買命的人依報名筆數增加中獎機會
+        perEntry: z.boolean().default(false),
+      }),
+      req.body,
+    );
+    await createDraw(id, staff, body.count, body.excludeWon, body.perEntry);
     res.status(201).json(await listStaffDraws(id));
   }),
 );
