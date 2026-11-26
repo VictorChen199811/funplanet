@@ -315,3 +315,9 @@ button.heatLane:disabled {
   align-content: start;
   gap: var(--space-3);
 }
+
+.logConfirm {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}

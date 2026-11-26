@@ -404,6 +404,19 @@ describe('比賽當天', () => {
     await ref.post(`/api/staff/matches/${m1.id}/take`).expect(200);
     await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'xtreme' }).expect(201);
     await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'burst' }).expect(201);
+    const judged = await ref.post(`/api/staff/matches/${m1.id}/complete`).expect(200);
+
+    // 已完賽刪除單筆判分：退回判分中、由刪除的人接手，其他裁判不能刪
+    const lastScore = judged.body.scores.at(-1).id;
+    const other = await staff('ref2');
+    await other.delete(`/api/staff/matches/${m1.id}/scores/${lastScore}`).expect(403);
+    const removed = await ref.delete(`/api/staff/matches/${m1.id}/scores/${lastScore}`).expect(200);
+    expect(removed.body.winnerEntryId).toBeNull();
+    expect(removed.body.status).toBe('live');
+    expect(removed.body.scores).toHaveLength(1);
+    expect(removed.body.score1).toBe(judged.body.score1 - judged.body.scores.at(-1).points);
+    await other.delete(`/api/staff/matches/${m1.id}/scores/${removed.body.scores[0].id}`).expect(409);
+    await ref.post(`/api/staff/matches/${m1.id}/scores`).send({ entryId: m1.player1.entryId, finish: 'burst' }).expect(201);
     await ref.post(`/api/staff/matches/${m1.id}/complete`).expect(200);
 
     await ref.post(`/api/staff/matches/${m2.id}/take`).expect(200);

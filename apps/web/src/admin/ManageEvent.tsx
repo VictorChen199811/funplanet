@@ -2,6 +2,7 @@ import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATU
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AdminBoard } from './AdminBoard';
+import { EventDraw } from './EventDraw';
 import { Squads } from './Squads';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { api, del, post } from '../lib/api';
@@ -567,7 +568,7 @@ export function ManageEvent() {
   return (
     <div className="page-wide">
       <p className="muted">
-        <Link to="/admin">今日賽事</Link>
+        <Link to="/admin">賽事</Link>
       </p>
       <h1 className="page-title">{e.name}</h1>
       <p className="cluster">
@@ -648,6 +649,8 @@ export function ManageEvent() {
               </div>
             )}
           </section>
+
+          {can('referee') && ['registration', 'check_in', 'running', 'finished'].includes(e.state) && <EventDraw e={e} />}
         </div>
         {(staff || e.photos.length > 0) && (
           <aside className={styles.manageAside}>

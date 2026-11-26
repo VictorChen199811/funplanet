@@ -187,7 +187,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: '賽事',
     items: [
-      { to: '/admin', label: '今日', role: 'referee', end: true },
+      { to: '/admin', label: '賽事', role: 'referee', end: true },
       { to: '/admin/referee', label: '判分', role: 'referee' },
       { to: '/admin/dashboard', label: '儀表板', role: 'admin', owner: true },
     ],
