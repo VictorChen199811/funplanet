@@ -34,6 +34,8 @@ const FIRST_RUN_MS = 4800;
 const NEXT_RUN_MS = 3400;
 /** 每位停下後停留多久再抽下一位 */
 const PAUSE_MS = 1400;
+/** 揭曉名單後幾秒自動回到賽事頁面 */
+const CLOSE_AFTER_S = 3;
 
 /** 名單排成接近正方形：欄數取平方根 */
 const columnsFor = (n: number) => Math.max(2, Math.ceil(Math.sqrt(n)));
@@ -124,6 +126,19 @@ function DrawOverlay({ draw, onClose }: { draw: EventDraw; onClose: () => void }
   // 已中獎的格子低亮度；剛停下的那格先保持亮著
   const won = useMemo(() => new Set(targets.slice(0, running ? revealed : Math.max(0, revealed - 1))), [targets, revealed, running]);
   const current = draw.winners[revealed - 1];
+
+  // 揭曉名單後倒數，時間到自動關閉回到賽事頁面
+  const [countdown, setCountdown] = useState(CLOSE_AFTER_S);
+  useEffect(() => {
+    if (!done) return;
+    if (countdown <= 0) {
+      ref.current?.close();
+      return;
+    }
+    const handle = window.setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => window.clearTimeout(handle);
+  }, [done, countdown]);
+
   const landed = !running && current !== undefined;
 
   return (
@@ -184,14 +199,10 @@ function DrawOverlay({ draw, onClose }: { draw: EventDraw; onClose: () => void }
             ))}
           </span>
         )}
-        {done ? (
-          <button type="button" className={`btn ${styles.close}`} onClick={() => ref.current?.close()}>
-            關閉
-          </button>
-        ) : (
-          <button type="button" className={`btn btn-outline ${styles.skip}`} onClick={() => setDone(true)}>
-            略過
-          </button>
+        {done && (
+          <p className={styles.countdown} aria-live="polite">
+            <span className="num">{countdown}</span> 秒後回到賽事頁面
+          </p>
         )}
       </div>
     </dialog>

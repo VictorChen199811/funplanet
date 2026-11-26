@@ -10,14 +10,16 @@ import { useStaff } from './staff';
 const MAX_DRAW_COUNT = 50;
 const ROLL_MS = 1600;
 
-/** 本次參賽人員：開賽前是已報到或保留席位的正取，開賽後是排入賽程的正取；買命多次報名只算一次（與伺服器同規則） */
+/** 本次參賽人員：開賽前是已報到或保留席位的正取，開賽後是排入賽程的正取；買命多次報名併成一人並記下筆數（與伺服器同規則） */
 function candidatesOf(e: StaffEventDetail) {
   const started = e.state === 'running' || e.state === 'finished';
-  const seen = new Map<number, string>();
+  const seen = new Map<number, { name: string; entries: number }>();
   for (const x of e.entries) {
     if (x.status !== 'confirmed') continue;
     if (!started && !x.checkedInAt && !x.reserved) continue;
-    if (!seen.has(x.userId)) seen.set(x.userId, x.name);
+    const found = seen.get(x.userId);
+    if (found) found.entries += 1;
+    else seen.set(x.userId, { name: x.name, entries: 1 });
   }
   return seen;
 }
@@ -29,6 +31,7 @@ export function EventDraw({ e }: { e: StaffEventDetail }) {
   const draws = useResource<StaffEventDraw[]>(`/staff/events/${e.id}/draws`);
   const [count, setCount] = useState(1);
   const [excludeWon, setExcludeWon] = useState(true);
+  const [perEntry, setPerEntry] = useState(false);
   const [rolling, setRolling] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const timer = useRef<number | null>(null);
@@ -40,13 +43,16 @@ export function EventDraw({ e }: { e: StaffEventDetail }) {
 
   const won = new Set(history.flatMap((d) => d.winners.map((w) => w.userId)));
   const available = excludeWon ? [...pool].filter(([userId]) => !won.has(userId)) : [...pool];
+  // 這場可以買命，或名單上有人報名不只一次，才需要問買命是否加權
+  const rebuys = e.formatOptions.maxEntries > 1 || [...pool.values()].some((p) => p.entries > 1);
+  const tickets = available.reduce((sum, [, p]) => sum + p.entries, 0);
   const n = Math.min(Math.max(1, count), Math.max(1, available.length), MAX_DRAW_COUNT);
 
-  const draw = useAction(() => post<StaffEventDraw[]>(`/staff/events/${e.id}/draws`, { count: n, excludeWon }));
+  const draw = useAction(() => post<StaffEventDraw[]>(`/staff/events/${e.id}/draws`, { count: n, excludeWon, perEntry }));
   const clear = useAction(() => del<StaffEventDraw[]>(`/staff/events/${e.id}/draws`));
 
   const run = async () => {
-    const names = available.map(([, name]) => name);
+    const names = available.map(([, p]) => p.name);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // 和伺服器請求同時開始輪播，結果回來且輪播滿時間後才揭曉
     const started = Date.now();
@@ -72,7 +78,7 @@ export function EventDraw({ e }: { e: StaffEventDetail }) {
       <div className="stack">
         <p className="field-hint">
           從本次參賽人員中隨機抽出，目前 <span className="num">{pool.size}</span> 人可抽
-          {e.state === 'running' || e.state === 'finished' ? '（排入賽程的選手）' : '（已報到或保留席位的正取）'}。同一人報名多次只算一次。按下抽獎時，選手看到的賽事頁也會同步播放抽獎動畫並公布結果。
+          {e.state === 'running' || e.state === 'finished' ? '（排入賽程的選手）' : '（已報到或保留席位的正取）'}。{perEntry ? '買命的人每多報名一次就多一次中獎機會，但一次抽獎最多中一次。' : '同一人報名多次只算一次。'}按下抽獎時，選手看到的賽事頁也會同步播放抽獎動畫並公布結果。
         </p>
         {pool.size === 0 ? (
           <p className="muted">還沒有可以抽的參賽人員。</p>
@@ -94,6 +100,15 @@ export function EventDraw({ e }: { e: StaffEventDetail }) {
               <input type="checkbox" checked={excludeWon} onChange={(ev) => setExcludeWon(ev.target.checked)} />
               已中獎的人不再抽
             </label>
+            {rebuys && (
+              <label className={`check ${styles.drawCheck}`}>
+                <input type="checkbox" checked={perEntry} onChange={(ev) => setPerEntry(ev.target.checked)} />
+                買命增加中獎機會
+                {perEntry && tickets > available.length && (
+                  <span className="muted num">（{available.length} 人共 {tickets} 次機會）</span>
+                )}
+              </label>
+            )}
             <button type="button" className="btn" disabled={rolling !== null || draw.pending || available.length === 0 || !draws.data} onClick={() => void run()}>
               {rolling !== null || draw.pending ? '抽獎中…' : `抽出 ${n} 位`}
             </button>
