@@ -379,6 +379,13 @@
       "when": 1794290000000,
       "tag": "0053_title_frame_slot",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1794300000000,
+      "tag": "0054_staff_view_as",
+      "breakpoints": true
     }
   ]
 }

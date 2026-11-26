@@ -173,11 +173,13 @@ export const sessions = pgTable(
   'sessions',
   {
     id: text('id').primaryKey(),
-    kind: text('kind').$type<'member' | 'staff' | 'view'>().notNull(),
+    kind: text('kind').$type<'member' | 'staff' | 'view' | 'staff_view'>().notNull(),
     userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
     staffId: integer('staff_id').references(() => staffAccounts.id, { onDelete: 'cascade' }),
     /** 家長切換到小孩身分時，選手端的操作都以這位小孩為準 */
     actingUserId: integer('acting_user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** 站長以其他工作人員身分檢視後台時，被檢視的帳號；staffId 是站長本人 */
+    viewStaffId: integer('view_staff_id').references(() => staffAccounts.id, { onDelete: 'cascade' }),
     expiresAt: ts('expires_at').notNull(),
     createdAt: createdAt(),
   },

@@ -34,6 +34,7 @@ import { Ichiban, IchibanDraws, IchibanSettingsPage } from './Ichiban';
 import { SeasonSettings, Settings, VenueSettings } from './Settings';
 import { SiteNoticeSettings } from './SiteNotice';
 import { StaffContext, useStaff } from './staff';
+import { StaffViewBanner } from './StaffViewBanner';
 import { Teams } from './Teams';
 import styles from './admin.module.css';
 
@@ -159,17 +160,21 @@ function Profile() {
       <p className="page-lede">
         帳號 {me.username}　{STAFF_ROLE_LABELS[me.role]}
       </p>
-      <section className="section">
-        <h2 className="section-title">更改密碼</h2>
-        {done && <p className="notice">密碼已更新，其他裝置上的登入已登出。</p>}
-        <ChangePassword
-          forced={false}
-          onDone={(m) => {
-            setMe(m);
-            setDone(true);
-          }}
-        />
-      </section>
+      {me.viewAs ? (
+        <p className="notice">目前是{me.viewAs.ownerName}以這個帳號的身分唯讀檢視，不能更改密碼。</p>
+      ) : (
+        <section className="section">
+          <h2 className="section-title">更改密碼</h2>
+          {done && <p className="notice">密碼已更新，其他裝置上的登入已登出。</p>}
+          <ChangePassword
+            forced={false}
+            onDone={(m) => {
+              setMe(m);
+              setDone(true);
+            }}
+          />
+        </section>
+      )}
     </div>
   );
 }
@@ -221,6 +226,7 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className={styles.shell}>
       <header className={styles.bar}>
+        <StaffViewBanner />
         <Link to="/admin" className={styles.brand}>
           <Mark className={styles.mark} />
           <span>工作台</span>
