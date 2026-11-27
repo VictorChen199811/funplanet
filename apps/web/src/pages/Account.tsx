@@ -15,10 +15,37 @@ import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMediaQuery } from '../lib/homeScreenInstall';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
+import { PassCard, PassHero as Hero, PassQr, PassSectionHead as SectionHead, passLead, passTheme, passWide } from '../components/PlayerPass';
 import styles from './Account.module.css';
 
 function safeNext(value: string | null): string | null {
   return value && value.startsWith('/') && !value.startsWith('//') ? value : null;
+}
+
+function bestFinish(entries: MemberEntry[] | null | undefined): MemberEntry | null {
+  let best: MemberEntry | null = null;
+  for (const e of entries ?? []) {
+    if (e.status === 'cancelled' || !e.finalRank) continue;
+    if (!best || e.finalRank < best.finalRank! || (e.finalRank === best.finalRank && e.startsAt > best.startsAt)) best = e;
+  }
+  return best;
+}
+
+function PlayerPass({ member, entries }: { member: Member; entries: MemberEntry[] | null | undefined }) {
+  const best = bestFinish(entries);
+  return (
+    <PassCard
+      titleId="pass-title"
+      no={`No. ${member.memberNo}`}
+      badge={member.isCaptain ? '隊長' : '選手'}
+      badgeOn={member.isCaptain}
+      media={<PassQr src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} />}
+      name={<Nickname name={member.displayName} title={member.title} />}
+      team={member.team?.name ?? null}
+      bio={member.bio}
+      best={best ? { rank: best.finalRank!, eventName: best.eventName, date: best.startsAt } : null}
+    />
+  );
 }
 
 function SignIn() {
@@ -39,9 +66,9 @@ function SignIn() {
   };
 
   return (
-    <div className="page">
-      <h1 className="page-title">我的</h1>
-      <p className="page-lede">登入後可以報名賽事、取得報到碼、查看自己的戰績，候補轉正取時也會通知你。</p>
+    <div className={`page ${passTheme} ${styles.m1}`} data-m1="">
+      <Hero eyebrow="FUNPLANET · 選手中心" word="Get Your" punch="Pass." title="我的" />
+      <p className={passLead}>登入後可以報名賽事、取得報到碼、查看自己的戰績，候補轉正取時也會通知你。</p>
       {params.get('login') === 'failed' && <p className="notice notice-error">Google 登入沒有完成，請再試一次。</p>}
       <div className={styles.signIn}>
         {config.googleEnabled && (
@@ -107,10 +134,22 @@ function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member)
         <span className="field-hint">會顯示在選手簡介，最多 40 字。</span>
         <input className="input" value={form.lineCommunity} maxLength={40} onChange={(e) => setForm({ ...form, lineCommunity: e.target.value })} />
       </label>
-      <label className="field">
-        <span className="field-label">自我介紹</span>
-        <span className="field-hint">會顯示在排名上，最多 120 字。</span>
-        <textarea className="textarea" rows={3} value={form.bio} maxLength={120} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+      <label className={`field ${styles.bioField}`}>
+        <span className={styles.bioHead}>
+          <span className="field-label">自我介紹</span>
+          <span className={`num ${styles.count}`} aria-live="polite">
+            {form.bio.length} / 120
+          </span>
+        </span>
+        <span className="field-hint">會顯示在排名與你的選手登入證上。說說你的主力陀螺、打法或參賽目標。</span>
+        <textarea
+          className={`textarea ${styles.bio}`}
+          rows={4}
+          value={form.bio}
+          maxLength={120}
+          placeholder="例如：主力是攻擊型，目標今年打進前八。"
+          onChange={(e) => setForm({ ...form, bio: e.target.value })}
+        />
       </label>
       <div className="cluster">
         <button type="submit" className="btn" disabled={save.pending}>
@@ -467,12 +506,9 @@ export function AccountPage() {
 
   if (!member.profileComplete) {
     return (
-      <div className="page">
-        <div className={styles.head}>
-          <h1 className="page-title">填寫選手資料</h1>
-          {signOut}
-        </div>
-        <p className="page-lede">報名前需要一個選手名稱，之後可以隨時修改。</p>
+      <div className={`page ${passTheme} ${styles.m1}`} data-m1="">
+        <Hero eyebrow="STEP 01 · 選手資料" word="Who's" punch="Spinning?" title="填寫選手資料" aside={signOut} />
+        <p className={passLead}>報名前需要一個選手名稱，之後可以隨時修改。</p>
         <ProfileSwitcher />
         <ProfileForm
           member={member}
@@ -521,13 +557,10 @@ export function AccountPage() {
   };
 
   return (
-    <div className="page">
-      <div className={styles.head}>
-        <h1 className="page-title">我的</h1>
-        {signOut}
-      </div>
+    <div className={`page ${passTheme} ${styles.m1}`} data-m1="">
+      <Hero eyebrow="FUNPLANET · 選手中心" word="My Player" punch="Pass." title="我的" aside={signOut} />
       <ProfileSwitcher />
-      <div className="tabs" role="tablist" aria-label="個人功能" onKeyDown={onTabKeyDown}>
+      <div className={`tabs ${styles.tabs}`} role="tablist" aria-label="個人功能" onKeyDown={onTabKeyDown}>
         {TABS.map((item, index) => {
           const selected = item.id === tab;
           return (
@@ -553,23 +586,17 @@ export function AccountPage() {
 
       {tab === 'checkin' && (
         <div className={styles.panel} role="tabpanel" id="account-panel-checkin" aria-labelledby="account-tab-checkin">
-          <section className={styles.pass} aria-labelledby="pass-title">
-            <img className={styles.qr} src="/api/members/me/qr" alt={`${member.displayName} 的報到碼`} width={176} height={176} />
-            <div className={styles.passText}>
-              <div className={styles.passHead}>
-                <Avatar src={member.avatarUrl} name={member.displayName} size={44} titleFrameId={member.titleFrameId} customFrameId={member.equippedFrameId} frame={wornTeamFrame(member.teamFrame, member.teamFrameRank)} />
-                <h2 id="pass-title" className={styles.passName}>
-                  <Nickname name={member.displayName} title={member.title} />
-                </h2>
-              </div>
-              <p className="num">選手編號 {member.memberNo}</p>
-              {member.team && (
-                <p>
-                  {member.team.name}
-                  {member.isCaptain && '　隊長'}
-                </p>
-              )}
-              <p className={styles.passHint}>比賽當天到櫃台出示報到碼，付款後完成報到。截圖也可以使用。</p>
+          <div className={styles.doneGrid}>
+            <div className={styles.passCard}>
+              <PlayerPass member={member} entries={entries.data} />
+            </div>
+            <div className={styles.passCopy}>
+              <p className={styles.idRow}>
+                <span className={styles.idLabel}>PLAYER ID</span>
+                <span className={`${passWide} ${styles.idValue}`}>{member.memberNo}</span>
+              </p>
+              <h2 className={styles.passTitle}>比賽當天出示報到碼</h2>
+              <p className={styles.passHint}>到櫃台出示這張選手登入證上的報到碼，付款後完成報到。截圖也可以使用。</p>
               {offerHomeScreen && (
                 <p className={styles.passHint}>
                   <button type="button" className="btn-link" onClick={() => setGuideOpen(true)}>
@@ -578,18 +605,18 @@ export function AccountPage() {
                   ，比賽當天打開就是報到碼。
                 </p>
               )}
+              <p className={styles.passHint}>
+                要領商城商品？到 <Link to="/vouchers">我的兌換券</Link> 出示領取碼。
+              </p>
             </div>
-          </section>
-          <p className={styles.passHint}>
-            要領商城商品？到 <Link to="/vouchers">我的兌換券</Link> 出示領取碼。
-          </p>
+          </div>
         </div>
       )}
 
       {tab === 'events' && (
         <div className={styles.panel} role="tabpanel" id="account-panel-events" aria-labelledby="account-tab-events">
           <section>
-            <h2 className={styles.subhead}>即將參加</h2>
+            <SectionHead en="Upcoming" zh="即將參加" />
             {entries.data ? (
               <EntryList
                 entries={upcoming}
@@ -607,7 +634,7 @@ export function AccountPage() {
           </section>
           {past.length > 0 && (
             <section>
-              <h2 className={styles.subhead}>參賽紀錄</h2>
+              <SectionHead en="History" zh="參賽紀錄" />
               <EntryList entries={past} empty="還沒有完賽紀錄。" />
             </section>
           )}

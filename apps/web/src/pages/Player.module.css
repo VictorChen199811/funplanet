@@ -1,42 +1,61 @@
 .back {
-  display: inline-block;
-  margin-bottom: var(--space-4);
-  font-size: var(--fs-sm);
-  color: var(--gray);
-}
-
-/* 個人頁：頭像、名字、稱號、戰隊置中排成一欄 */
-.identity {
-  display: flex;
-  flex-direction: column;
+  flex: none;
+  min-height: 44px;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
-  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
-/* 裝飾稱號放在成就稱號下一行 */
-.decoration {
-  display: flex;
-  justify-content: center;
-  margin-top: var(--space-2);
-  font-size: var(--fs-md);
+/* 選手登入證：手機卡片在上，桌面左文字、右卡片 */
+.passGrid {
+  display: grid;
+  gap: var(--space-6);
 }
 
-/* 96px 頭像的框會往外各長 32px。置中後左右空間足夠，只需讓出上方與名字之間的距離。 */
-.identity:has([data-avatar-frame]) {
-  --frame-out: calc((96px / 0.6 - 96px) / 2);
-  gap: calc(var(--frame-out) + var(--space-2));
-  margin-top: calc(var(--frame-out) - var(--space-4));
+.passCard {
+  width: min(320px, 100%);
+  margin: 0 auto;
+}
+
+.passCopy {
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .passGrid {
+    grid-template-columns: minmax(0, 1fr) min(32vw, 340px);
+    column-gap: 6vw;
+    align-items: start;
+  }
+
+  .passCard {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .passCopy {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* 頭像框往外長約 1/3，卡片照片區留出空間 */
+.passAvatar {
+  display: grid;
+  place-items: center;
+  padding: 36px 0 28px;
 }
 
 /* 配戴中的排名條放在頭像上方當一條橫幅，不疊文字，不必加暗幕 */
 /* 和排行榜、稱號頁同一個姓名條框（380 寬、3:1），每個地方看到的圖片都一樣 */
 .banner {
   display: block;
-  width: min(100%, var(--name-bar-width));
-  margin-inline: auto;
-  margin-bottom: var(--space-5);
+  width: 100%;
   aspect-ratio: var(--name-bar-ratio);
   min-height: 124px;
   overflow: hidden;
@@ -50,33 +69,6 @@
   object-position: center;
 }
 
-/* 頭像框往上長的部分不能壓到上方的排名條 */
-.banner + .identity:has([data-avatar-frame]) {
-  margin-top: calc(var(--frame-out) + var(--space-3));
-}
-
-.identity :global(.page-title) {
-  margin-bottom: var(--space-1);
-}
-
-.team {
-  margin-top: var(--space-2);
-  color: var(--gray);
-  font-size: var(--fs-sm);
-}
-
-/* 聯絡方式跟著頭像置中；自我介紹是段落，維持靠左 */
-.instagram {
-  display: flex;
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  text-decoration: none;
-}
 
 .igIcon {
   width: 16px;
@@ -85,37 +77,37 @@
 }
 
 .about {
-  margin-top: var(--space-5);
+  min-width: 0;
 }
 
-.about :global(.section-title) {
-  margin-bottom: var(--space-2);
-}
 
-.igLabel {
-  color: var(--gray);
-}
 
-.handle {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
 
-.lineCommunity {
-  margin-top: var(--space-3);
-  text-align: center;
-  font-size: var(--fs-sm);
-}
-
-.bio {
+/* 自我介紹：切角面板，左側離子藍線 */
+.bio,
+.bioEmpty {
   max-width: 34em;
+  padding: var(--space-4) var(--space-5);
+  background: var(--hull);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: inset 3px 0 0 var(--ion);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
+.bio {
+  font-size: var(--fs-md);
+  line-height: 1.8;
+  color: var(--starlight);
+}
+
+.bioEmpty {
+  color: var(--gray);
+}
+
 /* 戰績：本賽季與歷史各一段，數字卡在上、各場列表在下 */
 .records {
-  margin-top: var(--space-6);
+  margin-top: var(--space-7);
 }
 
 .recordPanel {
@@ -132,9 +124,10 @@
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 0;
   background: var(--hull, transparent);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .recordCard + .recordCard {
@@ -357,3 +350,114 @@
   margin-bottom: var(--space-3);
 }
 
+
+/* 配戴中：排名條與稱號收進同一區，各自有切角外框與標籤 */
+.loadout {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.loadoutHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--starlight);
+}
+
+.loadoutEn {
+  font-size: var(--fs-lg);
+  line-height: 1;
+  color: var(--ion);
+}
+
+.barFrame {
+  width: min(100%, var(--name-bar-width));
+  padding: 1.5px;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  background: linear-gradient(160deg, #b7f3ff, rgb(232 241 255 / 22%) 30%, var(--ion) 70%, #b7f3ff);
+}
+
+/* 外框內依寬度等比例縮放；固定最小高度在窄螢幕會把 3:1 的寬度撐出畫面 */
+.barFrame .banner {
+  min-height: 0;
+  clip-path: polygon(11px 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 11px);
+}
+
+.slots {
+  display: grid;
+  gap: var(--space-2);
+  width: min(100%, var(--name-bar-width));
+}
+
+/* 一個稱號一列：左標籤、右稱號，長稱號也不會被擠到換行 */
+.slot {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--hull);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.slotLabel {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.12em;
+  color: var(--gray);
+}
+
+.slotBody {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  min-width: 0;
+}
+
+/* 聯絡方式：切角膠囊，Instagram 與 LINE 同一排 */
+.contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 var(--space-4);
+  background: var(--hull);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: inset 0 0 0 1px rgb(122 215 240 / 30%);
+  color: var(--starlight);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  transition: background-color 0.2s;
+}
+
+a.chip:hover {
+  background: rgb(122 215 240 / 12%);
+}
+
+.chipLabel {
+  flex: none;
+  color: var(--gray);
+}
+
+.handle,
+.chipValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.handle {
+  color: var(--ion);
+}
