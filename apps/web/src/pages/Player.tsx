@@ -1,9 +1,10 @@
-import type { PlayerProfile } from '@funplanet/shared';
+import type { PlayerProfile, PlayerSeasonRecord } from '@funplanet/shared';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
+import { PassCard, PassHero, PassSectionHead, passTheme, passWide, type PassBest } from '../components/PlayerPass';
 import { RankingBarEffect } from '../components/RankingBarEffect';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
@@ -11,6 +12,18 @@ import { useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
 import { PlayerRecordTabs } from './PlayerRecords';
 import styles from './Player.module.css';
+
+/** 所有賽季中最好的一場名次；同名次取最近的一場 */
+function bestFinish(rows: PlayerSeasonRecord[]): PassBest | null {
+  let best: PassBest | null = null;
+  for (const row of rows) {
+    for (const r of row.records) {
+      if (r.eventId === null || r.rank <= 0) continue;
+      if (!best || r.rank < best.rank || (r.rank === best.rank && r.date > best.date)) best = { rank: r.rank, eventName: r.eventName, date: r.date };
+    }
+  }
+  return best;
+}
 
 export function PlayerPage() {
   const { id } = useParams();
@@ -20,37 +33,101 @@ export function PlayerPage() {
     return <div className="page">{player.error ? <ErrorNote message={player.error} onRetry={player.reload} /> : <Loading label="正在載入簡介" />}</div>;
   }
   const p = player.data;
+  const rows = p.seasonRecords ?? [];
+  const season = rows.find((r) => r.seasonId === p.currentSeasonId && r.rank > 0);
   return (
-    <div className="page">
-      <Link to="/rankings" className={styles.back}>
-        回到排名
-      </Link>
-      {p.rankingBar && <RankingBarEffect bar={p.rankingBar} className={styles.banner} />}
-      <header className={styles.identity}>
-        <Avatar src={p.avatarUrl} name={p.name} size={96} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
-        <div>
-          <h1 className="page-title">
-            <Nickname name={p.name} title={p.title} />
-          </h1>
-          {p.title && <TitleBadge title={p.title} />}
-          {p.decorationTitle && <p className={styles.decoration}><TitleBadge title={p.decorationTitle} /></p>}
-          {p.teamName && <p className={styles.team}>{p.teamName}</p>}
+    <div className={`page ${passTheme}`} data-m1="">
+      <PassHero
+        eyebrow="FUNPLANET · 選手簡介"
+        word="Player"
+        punch="Card."
+        title={p.name}
+        aside={
+          <Link to="/rankings" className={styles.back}>
+            回到排名
+          </Link>
+        }
+      />
+      <div className={styles.passGrid}>
+        <div className={styles.passCard}>
+          <PassCard
+            titleId="player-pass-title"
+            no={season ? `Season #${season.rank}` : null}
+            badge={p.teamName ? '戰隊選手' : '選手'}
+            media={
+              <span className={styles.passAvatar}>
+                <Avatar src={p.avatarUrl} name={p.name} size={120} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
+              </span>
+            }
+            name={<Nickname name={p.name} title={p.title} />}
+            team={p.teamName}
+            best={bestFinish(rows)}
+          />
         </div>
-      </header>
-      {p.instagram && (
-        <a className={styles.instagram} href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
-          <InstagramMark className={styles.igIcon} />
-          <span className={styles.igLabel}>Instagram</span>
-          <span className={styles.handle}>@{p.instagram}</span>
-        </a>
-      )}
-      {p.lineCommunity && <p className={styles.lineCommunity}>LINE 社群　{p.lineCommunity}</p>}
-      <section className={styles.about}>
-        <h2 className="section-title">自我介紹</h2>
-        {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className="muted">這位選手什麼都沒有留下。</p>}
+        <div className={styles.passCopy}>
+          {(p.rankingBar || p.title || p.decorationTitle) && (
+            <section className={styles.loadout} aria-label="配戴中的裝飾">
+              <p className={styles.loadoutHead}>
+                <span className={`${passWide} ${styles.loadoutEn}`} aria-hidden="true">
+                  Loadout
+                </span>
+                配戴中
+              </p>
+              {p.rankingBar && (
+                <div className={styles.barFrame}>
+                  <RankingBarEffect bar={p.rankingBar} className={styles.banner} />
+                </div>
+              )}
+              {(p.title || p.decorationTitle) && (
+                <ul className={styles.slots}>
+                  {p.title && (
+                    <li className={styles.slot}>
+                      <span className={styles.slotLabel}>成就稱號</span>
+                      <span className={styles.slotBody}>
+                        <TitleBadge title={p.title} />
+                      </span>
+                    </li>
+                  )}
+                  {p.decorationTitle && (
+                    <li className={styles.slot}>
+                      <span className={styles.slotLabel}>裝飾稱號</span>
+                      <span className={styles.slotBody}>
+                        <TitleBadge title={p.decorationTitle} />
+                      </span>
+                    </li>
+                  )}
+                </ul>
+              )}
+            </section>
+          )}
+          {(p.instagram || p.lineCommunity) && (
+            <div className={styles.contacts}>
+              {p.instagram && (
+                <a className={styles.chip} href={`https://www.instagram.com/${p.instagram}/`} target="_blank" rel="noopener noreferrer">
+                  <InstagramMark className={styles.igIcon} />
+                  <span className={styles.chipLabel}>Instagram</span>
+                  <span className={styles.handle}>@{p.instagram}</span>
+                </a>
+              )}
+              {p.lineCommunity && (
+                <p className={styles.chip}>
+                  <span className={styles.chipLabel}>LINE 社群</span>
+                  <span className={styles.chipValue}>{p.lineCommunity}</span>
+                </p>
+              )}
+            </div>
+          )}
+          <section className={styles.about}>
+            <PassSectionHead en="About" zh="自我介紹" />
+            {p.bio ? <p className={styles.bio}>{p.bio}</p> : <p className={styles.bioEmpty}>這位選手什麼都沒有留下。</p>}
+          </section>
+        </div>
+      </div>
+      <section className={styles.records}>
+        <PassSectionHead en="Records" zh="戰績" />
+        {/* 舊版 API 沒有戰績欄位時當作沒有紀錄，頁面不會壞 */}
+        <PlayerRecordTabs rows={rows} currentSeasonId={p.currentSeasonId ?? null} />
       </section>
-      {/* 舊版 API 沒有戰績欄位時當作沒有紀錄，頁面不會壞 */}
-      <PlayerRecordTabs rows={p.seasonRecords ?? []} currentSeasonId={p.currentSeasonId ?? null} />
     </div>
   );
 }

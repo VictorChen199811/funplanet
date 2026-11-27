@@ -3,10 +3,6 @@
   gap: var(--space-6);
 }
 
-.panel .pass {
-  margin-top: 0;
-}
-
 .subhead {
   font-size: var(--fs-md);
   margin-bottom: var(--space-3);
@@ -145,42 +141,6 @@
   width: 100%;
 }
 
-.pass {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--ink);
-  border-bottom: 1px solid var(--ink);
-}
-
-.qr {
-  width: min(160px, 52vw);
-  height: auto;
-  aspect-ratio: 1;
-  padding: 8px;
-  background: #fff;
-  image-rendering: pixelated;
-}
-
-.passText {
-  display: grid;
-  gap: var(--space-1);
-  flex: 1 1 14rem;
-}
-
-.passHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.passName {
-  font-size: var(--fs-lg);
-}
-
 .stack {
   display: grid;
   /* 預設的 auto 欄會被內層兩欄表單撐寬，手機上超出畫面 */
@@ -205,12 +165,6 @@
   gap: var(--space-3);
   font-weight: 600;
   color: var(--ink);
-}
-
-.passHint {
-  margin-top: var(--space-2);
-  font-size: var(--fs-sm);
-  color: var(--gray);
 }
 
 .entries li + li {
@@ -243,26 +197,6 @@
   display: flex;
   gap: var(--space-4);
   font-size: var(--fs-xs);
-}
-
-@media (min-width: 640px) {
-  .pass {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-5);
-    margin-top: var(--space-5);
-    padding: var(--space-5) 0;
-  }
-
-  .qr {
-    width: 176px;
-    height: 176px;
-  }
-
-  .passName {
-    font-size: var(--fs-xl);
-  }
 }
 
 .inline {
@@ -306,4 +240,166 @@
   margin-top: var(--space-7);
   padding-top: var(--space-5);
   border-top: 1px solid var(--line);
+}
+
+/* ---------- 我的頁：選手登入證主題（共用樣式在 components/PlayerPass.module.css） ---------- */
+
+.m1 .signOut {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* 頁籤：切角按鈕，一列六格 */
+.m1 .tabs[role='tablist'] :global(.tab) {
+  padding: 0;
+}
+
+.m1 .tabs[role='tablist'] {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 34rem;
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+
+.m1 .subhead {
+  color: var(--starlight);
+}
+
+/* 賽事紀錄：切角面板 */
+.m1 .entries {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.m1 .entries li + li {
+  border-top: 0;
+}
+
+.m1 .entry {
+  padding: var(--space-3) var(--space-4);
+  background: var(--panel);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 3px 0 0 var(--accent);
+  transition: background-color 0.2s;
+}
+
+.m1 .entry:hover {
+  background: rgb(122 215 240 / 12%);
+}
+
+.m1 .entry:hover .entryName {
+  text-decoration: none;
+}
+
+.m1 .entryName {
+  color: var(--starlight);
+}
+
+.m1 .crest {
+  border-bottom-color: var(--line-2);
+}
+
+.m1 .crestMark {
+  border-color: var(--line-2);
+  clip-path: var(--chamfer);
+}
+
+/* 報到頁：左文字、右登入證；手機登入證在上 */
+.doneGrid {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.passCard {
+  width: min(320px, 100%);
+  margin: 0 auto;
+  perspective: 1000px;
+}
+
+.passCopy {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+
+.idRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+}
+
+.idLabel {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+.idValue {
+  font-size: clamp(36px, 11vw, 64px);
+  line-height: 1;
+  color: var(--accent);
+}
+
+.passTitle {
+  font-size: var(--fs-lg);
+  color: var(--starlight);
+}
+
+.passHint {
+  max-width: 30em;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.passHint a {
+  color: var(--accent);
+}
+
+@media (min-width: 900px) {
+  .doneGrid {
+    grid-template-columns: minmax(0, 1fr) min(32vw, 340px);
+    column-gap: 6vw;
+    align-items: center;
+  }
+
+  .passCard {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .passCopy {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* 自我介紹：字數計數與較大的輸入區 */
+.bioField {
+  grid-column: 1 / -1;
+}
+
+.bioHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.count {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
+.m1[data-m1] .bio {
+  min-height: 120px;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-md);
+  line-height: 1.7;
 }

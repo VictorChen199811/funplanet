@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
     "@funplanet/shared": "workspace:*",
     "@ibm/plex-sans-tc": "^1.1.1",
     "html5-qrcode": "^2.3.8",
