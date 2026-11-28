@@ -494,7 +494,10 @@
 
 .glow[data-tier='top'],
 .pc[data-tier='top'] {
-  --tier-glow: rgb(122 215 240 / 40%);
+  /* 星雲紫：和一般卡片的離子藍、前三名的金銀銅都分得開 */
+  --accent: #b39dff;
+  --accent-soft: #e2d9ff;
+  --tier-glow: rgb(179 157 255 / 45%);
 }
 
 .pc[data-tier] .holo {

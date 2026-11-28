@@ -67,7 +67,7 @@ export function seasonStanding(rows: readonly { seasonId: number; rank: number }
   return ranks.length ? Math.min(...ranks) : null;
 }
 
-/** 卡片配色分級：前三名用金銀銅，第 4–10 名用離子藍光 */
+/** 卡片配色分級：前三名用金銀銅，第 4–10 名用星雲紫 */
 function passTier(rank: number | null | undefined): string | undefined {
   if (rank === 1 || rank === 2 || rank === 3) return String(rank);
   if (rank && rank >= 4 && rank <= 10) return 'top';
