@@ -29,7 +29,8 @@ export function HallOfFamePage() {
         eyebrow="FUNPLANET · 名人堂"
         word="Hall of"
         punch="Fame."
-        title="名人堂"
+        title="爭者留其名"
+        label="名人堂"
         aside={<Link to="/rankings" className={styles.back}>回到排名</Link>}
       />
       {/* 標語沿用寬體英文；「my name」用恆星金，和冠軍名字同色 */}

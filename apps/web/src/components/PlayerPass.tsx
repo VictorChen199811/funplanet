@@ -7,14 +7,15 @@ export const passTheme = styles.theme;
 export const passWide = styles.wide;
 export const passLead = styles.lead;
 
-export function PassHero({ eyebrow, word, punch, title, aside }: { eyebrow: string; word: string; punch: string; title: string; aside?: ReactNode }) {
+/** label 是標題給螢幕閱讀器的名稱；畫面上的 title 是標語時，用 label 保留頁面名稱 */
+export function PassHero({ eyebrow, word, punch, title, label = title, aside }: { eyebrow: string; word: string; punch: string; title: string; label?: string; aside?: ReactNode }) {
   return (
     <header className={styles.hero}>
       <div className={styles.heroTop}>
         <p className={styles.eyebrow}>{eyebrow}</p>
         {aside}
       </div>
-      <h1 className={styles.heroHead} aria-label={title}>
+      <h1 className={styles.heroHead} aria-label={label}>
         <span className={`${styles.wide} ${styles.heroWord}`} aria-hidden="true">
           {word}
         </span>
