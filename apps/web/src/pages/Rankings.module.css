@@ -326,6 +326,13 @@ a.podiumCard:hover {
   color: var(--on-bar-text);
 }
 
+/* 第五級名字是漸層填色、字本身透明，text-shadow 會畫在字上面變髒；
+   名字改用 drop-shadow，陰影只落在字的外面 */
+:not(.teamPodium) > .onBar .name {
+  text-shadow: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7));
+}
+
 :not(.teamPodium) > .onBar :is(.sub, .unit) {
   color: var(--on-bar-muted);
 }
@@ -448,8 +455,8 @@ a.podiumCard:hover {
   margin-top: 2px;
 }
 
-/* 選手榜每列同高：名字與稱號一行、戰隊一行、獎牌一行、IG 一行，都不換行，放不下就截斷。
-   沒有 IG 或副標的列一樣高，內容上下置中。 */
+/* 選手榜每列同高：名字一行、稱號一行、戰隊一行、獎牌一行，都不換行，放不下就截斷。
+   沒有稱號或副標的列一樣高，內容上下置中。 */
 .plate.uniform {
   min-height: 124px;
   align-content: center;
@@ -485,14 +492,21 @@ a.podiumCard:hover {
   flex: none;
 }
 
-/* 等高榜的裝飾稱號放在頭像正下方，和 IG 同一行；比頭像寬時往兩側的空隙延伸 */
+/* 等高榜的裝飾稱號疊在頭像正下方，和頭像一起放在頭像那一欄，不另佔一行；
+   頭像框會往外長出約三分之一，稱號往下讓開；比頭像寬時往兩側的空隙延伸 */
+.avatarStack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
 .underAvatar {
   position: relative;
   z-index: 1;
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: center;
   display: flex;
+  flex: none;
   justify-content: center;
   width: calc(var(--avatar-col) + var(--col-gap) * 2);
   height: 22px;
