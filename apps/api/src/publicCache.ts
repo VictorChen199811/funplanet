@@ -1,4 +1,4 @@
-import type { EventDraw, EventSummary } from '@funplanet/shared';
+import type { EventDraw, EventSummary, HallOfFameBoard, HallOfFameCategory } from '@funplanet/shared';
 import type { Request } from 'express';
 import { createReadCache } from './httpCache.js';
 import type { getPublicConfig } from './services/config.js';
@@ -16,6 +16,7 @@ export function createPublicCaches() {
     eventLists: createReadCache<string, EventSummary[]>(1000, 64),
     eventDetails: createReadCache<number, EventDetailBase>(1000, 64),
     draws: createReadCache<number, EventDraw[]>(1000, 64),
+    hallOfFame: createReadCache<HallOfFameCategory, HallOfFameBoard>(1000, 2),
   };
   return {
     ...caches,

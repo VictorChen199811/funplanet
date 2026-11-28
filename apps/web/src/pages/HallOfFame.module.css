@@ -1,0 +1,282 @@
+/* 名人堂：沿用星空主題，金色只給榮譽 */
+.page {
+  --hof-gold: var(--stellar, var(--gold));
+  --hof-gold-soft: rgb(228 197 106 / 16%);
+}
+
+/* 頁首：有背景圖時鋪滿整列，下緣漸層接回頁面底色 */
+.hero {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: 120px;
+  margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) var(--space-4);
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  overflow: hidden;
+  background: radial-gradient(ellipse 80% 90% at 50% 0%, var(--hof-gold-soft), transparent 70%);
+}
+
+.hero[data-has-background] {
+  min-height: clamp(200px, 48vw, 340px);
+}
+
+.heroImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero[data-has-background]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 35%, rgb(7 11 22 / 55%) 70%, var(--paper));
+}
+
+.heroText {
+  position: relative;
+  z-index: 1;
+}
+
+.eyebrow {
+  color: var(--hof-gold);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+}
+
+.lede {
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.empty {
+  padding: var(--space-7) 0;
+  color: var(--gray);
+  text-align: center;
+}
+
+/* 網格：手機 3 欄，和頭像框選擇頁一樣；桌面 5 欄 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-3);
+}
+
+@media (min-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-4);
+  }
+}
+
+.card {
+  display: grid;
+  gap: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: transform 160ms ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+}
+
+.card:active {
+  transform: scale(0.97);
+}
+
+.caption {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.champion {
+  overflow: hidden;
+  color: var(--hof-gold);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.champion::before {
+  content: '';
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.3em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.back {
+  margin-top: var(--space-7);
+  text-align: center;
+}
+
+/* 詳情頁 */
+.crumb {
+  margin-bottom: var(--space-4);
+}
+
+.detail {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.detailPhoto {
+  width: min(100%, 520px);
+  justify-self: center;
+}
+
+@media (min-width: 900px) {
+  .detail {
+    grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .detailPhoto {
+    position: sticky;
+    top: var(--space-5);
+  }
+}
+
+.detailBody {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tag {
+  padding: 2px var(--space-2);
+  border: 1px solid rgb(228 197 106 / 50%);
+  border-radius: 999px;
+  color: var(--hof-gold);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.description {
+  white-space: pre-line;
+}
+
+.placement {
+  --medal: var(--hof-gold);
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--medal);
+  background: var(--wash);
+}
+
+.placement[data-placement='2'] {
+  --medal: var(--silver-deep);
+}
+
+.placement[data-placement='3'] {
+  --medal: var(--bronze-deep);
+}
+
+.medal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--medal);
+  font-size: var(--fs-md);
+}
+
+.medalMark {
+  display: grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  background: var(--medal);
+  color: var(--void, #070b16);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+}
+
+.placementPhoto {
+  width: min(100%, 240px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.placing {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.team {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--ink);
+  font-size: var(--fs-md);
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.person:hover .personName {
+  text-decoration: underline;
+}
+
+.personName {
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}

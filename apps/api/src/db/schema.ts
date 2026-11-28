@@ -8,6 +8,9 @@ import type {
   IchibanHit,
   IchibanSettings,
   Game,
+  HallOfFameCategory,
+  HallOfFameKind,
+  HallOfFamePlacement,
   MatchBracket,
   MatchStage,
   MatchStatus,
@@ -26,6 +29,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -758,3 +762,83 @@ export const userCustomTitles = pgTable('user_custom_titles', {
   grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
   grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.userId, t.titleId] }), index('user_custom_titles_title_idx').on(t.titleId)]);
+
+/** 名人堂外框：內建款式只有換圖時才有資料列，後台新增的款式一定有資料列 */
+export const hallOfFameFrames = pgTable('hall_of_fame_frames', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  staticPath: text('static_path'),
+  animatedPath: text('animated_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 名人堂頁面設定，整站只有一列 */
+export const hallOfFameSettings = pgTable('hall_of_fame_settings', {
+  id: integer('id').primaryKey().default(1),
+  backgroundPath: text('background_path'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [check('hall_of_fame_settings_single', sql`${t.id} = 1`)]);
+
+/** 名人堂項目：一張紀念照片與它的前三名 */
+export const hallOfFameEntries = pgTable(
+  'hall_of_fame_entries',
+  {
+    id: serial('id').primaryKey(),
+    category: text('category').$type<HallOfFameCategory>().notNull(),
+    kind: text('kind').$type<HallOfFameKind>().notNull(),
+    title: text('title').notNull(),
+    achievedOn: date('achieved_on', { mode: 'string' }).notNull(),
+    eventId: integer('event_id').references(() => events.id, { onDelete: 'set null' }),
+    seasonId: integer('season_id').references(() => seasons.id, { onDelete: 'set null' }),
+    /** 主照片，正方形；沒有照片時不能公開 */
+    photoPath: text('photo_path'),
+    /** 各名次的獨照（選填）：名次 → 檔名 */
+    placementPhotos: jsonb('placement_photos').$type<Partial<Record<HallOfFamePlacement, string>>>().notNull().default({}),
+    /** null 代表使用預設外框；外框不存在時也退回預設 */
+    frameId: text('frame_id'),
+    description: text('description').notNull().default(''),
+    published: boolean('published').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('hall_of_fame_entries_list_idx').on(t.category, t.achievedOn),
+    check('hall_of_fame_entries_category', sql`${t.category} in ('individual', 'team')`),
+    check('hall_of_fame_entries_kind', sql`${t.kind} in ('major_event', 'season_champion', 'other')`),
+  ],
+);
+
+/** 名人堂的名次：個人類別一列一位選手；戰隊類別一列一支戰隊，隊員放在 hall_of_fame_people */
+export const hallOfFamePlacings = pgTable(
+  'hall_of_fame_placings',
+  {
+    id: serial('id').primaryKey(),
+    entryId: integer('entry_id')
+      .notNull()
+      .references(() => hallOfFameEntries.id, { onDelete: 'cascade' }),
+    placement: integer('placement').$type<HallOfFamePlacement>().notNull(),
+    position: integer('position').notNull(),
+    teamId: integer('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** 建立當下的隊名；戰隊刪除後仍顯示 */
+    teamName: text('team_name'),
+  },
+  (t) => [
+    index('hall_of_fame_placings_entry_idx').on(t.entryId, t.position),
+    check('hall_of_fame_placings_placement', sql`${t.placement} between 1 and 3`),
+  ],
+);
+
+export const hallOfFamePeople = pgTable(
+  'hall_of_fame_people',
+  {
+    id: serial('id').primaryKey(),
+    placingId: integer('placing_id')
+      .notNull()
+      .references(() => hallOfFamePlacings.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** 建立當下的名字；帳號刪除或不是會員時顯示這個 */
+    name: text('name').notNull(),
+  },
+  (t) => [index('hall_of_fame_people_placing_idx').on(t.placingId, t.position), index('hall_of_fame_people_user_idx').on(t.userId)],
+);

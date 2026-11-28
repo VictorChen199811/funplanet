@@ -6,6 +6,8 @@ import type { StaffMe, StaffRole } from '@funplanet/shared';
 import { DASHBOARD_USERNAME, STAFF_ROLE_LABELS, canViewDashboard } from '@funplanet/shared';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router';
+import { HallOfFameAdmin, HallOfFameAppearance, HallOfFameList } from './HallOfFame';
+import { HallOfFameEditor } from './HallOfFameEditor';
 import { Mark } from '../components/Logo';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
@@ -204,6 +206,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: '積分與商城',
     items: [
       { to: '/admin/boards', label: '排行榜', role: 'staff' },
+      { to: '/admin/hall-of-fame', label: '名人堂', role: 'admin' },
       { to: '/admin/points', label: '積分', role: 'admin' },
       { to: '/admin/shop', label: '商城', role: 'staff' },
       { to: '/admin/missions', label: '任務', role: 'staff' },
@@ -338,6 +341,12 @@ export default function AdminApp() {
             <Route path="bars" element={<RankingBars />} />
             <Route path="season-bars" element={<SeasonRankingBars />} />
           </Route>
+          <Route path="hall-of-fame" element={<Guard role="admin"><HallOfFameAdmin /></Guard>}>
+            <Route index element={<HallOfFameList />} />
+            <Route path="appearance" element={<HallOfFameAppearance />} />
+          </Route>
+          <Route path="hall-of-fame/new" element={<Guard role="admin"><HallOfFameEditor /></Guard>} />
+          <Route path="hall-of-fame/:id" element={<Guard role="admin"><HallOfFameEditor /></Guard>} />
           <Route path="avatar-frames" element={<Navigate to="/admin/appearance/frames" replace />} />
           <Route path="titles" element={<Navigate to="/admin/appearance/titles" replace />} />
           <Route path="settings" element={<Guard role="admin"><Settings /></Guard>}>

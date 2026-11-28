@@ -1,5 +1,6 @@
 import type { AvatarFrameConfig } from './avatarFrames.js';
 export * from './avatarFrames.js';
+export * from './hallOfFame.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
@@ -1571,6 +1572,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'ranking-bar.revoke': '收回排名條',
   'ranking-bar.delete': '刪除排名條',
   'team-ranking-bar.update': '修改戰隊排名條',
+  'hall-of-fame.create': '新增名人堂',
+  'hall-of-fame.update': '修改名人堂',
+  'hall-of-fame.photo': '更換名人堂照片',
+  'hall-of-fame.delete': '刪除名人堂',
+  'hall-of-fame-frame.update': '修改名人堂外框',
+  'hall-of-fame-background.update': '修改名人堂背景',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */
@@ -1584,7 +1591,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
-  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.') || action.startsWith('team-ranking-bar.')) return 'appearance';
+  if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.') || action.startsWith('team-ranking-bar.') || action.startsWith('hall-of-fame')) return 'appearance';
   return null;
 }
 

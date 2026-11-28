@@ -25,13 +25,16 @@ const SIZES: Record<ImageVariant, Readonly<Record<string, WebpSize>>> = {
     notice: { width: 800, height: 1200, fit: 'inside' },
     poster: { width: 1080, fit: 'inside' },
     ranking: { width: 1080, fit: 'inside' },
+    // 名人堂網格一格約 1/3 螢幕寬，正方形照片與外框
+    hof: { width: 480, height: 480, fit: 'inside' },
+    hofframe: { width: 480, height: 480, fit: 'inside' },
   },
   // 賽事頁頂端的大圖；列表仍用 480 的縮圖
   large: { cover: { width: 1080, fit: 'inside' } },
 };
 const UPLOAD_NAME = /^([a-z]+)-[A-Za-z0-9_-]+\.(?:png|jpg|webp|gif)$/;
 /** 這些前綴可能是動圖，啟動後先在背景轉好 */
-const ANIMATED_PREFIXES = new Set(['title', 'bar', 'frame']);
+const ANIMATED_PREFIXES = new Set(['title', 'bar', 'frame', 'hofframe']);
 
 function sizeFor(variant: ImageVariant, filename: string): WebpSize | undefined {
   const prefix = UPLOAD_NAME.exec(filename)?.[1];

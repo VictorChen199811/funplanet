@@ -1,0 +1,35 @@
+/* 名人堂照片：正方形照片在下、外框疊在上。外框四角是圓角，照片也跟著裁 */
+.photo {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 3.5%;
+  overflow: hidden;
+  background: var(--night);
+}
+
+.image,
+.empty {
+  position: absolute;
+  /* 照片稍微縮進外框內緣，避免從透明圓角露出 */
+  inset: 2%;
+  width: 96%;
+  height: 96%;
+  object-fit: cover;
+}
+
+.empty {
+  background:
+    var(--night-star) center / 18% no-repeat,
+    radial-gradient(circle at 50% 40%, rgb(228 197 106 / 18%), transparent 70%);
+  opacity: 0.6;
+}
+
+.frame,
+.frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
