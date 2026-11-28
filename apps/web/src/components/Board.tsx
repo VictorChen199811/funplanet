@@ -34,12 +34,16 @@ function RowBar({ player }: { player: MatchView['player1'] }) {
 /** 只記勝負的遊戲（逆轉金幣）不顯示比分，完賽後勝方標「勝」 */
 const WinOnly = createContext(false);
 
+/** 卡片本身不是連結時（前台），選手頭像與名字才連到個人頁 */
+const LinkProfiles = createContext(false);
+
 function Side({ player, score, won, done }: { player: MatchView['player1']; score: number; won: boolean; done: boolean }) {
   const winOnly = useContext(WinOnly);
+  const linkProfiles = useContext(LinkProfiles);
   return (
     <span className={won ? styles.winner : done ? styles.loser : styles.side}>
       <RowBar player={player} />
-      <MatchIdentity player={player} hideBar avatar={36} compact />
+      <MatchIdentity player={player} hideBar avatar={36} compact linkProfile={linkProfiles} />
       <span className={`${styles.score} num`}>{!player ? '' : winOnly ? (won ? '勝' : '') : score}</span>
     </span>
   );
@@ -54,7 +58,7 @@ export function MatchCard({ match, href, final = false }: { match: MatchView; hr
         <>
           <span className={styles.winner}>
             <RowBar player={match.player1} />
-            <MatchIdentity player={match.player1} hideBar avatar={36} compact />
+            <MatchIdentity player={match.player1} hideBar avatar={36} compact linkProfile={!href} />
             <span className={styles.byeNote}>晉級</span>
           </span>
           <span className={styles.loser}>
@@ -83,7 +87,9 @@ export function MatchCard({ match, href, final = false }: { match: MatchView; hr
       {body}
     </Link>
   ) : (
-    <div className={cls}>{body}</div>
+    <div className={cls}>
+      <LinkProfiles.Provider value>{body}</LinkProfiles.Provider>
+    </div>
   );
 }
 
@@ -93,6 +99,7 @@ type HeatHref = (h: HeatView) => string | undefined;
 function HeatLane({ lane, heat }: { lane: HeatLaneView; heat: HeatView }) {
   const done = heat.status === 'done';
   const champion = heat.final && lane.place === 1;
+  const linkProfiles = useContext(LinkProfiles);
   const cls = !done ? styles.side : lane.advanced || champion ? styles.winner : styles.loser;
   if (!lane.player) {
     return (
@@ -105,7 +112,7 @@ function HeatLane({ lane, heat }: { lane: HeatLaneView; heat: HeatView }) {
   return (
     <span className={cls}>
       <RowBar player={lane.player} />
-      <MatchIdentity player={lane.player} hideBar avatar={36} compact />
+      <MatchIdentity player={lane.player} hideBar avatar={36} compact linkProfile={linkProfiles} />
       <span className={styles.heatPlace}>
         {lane.advanced && <span className={styles.byeNote}>晉級</span>}
         {lane.place !== null && <span className={`${styles.score} num`}>{lane.place}</span>}
@@ -139,7 +146,9 @@ export function HeatCard({ heat, href }: { heat: HeatView; href?: string }) {
       {body}
     </Link>
   ) : (
-    <div className={cls}>{body}</div>
+    <div className={cls}>
+      <LinkProfiles.Provider value>{body}</LinkProfiles.Provider>
+    </div>
   );
 }
 

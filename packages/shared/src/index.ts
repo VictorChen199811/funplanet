@@ -511,6 +511,8 @@ export interface MatchPlayer {
   titleFrameId?: string | null;
   rankingBar?: RankingBarImage | null;
   entryId: number;
+  /** 個人頁 /players/:userId 用；團體賽的隊伍沒有 */
+  userId?: number;
   name: string;
   teamName: string | null;
   /** 團體賽：這一方是隊伍，name 為隊名，這裡是出賽隊員 */
