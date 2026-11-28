@@ -194,10 +194,6 @@ a.podiumCard:hover {
 }
 
 /* 配戴的稱號，和名字同一條中線。圖片稱號沒有文字基線，不能再用底線對齊。 */
-.title {
-  font-size: var(--fs-xs);
-}
-
 .youMark {
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -412,6 +408,24 @@ a.podiumCard:hover {
   font-size: var(--fs-md);
 }
 
+/* 成就稱號自成第二列，名字獨佔第一列 */
+.achievement {
+  display: flex;
+  min-width: 0;
+  margin-block: 2px 3px;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+
+/* 稱號太長時從尾端截掉，不換行 */
+.achievement > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 裝飾稱號自成一行，不和名字搶寬度 */
 .decoration {
   display: flex;
@@ -448,18 +462,12 @@ a.podiumCard:hover {
   white-space: nowrap;
 }
 
-/* 名字和稱號同一行：放不下時兩邊都縮，名字至少留幾個字，稱號從尾端截掉 */
+/* 名字獨佔一列，太長時從尾端截掉 */
 .uniform .name > :first-child {
   flex: 0 1 auto;
   min-width: 3em;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.uniform .name > .title {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
 }
 
 .uniform .name > .youMark {
