@@ -779,123 +779,55 @@ a.podiumCard:hover {
 }
 
 /*
- * 名人堂入口：迷你名人堂登入證。設計語言同選手登入證與名人堂頁：
- * 右下切角、1.5px 離子藍到恆星金的漸層邊、寬體英文標籤、全息光帶。
+ * 名人堂入口：沿用排名頁本身的語彙（文字、無框），只用恆星金標示。
+ * 名人堂頁內才換成登入證風格，入口不把兩種語彙帶進排名頁。
  */
 .hofLink {
-  --cut: 10px;
-  --chamfer: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
-  position: relative;
+  display: inline-flex;
   flex: none;
-  display: block;
-  padding: 1.5px;
-  clip-path: var(--chamfer);
-  background: linear-gradient(120deg, #b7f3ff, rgb(232 241 255 / 30%) 40%, var(--ion, #7ad7f0) 65%, var(--stellar, #e4c56a));
-  color: var(--starlight, #e8f1ff);
-  text-decoration: none;
-  touch-action: manipulation;
-  transition: transform 0.2s cubic-bezier(0.2, 0.75, 0.2, 1), filter 0.2s;
-}
-
-.hofFace {
-  position: relative;
-  display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-height: 44px;
-  padding: 5px 12px 5px 6px;
-  overflow: hidden;
-  clip-path: var(--chamfer);
-  background: linear-gradient(170deg, #121d36, #070b16 70%);
+  padding: 0 2px;
+  color: var(--stellar, var(--gold));
+  font-size: var(--fs-md);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
 }
 
-/* 全息光帶，同登入證 .holo */
-.hofFace::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  mix-blend-mode: screen;
-  opacity: 0.55;
-  background: linear-gradient(115deg, transparent 30%, rgb(122 215 240 / 30%) 45%, rgb(255 255 255 / 24%) 50%, rgb(228 197 106 / 22%) 55%, transparent 70%) 0 0 / 250% 250%;
-  animation: hofHolo 6s ease-in-out infinite;
-}
-
-.hofLink:hover {
-  filter: drop-shadow(0 0 10px rgb(228 197 106 / 35%));
+.hofLink:hover .hofText {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
 }
 
 .hofLink:active {
-  transform: scale(0.96);
+  opacity: 0.7;
 }
 
 .hofLink:focus-visible {
-  outline: 2px solid var(--stellar, #e4c56a);
-  outline-offset: 3px;
-}
-
-/* 迷你名人堂外框：左上、右下切角，中央一顆恆星 */
-.hofMark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 1.5px;
-  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
-  background: linear-gradient(135deg, #b7f3ff, var(--stellar, #e4c56a));
+  outline: 2px solid var(--stellar, var(--gold));
+  outline-offset: 2px;
 }
 
 .hofStar {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
-  background:
-    radial-gradient(circle, rgb(122 215 240 / 30%) 1px, transparent 1.3px) 0 0 / 5px 5px,
-    #0c1426;
-}
-
-.hofStar::before {
-  content: '';
-  width: 14px;
-  height: 14px;
-  background: var(--stellar, #e4c56a);
-  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
-  filter: drop-shadow(0 0 4px rgb(228 197 106 / 70%));
-}
-
-.hofText {
-  display: grid;
-  line-height: 1.1;
-}
-
-.hofEn {
-  /* 排名頁沒有套登入證主題，--wide-font 不存在，直接指定寬體字 */
-  font-family: 'Archivo Variable', var(--font);
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  color: var(--ion, #7ad7f0);
-  white-space: nowrap;
-}
-
-.hofZh {
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--stellar, #e4c56a);
-  white-space: nowrap;
-}
-
-/* 斜箭頭 */
-.hofArrow {
-  width: 8px;
-  height: 8px;
+  width: 12px;
+  height: 12px;
   flex: none;
-  margin-left: 2px;
-  border-top: 2px solid var(--muted, rgb(232 241 255 / 72%));
-  border-right: 2px solid var(--muted, rgb(232 241 255 / 72%));
+  background: currentColor;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+.hofArrow {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-left: 4px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
   transform: rotate(45deg);
   transition: transform 0.2s;
 }
@@ -904,23 +836,8 @@ a.podiumCard:hover {
   transform: translateX(2px) rotate(45deg);
 }
 
-@keyframes hofHolo {
-  0%,
-  100% {
-    background-position: 100% 100%;
-  }
-  50% {
-    background-position: 0 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .hofLink,
   .hofArrow {
     transition: none;
-  }
-
-  .hofFace::after {
-    animation: none;
   }
 }
