@@ -53,6 +53,27 @@ export function passMonth(iso: string): string {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** 賽季第 1–10 名的英文序數簡寫，取代卡片頂端的「Player Pass」 */
+export function passOrdinal(rank: number): string {
+  const tail = rank % 100 >= 11 && rank % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[rank % 10] ?? 'th';
+  return `${rank}${tail}`;
+}
+
+/** 本賽季的個人名次：0 為特別展示，其餘取各遊戲中最好的名次；沒有名次為 null */
+export function seasonStanding(rows: readonly { seasonId: number; rank: number }[], currentSeasonId: number | null): number | null {
+  const current = rows.filter((r) => r.seasonId === currentSeasonId && r.rank >= 0);
+  if (current.some((r) => r.rank === 0)) return 0;
+  const ranks = current.map((r) => r.rank);
+  return ranks.length ? Math.min(...ranks) : null;
+}
+
+/** 卡片配色分級：前三名用金銀銅，第 4–10 名用星雲紫 */
+function passTier(rank: number | null | undefined): string | undefined {
+  if (rank === 1 || rank === 2 || rank === 3) return String(rank);
+  if (rank && rank >= 4 && rank <= 10) return 'top';
+  return undefined;
+}
+
 export interface PassBest {
   rank: number;
   eventName: string;
@@ -72,6 +93,7 @@ export function PassCard({
   best,
   kicker = 'Player Pass',
   gold = false,
+  seasonRank = null,
 }: {
   titleId: string;
   no: string | null;
@@ -86,42 +108,54 @@ export function PassCard({
   kicker?: string;
   /** 名字改用恆星金（榮譽用，例如名人堂冠軍） */
   gold?: boolean;
+  /** 本賽季個人名次：1–10 名卡片分級變色並換上序數標籤，0 為特別展示只加標記 */
+  seasonRank?: number | null;
 }) {
+  const tier = passTier(seasonRank);
+  const featured = seasonRank === 0;
   return (
-    <section className={styles.pc} aria-labelledby={titleId}>
-      <div className={styles.face}>
-        <i className={styles.hole} aria-hidden="true" />
-        <div className={`${styles.wide} ${styles.bar}`}>
-          <b>FUNPLANET</b>
-          <span>{kicker}</span>
-        </div>
-        <div className={styles.photo}>
-          {no && <span className={`${styles.wide} ${styles.no}`}>{no}</span>}
-          <span className={badgeOn ? styles.badge : `${styles.badge} ${styles.badgeOff}`}>{badge}</span>
-          {media}
-        </div>
-        <div className={styles.names}>
-          <h2 id={titleId} className={gold ? `${styles.nick} ${styles.nickGold}` : styles.nick}>
-            {name}
-          </h2>
-          <p className={styles.real}>
-            <span className={styles.realTeam}>{team ?? '無所屬戰隊'}</span>
-          </p>
-          {bio && <p className={styles.passBio}>{bio}</p>}
-        </div>
-        <div className={styles.rec}>
-          <div className={styles.recCol}>
-            <div className={`${styles.wide} ${styles.lbl}`}>Best</div>
-            <div className={best ? `${styles.res} ${styles.resGold}` : styles.res}>{best ? rankLabel(best.rank) : '—'}</div>
+    // 發光放在外層：卡片本身有 clip-path，會把自己的 drop-shadow 一起裁掉
+    <div className={styles.glow} data-tier={tier}>
+      <section className={styles.pc} data-tier={tier} aria-labelledby={titleId}>
+        <div className={styles.face}>
+          <i className={styles.hole} aria-hidden="true" />
+          <div className={`${styles.wide} ${styles.bar}`}>
+            <b>FUNPLANET</b>
+            {tier ? <span className={styles.kickerRank} aria-label={`本賽季第 ${seasonRank} 名`}>{passOrdinal(seasonRank!)}</span> : <span>{kicker}</span>}
           </div>
-          <div className={styles.recCol}>
-            <div className={`${styles.wide} ${styles.lbl}`}>{best ? `Event · ${passMonth(best.date)}` : 'Event'}</div>
-            <div className={styles.ev}>{best ? best.eventName : '還沒有完賽紀錄'}</div>
+          <div className={styles.photo}>
+            {(no || featured) && (
+              <span className={styles.tags}>
+                {no && <span className={`${styles.wide} ${styles.no}`}>{no}</span>}
+                {featured && <span className={`${styles.wide} ${styles.featured}`} aria-label="本賽季特別展示">Featured</span>}
+              </span>
+            )}
+            <span className={badgeOn ? styles.badge : `${styles.badge} ${styles.badgeOff}`}>{badge}</span>
+            {media}
+          </div>
+          <div className={styles.names}>
+            <h2 id={titleId} className={gold ? `${styles.nick} ${styles.nickGold}` : styles.nick}>
+              {name}
+            </h2>
+            <p className={styles.real}>
+              <span className={styles.realTeam}>{team ?? '無所屬戰隊'}</span>
+            </p>
+            {bio && <p className={styles.passBio}>{bio}</p>}
+          </div>
+          <div className={styles.rec}>
+            <div className={styles.recCol}>
+              <div className={`${styles.wide} ${styles.lbl}`}>Best</div>
+              <div className={best ? `${styles.res} ${styles.resGold}` : styles.res}>{best ? rankLabel(best.rank) : '—'}</div>
+            </div>
+            <div className={styles.recCol}>
+              <div className={`${styles.wide} ${styles.lbl}`}>{best ? `Event · ${passMonth(best.date)}` : 'Event'}</div>
+              <div className={styles.ev}>{best ? best.eventName : '還沒有完賽紀錄'}</div>
+            </div>
           </div>
         </div>
-      </div>
-      <div className={styles.holo} aria-hidden="true" />
-    </section>
+        <div className={styles.holo} aria-hidden="true" />
+      </section>
+    </div>
   );
 }
 

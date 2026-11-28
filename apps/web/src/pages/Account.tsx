@@ -1,5 +1,5 @@
 import { DecorationStudio } from '../components/DecorationStudio';
-import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type PlayerProfile } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -15,7 +15,7 @@ import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMediaQuery } from '../lib/homeScreenInstall';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
-import { PassCard, PassHero as Hero, PassQr, PassSectionHead as SectionHead, passLead, passTheme, passWide } from '../components/PlayerPass';
+import { PassCard, PassHero as Hero, PassQr, PassSectionHead as SectionHead, passLead, passTheme, passWide, seasonStanding } from '../components/PlayerPass';
 import styles from './Account.module.css';
 
 function safeNext(value: string | null): string | null {
@@ -33,6 +33,9 @@ function bestFinish(entries: MemberEntry[] | null | undefined): MemberEntry | nu
 
 function PlayerPass({ member, entries }: { member: Member; entries: MemberEntry[] | null | undefined }) {
   const best = bestFinish(entries);
+  // 本賽季名次沿用選手簡介的資料，和排行榜同一套算法
+  const profile = useResource<PlayerProfile>(`/dojo/players/${member.id}`);
+  const standing = profile.data ? seasonStanding(profile.data.seasonRecords ?? [], profile.data.currentSeasonId ?? null) : null;
   return (
     <PassCard
       titleId="pass-title"
@@ -44,6 +47,7 @@ function PlayerPass({ member, entries }: { member: Member; entries: MemberEntry[
       team={member.team?.name ?? null}
       bio={member.bio}
       best={best ? { rank: best.finalRank!, eventName: best.eventName, date: best.startsAt } : null}
+      seasonRank={standing}
     />
   );
 }

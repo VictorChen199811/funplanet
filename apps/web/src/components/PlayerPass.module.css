@@ -293,10 +293,17 @@
     #0c1426;
 }
 
-.no {
+/* 左上角的編號與特別展示標記，直向堆疊 */
+.tags {
   position: absolute;
   left: 10px;
   top: 10px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.no {
   padding: 4px 9px;
   font-size: 12px;
   background: rgb(4 8 18 / 78%);
@@ -449,3 +456,58 @@
   text-shadow: 0 2px 24px rgb(228 197 106 / 30%);
 }
 
+
+/* 特別展示：只加標記，卡片維持原樣 */
+.featured {
+  padding: 4px 9px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 賽季第 1–10 名：外框與主色換成名次色並發光，頂端標籤換成序數 */
+.glow[data-tier] {
+  filter: drop-shadow(0 0 10px var(--tier-glow)) drop-shadow(0 0 28px var(--tier-glow));
+}
+
+.glow[data-tier='1'],
+.pc[data-tier='1'] {
+  --accent: var(--stellar);
+  --accent-soft: #fff1c4;
+  --tier-glow: rgb(228 197 106 / 55%);
+}
+
+.glow[data-tier='2'],
+.pc[data-tier='2'] {
+  --accent: #d3dce7;
+  --accent-soft: #ffffff;
+  --tier-glow: rgb(211 220 231 / 45%);
+}
+
+.glow[data-tier='3'],
+.pc[data-tier='3'] {
+  --accent: #e0985f;
+  --accent-soft: #ffd2ad;
+  --tier-glow: rgb(224 152 95 / 45%);
+}
+
+.glow[data-tier='top'],
+.pc[data-tier='top'] {
+  /* 星雲紫：和一般卡片的離子藍、前三名的金銀銅都分得開 */
+  --accent: #b39dff;
+  --accent-soft: #e2d9ff;
+  --tier-glow: rgb(179 157 255 / 45%);
+}
+
+.pc[data-tier] .holo {
+  opacity: 0.75;
+}
+
+.kickerRank {
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  text-transform: none;
+}

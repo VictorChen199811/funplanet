@@ -7,7 +7,7 @@ import { DecorationDetail, DetailChevron, useDecorationOrigins, type DecorationD
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
-import { PassCard, PassHero, PassSectionHead, passTheme, passWide, type PassBest } from '../components/PlayerPass';
+import { PassCard, PassHero, PassSectionHead, passTheme, passWide, seasonStanding, type PassBest } from '../components/PlayerPass';
 import { RankingBarEffect } from '../components/RankingBarEffect';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
@@ -60,7 +60,7 @@ export function PlayerPage() {
   }
   const p = player.data;
   const rows = p.seasonRecords ?? [];
-  const season = rows.find((r) => r.seasonId === p.currentSeasonId && r.rank > 0);
+  const standing = seasonStanding(rows, p.currentSeasonId ?? null);
   return (
     <div className={`page ${passTheme}`} data-m1="">
       <PassHero
@@ -78,7 +78,8 @@ export function PlayerPage() {
         <div className={styles.passCard}>
           <PassCard
             titleId="player-pass-title"
-            no={season ? `Season #${season.rank}` : null}
+            no={standing ? `Season #${standing}` : null}
+            seasonRank={standing}
             badge={p.teamName ? '戰隊選手' : '選手'}
             media={
               <span className={styles.passAvatar}>
