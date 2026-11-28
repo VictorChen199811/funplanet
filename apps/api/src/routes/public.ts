@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { GAMES, ICHIBAN_LISTS, MANUAL_BOARDS } from '@funplanet/shared';
+import { GAMES, HALL_OF_FAME_CATEGORIES, ICHIBAN_LISTS, MANUAL_BOARDS } from '@funplanet/shared';
 import { z } from 'zod';
 import { badRequest, handle, idParam, parse } from '../http.js';
 import { currentSeason } from '../services/config.js';
@@ -7,6 +7,7 @@ import { publicCaches } from '../publicCache.js';
 import { getEventDetailBase, listEvents, withViewer } from '../services/events.js';
 import { playerProfile, playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
 import { boardRankings } from '../services/staffBoards.js';
+import { hallOfFameBoard, hallOfFameDetail } from '../services/hallOfFame.js';
 import { ichibanBoard } from '../services/ichiban.js';
 import { titleBoard } from '../services/titles.js';
 
@@ -105,5 +106,20 @@ publicRouter.get(
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
     res.json(await seasonActivity(await resolveSeason(q.season)));
+  }),
+);
+
+publicRouter.get(
+  '/hall-of-fame',
+  handle(async (req, res) => {
+    const q = parse(z.object({ category: z.enum(HALL_OF_FAME_CATEGORIES).default('individual') }), req.query);
+    res.json(await publicCaches(req).hallOfFame.get(q.category, () => hallOfFameBoard(q.category)));
+  }),
+);
+
+publicRouter.get(
+  '/hall-of-fame/:id',
+  handle(async (req, res) => {
+    res.json(await hallOfFameDetail(idParam(req)));
   }),
 );

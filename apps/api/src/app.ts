@@ -14,6 +14,7 @@ import { staffRouter, staffViewGuard } from './routes/staff.js';
 import { staffAvatarFramesRouter } from './routes/staffAvatarFrames.js';
 import { staffCustomTitlesRouter } from './routes/staffCustomTitles.js';
 import { staffRankingBarsRouter } from './routes/staffRankingBars.js';
+import { staffHallOfFameRouter } from './routes/staffHallOfFame.js';
 import { staffRewardsRouter } from './routes/staffRewards.js';
 import { createPublicCaches } from './publicCache.js';
 import { uploadsRouter, webStatic } from './staticFiles.js';
@@ -78,7 +79,7 @@ export function createApp() {
   app.use('/api', sameOrigin, loadSessions);
   app.use('/api/dojo', publicRouter);
   app.use('/api/members', membersRouter);
-  app.use('/api/staff', staffViewGuard, staffRouter, staffRewardsRouter, staffAvatarFramesRouter, staffCustomTitlesRouter, staffRankingBarsRouter);
+  app.use('/api/staff', staffViewGuard, staffRouter, staffRewardsRouter, staffAvatarFramesRouter, staffCustomTitlesRouter, staffRankingBarsRouter, staffHallOfFameRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: '找不到此 API' });
   });

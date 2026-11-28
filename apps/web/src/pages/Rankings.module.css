@@ -194,10 +194,6 @@ a.podiumCard:hover {
 }
 
 /* 配戴的稱號，和名字同一條中線。圖片稱號沒有文字基線，不能再用底線對齊。 */
-.title {
-  font-size: var(--fs-xs);
-}
-
 .youMark {
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -326,7 +322,7 @@ a.podiumCard:hover {
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 }
 
-:not(.teamPodium) > .onBar :is(.rank, .name, .instagram) {
+:not(.teamPodium) > .onBar :is(.rank, .name) {
   color: var(--on-bar-text);
 }
 
@@ -412,6 +408,24 @@ a.podiumCard:hover {
   font-size: var(--fs-md);
 }
 
+/* 成就稱號自成第二列，名字獨佔第一列 */
+.achievement {
+  display: flex;
+  min-width: 0;
+  margin-block: 2px 3px;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+
+/* 稱號太長時從尾端截掉，不換行 */
+.achievement > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 裝飾稱號自成一行，不和名字搶寬度 */
 .decoration {
   display: flex;
@@ -448,18 +462,12 @@ a.podiumCard:hover {
   white-space: nowrap;
 }
 
-/* 名字和稱號同一行：放不下時兩邊都縮，名字至少留幾個字，稱號從尾端截掉 */
+/* 名字獨佔一列，太長時從尾端截掉 */
 .uniform .name > :first-child {
   flex: 0 1 auto;
   min-width: 3em;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.uniform .name > .title {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
 }
 
 .uniform .name > .youMark {
@@ -500,49 +508,11 @@ a.podiumCard:hover {
   object-fit: contain;
 }
 
-.uniform > .instagram {
-  grid-row: 2;
-}
-
 .uniform .sub > .team {
   flex: 0 1 auto;
   min-width: 2em;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.uniform .instagram {
-  max-width: 100%;
-  white-space: nowrap;
-}
-
-.instagram {
-  position: relative;
-  z-index: 2;
-  display: inline-flex;
-  grid-column: 3;
-  align-items: center;
-  justify-self: start;
-  gap: var(--space-1);
-  max-width: 100%;
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--fs-xs);
-  line-height: 1;
-  text-decoration: none;
-}
-
-.instagram span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.igIcon {
-  width: 14px;
-  height: 14px;
-  flex: none;
 }
 
 .gold {
@@ -778,37 +748,38 @@ a.podiumCard:hover {
   margin-bottom: 0;
 }
 
-/* 名人堂入口：金色外框膠囊，呼應點數商城按鈕但不搶它的實心亮色 */
+/*
+ * 名人堂入口：沿用排名頁本身的語彙（文字、無框），只用恆星金標示。
+ * 名人堂頁內才換成登入證風格，入口不把兩種語彙帶進排名頁。
+ */
 .hofLink {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 40px;
-  padding: 0 var(--space-4);
-  border: 1px solid rgb(228 197 106 / 70%);
-  border-radius: 999px;
-  background: linear-gradient(135deg, rgb(255 233 168 / 14%), rgb(194 154 46 / 8%));
-  color: #ffe9a8;
-  font-size: var(--fs-sm);
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 2px;
+  color: var(--stellar, var(--gold));
+  font-size: var(--fs-md);
   font-weight: 700;
+  letter-spacing: 0.04em;
   text-decoration: none;
   white-space: nowrap;
-  box-shadow: 0 0 14px rgb(228 197 106 / 18%);
   touch-action: manipulation;
-  transition: background 200ms ease, transform 160ms ease;
 }
 
-.hofLink:hover {
-  background: linear-gradient(135deg, rgb(255 233 168 / 24%), rgb(194 154 46 / 14%));
+.hofLink:hover .hofText {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
 }
 
 .hofLink:active {
-  transform: scale(0.96);
+  opacity: 0.7;
 }
 
 .hofLink:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--stellar, var(--gold));
   outline-offset: 2px;
 }
 
@@ -820,8 +791,23 @@ a.podiumCard:hover {
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
 }
 
+.hofArrow {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-left: 4px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+
+.hofLink:hover .hofArrow {
+  transform: translateX(2px) rotate(45deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .hofLink {
+  .hofArrow {
     transition: none;
   }
 }

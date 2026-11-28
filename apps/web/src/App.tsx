@@ -14,6 +14,7 @@ import { MissionsPage } from './pages/Missions';
 import { DevelopersPage } from './pages/Developers';
 import { EventPage } from './pages/Event';
 import { HallOfFamePage } from './pages/HallOfFame';
+import { HallOfFameEntryPage } from './pages/HallOfFameEntry';
 import { HomePage } from './pages/Home';
 import { PrivacyPage, TermsPage } from './pages/Legal';
 import { NotFoundPage } from './pages/NotFound';
@@ -89,6 +90,7 @@ export function App() {
             <Route path="missions" element={<MissionsPage />} />
             <Route path="rankings" element={<RankingsPage kind="players" />} />
             <Route path="hall-of-fame" element={<HallOfFamePage />} />
+            <Route path="hall-of-fame/:id" element={<HallOfFameEntryPage />} />
             <Route path="players/:id" element={<PlayerPage />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
             <Route path="titles" element={<TitlesPage />} />

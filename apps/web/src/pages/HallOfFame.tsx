@@ -1,14 +1,80 @@
-import { Link } from 'react-router';
+import { HALL_OF_FAME_CATEGORY_LABELS, HALL_OF_FAME_KIND_LABELS, type HallOfFameBoard, type HallOfFameCategory, type HallOfFameKind } from '@funplanet/shared';
+import { Link, useSearchParams } from 'react-router';
+import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
+import { ErrorNote, Loading } from '../components/marks';
+import { PassHero, passLead, passTheme, passWide } from '../components/PlayerPass';
+import { useResource } from '../lib/hooks';
+import styles from './HallOfFame.module.css';
 
-/** 名人堂：內容尚未確定，先放即將推出的說明 */
+const CATEGORIES: HallOfFameCategory[] = ['individual', 'team'];
+
+/** 卡片頂端的寬體英文標籤 */
+export const KIND_EN: Record<HallOfFameKind, string> = {
+  major_event: 'Major',
+  season_champion: 'No.1',
+  other: 'Memorial',
+};
+
+/** 名人堂：大賽冠軍與賽季積分第一的紀念照片，分個人與戰隊。版面沿用選手登入證主題 */
 export function HallOfFamePage() {
+  const [params] = useSearchParams();
+  const category: HallOfFameCategory = params.get('tab') === 'team' ? 'team' : 'individual';
+  const board = useResource<HallOfFameBoard>(`/dojo/hall-of-fame?category=${category}`);
+  const background = board.data?.backgroundUrl;
+
   return (
-    <div className="page">
-      <h1 className="page-title">名人堂</h1>
-      <p className="page-lede">名人堂即將推出，敬請期待。</p>
-      <Link className="btn btn-outline" to="/rankings">
-        回到排名
-      </Link>
+    <div className={`page ${passTheme} ${styles.page}`} data-m1="">
+      {background && <img className={styles.backdrop} src={background} alt="" decoding="async" />}
+      <PassHero
+        eyebrow="FUNPLANET · 名人堂"
+        word="Hall of"
+        punch="Fame."
+        title="名人堂"
+        aside={<Link to="/rankings" className={styles.back}>回到排名</Link>}
+      />
+      <p className={passLead}>大賽冠軍與賽季積分第一，在這裡留下影子。</p>
+
+      <nav className="tabs" aria-label="名人堂類別">
+        {CATEGORIES.map((item) => (
+          <Link key={item} to={item === 'team' ? '?tab=team' : '.'} className="tab" aria-current={item === category ? 'page' : undefined} replace>
+            {HALL_OF_FAME_CATEGORY_LABELS[item]}
+          </Link>
+        ))}
+      </nav>
+
+      {board.loading && !board.data && <Loading />}
+      {board.error && <ErrorNote message={board.error} onRetry={board.reload} />}
+      {board.data && board.data.entries.length === 0 && (
+        <p className={styles.empty}>{category === 'team' ? '還沒有戰隊入選名人堂。' : '還沒有選手入選名人堂。'}第一位會是誰？</p>
+      )}
+      {board.data && board.data.entries.length > 0 && (
+        <ul className={styles.grid}>
+          {board.data.entries.map((entry) => (
+            <li key={entry.id}>
+              <Link to={`/hall-of-fame/${entry.id}`} className={styles.card} aria-label={`${entry.title}，${HALL_OF_FAME_KIND_LABELS[entry.kind]}，冠軍 ${entry.champion}`}>
+                <span className={styles.face}>
+                  <span className={`${passWide} ${styles.cardBar}`} aria-hidden="true">
+                    <b>{entry.achievedOn.slice(0, 4)}</b>
+                    <span>{KIND_EN[entry.kind]}</span>
+                  </span>
+                  <span className={styles.cardPhoto}>
+                    <HallOfFamePhoto
+                      thumb
+                      photoUrl={entry.photoUrl}
+                      frame={board.data!.frames.find((frame) => frame.id === entry.frameId)}
+                      alt=""
+                    />
+                  </span>
+                  <span className={styles.caption} aria-hidden="true">
+                    <span className={styles.title}>{entry.title}</span>
+                    {entry.champion && <span className={styles.champion}>{entry.champion}</span>}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

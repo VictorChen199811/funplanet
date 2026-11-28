@@ -393,6 +393,13 @@
       "when": 1794400000000,
       "tag": "0055_event_draws",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1794500000000,
+      "tag": "0056_hall_of_fame",
+      "breakpoints": true
     }
   ]
 }

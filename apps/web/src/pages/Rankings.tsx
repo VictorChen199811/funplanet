@@ -2,7 +2,6 @@ import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, p
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
-import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { useTeamRankingBar } from '../components/teamRankingBars';
 import { RankingBarEffect } from '../components/RankingBarEffect';
@@ -16,25 +15,11 @@ import { useResource } from '../lib/hooks';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './Rankings.module.css';
 
-function InstagramLink({ handle }: { handle: string }) {
-  return (
-    <a
-      className={styles.instagram}
-      href={`https://www.instagram.com/${encodeURIComponent(handle)}/`}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`Instagram @${handle}`}
-    >
-      <InstagramMark className={styles.igIcon} />
-      <span>@{handle}</span>
-    </a>
-  );
-}
-
 export function Rung({
   rank,
   avatar,
   name,
+  achievement,
   decoration,
   sub,
   medals,
@@ -50,6 +35,8 @@ export function Rung({
   rank: number;
   avatar: ReactNode;
   name: ReactNode;
+  /** 成就稱號；名字獨佔第一列，稱號自成第二列 */
+  achievement?: ReactNode;
   /** 裝飾稱號圖片牌；一般在名字下方自成一行，等高的榜則放在頭像正下方 */
   decoration?: ReactNode;
   sub: ReactNode;
@@ -74,6 +61,7 @@ export function Rung({
       {avatar}
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
+        {achievement && <span className={styles.achievement}>{achievement}</span>}
         {decoration && !uniform && <span className={styles.decoration}>{decoration}</span>}
         {sub && <span className={styles.sub}>{sub}</span>}
         {medals && <span className={`${styles.sub} ${styles.medals}`}>{medals}</span>}
@@ -128,7 +116,6 @@ function PlayerName({ player, yours }: { player: PlayerRanking; yours: boolean }
   return (
     <>
       <Nickname name={player.name} title={player.title} />
-      {player.title && <TitleBadge title={player.title} className={styles.title} />}
       {yours && <span className={styles.youMark}>你</span>}
     </>
   );
@@ -141,13 +128,13 @@ export function PlayerRung({ player: p, yours }: { player: PlayerRanking; yours:
       rank={p.rank}
       avatar={<Avatar src={p.avatarUrl} name={p.name} size={44} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />}
       name={<PlayerName player={p} yours={yours} />}
+      achievement={p.title && <TitleBadge title={p.title} />}
       decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
       points={p.points}
       sub={p.teamName ? <span className={styles.team}>{p.teamName}</span> : null}
       medals={playerMedals(p)}
       href={`/players/${p.userId}`}
       bar={p.rankingBar}
-      foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
       uniform
     />
   );
@@ -161,9 +148,9 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
   );
 }
 
+/** 只比對選手名稱；Instagram 只在選手簡介頁顯示，排名頁不拿來搜尋 */
 function matchesName(player: PlayerRanking, query: string): boolean {
-  const q = query.trim().replace(/^@/, '').toLocaleLowerCase();
-  return player.name.toLocaleLowerCase().includes(q) || player.instagram.toLocaleLowerCase().includes(q);
+  return player.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 }
 
 function Yours({ member, loading, row }: { member: Member | null; loading: boolean; row: PlayerRanking | undefined }) {
@@ -236,10 +223,10 @@ function BoardLadder({ rows, mineId, unit }: { rows: (BoardRanking | IchibanRow)
           name={
             <>
               <Nickname name={p.name} title={p.title} />
-              {p.title && <TitleBadge title={p.title} className={styles.title} />}
               {p.userId === mineId && <span className={styles.youMark}>你</span>}
             </>
           }
+          achievement={p.title && <TitleBadge title={p.title} />}
           decoration={p.decorationTitle && <TitleBadge title={p.decorationTitle} />}
           points={p.points}
           unit={unit}
@@ -264,7 +251,6 @@ function BoardLadder({ rows, mineId, unit }: { rows: (BoardRanking | IchibanRow)
           }
           href={`/players/${p.userId}`}
           bar={p.rankingBar}
-          foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
           uniform
         />
       ))}
@@ -418,7 +404,8 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
         <h1 className="page-title">排名</h1>
         <Link to="/hall-of-fame" className={styles.hofLink}>
           <span className={styles.hofStar} aria-hidden="true" />
-          名人堂
+          <span className={styles.hofText}>名人堂</span>
+          <span className={styles.hofArrow} aria-hidden="true" />
         </Link>
       </div>
       <nav className="tabs" aria-label="排名類型">
@@ -472,7 +459,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
             {kind === 'players' && !board && (
               <label className={`field ${styles.find}`}>
                 <span className="field-label">查選手</span>
-                <input className="input" value={query} placeholder="名稱或 Instagram" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
+                <input className="input" value={query} placeholder="選手名稱" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
               </label>
             )}
           </div>

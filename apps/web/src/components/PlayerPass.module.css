@@ -121,7 +121,8 @@
   border-color: var(--accent);
 }
 
-.theme :global(.tabs) :global(.tab[aria-selected='true']) {
+.theme :global(.tabs) :global(.tab[aria-selected='true']),
+.theme :global(.tabs) :global(.tab[aria-current='page']) {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -436,7 +437,12 @@
 }
 
 /* 有名次時用恆星金，和站內榮譽色一致 */
-.resGold {
+.resGold,
+.nickGold {
   color: var(--stellar);
+}
+
+.nickGold {
+  text-shadow: 0 2px 24px rgb(228 197 106 / 30%);
 }
 
