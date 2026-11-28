@@ -143,32 +143,12 @@
   min-width: 0;
 }
 
-/* 出處：卡片下方置中的小字，最多兩行；卡片窄，不放箭頭 */
-.origin {
-  display: -webkit-box;
-  justify-self: stretch;
-  min-height: 0;
-  padding: 4px var(--space-1) 0;
-  overflow: hidden;
-  text-align: center;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.origin span {
-  display: inline;
-  white-space: normal;
-}
-
-.origin span[aria-hidden]:last-child {
-  display: none;
-}
-
-/* 購物袋圖示跟著文字走 */
-.origin span[aria-hidden]:first-child {
-  display: inline-block;
-  margin-right: 4px;
-  vertical-align: -1px;
+/* 出處：卡片下方的小按鈕，點了打開詳細資訊 */
+.originButton {
+  justify-self: center;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
 }
 
 .choice {

@@ -392,16 +392,36 @@
   width: min(100%, var(--name-bar-width));
 }
 
-/* 一個稱號一列：左標籤、右稱號，長稱號也不會被擠到換行 */
+/* 一個裝飾一列：左標籤、中間裝飾、右側箭頭；整列可點，打開詳細資訊 */
 .slot {
   display: grid;
-  grid-template-columns: 5em minmax(0, 1fr);
+  grid-template-columns: 5em minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
+  width: 100%;
   padding: var(--space-2) var(--space-3);
+  border: 0;
   background: var(--hull);
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
   box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: box-shadow 0.2s;
+}
+
+.slot:hover {
+  box-shadow: inset 0 0 0 1px var(--ion);
+}
+
+.barSlot:hover .barFrame {
+  filter: brightness(1.15);
+}
+
+.slot:active {
+  transform: scale(0.99);
 }
 
 .slotLabel {
@@ -412,37 +432,51 @@
 
 .slotBody {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
+  align-items: center;
+  gap: var(--space-2);
   min-height: 40px;
   min-width: 0;
 }
 
-/* 頭像框：小頭像預覽加框名 */
-.frameName {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.slotName {
   min-width: 0;
+  overflow: hidden;
   color: var(--starlight);
-  font-weight: 600;
   font-size: var(--fs-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 姓名條：橫幅下方一行標籤與出處 */
+/* 姓名條：整塊可點，橫幅下方一行標籤、名稱與箭頭 */
 .barSlot {
   display: grid;
   gap: var(--space-1);
   width: min(100%, var(--name-bar-width));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.barOrigin {
+.barSlot .barFrame {
+  display: block;
+  transition: filter 0.2s;
+}
+
+.barCaption {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.barCaption .slotName {
+  flex: 1;
 }
 
 /* 聯絡方式：切角膠囊，Instagram 與 LINE 同一排 */

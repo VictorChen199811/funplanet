@@ -39,8 +39,9 @@ describe('裝飾出處', () => {
     ]).returning();
 
     const body = await origins(['frame:sold', 'frame:hidden', 'frame:voucher', 'frame:off-category']);
-    expect(body['frame:sold']).toEqual({ kind: 'shop', label: '點數商城 · 1,200\u00a0點', href: `/shop?product=${sold!.id}` });
-    for (const id of ['hidden', 'voucher', 'off-category']) expect(body[`frame:${id}`]).toEqual({ kind: 'limited', label: '限定發放', href: null });
+    expect(body['frame:sold']).toEqual({ kind: 'shop', name: '商城框', label: '1,200\u00a0點', href: `/shop?product=${sold!.id}` });
+    for (const id of ['hidden', 'voucher', 'off-category']) expect(body[`frame:${id}`]).toMatchObject({ kind: 'limited', href: null });
+    expect(body['frame:voucher'].name).toBe('兌換券框');
   });
 
   it('買不到的依序判斷：賽季戰隊獎勵、賽事參賽獎勵（不含草稿）、限定', async () => {
@@ -59,19 +60,19 @@ describe('裝飾出處', () => {
     ]).returning();
 
     const body = await origins(['bar:award', 'bar:event-bar', 'bar:draft-bar', 'customTitle:event-title', 'bar:missing']);
-    expect(body['bar:award']).toEqual({ kind: 'season', label: '星環賽季 戰隊冠軍獎勵', href: '/teams' });
-    expect(body['bar:event-bar']).toEqual({ kind: 'event', label: '參加《春季盃》獲得', href: `/events/${older!.id}` });
-    expect(body['customTitle:event-title']).toEqual({ kind: 'event', label: '參加《夏季盃》獲得', href: `/events/${newer!.id}` });
+    expect(body['bar:award']).toEqual({ kind: 'season', name: '戰隊冠軍姓名條', label: '星環賽季 戰隊冠軍獎勵', href: '/teams' });
+    expect(body['bar:event-bar']).toEqual({ kind: 'event', name: '參賽姓名條', label: '參加《春季盃》獲得', href: `/events/${older!.id}` });
+    expect(body['customTitle:event-title']).toEqual({ kind: 'event', name: '參賽稱號', label: '參加《夏季盃》獲得', href: `/events/${newer!.id}` });
     expect(body['bar:draft-bar'].kind).toBe('limited');
-    expect(body['bar:missing'].kind).toBe('limited');
+    expect(body['bar:missing']).toMatchObject({ kind: 'limited', name: null });
   });
 
   it('成就稱號顯示解鎖條件；戰隊框顯示目前賽季名次；不認得的鍵略過、超過上限拒絕', async () => {
     const now = Date.now();
     await db.insert(seasons).values({ name: '冬季賽季', startsAt: new Date(now - 86400000), endsAt: new Date(now + 86400000) });
     const body = await origins(['title:events-1', 'title:nope', 'teamFrame:2', 'teamFrame:9', 'bogus', 'what:ever']);
-    expect(body['title:events-1']).toEqual({ kind: 'achievement', label: '完成第 1 場有效賽事。', href: '/titles' });
-    expect(body['teamFrame:2']).toEqual({ kind: 'team', label: '冬季賽季 戰隊亞軍', href: '/teams' });
+    expect(body['title:events-1']).toEqual({ kind: 'achievement', name: '初次著陸', label: '完成第 1 場有效賽事。', href: '/titles' });
+    expect(body['teamFrame:2']).toEqual({ kind: 'team', name: '戰隊亞軍頭像框', label: '所屬戰隊在冬季賽季排名亞軍', href: '/teams' });
     expect(Object.keys(body).sort()).toEqual(['teamFrame:2', 'title:events-1']);
 
     const tooMany = Array.from({ length: 81 }, (_, i) => `frame:f${i}`).join(',');

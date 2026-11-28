@@ -6,11 +6,23 @@ export type DecorationOriginKind = 'shop' | 'achievement' | 'team' | 'season' | 
 
 export interface DecorationOrigin {
   kind: DecorationOriginKind;
-  /** 顯示文字，例如「點數商城 · 120 點」「參加《夏季盃》獲得」 */
+  /** 裝飾名稱；找不到（已刪除）時為 null */
+  name: string | null;
+  /** 取得方式的說明，例如「120 點」「參加《夏季盃》獲得」「完成第 1 場有效賽事。」 */
   label: string;
   /** 站內連結；沒有可連的地方時為 null */
   href: string | null;
 }
+
+/** 詳細資訊視窗的「取得方式」標題 */
+export const DECORATION_ORIGIN_KIND_LABELS: Record<DecorationOriginKind, string> = {
+  shop: '點數商城兌換',
+  achievement: '成就解鎖',
+  team: '戰隊名次',
+  season: '賽季獎勵',
+  event: '賽事獎勵',
+  limited: '限定發放',
+};
 
 /** 查詢與回傳用的鍵 */
 export const decorationKey = {

@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from './Avatar';
 import { useAvatarFrames } from './avatarFrameConfig';
-import { OriginNote, useDecorationOrigins } from './DecorationOrigin';
+import { DecorationDetail, useDecorationOrigins, type DecorationDetailTarget } from './DecorationOrigin';
 import { ErrorNote, Loading } from './marks';
 import { teamRankFrame, wornTeamFrame } from './teamFrames';
 import { TitleBadge } from './TitleBadge';
@@ -40,6 +40,8 @@ interface Choice {
   /** 查出處用的鍵；「不配戴」沒有 */
   originKey?: string;
   preview: ReactNode;
+  /** 詳細資訊視窗裡的大預覽；沒給就用 preview */
+  detailPreview?: ReactNode;
   worn: boolean;
   /** 不能換上的原因；已選定時代表目前不會顯示 */
   blocked?: string;
@@ -111,6 +113,9 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
   const face = (props: Partial<Parameters<typeof Avatar>[0]>) => (
     <span className={styles.face}><Avatar src={member.avatarUrl} name={member.displayName} size={48} animated={false} {...props} /></span>
   );
+  /** 詳細資訊視窗裡的大頭像，框會往外長，不包卡片用的外層 */
+  const bigFace = (props: Partial<Parameters<typeof Avatar>[0]>) => <Avatar src={member.avatarUrl} name={member.displayName} size={110} {...props} />;
+  const [detail, setDetail] = useState<DecorationDetailTarget | null>(null);
 
   // 和 Avatar 同一個優先順序：自訂框、戰隊框、成就框
   const customFrame = member.avatarFrames.find((item) => item.id === member.equippedFrameId && item.enabled);
@@ -126,6 +131,7 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
       ...member.avatarFrames.map((item): Choice => ({
         key: item.id, name: item.name, originKey: decorationKey.frame(item.id),
         preview: face({ customFrameId: item.id }),
+        detailPreview: bigFace({ customFrameId: item.id }),
         worn: member.equippedFrameId === item.id,
         blocked: item.enabled ? undefined : '暫停使用',
         steps: [wearCustomFrame(item.id)],
@@ -134,6 +140,7 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
         key: 'team', name: member.teamFrameRank ? `戰隊${PLACE[member.teamFrameRank]}` : '戰隊頭像框',
         originKey: member.teamFrameRank ? decorationKey.teamFrame(member.teamFrameRank) : undefined,
         preview: face({ frame: teamRankFrame(member.teamFrameRank) }),
+        detailPreview: bigFace({ frame: teamRankFrame(member.teamFrameRank) }),
         worn: member.teamFrame && !customFrame && (Boolean(teamFrame) || !titleFrame),
         blocked: !member.teamFrameRank ? '前三名可用' : resolveAvatarFrame(frames, teamRankFrame(member.teamFrameRank)!.id) ? undefined : '暫停使用',
         steps: [wearTeamFrame(true)],
@@ -144,6 +151,7 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
         .map((title): Choice => ({
           key: title.id, name: title.name, originKey: decorationKey.title(title.id),
           preview: face({ titleFrameId: title.id }),
+          detailPreview: bigFace({ titleFrameId: title.id }),
           worn: titleFrame ? titleFrame === title.id : !customFrame && !teamFrame && member.equippedTitleFrameId === title.id,
           blocked: resolveAvatarFrame(frames, title.id) ? undefined : '暫停使用',
           steps: [wearTitleFrame(title.id)],
@@ -270,8 +278,23 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
                     {busyKey === choice.key ? '更換中…' : choice.worn ? (choice.blocked ? `已選，${choice.blocked}` : choice.key === 'none' ? '目前未配戴' : '✓ 配戴中') : choice.blocked ?? ''}
                   </span>
                 </button>
-                {/* 出處放在按鈕外：商城連結不能包在按鈕裡 */}
-                {choice.originKey && <OriginNote origin={origins[choice.originKey]} className={styles.origin} />}
+                {/* 點卡片是換上；出處另外用小按鈕打開詳細資訊 */}
+                {choice.originKey && (
+                  <button
+                    type="button"
+                    className={`btn-link ${styles.originButton}`}
+                    aria-haspopup="dialog"
+                    aria-label={`${choice.name}的出處`}
+                    onClick={() => setDetail({
+                      slot: SLOTS.find((item) => item.id === slot)!.label,
+                      originKey: choice.originKey!,
+                      name: choice.name,
+                      preview: choice.detailPreview ?? choice.preview,
+                    })}
+                  >
+                    出處
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -289,6 +312,7 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
           {slot !== 'title' && <Link to="/shop">到點數商城找裝飾</Link>}
         </p>
       </section>
+      <DecorationDetail target={detail} origin={detail ? origins[detail.originKey] : undefined} onClose={() => setDetail(null)} />
     </div>
   );
 }
