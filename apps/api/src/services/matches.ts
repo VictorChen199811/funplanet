@@ -341,7 +341,7 @@ export async function playerViews(entryIds: (number | null)[]): Promise<(id: num
     if (id === null) return null;
     const p = byId.get(id);
     return p ? {
-      entryId: id, name: p.name, teamName: p.teamName,
+      entryId: id, userId: p.userId, name: p.name, teamName: p.teamName,
       avatarUrl: avatarById.get(p.userId) ?? null,
       ...wornOf(titles, p.userId),
       teamFrameRank: frames.get(p.userId) ?? null,

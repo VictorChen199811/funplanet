@@ -227,9 +227,9 @@ a.cardFinal:hover {
   gap: calc(var(--space-3) * var(--board-scale, 1));
   min-width: 0;
   /* 每列同高同留白：有沒有姓名條、稱號幾個都對齊，條上的邊框特效也落在名字外圍 */
-  height: calc(60px + 8px * var(--board-scale, 1));
+  height: calc(63px + 8px * var(--board-scale, 1));
   box-sizing: border-box;
-  padding-block: calc(4px * var(--board-scale, 1));
+  padding-block: calc(2px * var(--board-scale, 1));
   isolation: isolate;
 }
 
