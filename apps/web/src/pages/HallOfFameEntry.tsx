@@ -11,8 +11,10 @@ import {
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
+import { findHonoree, HallOfFameShareButton } from '../components/HallOfFameShare';
 import { ErrorNote, Loading } from '../components/marks';
 import { PassCard, PassHero, PassSectionHead, passTheme, passWide } from '../components/PlayerPass';
+import { useApp } from '../lib/app';
 import { useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
 import styles from './HallOfFame.module.css';
@@ -68,11 +70,13 @@ function Placement({ placement, placings, photoUrl }: { placement: HallOfFamePla
 export function HallOfFameEntryPage() {
   const { id } = useParams();
   const entry = useResource<HallOfFameDetail>(id ? `/dojo/hall-of-fame/${id}` : null);
+  const { member } = useApp();
   if (entry.status === 404) return <NotFoundPage />;
   const data = entry.data;
   if (!data) {
     return <div className="page">{entry.error ? <ErrorNote message={entry.error} onRetry={entry.reload} /> : <Loading label="正在載入名人堂" />}</div>;
   }
+  const honoree = findHonoree(data, member?.id);
   const back = data.category === 'team' ? '/hall-of-fame?tab=team' : '/hall-of-fame';
 
   return (
@@ -100,6 +104,7 @@ export function HallOfFameEntryPage() {
           />
         </div>
         <div className={styles.passCopy}>
+          {honoree && <HallOfFameShareButton entry={data} honoree={honoree} />}
           <section>
             <PassSectionHead en="Podium" zh="前三名" />
             <ul className={styles.podium}>
