@@ -1,68 +1,49 @@
-/* 名人堂：沿用星空主題，金色只給榮譽 */
+/* 名人堂：沿用選手登入證主題（切角、寬體英文、離子藍互動色），恆星金只給冠軍與名次 */
+
 .page {
-  --hof-gold: var(--stellar, var(--gold));
-  --hof-gold-soft: rgb(228 197 106 / 16%);
-}
-
-/* 頁首：有背景圖時鋪滿整列，下緣漸層接回頁面底色 */
-.hero {
   position: relative;
-  display: grid;
-  align-items: end;
-  min-height: 120px;
-  margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) var(--space-4);
-  padding: var(--space-6) var(--space-4) var(--space-4);
-  overflow: hidden;
-  background: radial-gradient(ellipse 80% 90% at 50% 0%, var(--hof-gold-soft), transparent 70%);
 }
 
-.hero[data-has-background] {
-  min-height: clamp(200px, 48vw, 340px);
-}
-
-.heroImage {
+/* 後台上傳的背景：鋪在標題區後面，往下漸層融入星空底色 */
+.backdrop {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  z-index: -1;
+  top: 0;
+  left: 50%;
+  width: 100vw;
+  max-width: none;
+  height: clamp(260px, 70vw, 460px);
   object-fit: cover;
+  transform: translateX(-50%);
+  opacity: 0.55;
+  mask-image: linear-gradient(180deg, #000 30%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent);
+  pointer-events: none;
 }
 
-.hero[data-has-background]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, transparent 35%, rgb(7 11 22 / 55%) 70%, var(--paper));
-}
-
-.heroText {
-  position: relative;
-  z-index: 1;
-}
-
-.eyebrow {
-  color: var(--hof-gold);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.24em;
-}
-
-.lede {
-  color: var(--text);
+.back {
+  flex: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
 .empty {
-  padding: var(--space-7) 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--hull);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 3px 0 0 var(--ion);
   color: var(--gray);
-  text-align: center;
 }
 
-/* 網格：手機 3 欄，和頭像框選擇頁一樣；桌面 5 欄 */
+/* 網格：手機 3 欄（和頭像框選擇頁一樣），桌面 5 欄 */
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4) var(--space-3);
+  gap: var(--space-3) 10px;
+  margin-top: var(--space-2);
 }
 
 @media (min-width: 900px) {
@@ -72,35 +53,69 @@
   }
 }
 
+/* 迷你登入證：1.5px 漸層外框 + 切角，同選手登入證 */
 .card {
-  display: grid;
-  gap: var(--space-2);
+  --cut: 8px;
+  display: block;
+  height: 100%;
+  padding: 1.5px;
+  clip-path: var(--chamfer);
+  background: linear-gradient(160deg, var(--line-2), rgb(232 241 255 / 12%) 40%, rgb(228 197 106 / 55%));
   color: inherit;
   text-decoration: none;
   touch-action: manipulation;
-  transition: transform 160ms ease;
+  transition: background 0.2s, transform 0.2s var(--ease);
 }
 
 .card:hover {
-  transform: translateY(-2px);
+  background: linear-gradient(160deg, var(--accent-soft), rgb(232 241 255 / 22%) 40%, var(--stellar));
 }
 
 .card:active {
   transform: scale(0.97);
 }
 
+.face {
+  display: grid;
+  align-content: start;
+  height: 100%;
+  clip-path: var(--chamfer);
+  background: linear-gradient(170deg, #121d36, #070b16 60%);
+}
+
+.cardBar {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cardBar b {
+  color: var(--accent);
+}
+
+.cardPhoto {
+  display: block;
+  margin: 0 6px;
+}
+
 .caption {
   display: grid;
   gap: 2px;
   min-width: 0;
-  text-align: center;
+  padding: 8px 8px 10px;
 }
 
 .title {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--ink);
-  font-size: var(--fs-xs);
+  color: var(--starlight);
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
   -webkit-box-orient: vertical;
@@ -109,98 +124,91 @@
 
 .champion {
   overflow: hidden;
-  color: var(--hof-gold);
-  font-size: var(--fs-xs);
+  color: var(--stellar);
+  font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.champion::before {
-  content: '';
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  margin-right: 0.3em;
-  background: currentColor;
-  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
-}
-
-.back {
-  margin-top: var(--space-7);
-  text-align: center;
-}
-
-/* 詳情頁 */
-.crumb {
-  margin-bottom: var(--space-4);
-}
-
-.detail {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.detailPhoto {
-  width: min(100%, 520px);
-  justify-self: center;
-}
-
 @media (min-width: 900px) {
-  .detail {
-    grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-6);
+  .cardBar {
+    padding: 10px 10px 8px;
+    font-size: 11px;
   }
 
-  .detailPhoto {
-    position: sticky;
-    top: var(--space-5);
+  .cardPhoto {
+    margin: 0 10px;
+  }
+
+  .caption {
+    padding: 10px 10px 12px;
+  }
+
+  .title,
+  .champion {
+    font-size: var(--fs-sm);
   }
 }
 
-.detailBody {
+/* 詳情頁：手機卡片在上，桌面左文字、右卡片（同選手簡介頁） */
+.passGrid {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-6);
+}
+
+.passCard {
+  width: min(340px, 100%);
+  margin: 0 auto;
+}
+
+.passCopy {
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
   min-width: 0;
 }
 
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+@media (min-width: 900px) {
+  .passGrid {
+    grid-template-columns: minmax(0, 1fr) min(34vw, 380px);
+    column-gap: 6vw;
+    align-items: start;
+  }
+
+  .passCard {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .passCopy {
+    grid-column: 1;
+    grid-row: 1;
+  }
 }
 
-.tag {
-  padding: 2px var(--space-2);
-  border: 1px solid rgb(228 197 106 / 50%);
-  border-radius: 999px;
-  color: var(--hof-gold);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+/* 登入證照片區本身有上方留白給徽章，名人堂照片鋪滿寬度 */
+.passPhoto {
+  display: block;
+  width: 100%;
 }
 
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  color: var(--gray);
-  font-size: var(--fs-sm);
-}
-
-.description {
-  white-space: pre-line;
+/* 前三名：切角面板，左側名次色線 */
+.podium {
+  display: grid;
+  gap: var(--space-3);
 }
 
 .placement {
-  --medal: var(--hof-gold);
+  --medal: var(--stellar);
   display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--space-4);
   padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--medal);
-  background: var(--wash);
+  background: var(--hull);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 3px 0 0 var(--medal);
 }
 
 .placement[data-placement='2'] {
@@ -211,32 +219,40 @@
   --medal: var(--bronze-deep);
 }
 
-.medal {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--medal);
-  font-size: var(--fs-md);
+.place {
+  display: grid;
+  align-content: start;
+  gap: 2px;
 }
 
-.medalMark {
-  display: grid;
-  place-items: center;
-  width: 1.6em;
-  height: 1.6em;
-  border-radius: 50%;
-  background: var(--medal);
-  color: var(--void, #070b16);
+.placeEn {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--medal);
+}
+
+.placement[data-placement='1'] .placeEn {
+  text-shadow: 0 2px 20px rgb(228 197 106 / 35%);
+}
+
+.placeZh {
   font-size: var(--fs-sm);
-  font-weight: 800;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.placeBody {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .placementPhoto {
-  width: min(100%, 240px);
+  width: min(100%, 200px);
   height: auto;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 4px;
+  clip-path: var(--chamfer-sm);
 }
 
 .placing {
@@ -244,35 +260,105 @@
   gap: var(--space-2);
 }
 
+.placing + .placing {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
 .team {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: var(--ink);
+  min-width: 0;
+  color: var(--starlight);
   font-size: var(--fs-md);
+}
+
+.team strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placement[data-placement='1'] .team strong {
+  color: var(--stellar);
 }
 
 .people {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
 }
 
+/* 選手：同選手簡介頁的聯絡方式籤條 */
 .person {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   min-height: 44px;
-  color: var(--ink);
+  padding: 4px var(--space-3) 4px 4px;
+  border: 1.5px solid var(--line-2);
+  background: var(--panel);
+  clip-path: var(--chamfer-sm);
+  color: var(--starlight);
   text-decoration: none;
+  transition: border-color 0.2s;
 }
 
-a.person:hover .personName {
-  text-decoration: underline;
+a.person:hover {
+  border-color: var(--accent);
 }
 
 .personName {
   font-weight: 600;
+}
+
+.placement[data-placement='1'] .personName {
+  color: var(--stellar);
+}
+
+/* 紀錄：寬體英文標籤 + 內容 */
+.facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+
+.facts div {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.facts dt {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--starlight);
+  font-weight: 600;
+}
+
+.facts a {
+  color: var(--accent);
+}
+
+.story {
+  max-width: 34em;
+  padding: var(--space-4) var(--space-5);
+  background: var(--hull);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 3px 0 0 var(--ion);
+  color: var(--starlight);
+  font-size: var(--fs-md);
+  line-height: 1.8;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

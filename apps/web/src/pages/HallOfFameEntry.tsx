@@ -11,15 +11,17 @@ import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
 import { ErrorNote, Loading } from '../components/marks';
-import { formatDate } from '../lib/format';
+import { PassCard, PassHero, PassSectionHead, passTheme, passWide } from '../components/PlayerPass';
 import { useResource } from '../lib/hooks';
 import { NotFoundPage } from './NotFound';
 import styles from './HallOfFame.module.css';
 
+const PLACE_EN: Record<HallOfFamePlacement, string> = { 1: '1st', 2: '2nd', 3: '3rd' };
+
 function Person({ person }: { person: HallOfFamePerson }) {
   const body = (
     <>
-      <Avatar src={person.avatarUrl} name={person.name} size={40} />
+      <Avatar src={person.avatarUrl} name={person.name} size={36} />
       <span className={styles.personName}>{person.name}</span>
     </>
   );
@@ -30,70 +32,92 @@ function Person({ person }: { person: HallOfFamePerson }) {
 
 function Placement({ placement, placings, photoUrl }: { placement: HallOfFamePlacement; placings: HallOfFamePlacing[]; photoUrl: string | undefined }) {
   return (
-    <section className={styles.placement} data-placement={placement} aria-labelledby={`hof-place-${placement}`}>
-      <h2 id={`hof-place-${placement}`} className={styles.medal}>
-        <span className={styles.medalMark} aria-hidden="true">{placement}</span>
-        {HALL_OF_FAME_PLACEMENT_LABELS[placement]}
-      </h2>
-      {photoUrl && <img className={styles.placementPhoto} src={photoUrl} alt={`${HALL_OF_FAME_PLACEMENT_LABELS[placement]}獨照`} width={1200} height={1200} loading="lazy" decoding="async" />}
-      {placings.map((placing, index) => (
-        <div key={index} className={styles.placing}>
-          {placing.team && (
-            <p className={styles.team}>
-              <Avatar src={placing.team.logoUrl} name={placing.team.name} size={44} />
-              <strong>{placing.team.name}</strong>
-            </p>
-          )}
-          {placing.people.length > 0 && (
-            <ul className={styles.people}>
-              {placing.people.map((person, i) => <li key={i}><Person person={person} /></li>)}
-            </ul>
-          )}
-        </div>
-      ))}
-    </section>
+    <li className={styles.placement} data-placement={placement}>
+      <p className={styles.place}>
+        <span className={`${passWide} ${styles.placeEn}`} aria-hidden="true">{PLACE_EN[placement]}</span>
+        <span className={styles.placeZh}>{HALL_OF_FAME_PLACEMENT_LABELS[placement]}</span>
+      </p>
+      <div className={styles.placeBody}>
+        {photoUrl && <img className={styles.placementPhoto} src={photoUrl} alt={`${HALL_OF_FAME_PLACEMENT_LABELS[placement]}獨照`} width={1200} height={1200} loading="lazy" decoding="async" />}
+        {placings.map((placing, index) => (
+          <div key={index} className={styles.placing}>
+            {placing.team && (
+              <p className={styles.team}>
+                <Avatar src={placing.team.logoUrl} name={placing.team.name} size={40} />
+                <strong>{placing.team.name}</strong>
+              </p>
+            )}
+            {placing.people.length > 0 && (
+              <ul className={styles.people}>
+                {placing.people.map((person, i) => <li key={i}><Person person={person} /></li>)}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </li>
   );
 }
 
-/** 名人堂項目：大照片、收錄原因與前三名 */
+/** 名人堂項目：左側說明與前三名，右側（手機在上）是名人堂登入證 */
 export function HallOfFameEntryPage() {
   const { id } = useParams();
   const entry = useResource<HallOfFameDetail>(id ? `/dojo/hall-of-fame/${id}` : null);
   if (entry.status === 404) return <NotFoundPage />;
   const data = entry.data;
-  const back = data?.category === 'team' ? '/hall-of-fame?tab=team' : '/hall-of-fame';
+  if (!data) {
+    return <div className="page">{entry.error ? <ErrorNote message={entry.error} onRetry={entry.reload} /> : <Loading label="正在載入名人堂" />}</div>;
+  }
+  const back = data.category === 'team' ? '/hall-of-fame?tab=team' : '/hall-of-fame';
 
   return (
-    <div className={`page ${styles.page}`}>
-      <p className={styles.crumb}><Link className="btn-link" to={back}>← 名人堂</Link></p>
-      {entry.loading && !data && <Loading />}
-      {entry.error && entry.status !== 404 && <ErrorNote message={entry.error} onRetry={entry.reload} />}
-      {data && (
-        <article className={styles.detail}>
-          <div className={styles.detailPhoto}>
-            <HallOfFamePhoto photoUrl={data.photoUrl} frame={data.frame} alt={`${data.title}　${data.champion}`} />
-          </div>
-          <div className={styles.detailBody}>
-            <p className={styles.tags}>
-              <span className={styles.tag}>{HALL_OF_FAME_CATEGORY_LABELS[data.category]}</span>
-              <span className={styles.tag}>{HALL_OF_FAME_KIND_LABELS[data.kind]}</span>
-            </p>
-            <h1 className="page-title">{data.title}</h1>
-            <p className={styles.meta}>
-              <time dateTime={data.achievedOn}>{formatDate(`${data.achievedOn}T12:00:00+08:00`)}</time>
-              {data.season && <span>{data.season.name}</span>}
-              {data.event && <Link to={`/events/${data.event.id}`}>賽事紀錄</Link>}
-            </p>
-            {data.description && <p className={styles.description}>{data.description}</p>}
-            {([1, 2, 3] as const).map((placement) => {
-              const placings = data.placings.filter((placing) => placing.placement === placement);
-              return placings.length > 0 && (
-                <Placement key={placement} placement={placement} placings={placings} photoUrl={data.placementPhotos[placement]} />
-              );
-            })}
-          </div>
-        </article>
-      )}
+    <div className={`page ${passTheme}`} data-m1="">
+      <PassHero
+        eyebrow={`FUNPLANET · 名人堂 · ${HALL_OF_FAME_CATEGORY_LABELS[data.category]}`}
+        word="Hall of"
+        punch="Fame."
+        title={data.title}
+        aside={<Link to={back} className={styles.back}>回到名人堂</Link>}
+      />
+      <div className={styles.passGrid}>
+        <div className={styles.passCard}>
+          <PassCard
+            titleId="hall-of-fame-title"
+            kicker="Hall of Fame"
+            no={data.achievedOn.slice(0, 4)}
+            badge={HALL_OF_FAME_KIND_LABELS[data.kind]}
+            badgeOn
+            gold
+            media={<span className={styles.passPhoto}><HallOfFamePhoto photoUrl={data.photoUrl} frame={data.frame} alt={`${data.title}　${data.champion}`} /></span>}
+            name={data.champion || data.title}
+            team={data.title}
+            best={{ rank: 1, eventName: data.event?.name ?? data.season?.name ?? data.title, date: `${data.achievedOn}T12:00:00+08:00` }}
+          />
+        </div>
+        <div className={styles.passCopy}>
+          <section>
+            <PassSectionHead en="Podium" zh="前三名" />
+            <ul className={styles.podium}>
+              {([1, 2, 3] as const).map((placement) => {
+                const placings = data.placings.filter((placing) => placing.placement === placement);
+                return placings.length > 0 && (
+                  <Placement key={placement} placement={placement} placings={placings} photoUrl={data.placementPhotos[placement]} />
+                );
+              })}
+            </ul>
+          </section>
+          <section>
+            <PassSectionHead en="Story" zh="紀錄" />
+            <dl className={styles.facts}>
+              <div><dt className={passWide}>Type</dt><dd>{HALL_OF_FAME_KIND_LABELS[data.kind]}</dd></div>
+              <div><dt className={passWide}>Date</dt><dd>{data.achievedOn.replaceAll('-', '.')}</dd></div>
+              {data.season && <div><dt className={passWide}>Season</dt><dd>{data.season.name}</dd></div>}
+              {data.event && <div><dt className={passWide}>Event</dt><dd><Link to={`/events/${data.event.id}`}>{data.event.name}</Link></dd></div>}
+            </dl>
+            {data.description && <p className={styles.story}>{data.description}</p>}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

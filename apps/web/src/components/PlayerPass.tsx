@@ -69,6 +69,8 @@ export function PassCard({
   team,
   bio,
   best,
+  kicker = 'Player Pass',
+  gold = false,
 }: {
   titleId: string;
   no: string | null;
@@ -79,6 +81,10 @@ export function PassCard({
   team: string | null;
   bio?: string;
   best: PassBest | null;
+  /** 卡片頂端右側的英文標籤 */
+  kicker?: string;
+  /** 名字改用恆星金（榮譽用，例如名人堂冠軍） */
+  gold?: boolean;
 }) {
   return (
     <section className={styles.pc} aria-labelledby={titleId}>
@@ -86,7 +92,7 @@ export function PassCard({
         <i className={styles.hole} aria-hidden="true" />
         <div className={`${styles.wide} ${styles.bar}`}>
           <b>FUNPLANET</b>
-          <span>Player Pass</span>
+          <span>{kicker}</span>
         </div>
         <div className={styles.photo}>
           {no && <span className={`${styles.wide} ${styles.no}`}>{no}</span>}
@@ -94,7 +100,7 @@ export function PassCard({
           {media}
         </div>
         <div className={styles.names}>
-          <h2 id={titleId} className={styles.nick}>
+          <h2 id={titleId} className={gold ? `${styles.nick} ${styles.nickGold}` : styles.nick}>
             {name}
           </h2>
           <p className={styles.real}>

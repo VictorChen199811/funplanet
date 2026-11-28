@@ -1,13 +1,21 @@
-import { HALL_OF_FAME_CATEGORY_LABELS, type HallOfFameBoard, type HallOfFameCategory } from '@funplanet/shared';
+import { HALL_OF_FAME_CATEGORY_LABELS, HALL_OF_FAME_KIND_LABELS, type HallOfFameBoard, type HallOfFameCategory, type HallOfFameKind } from '@funplanet/shared';
 import { Link, useSearchParams } from 'react-router';
 import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
 import { ErrorNote, Loading } from '../components/marks';
+import { PassHero, passLead, passTheme, passWide } from '../components/PlayerPass';
 import { useResource } from '../lib/hooks';
 import styles from './HallOfFame.module.css';
 
 const CATEGORIES: HallOfFameCategory[] = ['individual', 'team'];
 
-/** 名人堂：大賽冠軍與賽季積分第一的紀念照片，分個人與戰隊 */
+/** 卡片頂端的寬體英文標籤 */
+export const KIND_EN: Record<HallOfFameKind, string> = {
+  major_event: 'Major',
+  season_champion: 'No.1',
+  other: 'Memorial',
+};
+
+/** 名人堂：大賽冠軍與賽季積分第一的紀念照片，分個人與戰隊。版面沿用選手登入證主題 */
 export function HallOfFamePage() {
   const [params] = useSearchParams();
   const category: HallOfFameCategory = params.get('tab') === 'team' ? 'team' : 'individual';
@@ -15,15 +23,16 @@ export function HallOfFamePage() {
   const background = board.data?.backgroundUrl;
 
   return (
-    <div className={`page ${styles.page}`}>
-      <header className={styles.hero} data-has-background={background ? '' : undefined}>
-        {background && <img className={styles.heroImage} src={background} alt="" decoding="async" />}
-        <div className={styles.heroText}>
-          <p className={styles.eyebrow}>HALL OF FAME</p>
-          <h1 className="page-title">名人堂</h1>
-          <p className={styles.lede}>大賽冠軍與賽季積分第一，在這裡留下影子。</p>
-        </div>
-      </header>
+    <div className={`page ${passTheme} ${styles.page}`} data-m1="">
+      {background && <img className={styles.backdrop} src={background} alt="" decoding="async" />}
+      <PassHero
+        eyebrow="FUNPLANET · 名人堂"
+        word="Hall of"
+        punch="Fame."
+        title="名人堂"
+        aside={<Link to="/rankings" className={styles.back}>回到排名</Link>}
+      />
+      <p className={passLead}>大賽冠軍與賽季積分第一，在這裡留下影子。</p>
 
       <nav className="tabs" aria-label="名人堂類別">
         {CATEGORIES.map((item) => (
@@ -42,26 +51,30 @@ export function HallOfFamePage() {
         <ul className={styles.grid}>
           {board.data.entries.map((entry) => (
             <li key={entry.id}>
-              <Link to={`/hall-of-fame/${entry.id}`} className={styles.card}>
-                <HallOfFamePhoto
-                  thumb
-                  photoUrl={entry.photoUrl}
-                  frame={board.data!.frames.find((frame) => frame.id === entry.frameId)}
-                  alt={`${entry.title}　${entry.champion}`}
-                />
-                <span className={styles.caption}>
-                  <span className={styles.title}>{entry.title}</span>
-                  {entry.champion && <span className={styles.champion}>{entry.champion}</span>}
+              <Link to={`/hall-of-fame/${entry.id}`} className={styles.card} aria-label={`${entry.title}，${HALL_OF_FAME_KIND_LABELS[entry.kind]}，冠軍 ${entry.champion}`}>
+                <span className={styles.face}>
+                  <span className={`${passWide} ${styles.cardBar}`} aria-hidden="true">
+                    <b>{entry.achievedOn.slice(0, 4)}</b>
+                    <span>{KIND_EN[entry.kind]}</span>
+                  </span>
+                  <span className={styles.cardPhoto}>
+                    <HallOfFamePhoto
+                      thumb
+                      photoUrl={entry.photoUrl}
+                      frame={board.data!.frames.find((frame) => frame.id === entry.frameId)}
+                      alt=""
+                    />
+                  </span>
+                  <span className={styles.caption} aria-hidden="true">
+                    <span className={styles.title}>{entry.title}</span>
+                    {entry.champion && <span className={styles.champion}>{entry.champion}</span>}
+                  </span>
                 </span>
               </Link>
             </li>
           ))}
         </ul>
       )}
-
-      <p className={styles.back}>
-        <Link className="btn-link" to="/rankings">回到排名</Link>
-      </p>
     </div>
   );
 }
