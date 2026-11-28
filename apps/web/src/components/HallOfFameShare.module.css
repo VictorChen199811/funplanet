@@ -1,0 +1,28 @@
+/* 獲選選手的分享區：沿用登入證主題的面板與切角 */
+.share {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: 1.5px solid var(--stellar);
+  background: var(--panel);
+  clip-path: var(--chamfer-sm);
+}
+
+.note {
+  margin: 0;
+  color: var(--starlight);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.error {
+  margin: 0;
+  color: var(--live);
+  font-size: var(--fs-sm);
+}
