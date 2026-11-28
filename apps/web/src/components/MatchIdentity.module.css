@@ -23,7 +23,11 @@
 /* 賽程卡：名字、每個稱號、隊員都只佔一行，放不下就截斷 */
 .compact .text { width: 100%; }
 .compact .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-/* 成就稱號與裝飾稱號各佔一行，文字太長就截斷，圖片稱號維持原寬 */
-.compact .text { gap: calc(2px * var(--board-scale, 1)); }
-.compact .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+/* 成就稱號與裝飾稱號各佔一行，文字太長就截斷，圖片稱號維持原寬；
+   三行收緊行高，整疊塞得進列高，不會溢出姓名條上下緣 */
+.compact .text { gap: calc(1px * var(--board-scale, 1)); }
+.compact .name { line-height: 1.15; }
+.compact .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; font-size: calc(9px * var(--board-scale, 1)); line-height: 1.15; }
+.compact picture.title { height: calc(12px * var(--board-scale, 1)); }
+.compact .text picture.title img { height: 100%; }
 .compact .members { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
