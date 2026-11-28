@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { GAMES, HALL_OF_FAME_CATEGORIES, ICHIBAN_LISTS, MANUAL_BOARDS } from '@funplanet/shared';
+import { DECORATION_ORIGIN_LIMIT, GAMES, HALL_OF_FAME_CATEGORIES, ICHIBAN_LISTS, MANUAL_BOARDS } from '@funplanet/shared';
 import { z } from 'zod';
 import { badRequest, handle, idParam, parse } from '../http.js';
 import { currentSeason } from '../services/config.js';
@@ -7,6 +7,7 @@ import { publicCaches } from '../publicCache.js';
 import { getEventDetailBase, listEvents, withViewer } from '../services/events.js';
 import { playerProfile, playerRankings, seasonActivity, teamRankings } from '../services/rankings.js';
 import { boardRankings } from '../services/staffBoards.js';
+import { decorationOrigins } from '../services/decorationOrigins.js';
 import { hallOfFameBoard, hallOfFameDetail } from '../services/hallOfFame.js';
 import { ichibanBoard } from '../services/ichiban.js';
 import { titleBoard } from '../services/titles.js';
@@ -121,5 +122,16 @@ publicRouter.get(
   '/hall-of-fame/:id',
   handle(async (req, res) => {
     res.json(await hallOfFameDetail(idParam(req)));
+  }),
+);
+
+/** 裝飾出處：keys 以逗號分隔，例如 frame:abc,title:events-1,teamFrame:1 */
+publicRouter.get(
+  '/decoration-origins',
+  handle(async (req, res) => {
+    const q = parse(z.object({ keys: z.string().max(4000).default('') }), req.query);
+    const keys = q.keys.split(',').map((key) => key.trim()).filter(Boolean);
+    if (keys.length > DECORATION_ORIGIN_LIMIT) throw badRequest(`一次最多查 ${DECORATION_ORIGIN_LIMIT} 個裝飾`);
+    res.json(await decorationOrigins(keys));
   }),
 );

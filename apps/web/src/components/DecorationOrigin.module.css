@@ -1,0 +1,74 @@
+/* 裝飾出處：可購買的用離子藍連結，其他是灰色說明文字 */
+.note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+a.note {
+  min-height: 32px;
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop {
+  color: var(--ion, var(--team-deep));
+  font-weight: 600;
+}
+
+.source {
+  color: var(--gray);
+}
+
+a.source .text {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a.note:hover .text {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* 購物袋：方形袋身加提把 */
+.cart {
+  position: relative;
+  width: 10px;
+  height: 9px;
+  flex: none;
+  margin-top: 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
+.cart::before {
+  content: '';
+  position: absolute;
+  left: 1.5px;
+  right: 1.5px;
+  top: -5px;
+  height: 5px;
+  border: 1.5px solid currentColor;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.arrow {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}

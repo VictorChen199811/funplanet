@@ -1,6 +1,7 @@
 import type { AvatarFrameConfig } from './avatarFrames.js';
 export * from './avatarFrames.js';
 export * from './hallOfFame.js';
+export * from './decorationOrigins.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
@@ -760,6 +761,8 @@ export interface PlayerProfile {
   titleFrameId: string | null;
   /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
   rankingBar: RankingBarImage | null;
+  /** 配戴中排名條的 id，用來查出處；沒有配戴時為 null */
+  rankingBarId: string | null;
   /** 目前賽季；沒有任何賽季時為 null */
   currentSeasonId: number | null;
   /** 每個有成績的賽季 × 遊戲一筆，新賽季在前；名次與積分和該賽季排行榜一致 */

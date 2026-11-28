@@ -7,7 +7,7 @@ import {
   type ShopOverview,
   type ShopProductView,
 } from '@funplanet/shared';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
@@ -45,6 +45,7 @@ function ProductCard({
   busy,
   error,
   onRedeem,
+  highlighted = false,
 }: {
   product: ShopProductView;
   balance: number;
@@ -52,13 +53,15 @@ function ProductCard({
   busy: boolean;
   error: string | null;
   onRedeem: (id: number) => Promise<boolean>;
+  /** 從個人頁裝飾連過來的商品：捲到這裡並標示 */
+  highlighted?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const previewRef = useRef<HTMLDialogElement>(null);
   const reason = blocked(product, balance, signedIn);
   const decoration = isDecoration(product);
   return (
-    <li className={styles.product}>
+    <li id={`product-${product.id}`} className={styles.product} data-highlighted={highlighted ? '' : undefined}>
       <button type="button" className={`${styles.productImage} ${styles.productPreviewButton}${decoration ? ` ${styles.decorationImage}` : ''}`}
         aria-haspopup="dialog" aria-label={`預覽「${product.name}」`} onClick={() => previewRef.current?.showModal()}>
         {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <span className={styles.productBlank} aria-hidden="true" />}
@@ -212,6 +215,19 @@ export function ShopPage() {
   };
   const countOf = (id: number) => (data?.products ?? []).filter((p) => p.categoryId === id).length;
   const visibleProducts = (data?.products ?? []).filter((p) => category === null || p.categoryId === category.id);
+  // ?product= 從個人頁的裝飾連過來：切到該商品的分類、捲過去並標示；商品已下架就照常顯示商城
+  const linkedId = Number(params.get('product')) || null;
+  const linked = data?.products.find((p) => p.id === linkedId) ?? null;
+  useEffect(() => {
+    if (!linked) return;
+    if (linked.categoryId !== null && category?.id !== linked.categoryId) {
+      const next = new URLSearchParams(params);
+      next.set('category', String(linked.categoryId));
+      setParams(next, { replace: true });
+      return;
+    }
+    document.getElementById(`product-${linked.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [linked?.id, category?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const signedIn = Boolean(member && data?.signedIn);
 
   const refresh = async () => {
@@ -311,7 +327,7 @@ export function ShopPage() {
             ) : (
               <ul className={styles.products}>
                 {visibleProducts.map((p) => (
-                  <ProductCard key={p.id} product={p} balance={data.balance} signedIn={signedIn} busy={redeem.pending} error={redeem.error} onRedeem={onRedeem} />
+                  <ProductCard key={p.id} product={p} balance={data.balance} signedIn={signedIn} busy={redeem.pending} error={redeem.error} onRedeem={onRedeem} highlighted={p.id === linked?.id} />
                 ))}
               </ul>
             )}
