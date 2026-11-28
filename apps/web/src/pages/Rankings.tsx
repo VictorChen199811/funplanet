@@ -7,6 +7,7 @@ import { teamRankFrame } from '../components/teamFrames';
 import { useTeamRankingBar } from '../components/teamRankingBars';
 import { RankingBarEffect } from '../components/RankingBarEffect';
 import { Nickname } from '../components/Nickname';
+import { passWide } from '../components/PlayerPass';
 import { ErrorNote, Loading } from '../components/marks';
 import { SeasonSelect } from '../components/SeasonSelect';
 import { TitleBadge } from '../components/TitleBadge';
@@ -417,8 +418,16 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       <div className={styles.titleRow}>
         <h1 className="page-title">排名</h1>
         <Link to="/hall-of-fame" className={styles.hofLink}>
-          <span className={styles.hofStar} aria-hidden="true" />
-          名人堂
+          <span className={styles.hofFace}>
+            <span className={styles.hofMark} aria-hidden="true">
+              <span className={styles.hofStar} />
+            </span>
+            <span className={styles.hofText}>
+              <span className={`${passWide} ${styles.hofEn}`} aria-hidden="true">Hall of Fame</span>
+              <span className={styles.hofZh}>名人堂</span>
+            </span>
+            <span className={styles.hofArrow} aria-hidden="true" />
+          </span>
         </Link>
       </div>
       <nav className="tabs" aria-label="排名類型">
