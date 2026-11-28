@@ -58,7 +58,15 @@ export function Rung({
     <>
       {/* 第 0 名是特別展示，不顯示名次數字；欄位保留，頭像才會和其他列對齊 */}
       <span className={`${styles.rank} num`}>{rank === 0 ? null : rank}</span>
-      {avatar}
+      {/* 等高的榜不多加一行：裝飾稱號疊在頭像正下方，和頭像一起上下置中 */}
+      {uniform && decoration ? (
+        <span className={styles.avatarStack}>
+          {avatar}
+          <span className={styles.underAvatar}>{decoration}</span>
+        </span>
+      ) : (
+        avatar
+      )}
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
         {achievement && <span className={styles.achievement}>{achievement}</span>}
@@ -85,8 +93,6 @@ export function Rung({
             {body}
           </button>
         )}
-        {/* 等高的榜不多加一行：裝飾稱號放在頭像正下方，和 IG 同一行 */}
-        {uniform && decoration && <span className={styles.underAvatar}>{decoration}</span>}
         {foot}
       </div>
       {open && detail && <div className={styles.detail}>{detail}</div>}
