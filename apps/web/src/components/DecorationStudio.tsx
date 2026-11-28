@@ -1,9 +1,8 @@
-import { customTitleRef, decorationKey, resolveAvatarFrame, type Member, type PlayerRanking, type TeamFrameRank, type TitleBoard } from '@funplanet/shared';
+import { customTitleRef, resolveAvatarFrame, type Member, type PlayerRanking, type TeamFrameRank, type TitleBoard } from '@funplanet/shared';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from './Avatar';
 import { useAvatarFrames } from './avatarFrameConfig';
-import { DecorationDetail, useDecorationOrigins, type DecorationDetailTarget } from './DecorationOrigin';
 import { ErrorNote, Loading } from './marks';
 import { teamRankFrame, wornTeamFrame } from './teamFrames';
 import { TitleBadge } from './TitleBadge';
@@ -37,11 +36,9 @@ type Step = () => Promise<Member>;
 interface Choice {
   key: string;
   name: string;
-  /** 查出處用的鍵；「不配戴」沒有 */
-  originKey?: string;
+  /** 補充來源，例如成就、戰隊 */
+  source?: string;
   preview: ReactNode;
-  /** 詳細資訊視窗裡的大預覽；沒給就用 preview */
-  detailPreview?: ReactNode;
   worn: boolean;
   /** 不能換上的原因；已選定時代表目前不會顯示 */
   blocked?: string;
@@ -113,9 +110,6 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
   const face = (props: Partial<Parameters<typeof Avatar>[0]>) => (
     <span className={styles.face}><Avatar src={member.avatarUrl} name={member.displayName} size={48} animated={false} {...props} /></span>
   );
-  /** 詳細資訊視窗裡的大頭像，框會往外長，不包卡片用的外層 */
-  const bigFace = (props: Partial<Parameters<typeof Avatar>[0]>) => <Avatar src={member.avatarUrl} name={member.displayName} size={110} {...props} />;
-  const [detail, setDetail] = useState<DecorationDetailTarget | null>(null);
 
   // 和 Avatar 同一個優先順序：自訂框、戰隊框、成就框
   const customFrame = member.avatarFrames.find((item) => item.id === member.equippedFrameId && item.enabled);
@@ -129,18 +123,15 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
     frame: [
       { ...none(!member.equippedFrameId && !member.teamFrame && !member.equippedTitleFrameId, [wearTeamFrame(false), wearTitleFrame(null)]), preview: face({}) },
       ...member.avatarFrames.map((item): Choice => ({
-        key: item.id, name: item.name, originKey: decorationKey.frame(item.id),
+        key: item.id, name: item.name, source: '限定',
         preview: face({ customFrameId: item.id }),
-        detailPreview: bigFace({ customFrameId: item.id }),
         worn: member.equippedFrameId === item.id,
         blocked: item.enabled ? undefined : '暫停使用',
         steps: [wearCustomFrame(item.id)],
       })),
       ...(member.team ? [{
-        key: 'team', name: member.teamFrameRank ? `戰隊${PLACE[member.teamFrameRank]}` : '戰隊頭像框',
-        originKey: member.teamFrameRank ? decorationKey.teamFrame(member.teamFrameRank) : undefined,
+        key: 'team', name: member.teamFrameRank ? `戰隊${PLACE[member.teamFrameRank]}` : '戰隊頭像框', source: '戰隊',
         preview: face({ frame: teamRankFrame(member.teamFrameRank) }),
-        detailPreview: bigFace({ frame: teamRankFrame(member.teamFrameRank) }),
         worn: member.teamFrame && !customFrame && (Boolean(teamFrame) || !titleFrame),
         blocked: !member.teamFrameRank ? '前三名可用' : resolveAvatarFrame(frames, teamRankFrame(member.teamFrameRank)!.id) ? undefined : '暫停使用',
         steps: [wearTeamFrame(true)],
@@ -149,9 +140,8 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
         // 停用而且沒選定的框沒有圖可看，不列出來
         .filter((title) => resolveAvatarFrame(frames, title.id) || member.equippedTitleFrameId === title.id)
         .map((title): Choice => ({
-          key: title.id, name: title.name, originKey: decorationKey.title(title.id),
+          key: title.id, name: title.name, source: '成就',
           preview: face({ titleFrameId: title.id }),
-          detailPreview: bigFace({ titleFrameId: title.id }),
           worn: titleFrame ? titleFrame === title.id : !customFrame && !teamFrame && member.equippedTitleFrameId === title.id,
           blocked: resolveAvatarFrame(frames, title.id) ? undefined : '暫停使用',
           steps: [wearTitleFrame(title.id)],
@@ -159,26 +149,23 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
     ],
     title: [
       none(!member.title, [wearTitle(null)]),
-      ...unlocked.map((title): Choice => ({ key: title.id, name: title.name, originKey: decorationKey.title(title.id), preview: <TitleBadge title={title} />, worn: member.title?.id === title.id, steps: [wearTitle(title.id)] })),
+      ...unlocked.map((title): Choice => ({ key: title.id, name: title.name, preview: <TitleBadge title={title} />, worn: member.title?.id === title.id, steps: [wearTitle(title.id)] })),
     ],
     decoration: [
       none(!member.equippedDecorationTitleId, [wearDecoration(null)]),
       ...member.customTitles.map((title): Choice => ({
-        key: title.id, name: title.name, originKey: decorationKey.customTitle(title.id), preview: <TitleBadge title={customTitleRef(title)} />,
+        key: title.id, name: title.name, preview: <TitleBadge title={customTitleRef(title)} />,
         worn: member.equippedDecorationTitleId === title.id, blocked: title.enabled ? undefined : '暫停使用', steps: [wearDecoration(title.id)],
       })),
     ],
     bar: [
       none(!member.equippedRankingBarId, [wearBar(null)]),
       ...member.rankingBars.map((bar): Choice => ({
-        key: bar.id, name: bar.name, originKey: decorationKey.bar(bar.id), preview: <img className={styles.barImage} src={thumbnailUrl(bar.staticUrl)} onError={imageFallback(thumbnailUrl(bar.staticUrl), bar.staticUrl)} alt="" loading="lazy" />,
+        key: bar.id, name: bar.name, preview: <img className={styles.barImage} src={thumbnailUrl(bar.staticUrl)} onError={imageFallback(thumbnailUrl(bar.staticUrl), bar.staticUrl)} alt="" loading="lazy" />,
         worn: member.equippedRankingBarId === bar.id, blocked: bar.enabled ? undefined : '暫停使用', steps: [wearBar(bar.id)],
       })),
     ],
   };
-
-  // 四種裝飾的出處一次查好，切換分頁不用再等
-  const origins = useDecorationOrigins(Object.values(choices).flat().map((choice) => choice.originKey).filter((key): key is string => Boolean(key)));
 
   const needsBoard = (id: SlotId) => id === 'frame' || id === 'title';
   const wornName = (id: SlotId) => {
@@ -275,26 +262,9 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
                   <span className={styles.art}>{choice.preview}</span>
                   {(slot !== 'title' || choice.key === 'none') && <span className={styles.choiceName}>{choice.name}</span>}
                   <span className={styles.choiceState}>
-                    {busyKey === choice.key ? '更換中…' : choice.worn ? (choice.blocked ? `已選，${choice.blocked}` : choice.key === 'none' ? '目前未配戴' : '✓ 配戴中') : choice.blocked ?? ''}
+                    {busyKey === choice.key ? '更換中…' : choice.worn ? (choice.blocked ? `已選，${choice.blocked}` : choice.key === 'none' ? '目前未配戴' : '✓ 配戴中') : choice.blocked ?? choice.source ?? ''}
                   </span>
                 </button>
-                {/* 點卡片是換上；出處另外用小按鈕打開詳細資訊 */}
-                {choice.originKey && (
-                  <button
-                    type="button"
-                    className={`btn-link ${styles.originButton}`}
-                    aria-haspopup="dialog"
-                    aria-label={`${choice.name}的出處`}
-                    onClick={() => setDetail({
-                      slot: SLOTS.find((item) => item.id === slot)!.label,
-                      originKey: choice.originKey!,
-                      name: choice.name,
-                      preview: choice.detailPreview ?? choice.preview,
-                    })}
-                  >
-                    出處
-                  </button>
-                )}
               </li>
             ))}
           </ul>
@@ -312,7 +282,6 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
           {slot !== 'title' && <Link to="/shop">到點數商城找裝飾</Link>}
         </p>
       </section>
-      <DecorationDetail target={detail} origin={detail ? origins[detail.originKey] : undefined} onClose={() => setDetail(null)} />
     </div>
   );
 }

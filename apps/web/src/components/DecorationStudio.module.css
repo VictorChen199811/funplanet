@@ -138,17 +138,7 @@
 
 .grid > li {
   display: grid;
-  grid-template-rows: 1fr auto;
-  align-content: start;
   min-width: 0;
-}
-
-/* 出處：卡片下方的小按鈕，點了打開詳細資訊 */
-.originButton {
-  justify-self: center;
-  min-height: 32px;
-  padding: 0 var(--space-2);
-  font-size: var(--fs-xs);
 }
 
 .choice {
