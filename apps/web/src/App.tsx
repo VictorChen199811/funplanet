@@ -1,11 +1,11 @@
 import { AvatarFrameProvider } from './components/avatarFrameConfig';
 import type { PublicConfig } from '@funplanet/shared';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { Layout } from './components/Layout';
 import { OrbitingMark } from './components/Logo';
 import { Watermark } from './components/Watermark';
-import { ErrorNote, Loading } from './components/marks';
+import { ErrorNote } from './components/marks';
 import { AppProvider } from './lib/app';
 import { applyHomeScreen } from './lib/homeScreen';
 import { useResource } from './lib/hooks';
@@ -36,19 +36,27 @@ function HomeScreenManifest() {
   return null;
 }
 
+/** 覆蓋整個頁面的載入遮罩，品牌標誌置中 */
+function BootOverlay({ cosmos = false, children }: { cosmos?: boolean; children: ReactNode }) {
+  return (
+    <div className={styles.boot} data-cosmos={cosmos ? '' : undefined} aria-busy="true">
+      <div className={styles.bootInner}>
+        <OrbitingMark className={styles.bootMark} label="FUNPLANET 載入中" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const config = useResource<PublicConfig>('/dojo/config');
 
   if (!config.data) {
     const adminBoot = window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
     return (
-      <>
-        <Watermark />
-        <div className={styles.boot} data-cosmos={adminBoot ? undefined : ''}>
-          <OrbitingMark className={styles.bootMark} label="FUNPLANET 載入中" />
-          {config.error ? <ErrorNote message={config.error} onRetry={config.reload} /> : <p className={styles.bootText}>正在載入賽事</p>}
-        </div>
-      </>
+      <BootOverlay cosmos={!adminBoot}>
+        {config.error ? <ErrorNote message={config.error} onRetry={config.reload} /> : <p className={styles.bootText}>正在載入賽事</p>}
+      </BootOverlay>
     );
   }
 
@@ -62,7 +70,13 @@ export function App() {
           <Route
             path="/admin/*"
             element={
-              <Suspense fallback={<Loading label="正在載入工作人員頁面" />}>
+              <Suspense
+                fallback={
+                  <BootOverlay>
+                    <p className={styles.bootText}>正在載入工作人員頁面</p>
+                  </BootOverlay>
+                }
+              >
                 <AdminApp />
               </Suspense>
             }

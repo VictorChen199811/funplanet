@@ -1,13 +1,25 @@
+/* 覆蓋整個頁面的載入遮罩 */
 .boot {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
   display: grid;
-  align-content: start;
+  place-items: center;
+  padding: var(--space-4);
+  overflow-y: auto;
+  background: var(--white);
+}
+
+.bootInner {
+  display: grid;
+  justify-items: center;
   gap: var(--space-4);
-  min-height: 100dvh;
-  padding: 16vh var(--space-4) var(--space-4);
+  max-width: 100%;
+  text-align: center;
 }
 
 .bootMark {
-  width: min(260px, 60vw);
+  width: min(220px, 56vw);
   height: auto;
 }
 
@@ -30,10 +42,4 @@
 
 .boot[data-cosmos] .bootText {
   color: #9aabc4;
-}
-
-@media (min-width: 640px) {
-  .boot {
-    padding: 18vh var(--space-5) var(--space-5) max(var(--space-5), 12vw);
-  }
 }
