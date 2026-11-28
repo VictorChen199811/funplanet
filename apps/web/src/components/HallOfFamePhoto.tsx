@@ -14,9 +14,10 @@ export function HallOfFamePhoto({ photoUrl, frame, alt, thumb = false }: {
 }) {
   const overlay = frame ? motionImage(frame.staticUrl, frame.animatedUrl) : null;
   return (
-    <div className={styles.photo}>
+    <div className={styles.photo} data-shape={frame?.shape ?? 'chamfer'}>
       {photoUrl ? (
-        <img className={styles.image} src={thumb ? thumbnailUrl(photoUrl) : photoUrl} alt={alt} width={1200} height={1200} loading="lazy" decoding="async" />
+        // 網格縮圖延後載入；詳情頁的大圖在第一屏，直接載入（放在登入證卡片裡延後載入時，Chromium 有時不繪製）
+        <img className={styles.image} src={thumb ? thumbnailUrl(photoUrl) : photoUrl} alt={alt} width={1200} height={1200} loading={thumb ? 'lazy' : 'eager'} decoding={thumb ? 'async' : 'auto'} />
       ) : (
         <span className={styles.empty} role="img" aria-label={alt} />
       )}

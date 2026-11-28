@@ -220,12 +220,12 @@ describe('名人堂', () => {
     const admin = await login();
     await admin.put('/api/staff/hall-of-fame-frames/classic/assets').attach('image', landscape, 'x.jpg').expect(400);
     const custom = await admin.put('/api/staff/hall-of-fame-frames/classic/assets').attach('image', frameGif, 'frame.gif').expect(200);
-    expect(custom.body).toMatchObject({ id: 'classic', custom: true });
+    expect(custom.body).toMatchObject({ id: 'classic', custom: true, shape: 'square' });
     expect(custom.body.animatedUrl).toMatch(/^\/uploads\/hofframe-.+\.gif$/);
     const file = path.join(env.uploadDir, path.basename(custom.body.staticUrl));
     await access(file);
     const reset = await admin.delete('/api/staff/hall-of-fame-frames/classic/assets').expect(200);
-    expect(reset.body).toMatchObject({ custom: false, staticUrl: '/hall-of-fame/classic/frame.png' });
+    expect(reset.body).toMatchObject({ custom: false, shape: 'chamfer', staticUrl: '/hall-of-fame/classic/frame.png' });
     await expect(access(file)).rejects.toThrow();
     await admin.put('/api/staff/hall-of-fame-frames/nope/assets').attach('image', frameGif, 'frame.gif').expect(404);
 

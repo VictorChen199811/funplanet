@@ -1,28 +1,36 @@
-/* 名人堂照片：正方形照片在下、外框疊在上。外框四角是圓角，照片也跟著裁 */
+/*
+ * 名人堂照片：正方形照片在下、外框疊在上。
+ * 內建外框是選手登入證的切角（左上、右下各 7%，和 output/hall-of-fame-frame/build.mjs 的 CUT 一致），
+ * 照片跟著裁角；後台上傳的外框以完整正方形顯示。
+ */
 .photo {
+  --hof-cut: 7%;
   position: relative;
   aspect-ratio: 1;
   width: 100%;
-  border-radius: 3.5%;
-  overflow: hidden;
-  background: var(--night);
+  background:
+    radial-gradient(circle, rgb(122 215 240 / 22%) 1px, transparent 1.4px) 0 0 / 7px 7px,
+    linear-gradient(rgb(122 215 240 / 8%), rgb(48 78 160 / 38%)),
+    #0c1426;
+}
+
+.photo[data-shape='chamfer'] {
+  clip-path: polygon(var(--hof-cut) 0, 100% 0, 100% calc(100% - var(--hof-cut)), calc(100% - var(--hof-cut)) 100%, 0 100%, 0 var(--hof-cut));
 }
 
 .image,
 .empty {
   position: absolute;
-  /* 照片稍微縮進外框內緣，避免從透明圓角露出 */
-  inset: 2%;
-  width: 96%;
-  height: 96%;
+  /* 照片縮進外框（邊寬約 1.4%）內緣 */
+  inset: 1.2%;
+  width: 97.6%;
+  height: 97.6%;
   object-fit: cover;
 }
 
 .empty {
-  background:
-    var(--night-star) center / 18% no-repeat,
-    radial-gradient(circle at 50% 40%, rgb(228 197 106 / 18%), transparent 70%);
-  opacity: 0.6;
+  background: var(--night-star) center / 16% no-repeat;
+  opacity: 0.5;
 }
 
 .frame,
@@ -31,5 +39,6 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  max-width: none;
   pointer-events: none;
 }

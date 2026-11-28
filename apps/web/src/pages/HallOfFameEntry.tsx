@@ -38,7 +38,7 @@ function Placement({ placement, placings, photoUrl }: { placement: HallOfFamePla
         <span className={styles.placeZh}>{HALL_OF_FAME_PLACEMENT_LABELS[placement]}</span>
       </p>
       <div className={styles.placeBody}>
-        {photoUrl && <img className={styles.placementPhoto} src={photoUrl} alt={`${HALL_OF_FAME_PLACEMENT_LABELS[placement]}獨照`} width={1200} height={1200} loading="lazy" decoding="async" />}
+        {photoUrl && <img className={styles.placementPhoto} src={photoUrl} alt={`${HALL_OF_FAME_PLACEMENT_LABELS[placement]}獨照`} width={1200} height={1200} />}
         {placings.map((placing, index) => (
           <div key={index} className={styles.placing}>
             {placing.team && (

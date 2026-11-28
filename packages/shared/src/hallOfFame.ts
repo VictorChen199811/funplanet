@@ -25,20 +25,25 @@ export const HALL_OF_FAME_PLACEMENT_LABELS: Record<HallOfFamePlacement, string> 
 /** 收錄大賽的建議門檻：參賽人數 */
 export const HALL_OF_FAME_MAJOR_EVENT_SIZE = 64;
 
+/** 外框輪廓：chamfer 為登入證切角（左上、右下），照片跟著裁角；後台上傳的外框一律視為 square */
+export type HallOfFameFrameShape = 'chamfer' | 'square';
+
 export interface HallOfFameFrameDefinition {
   id: string;
   name: string;
   staticUrl: string;
   animatedUrl: string | null;
+  shape: HallOfFameFrameShape;
 }
 
 /** 內建外框。目前只有一款，項目可指定外框，之後加款式只要在這裡或後台新增 */
 export const BUILTIN_HALL_OF_FAME_FRAMES: readonly HallOfFameFrameDefinition[] = [
   {
     id: 'classic',
-    name: '星耀金框',
+    name: '星耀登入證框',
     staticUrl: '/hall-of-fame/classic/frame.png',
     animatedUrl: '/hall-of-fame/classic/frame.webp',
+    shape: 'chamfer',
   },
 ];
 export const DEFAULT_HALL_OF_FAME_FRAME_ID = 'classic';

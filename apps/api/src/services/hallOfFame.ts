@@ -59,6 +59,8 @@ function toFrameConfig(builtin: HallOfFameFrameDefinition | undefined, row: Fram
     name: row?.name ?? builtin?.name ?? '名人堂外框',
     staticUrl: custom ? uploadUrl(row!.staticPath)! : builtin!.staticUrl,
     animatedUrl: custom ? uploadUrl(row!.animatedPath) : (builtin?.animatedUrl ?? null),
+    // 換過圖就不知道新圖的輪廓，以完整正方形顯示，避免裁掉角落
+    shape: custom ? 'square' : (builtin?.shape ?? 'square'),
     custom,
     updatedAt: row?.updatedAt.toISOString() ?? null,
   };
@@ -74,7 +76,7 @@ export async function listHallOfFameFrames(ex: Executor = db): Promise<HallOfFam
   return [...builtins, ...extras];
 }
 
-const publicFrame = ({ id, name, staticUrl, animatedUrl }: HallOfFameFrameConfig): HallOfFameFrameDefinition => ({ id, name, staticUrl, animatedUrl });
+const publicFrame = ({ id, name, staticUrl, animatedUrl, shape }: HallOfFameFrameConfig): HallOfFameFrameDefinition => ({ id, name, staticUrl, animatedUrl, shape });
 
 /** 項目指定的外框不存在時退回預設外框 */
 function resolveFrameId(frames: HallOfFameFrameDefinition[], frameId: string | null): string {

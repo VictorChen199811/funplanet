@@ -93,7 +93,7 @@ function FrameEditor({ frame, onUpdate }: { frame: HallOfFameFrameConfig; onUpda
           <span className="field-label">更換外框圖片</span>
           <input key={inputKey} type="file" accept="image/png,image/webp,image/gif" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
         </label>
-        <p className="field-hint">正方形、中央透明的 PNG、WebP 或 GIF，至少 256×256，建議 1024×1024，不超過 {MAX_UPLOAD_MB}MB。照片會鋪滿整個正方形，外框疊在上面；邊框寬度建議不超過邊長的 6%。GIF 會保留動畫，並自動產生減少動態效果時用的靜態圖。</p>
+        <p className="field-hint">正方形、中央透明的 PNG、WebP 或 GIF，至少 256×256，建議 1024×1024，不超過 {MAX_UPLOAD_MB}MB。照片會鋪滿整個正方形，外框疊在上面；邊框寬度建議不超過邊長的 6%。上傳的外框以完整正方形顯示，四角不裁切（內建外框是登入證切角）。GIF 會保留動畫，並自動產生減少動態效果時用的靜態圖。</p>
         <div className={styles.actions}>
           <button className="btn" type="submit" disabled={!file}>{action.pending ? '處理中…' : '儲存外框'}</button>
           <button className="btn-link" type="button" disabled={!frame.custom} onClick={() => void action.run('reset')}>還原內建外框</button>
