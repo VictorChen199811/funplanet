@@ -2,6 +2,7 @@ import {
   HALL_OF_FAME_CATEGORY_LABELS,
   HALL_OF_FAME_KIND_LABELS,
   HALL_OF_FAME_PLACEMENT_LABELS,
+  HALL_OF_FAME_TEAM_MAX_PEOPLE,
   type HallOfFameDetail,
   type HallOfFamePerson,
   type HallOfFamePlacement,
@@ -18,16 +19,20 @@ import styles from './HallOfFame.module.css';
 
 const PLACE_EN: Record<HallOfFamePlacement, string> = { 1: '1st', 2: '2nd', 3: '3rd' };
 
+/** 戰隊隊長與貢獻度前三名加上標籤，籤條外框也跟著變色 */
 function Person({ person }: { person: HallOfFamePerson }) {
   const body = (
     <>
       <Avatar src={person.avatarUrl} name={person.name} size={36} />
       <span className={styles.personName}>{person.name}</span>
+      {person.captain && <span className={styles.badge} data-kind="captain">隊長</span>}
+      {person.contributionRank && <span className={styles.badge} data-rank={person.contributionRank}>貢獻第 {person.contributionRank} 名</span>}
     </>
   );
+  const marks = { 'data-captain': person.captain ? '' : undefined, 'data-rank': person.contributionRank ?? undefined };
   return person.userId !== null
-    ? <Link className={styles.person} to={`/players/${person.userId}`}>{body}</Link>
-    : <span className={styles.person}>{body}</span>;
+    ? <Link className={styles.person} to={`/players/${person.userId}`} {...marks}>{body}</Link>
+    : <span className={styles.person} {...marks}>{body}</span>;
 }
 
 function Placement({ placement, placings, photoUrl }: { placement: HallOfFamePlacement; placings: HallOfFamePlacing[]; photoUrl: string | undefined }) {
@@ -49,7 +54,7 @@ function Placement({ placement, placings, photoUrl }: { placement: HallOfFamePla
             )}
             {placing.people.length > 0 && (
               <ul className={styles.people}>
-                {placing.people.map((person, i) => <li key={i}><Person person={person} /></li>)}
+                {placing.people.slice(0, HALL_OF_FAME_TEAM_MAX_PEOPLE).map((person, i) => <li key={i}><Person person={person} /></li>)}
               </ul>
             )}
           </div>

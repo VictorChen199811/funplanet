@@ -1,6 +1,9 @@
-import type { PlayerProfile, PlayerSeasonRecord } from '@funplanet/shared';
+import { decorationKey, resolveAvatarFrame, type PlayerProfile, type PlayerSeasonRecord } from '@funplanet/shared';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { useAvatarFrames } from '../components/avatarFrameConfig';
+import { DecorationDetail, DetailChevron, useDecorationOrigins, type DecorationDetailTarget } from '../components/DecorationOrigin';
 import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
@@ -25,9 +28,32 @@ function bestFinish(rows: PlayerSeasonRecord[]): PassBest | null {
   return best;
 }
 
+/** 頭像上實際顯示的框；順序同 Avatar：限定框、戰隊框、成就框 */
+function useWornFrame(p: PlayerProfile | undefined) {
+  const { frames } = useAvatarFrames();
+  if (!p) return null;
+  const custom = p.equippedFrameId ? resolveAvatarFrame(frames, p.equippedFrameId) : undefined;
+  if (custom) return { frame: custom, key: decorationKey.frame(custom.id) };
+  const team = teamRankFrame(p.teamFrameRank);
+  const teamFrame = team ? resolveAvatarFrame(frames, team.id) : undefined;
+  if (teamFrame && p.teamFrameRank) return { frame: teamFrame, key: decorationKey.teamFrame(p.teamFrameRank) };
+  const titleFrame = p.titleFrameId ? resolveAvatarFrame(frames, p.titleFrameId) : undefined;
+  if (titleFrame) return { frame: titleFrame, key: decorationKey.title(titleFrame.id) };
+  return null;
+}
+
 export function PlayerPage() {
   const { id } = useParams();
   const player = useResource<PlayerProfile>(id ? `/dojo/players/${id}` : null);
+  const worn = useWornFrame(player.data);
+  const [detail, setDetail] = useState<DecorationDetailTarget | null>(null);
+  const pd = player.data;
+  const origins = useDecorationOrigins(pd ? [
+    ...(worn ? [worn.key] : []),
+    ...(pd.title ? [decorationKey.title(pd.title.id)] : []),
+    ...(pd.decorationTitle ? [decorationKey.customTitle(pd.decorationTitle.id)] : []),
+    ...(pd.rankingBarId ? [decorationKey.bar(pd.rankingBarId)] : []),
+  ] : []);
   if (player.status === 404) return <NotFoundPage />;
   if (!player.data) {
     return <div className="page">{player.error ? <ErrorNote message={player.error} onRetry={player.reload} /> : <Loading label="正在載入簡介" />}</div>;
@@ -65,7 +91,7 @@ export function PlayerPage() {
           />
         </div>
         <div className={styles.passCopy}>
-          {(p.rankingBar || p.title || p.decorationTitle) && (
+          {(p.rankingBar || p.title || p.decorationTitle || worn) && (
             <section className={styles.loadout} aria-label="配戴中的裝飾">
               <p className={styles.loadoutHead}>
                 <span className={`${passWide} ${styles.loadoutEn}`} aria-hidden="true">
@@ -73,31 +99,80 @@ export function PlayerPage() {
                 </span>
                 配戴中
               </p>
-              {p.rankingBar && (
-                <div className={styles.barFrame}>
-                  <RankingBarEffect bar={p.rankingBar} className={styles.banner} />
-                </div>
+              {p.rankingBar && p.rankingBarId && (
+                <button
+                  type="button"
+                  className={styles.barSlot}
+                  aria-haspopup="dialog"
+                  onClick={() => setDetail({ slot: '姓名條', originKey: decorationKey.bar(p.rankingBarId!), name: '姓名條', preview: <RankingBarEffect bar={p.rankingBar!} className={styles.banner} /> })}
+                >
+                  <span className={styles.barFrame}>
+                    <RankingBarEffect bar={p.rankingBar} className={styles.banner} />
+                  </span>
+                  <span className={styles.barCaption}>
+                    <span className={styles.slotLabel}>姓名條</span>
+                    <span className={styles.slotName}>{origins[decorationKey.bar(p.rankingBarId)]?.name ?? ''}</span>
+                    <DetailChevron />
+                  </span>
+                </button>
               )}
-              {(p.title || p.decorationTitle) && (
+              {(p.title || p.decorationTitle || worn) && (
                 <ul className={styles.slots}>
+                  {worn && (
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.slot}
+                        aria-haspopup="dialog"
+                        onClick={() => setDetail({
+                          slot: '頭像框', originKey: worn.key, name: worn.frame.name,
+                          preview: <Avatar src={p.avatarUrl} name={p.name} size={110} customFrameId={worn.frame.id} />,
+                        })}
+                      >
+                        <span className={styles.slotLabel}>頭像框</span>
+                        <span className={styles.slotBody}>
+                          <Avatar src={p.avatarUrl} name={p.name} size={32} animated={false} customFrameId={worn.frame.id} />
+                          <span className={styles.slotName}>{worn.frame.name}</span>
+                        </span>
+                        <DetailChevron />
+                      </button>
+                    </li>
+                  )}
                   {p.title && (
-                    <li className={styles.slot}>
-                      <span className={styles.slotLabel}>成就稱號</span>
-                      <span className={styles.slotBody}>
-                        <TitleBadge title={p.title} />
-                      </span>
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.slot}
+                        aria-haspopup="dialog"
+                        onClick={() => setDetail({ slot: '成就稱號', originKey: decorationKey.title(p.title!.id), name: p.title!.name, preview: <TitleBadge title={p.title!} /> })}
+                      >
+                        <span className={styles.slotLabel}>成就稱號</span>
+                        <span className={styles.slotBody}>
+                          <TitleBadge title={p.title} />
+                        </span>
+                        <DetailChevron />
+                      </button>
                     </li>
                   )}
                   {p.decorationTitle && (
-                    <li className={styles.slot}>
-                      <span className={styles.slotLabel}>裝飾稱號</span>
-                      <span className={styles.slotBody}>
-                        <TitleBadge title={p.decorationTitle} />
-                      </span>
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.slot}
+                        aria-haspopup="dialog"
+                        onClick={() => setDetail({ slot: '裝飾稱號', originKey: decorationKey.customTitle(p.decorationTitle!.id), name: '裝飾稱號', preview: <TitleBadge title={p.decorationTitle!} /> })}
+                      >
+                        <span className={styles.slotLabel}>裝飾稱號</span>
+                        <span className={styles.slotBody}>
+                          <TitleBadge title={p.decorationTitle} />
+                        </span>
+                        <DetailChevron />
+                      </button>
                     </li>
                   )}
                 </ul>
               )}
+              <DecorationDetail target={detail} origin={detail ? origins[detail.originKey] : undefined} onClose={() => setDetail(null)} />
             </section>
           )}
           {(p.instagram || p.lineCommunity) && (

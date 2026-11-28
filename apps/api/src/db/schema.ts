@@ -839,6 +839,9 @@ export const hallOfFamePeople = pgTable(
     userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
     /** 建立當下的名字；帳號刪除或不是會員時顯示這個 */
     name: text('name').notNull(),
+    /** 戰隊類別：隊長與貢獻度前三名（1–3）有特殊顯示 */
+    captain: boolean('captain').notNull().default(false),
+    contributionRank: integer('contribution_rank'),
   },
   (t) => [index('hall_of_fame_people_placing_idx').on(t.placingId, t.position), index('hall_of_fame_people_user_idx').on(t.userId)],
 );

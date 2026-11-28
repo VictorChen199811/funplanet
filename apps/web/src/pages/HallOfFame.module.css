@@ -21,6 +21,21 @@
   pointer-events: none;
 }
 
+/* 標語：寬體英文，同 Hall of Fame. 與分段標題的字 */
+.tagline {
+  margin: calc(var(--space-2) * -1) 0 var(--space-5);
+  font-size: clamp(18px, 5.4vw, 30px);
+  line-height: 1.05;
+  color: var(--starlight);
+}
+
+.taglineGold {
+  /* 「my name」不拆開；手機上斷成 NOW YOU KNOW／MY NAME 兩行 */
+  white-space: nowrap;
+  color: var(--stellar);
+  text-shadow: 0 2px 24px rgb(228 197 106 / 30%);
+}
+
 .back {
   flex: none;
   min-height: 44px;
@@ -315,6 +330,46 @@ a.person:hover {
 
 .placement[data-placement='1'] .personName {
   color: var(--stellar);
+}
+
+/* 戰隊隊長（離子藍）與貢獻度前三名（金、銀、銅） */
+.person[data-captain] {
+  border-color: var(--accent);
+}
+
+.person[data-rank='1'] {
+  --rank: var(--stellar);
+}
+
+.person[data-rank='2'] {
+  --rank: #c9d3de;
+}
+
+.person[data-rank='3'] {
+  --rank: #d9935f;
+}
+
+.person[data-rank]:not([data-captain]) {
+  border-color: var(--rank);
+}
+
+.badge {
+  padding: 1px 6px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  clip-path: var(--chamfer-sm);
+}
+
+.badge[data-kind='captain'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.badge[data-rank] {
+  background: var(--rank);
+  color: #0b1220;
 }
 
 /* 紀錄：寬體英文標籤 + 內容 */

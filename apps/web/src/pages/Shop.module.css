@@ -119,6 +119,13 @@
   border-top: 1px solid var(--ink);
 }
 
+/* 從個人頁裝飾連過來的商品 */
+.product[data-highlighted] {
+  border-top: 2px solid var(--ion, var(--ink));
+  box-shadow: 0 -12px 28px -18px var(--ion, transparent);
+  scroll-margin-top: var(--space-7);
+}
+
 .productImage {
   aspect-ratio: 4 / 3;
   margin: var(--space-3) 0;

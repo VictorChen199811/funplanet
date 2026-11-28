@@ -1,10 +1,11 @@
 import {
   HALL_OF_FAME_KIND_LABELS,
   HALL_OF_FAME_KINDS,
-  HALL_OF_FAME_MAJOR_EVENT_SIZE,
   HALL_OF_FAME_PLACEMENT_LABELS,
+  HALL_OF_FAME_TEAM_MAX_PEOPLE,
   type EventSummary,
   type HallOfFameCategory,
+  type HallOfFameContributionRank,
   type HallOfFameEntryInput,
   type HallOfFameFrameConfig,
   type HallOfFameKind,
@@ -14,19 +15,20 @@ import {
   type HallOfFameStaffEntry,
   type Season,
 } from '@funplanet/shared';
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { FormDialog } from '../components/FormDialog';
 import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, del, post, put } from '../lib/api';
 import { dateKey } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
-import { checkUpload, imageForm, MAX_UPLOAD_MB } from './HallOfFame';
+import { checkUpload, imageForm, MAX_UPLOAD_MB, normalizePhoto, PHOTO_ACCEPT } from './HallOfFame';
 import styles from './HallOfFame.module.css';
 
 const PLACEMENTS: HallOfFamePlacement[] = [1, 2, 3];
 
-interface Person { userId: number | null; name: string }
+interface Person { userId: number | null; name: string; captain?: boolean; contributionRank?: HallOfFameContributionRank | null }
 interface Row { key: number; placement: HallOfFamePlacement; teamId: number | null; teamName: string; people: Person[] }
 interface Form {
   category: HallOfFameCategory;
@@ -49,7 +51,7 @@ const toRows = (placings: HallOfFamePlacing[]): Row[] => placings.map((placing) 
   placement: placing.placement,
   teamId: placing.team?.id ?? null,
   teamName: placing.team?.name ?? '',
-  people: placing.people.map((person) => ({ userId: person.userId, name: person.name })),
+  people: placing.people.map((person) => ({ userId: person.userId, name: person.name, captain: person.captain, contributionRank: person.contributionRank })),
 }));
 
 function fromEntry(entry: HallOfFameStaffEntry | undefined): Form {
@@ -81,7 +83,10 @@ function toInput(form: Form): HallOfFameEntryInput {
     placings: form.rows.map((row) => ({
       placement: row.placement,
       ...(form.category === 'team' ? { teamId: row.teamId, teamName: row.teamId ? undefined : row.teamName } : {}),
-      people: row.people.map((person) => (person.userId ? { userId: person.userId } : { name: person.name })),
+      people: row.people.map((person) => ({
+        ...(person.userId ? { userId: person.userId } : { name: person.name }),
+        ...(form.category === 'team' ? { captain: person.captain ?? false, contributionRank: person.contributionRank ?? null } : {}),
+      })),
     })),
   };
 }
@@ -139,6 +144,34 @@ function PersonChip({ person, onRemove }: { person: Person; onRemove: () => void
   );
 }
 
+const CONTRIBUTION_RANKS: HallOfFameContributionRank[] = [1, 2, 3];
+
+/** 戰隊隊員：可指定一位隊長與貢獻度前三名，前台會特別標示 */
+function TeamMembers({ people, label, onChange }: { people: Person[]; label: string; onChange: (people: Person[]) => void }) {
+  const setCaptain = (index: number) => onChange(people.map((person, i) => ({ ...person, captain: i === index })));
+  // 同一個名次只能給一位：指定後從其他人身上拿掉
+  const setRank = (index: number, rank: HallOfFameContributionRank | null) =>
+    onChange(people.map((person, i) => (i === index ? { ...person, contributionRank: rank } : person.contributionRank === rank ? { ...person, contributionRank: null } : person)));
+  return (
+    <ul className={styles.members}>
+      {people.map((person, i) => (
+        <li key={i}>
+          <span className={styles.memberName}>{person.name}{person.userId ? '' : <small>（非會員）</small>}</span>
+          <label className={styles.memberOption}>
+            <input type="radio" name={`${label}-captain`} checked={person.captain ?? false} onChange={() => setCaptain(i)} />
+            隊長
+          </label>
+          <select className="select" aria-label={`${person.name} 的貢獻度名次`} value={person.contributionRank ?? ''} onChange={(event) => setRank(i, (Number(event.target.value) || null) as HallOfFameContributionRank | null)}>
+            <option value="">貢獻度</option>
+            {CONTRIBUTION_RANKS.map((rank) => <option key={rank} value={rank}>貢獻第 {rank} 名</option>)}
+          </select>
+          <button className="btn-link" type="button" aria-label={`移除 ${person.name}`} onClick={() => onChange(people.filter((_, j) => j !== i))}>移除</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function PlacingsEditor({ form, setRows, teams }: { form: Form; setRows: (rows: Row[]) => void; teams: Team[] }) {
   const update = (key: number, change: Partial<Row>) => setRows(form.rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
   const remove = (key: number) => setRows(form.rows.filter((row) => row.key !== key));
@@ -176,11 +209,11 @@ function PlacingsEditor({ form, setRows, teams }: { form: Form; setRows: (rows: 
                       {!row.teamId && <input className="input" aria-label={`${label}隊名`} placeholder="隊名" maxLength={40} value={row.teamName} onChange={(event) => update(row.key, { teamName: event.target.value })} />}
                       <button className="btn-link" type="button" onClick={() => remove(row.key)}>移除這支戰隊</button>
                     </div>
-                    <p className="field-hint">隊員（選填）：{row.people.length} 位</p>
-                    {row.people.length > 0 && <ul className={styles.chips}>{row.people.map((person, i) => (
-                      <PersonChip key={i} person={person} onRemove={() => update(row.key, { people: row.people.filter((_, j) => j !== i) })} />
-                    ))}</ul>}
-                    <PersonPicker label={`${label}隊員`} onPick={(person) => update(row.key, { people: [...row.people, person] })} />
+                    <p className="field-hint">隊員（選填）：{row.people.length} / {HALL_OF_FAME_TEAM_MAX_PEOPLE} 位，一位隊長加上貢獻度最高的七位。隊長與貢獻度前三名在前台有特殊標示。</p>
+                    {row.people.length > 0 && <TeamMembers people={row.people} label={`${label}-${row.key}`} onChange={(people) => update(row.key, { people })} />}
+                    {row.people.length < HALL_OF_FAME_TEAM_MAX_PEOPLE
+                      ? <PersonPicker label={`${label}隊員`} onPick={(person) => update(row.key, { people: [...row.people, person] })} />
+                      : <p className="field-hint">已達 {HALL_OF_FAME_TEAM_MAX_PEOPLE} 位上限，要換人請先移除。</p>}
                   </div>
                 ))}
                 <div><button className="btn btn-outline btn-small" type="button" onClick={() => add({ placement, teamId: null, teamName: '', people: [] })}>新增{label}戰隊</button></div>
@@ -201,7 +234,7 @@ function PhotoUpload({ entry, placement, onUpdate }: { entry: HallOfFameStaffEnt
   const label = placement === null ? '主照片' : `${HALL_OF_FAME_PLACEMENT_LABELS[placement]}獨照（選填）`;
   const action = useAction(async (kind: 'upload' | 'remove') => {
     if (kind === 'remove' && !window.confirm(`確定要移除${label}嗎？`)) return;
-    const next = kind === 'upload' ? await put<HallOfFameStaffEntry>(url, imageForm(checkUpload(file))) : await del<HallOfFameStaffEntry>(url);
+    const next = kind === 'upload' ? await put<HallOfFameStaffEntry>(url, imageForm(checkUpload(await normalizePhoto(file)))) : await del<HallOfFameStaffEntry>(url);
     setFile(null);
     setInputKey((key) => key + 1);
     onUpdate(next, kind === 'upload' ? `${label}已更新` : `${label}已移除`);
@@ -215,7 +248,7 @@ function PhotoUpload({ entry, placement, onUpdate }: { entry: HallOfFameStaffEnt
           : current ? <img src={current} alt={label} /> : <span className="muted">尚未上傳</span>}
       </div>
       <fieldset className={styles.fields} disabled={action.pending}>
-        <input key={inputKey} type="file" accept="image/png,image/jpeg,image/webp" aria-label={`選擇${label}`} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+        <input key={inputKey} type="file" accept={PHOTO_ACCEPT} aria-label={`選擇${label}`} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
         <div className={styles.actions}>
           <button className="btn btn-small" type="button" disabled={!file} onClick={() => void action.run('upload')}>{action.pending ? '上傳中…' : '上傳'}</button>
           {current && <button className="btn-link" type="button" onClick={() => void action.run('remove')}>移除</button>}
@@ -226,11 +259,23 @@ function PhotoUpload({ entry, placement, onUpdate }: { entry: HallOfFameStaffEnt
   );
 }
 
-function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntry; frames: HallOfFameFrameConfig[]; teams: Team[]; seasons: Season[] }) {
+interface EditorProps { entry?: HallOfFameStaffEntry; frames: HallOfFameFrameConfig[]; teams: Team[]; seasons: Season[]; onChange: () => void }
+
+function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const justCreated = Boolean((location.state as { created?: boolean } | null)?.created);
   const [saved, setSaved] = useState(entry);
   const [form, setForm] = useState<Form>(() => fromEntry(entry));
   const [notice, setNotice] = useState('');
+  // 剛建立完直接打開照片視窗，引導使用者接著上傳
+  const [photosOpen, setPhotosOpen] = useState(justCreated);
+  // 儲存、換照片、公開後通知列表重抓
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  useEffect(() => {
+    if (saved !== entry) onChangeRef.current();
+  }, [saved, entry]);
   const [participants, setParticipants] = useState<number | null>(null);
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
   const eventsInSeason = useResource<EventSummary[]>(form.seasonId ? `/staff/events?season=${form.seasonId}` : null);
@@ -238,8 +283,10 @@ function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntr
 
   const save = useAction(async () => {
     const input = toInput(form);
-    const result = saved ? await put<HallOfFameStaffEntry>(`/staff/hall-of-fame/${saved.id}`, input) : await post<HallOfFameStaffEntry>('/staff/hall-of-fame', input);
+    // 新增時一律先存成草稿，上傳主照片後才能公開
+    const result = saved ? await put<HallOfFameStaffEntry>(`/staff/hall-of-fame/${saved.id}`, input) : await post<HallOfFameStaffEntry>('/staff/hall-of-fame', { ...input, published: false });
     if (!saved) {
+      onChangeRef.current();
       navigate(`/admin/hall-of-fame/${result.id}`, { replace: true, state: { created: true } });
       return;
     }
@@ -269,14 +316,29 @@ function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntr
   const remove = useAction(async () => {
     if (!saved || !window.confirm(`確定要刪除「${saved.title}」嗎？照片會一併刪除，無法復原。`)) return;
     await del(`/staff/hall-of-fame/${saved.id}`);
+    onChangeRef.current();
     navigate('/admin/hall-of-fame', { replace: true });
+  });
+
+  const publish = useAction(async () => {
+    if (!saved) return;
+    const result = await put<HallOfFameStaffEntry>(`/staff/hall-of-fame/${saved.id}`, { ...toInput(fromEntry(saved)), published: true });
+    setSaved(result);
+    setForm((current) => ({ ...current, published: true }));
+    setNotice('已公開，前台可以看到這個項目');
+    closePhotos();
   });
 
   const onPhoto = (next: HallOfFameStaffEntry, message: string) => {
     setSaved(next);
     setNotice(message);
   };
-  const small = participants !== null && participants < HALL_OF_FAME_MAJOR_EVENT_SIZE && form.kind === 'major_event';
+  const closePhotos = () => {
+    setPhotosOpen(false);
+    // 新增流程走完（公開、存草稿或稍後再上傳）就直接回到列表
+    if (justCreated) navigate('/admin/hall-of-fame', { replace: true });
+  };
+  const step = !saved ? 1 : !saved.photoUrl ? 2 : !saved.published ? 3 : null;
   const switchCategory = (category: HallOfFameCategory) => {
     if (category === form.category) return;
     if (form.rows.length && !window.confirm('切換類別會清除已填寫的名次，確定嗎？')) return;
@@ -284,11 +346,17 @@ function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntr
   };
 
   return (
-    <div className={`page ${styles.editor}`}>
-      <h1 className="page-title">名人堂</h1>
-      <p><Link className="btn-link" to="/admin/hall-of-fame">← 回到列表</Link></p>
+    <div className={styles.editor}>
+      {step !== null && (
+        <ol className={styles.steps} aria-label="建立流程">
+          {['填寫資料', '上傳主照片', '公開到前台'].map((label, index) => (
+            <li key={label} data-state={index + 1 < step ? 'done' : index + 1 === step ? 'current' : undefined} aria-current={index + 1 === step ? 'step' : undefined}>
+              <span>{index + 1}</span>{label}
+            </li>
+          ))}
+        </ol>
+      )}
       <form className={styles.panel} onSubmit={(event) => { event.preventDefault(); void save.run(); }}>
-        <h2>{saved ? '編輯項目' : '新增項目'}</h2>
         <fieldset className={styles.fields} disabled={save.pending}>
           <fieldset className={styles.inline}>
             <legend className="field-label">類別</legend>
@@ -329,7 +397,7 @@ function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntr
             </div>
             <p className="field-hint">選賽事時帶入該場的前三名；只選賽季時，個人帶入積分第一、戰隊帶入戰隊積分前三名。帶入後仍可修改。</p>
             {prefill.error && <ErrorNote message={prefill.error} />}
-            {participants !== null && <p className={small ? styles.warn : 'field-hint'}>這場共 {participants} 位選手參賽{small ? `，未達建議的 ${HALL_OF_FAME_MAJOR_EVENT_SIZE} 人。仍可收錄。` : '。'}</p>}
+            {participants !== null && <p className="field-hint">這場共 {participants} 位選手參賽。</p>}
           </div>
 
           <label className="field">
@@ -358,12 +426,14 @@ function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntr
           <h3>名次</h3>
           <PlacingsEditor form={form} teams={teams} setRows={(rows) => set('rows', rows)} />
 
-          <label className={styles.publish}>
-            <input type="checkbox" checked={form.published} onChange={(event) => set('published', event.target.checked)} />
-            公開在前台{!saved?.photoUrl && <small>（需要先上傳主照片）</small>}
-          </label>
+          {saved && (
+            <label className={styles.publish}>
+              <input type="checkbox" checked={form.published} disabled={!saved.photoUrl} onChange={(event) => set('published', event.target.checked)} />
+              公開在前台{!saved.photoUrl && <small>（需要先上傳主照片）</small>}
+            </label>
+          )}
           <div className={styles.actions}>
-            <button className="btn" type="submit">{save.pending ? '儲存中…' : saved ? '儲存' : '建立並上傳照片'}</button>
+            <button className="btn" type="submit">{save.pending ? '儲存中…' : saved ? '儲存' : '下一步：上傳照片'}</button>
             {saved && <button className="btn-link btn-link-danger" type="button" disabled={remove.pending} onClick={() => void remove.run()}>刪除項目</button>}
           </div>
         </fieldset>
@@ -372,10 +442,23 @@ function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntr
         {remove.error && <ErrorNote message={remove.error} />}
       </form>
 
-      {saved ? (
+      {saved && (
         <section className={styles.panel} aria-label="照片">
           <h2>照片</h2>
-          <p className="field-hint">PNG、JPG 或 WebP，不超過 {MAX_UPLOAD_MB}MB，短邊至少 400 像素。系統會以中央為準裁成正方形，請上傳主體置中的照片。照片裡有一人或三人都可以。</p>
+          <div className={styles.photoSummary}>
+            <div className={styles.thumb}><HallOfFamePhoto photoUrl={saved.photoUrl} frame={saved.frame} alt={`${saved.title} 主照片`} /></div>
+            <div className={styles.rowText}>
+              <span>{saved.photoUrl ? '主照片已上傳' : '還沒有主照片'}</span>
+              <small>名次獨照 {Object.values(saved.placementPhotos).filter(Boolean).length} 張</small>
+            </div>
+            <button className={saved.photoUrl ? 'btn btn-outline' : 'btn'} type="button" onClick={() => setPhotosOpen(true)}>{saved.photoUrl ? '管理照片' : '上傳照片'}</button>
+          </div>
+        </section>
+      )}
+
+      {saved && (
+        <FormDialog open={photosOpen} title={justCreated ? `已建立「${saved.title}」，接著上傳照片` : '照片'} onClose={closePhotos} wide>
+          <p className="field-hint">JPG、PNG、WebP、HEIC（iPhone 照片）、GIF、AVIF 或 TIFF 都可以，不超過 {MAX_UPLOAD_MB}MB，短邊至少 400 像素。系統會以中央為準裁成正方形，請上傳主體置中的照片。照片裡有一人或三人都可以。</p>
           <div className={styles.photos}>
             <PhotoUpload entry={saved} placement={null} onUpdate={onPhoto} />
             {PLACEMENTS.filter((placement) => saved.placings.some((placing) => placing.placement === placement)).map((placement) => (
@@ -383,24 +466,44 @@ function Editor({ entry, frames, teams, seasons }: { entry?: HallOfFameStaffEntr
             ))}
           </div>
           <p className="field-hint">名次獨照會在前台詳情頁顯示在該名次旁邊；儲存名次後才能上傳。</p>
-        </section>
-      ) : (
-        <p className="field-hint">建立後即可上傳照片。</p>
+          <div className={styles.dialogActions}>
+            {saved.published ? (
+              <button className="btn" type="button" onClick={closePhotos}>完成</button>
+            ) : saved.photoUrl ? (
+              <>
+                <button className="btn" type="button" disabled={publish.pending} onClick={() => void publish.run()}>{publish.pending ? '公開中…' : '公開到前台'}</button>
+                <button className="btn-link" type="button" onClick={closePhotos}>先存成草稿</button>
+              </>
+            ) : (
+              <>
+                <span className="muted">上傳主照片後即可公開到前台</span>
+                <button className="btn-link" type="button" onClick={closePhotos}>稍後再上傳</button>
+              </>
+            )}
+          </div>
+          {publish.error && <ErrorNote message={publish.error} />}
+        </FormDialog>
       )}
     </div>
   );
 }
 
-export function HallOfFameEditor() {
-  const { id } = useParams();
-  const isNew = id === undefined;
+/** 新增（id 為 new）或編輯項目：在列表上以懸浮視窗開啟，關閉時回到列表 */
+export function HallOfFameEditDialog({ id, onChange }: { id: string; onChange: () => void }) {
+  const navigate = useNavigate();
+  const isNew = id === 'new';
   const entry = useResource<HallOfFameStaffEntry>(isNew ? null : `/staff/hall-of-fame/${id}`);
   const frames = useResource<HallOfFameFrameConfig[]>('/staff/hall-of-fame-frames');
   const teams = useResource<Team[]>('/staff/teams');
   const seasons = useResource<Season[]>('/staff/seasons');
-  const resources = [entry, frames, teams, seasons];
-  const failed = resources.find((resource) => resource.error);
-  if (failed) return <div className="page"><ErrorNote message={failed.error!} onRetry={failed.reload} /></div>;
-  if ((!isNew && !entry.data) || !frames.data || !teams.data || !seasons.data) return <div className="page"><Loading /></div>;
-  return <Editor key={id ?? 'new'} entry={entry.data} frames={frames.data} teams={teams.data} seasons={seasons.data} />;
+  const failed = [entry, frames, teams, seasons].find((resource) => resource.error);
+  const ready = (isNew || entry.data) && frames.data && teams.data && seasons.data;
+  const title = isNew ? '新增名人堂項目' : entry.data ? `編輯「${entry.data.title}」` : '編輯項目';
+  return (
+    <FormDialog open title={title} onClose={() => navigate('/admin/hall-of-fame')} wide>
+      {failed ? <ErrorNote message={failed.error!} onRetry={failed.reload} />
+        : !ready ? <Loading />
+        : <Editor key={id} entry={entry.data} frames={frames.data!} teams={teams.data!} seasons={seasons.data!} onChange={onChange} />}
+    </FormDialog>
+  );
 }

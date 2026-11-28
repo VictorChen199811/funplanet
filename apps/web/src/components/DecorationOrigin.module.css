@@ -1,0 +1,73 @@
+/* 裝飾詳細資訊視窗 */
+.detail {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* 預覽區：同登入證照片區的點陣底 */
+.stage {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  /* 頭像框會往外長約三分之一，四周多留空間 */
+  padding: 48px var(--space-5);
+  background:
+    radial-gradient(circle, rgb(122 215 240 / 22%) 1px, transparent 1.4px) 0 0 / 7px 7px,
+    linear-gradient(rgb(122 215 240 / 8%), rgb(48 78 160 / 38%)),
+    #0c1426;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+.stage img {
+  max-width: 100%;
+}
+
+.slot {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--gray);
+}
+
+.origin {
+  padding: var(--space-3) var(--space-4);
+  background: var(--hull, var(--wash));
+  box-shadow: inset 3px 0 0 var(--ion, var(--ink));
+}
+
+.kind {
+  font-size: var(--fs-sm);
+  color: var(--ion, var(--ink));
+}
+
+.kind[data-kind='achievement'],
+.kind[data-kind='team'],
+.kind[data-kind='season'] {
+  color: var(--stellar, var(--gold));
+}
+
+.kind[data-kind='limited'] {
+  color: var(--gray);
+}
+
+.label {
+  margin-top: 2px;
+  color: var(--starlight, var(--ink));
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.note {
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.chevron {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}

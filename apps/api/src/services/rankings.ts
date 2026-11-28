@@ -90,6 +90,7 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
       lineCommunity: users.lineCommunity,
       bio: users.bio,
       teamName: teams.name,
+      equippedRankingBarId: users.equippedRankingBarId,
     })
     .from(users)
     .leftJoin(teams, eq(users.teamId, teams.id))
@@ -114,6 +115,8 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
     teamFrameRank: frames.get(userId) ?? null,
     equippedFrameId: customFrames.get(userId) ?? null,
     rankingBar: bars.get(userId) ?? null,
+    // 只有確實顯示（仍持有且啟用）時才給 id
+    rankingBarId: bars.has(userId) ? person.equippedRankingBarId : null,
     currentSeasonId: season?.id ?? null,
     seasonRecords: await playerSeasonRecords(userId),
   };

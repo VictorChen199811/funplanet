@@ -5,8 +5,8 @@ import {
   type HallOfFameFrameConfig,
   type HallOfFameStaffEntry,
 } from '@funplanet/shared';
-import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
 import { ErrorNote, Loading } from '../components/marks';
 import { del, put } from '../lib/api';
@@ -20,6 +20,28 @@ export function checkUpload(file: File | null): File {
   if (!file) throw new Error('請先選擇圖片');
   if (file.size > MAX_UPLOAD_MB * 1024 * 1024) throw new Error(`圖片不可超過 ${MAX_UPLOAD_MB}MB`);
   return file;
+}
+
+/** 伺服器能直接處理的照片格式；其他格式（例如 HEIC）先在瀏覽器轉成 JPG */
+const SERVER_PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/tiff'];
+export const PHOTO_ACCEPT = 'image/*,.heic,.heif';
+
+export async function normalizePhoto(file: File | null): Promise<File | null> {
+  if (!file || SERVER_PHOTO_TYPES.includes(file.type)) return file;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error('這個瀏覽器讀不了這種圖片格式，請先另存成 JPG 或 PNG 再上傳');
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('圖片轉檔失敗，請先另存成 JPG 或 PNG 再上傳');
+  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
 }
 
 export function imageForm(file: File) {
@@ -41,12 +63,12 @@ export function HallOfFameAdmin() {
   );
 }
 
-/** 項目列表：草稿與已公開都列出，最新的在前 */
-export function HallOfFameList() {
+/** 項目列表：草稿與已公開都列出，最新的在前；網址帶 id 時在列表上開編輯視窗 */
+export function HallOfFameList({ editDialog }: { editDialog: (id: string, onChange: () => void) => ReactNode }) {
+  const { id } = useParams();
   const list = useResource<HallOfFameStaffEntry[]>('/staff/hall-of-fame');
   return (
     <>
-      <p className="field-hint">建議收錄 64 人以上的大賽冠軍，以及賽季積分第一（金神杖）。前台依日期由新到舊排列。</p>
       <p className={styles.toolbar}><Link className="btn" to="/admin/hall-of-fame/new">新增項目</Link></p>
       {list.loading && !list.data && <Loading />}
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
@@ -70,6 +92,7 @@ export function HallOfFameList() {
           ))}
         </ul>
       )}
+      {id && editDialog(id, list.reload)}
     </>
   );
 }

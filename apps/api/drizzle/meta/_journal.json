@@ -400,6 +400,13 @@
       "when": 1794500000000,
       "tag": "0056_hall_of_fame",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1794600000000,
+      "tag": "0057_hall_of_fame_team_roles",
+      "breakpoints": true
     }
   ]
 }
