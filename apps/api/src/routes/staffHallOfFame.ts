@@ -58,6 +58,8 @@ const entrySchema = z.object({
     people: z.array(z.object({
       userId: optionalId.optional(),
       name: z.string().max(40, '名字最多 40 字').optional(),
+      captain: z.boolean().default(false),
+      contributionRank: placementSchema.nullable().default(null),
     }).strict()).max(20, '每個名次最多 20 位選手'),
   }).strict()).max(30, '名次最多 30 列'),
 }).strict();

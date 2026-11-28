@@ -20,10 +20,13 @@ export const HALL_OF_FAME_KIND_LABELS: Record<HallOfFameKind, string> = {
 
 export type HallOfFamePlacement = 1 | 2 | 3;
 
-export const HALL_OF_FAME_PLACEMENT_LABELS: Record<HallOfFamePlacement, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
+/** 戰隊名次最多列出的隊員數：一位隊長加上貢獻度最高的七位 */
+export const HALL_OF_FAME_TEAM_MAX_PEOPLE = 8;
 
-/** 收錄大賽的建議門檻：參賽人數 */
-export const HALL_OF_FAME_MAJOR_EVENT_SIZE = 64;
+/** 戰隊隊員的貢獻度名次，前三名有特殊顯示 */
+export type HallOfFameContributionRank = 1 | 2 | 3;
+
+export const HALL_OF_FAME_PLACEMENT_LABELS: Record<HallOfFamePlacement, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
 
 /** 外框輪廓：chamfer 為登入證切角（左上、右下），照片跟著裁角；後台上傳的外框一律視為 square */
 export type HallOfFameFrameShape = 'chamfer' | 'square';
@@ -59,6 +62,9 @@ export interface HallOfFamePerson {
   userId: number | null;
   name: string;
   avatarUrl: string | null;
+  /** 戰隊類別才會用到 */
+  captain: boolean;
+  contributionRank: HallOfFameContributionRank | null;
 }
 
 export interface HallOfFameTeam {
@@ -114,7 +120,7 @@ export interface HallOfFamePlacingInput {
   placement: HallOfFamePlacement;
   teamId?: number | null;
   teamName?: string;
-  people: { userId?: number | null; name?: string }[];
+  people: { userId?: number | null; name?: string; captain?: boolean; contributionRank?: HallOfFameContributionRank | null }[];
 }
 
 export interface HallOfFameEntryInput {

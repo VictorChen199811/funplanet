@@ -4,9 +4,11 @@ import { aggregateTeams } from '@funplanet/domain';
 import {
   BUILTIN_HALL_OF_FAME_FRAMES,
   DEFAULT_HALL_OF_FAME_FRAME_ID,
+  HALL_OF_FAME_TEAM_MAX_PEOPLE,
   type HallOfFameBoard,
   type HallOfFameCard,
   type HallOfFameCategory,
+  type HallOfFameContributionRank,
   type HallOfFameDetail,
   type HallOfFameEntryInput,
   type HallOfFameFrameConfig,
@@ -152,6 +154,8 @@ async function loadPlacings(entryIds: number[], ex: Executor = db): Promise<Map<
       userId: user ? person.userId : null,
       name: user?.displayName ?? person.name,
       avatarUrl: user ? avatarOf(user) : null,
+      captain: person.captain,
+      contributionRank: person.contributionRank as HallOfFameContributionRank | null,
     });
     byPlacing.set(person.placingId, list);
   }
@@ -280,15 +284,20 @@ async function preparePlacings(ex: Executor, input: HallOfFameEntryInput) {
     const people = placing.people.map((person) => {
       const name = (person.userId ? userName.get(person.userId) : person.name?.trim()) ?? '';
       if (!name) throw badRequest(`${label}的選手要選擇會員或填寫名字`);
-      return { userId: person.userId ?? null, name };
+      return { userId: person.userId ?? null, name, captain: person.captain ?? false, contributionRank: person.contributionRank ?? null };
     });
     if (input.category === 'individual') {
       if (placing.teamId || placing.teamName?.trim()) throw badRequest('個人類別不能填寫戰隊');
+      if (people.some((person) => person.captain || person.contributionRank)) throw badRequest('個人類別不能設定隊長或貢獻度名次');
       if (people.length !== 1) throw badRequest(`個人類別的${label}每列只能有一位選手`);
       return { placement: placing.placement, teamId: null, teamName: null, people };
     }
     const name = placing.teamId ? teamName.get(placing.teamId)! : placing.teamName?.trim();
     if (!name) throw badRequest(`戰隊類別的${label}要選擇戰隊或填寫隊名`);
+    if (people.length > HALL_OF_FAME_TEAM_MAX_PEOPLE) throw badRequest(`${label}戰隊最多 ${HALL_OF_FAME_TEAM_MAX_PEOPLE} 位隊員`);
+    if (people.filter((person) => person.captain).length > 1) throw badRequest(`${label}戰隊只能有一位隊長`);
+    const ranks = people.flatMap((person) => (person.contributionRank ? [person.contributionRank] : []));
+    if (new Set(ranks).size !== ranks.length) throw badRequest(`${label}戰隊的貢獻度名次不能重複`);
     return { placement: placing.placement, teamId: placing.teamId ?? null, teamName: name, people };
   });
 }
@@ -457,7 +466,7 @@ async function prefillFromEvent(category: HallOfFameCategory, eventId: number): 
 
   if (!event.seasonId) throw badRequest('這場賽事沒有歸屬賽季，無法計算戰隊積分');
   const totals = aggregateTeams((await seasonResults({ seasonId: event.seasonId, game: event.game })).filter((result) => result.eventId === eventId));
-  return { ...base, placings: await teamPlacings(totals.filter((team) => team.rank <= 3).map((team) => ({ teamId: team.teamId, rank: team.rank, memberIds: team.members.map((m) => m.userId) }))) };
+  return { ...base, placings: await teamPlacings(totals.filter((team) => team.rank <= 3).map((team) => ({ teamId: team.teamId, rank: team.rank, members: team.members }))) };
 }
 
 async function prefillFromSeason(category: HallOfFameCategory, seasonId: number): Promise<HallOfFamePrefill> {
@@ -479,7 +488,7 @@ async function prefillFromSeason(category: HallOfFameCategory, seasonId: number)
     title: `${season.name} 戰隊積分`,
     achievedOn,
     participants: null,
-    placings: await teamPlacings(ranked.map((team) => ({ teamId: team.teamId, rank: team.rank, memberIds: team.members.map((m) => m.userId) }))),
+    placings: await teamPlacings(ranked.map((team) => ({ teamId: team.teamId, rank: team.rank, members: team.members }))),
   };
 }
 
@@ -487,22 +496,31 @@ async function peopleById(ids: number[]) {
   const rows = ids.length
     ? await db.select({ id: users.id, name: users.displayName, avatarPath: users.avatarPath, avatarUrl: users.avatarUrl }).from(users).where(inArray(users.id, ids))
     : [];
-  return new Map(rows.map((row) => [row.id, { userId: row.id, name: row.name, avatarUrl: avatarOf(row) }]));
+  return new Map(rows.map((row) => [row.id, { userId: row.id, name: row.name, avatarUrl: avatarOf(row), captain: false, contributionRank: null } as HallOfFamePlacing['people'][number]]));
 }
 
-async function teamPlacings(ranked: { teamId: number; rank: number; memberIds: number[] }[]): Promise<HallOfFamePlacing[]> {
+/** 戰隊名次：隊長排第一，接著是貢獻度最高的隊員，共 8 位；貢獻度前三名（含隊長）標上名次 */
+async function teamPlacings(ranked: { teamId: number; rank: number; members: { userId: number; points: number }[] }[]): Promise<HallOfFamePlacing[]> {
   const teamIds = ranked.map((team) => team.teamId);
   const teamRows = teamIds.length ? await db.select().from(teams).where(inArray(teams.id, teamIds)) : [];
   const teamById = new Map(teamRows.map((row) => [row.id, row]));
-  const people = await peopleById([...new Set(ranked.flatMap((team) => team.memberIds))]);
+  const captainIds = teamRows.flatMap((row) => (row.captainUserId ? [row.captainUserId] : []));
+  const people = await peopleById([...new Set([...captainIds, ...ranked.flatMap((team) => team.members.map((m) => m.userId))])]);
   return ranked
     .sort((a, b) => a.rank - b.rank)
     .map((team) => {
       const row = teamById.get(team.teamId);
+      const captainId = row?.captainUserId ?? null;
+      // members 已依貢獻度由高到低排序
+      const topRank = new Map(team.members.slice(0, 3).map((member, index) => [member.userId, (index + 1) as HallOfFameContributionRank]));
+      const ids = [...(captainId ? [captainId] : []), ...team.members.map((m) => m.userId).filter((id) => id !== captainId)].slice(0, HALL_OF_FAME_TEAM_MAX_PEOPLE);
       return {
         placement: team.rank as HallOfFamePlacement,
         team: { id: team.teamId, name: row?.name ?? '', logoUrl: logoUrl(row?.logoPath ?? null) },
-        people: team.memberIds.map((id) => people.get(id)).filter((person) => person !== undefined),
+        people: ids.flatMap((id) => {
+          const person = people.get(id);
+          return person ? [{ ...person, captain: id === captainId, contributionRank: topRank.get(id) ?? null }] : [];
+        }),
       };
     });
 }

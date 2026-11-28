@@ -7,7 +7,7 @@ import { DASHBOARD_USERNAME, STAFF_ROLE_LABELS, canViewDashboard } from '@funpla
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router';
 import { HallOfFameAdmin, HallOfFameAppearance, HallOfFameList } from './HallOfFame';
-import { HallOfFameEditor } from './HallOfFameEditor';
+import { HallOfFameEditDialog } from './HallOfFameEditor';
 import { Mark } from '../components/Logo';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
@@ -342,11 +342,10 @@ export default function AdminApp() {
             <Route path="season-bars" element={<SeasonRankingBars />} />
           </Route>
           <Route path="hall-of-fame" element={<Guard role="admin"><HallOfFameAdmin /></Guard>}>
-            <Route index element={<HallOfFameList />} />
+            {/* 網址是 new 或項目 id 時，在列表上用懸浮視窗新增或編輯 */}
+            <Route path=":id?" element={<HallOfFameList editDialog={(id, onChange) => <HallOfFameEditDialog id={id} onChange={onChange} />} />} />
             <Route path="appearance" element={<HallOfFameAppearance />} />
           </Route>
-          <Route path="hall-of-fame/new" element={<Guard role="admin"><HallOfFameEditor /></Guard>} />
-          <Route path="hall-of-fame/:id" element={<Guard role="admin"><HallOfFameEditor /></Guard>} />
           <Route path="avatar-frames" element={<Navigate to="/admin/appearance/frames" replace />} />
           <Route path="titles" element={<Navigate to="/admin/appearance/titles" replace />} />
           <Route path="settings" element={<Guard role="admin"><Settings /></Guard>}>

@@ -1,6 +1,6 @@
 import { access, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -123,6 +123,14 @@ describe('名人堂', () => {
     const meta = await sharp(file).metadata();
     expect([meta.width, meta.height, meta.format]).toEqual([600, 600, 'webp']);
 
+    // 也接受 GIF、AVIF、TIFF，一律轉成 WebP；SVG 不收
+    for (const [format, name] of [['gif', 'a.gif'], ['avif', 'a.avif'], ['tiff', 'a.tiff']] as const) {
+      const converted = await admin.put(`${base}/${id}/photo`).attach('image', await sharp(landscape).toFormat(format).toBuffer(), name).expect(200);
+      expect((await sharp(path.join(env.uploadDir, path.basename(converted.body.photoUrl))).metadata()).format).toBe('webp');
+    }
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600"/></svg>');
+    await admin.put(`${base}/${id}/photo`).attach('image', svg, 'a.svg').expect(400);
+
     // 公開時更新名次：只剩冠軍，亞軍、季軍被移除
     const published = await admin.put(`${base}/${id}`).send(publish).expect(200);
     expect(published.body.published).toBe(true);
@@ -173,6 +181,10 @@ describe('名人堂', () => {
     await admin.post(base).send(draft({ placings: [{ placement: 1, people: [{ name: '   ' }] }] })).expect(400);
     await admin.post(base).send(draft({ placings: [{ placement: 1, people: [{ userId: 9999 }] }] })).expect(400);
     await admin.post(base).send(draft({ category: 'team', placings: [{ placement: 1, people: [] }] })).expect(400);
+    // 戰隊最多 8 位隊員
+    const nine = Array.from({ length: 9 }, (_, i) => ({ name: `隊員${i + 1}` }));
+    await admin.post(base).send(draft({ category: 'team', placings: [{ placement: 1, teamId: team!.id, people: nine }] })).expect(400);
+    await admin.post(base).send(draft({ category: 'team', placings: [{ placement: 1, teamId: team!.id, people: nine.slice(0, 8) }] })).expect(201);
     await admin.post(base).send(draft({ frameId: 'nope' })).expect(400);
 
     const created = await admin.post(base).send(draft({
@@ -214,6 +226,35 @@ describe('名人堂', () => {
     expect(team.body.placings[0].people.map((person: { name: string }) => person.name)).toContain('甲');
 
     await admin.get('/api/staff/hall-of-fame-prefill?category=team').expect(400);
+  });
+
+  it('戰隊帶入隊長加貢獻度最高的七位，標出貢獻度前三名；隊長與名次不能重複', async () => {
+    const admin = await login();
+    const [team] = await db.insert(teams).values({ name: '星河戰隊' }).returning();
+    const members: number[] = [];
+    for (let i = 1; i <= 10; i++) members.push(await player(`隊員${i}`, team!.id));
+    const [season] = await db.insert(seasons).values({ name: '2026 冬季', startsAt: new Date('2026-01-01T00:00:00Z'), endsAt: new Date('2026-03-31T15:00:00Z') }).returning();
+    // 貢獻度：隊員1 最高，隊員10 最低；隊長是貢獻第 2 名的隊員2
+    for (const [index, userId] of members.entries()) {
+      await admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId, delta: 100 - index * 10, reason: '補登', applyToTeam: true }).expect(201);
+    }
+    await db.update(teams).set({ captainUserId: members[1] }).where(eq(teams.id, team!.id));
+
+    const prefill = await admin.get(`/api/staff/hall-of-fame-prefill?category=team&seasonId=${season!.id}`).expect(200);
+    const people = prefill.body.placings[0].people as { name: string; captain: boolean; contributionRank: number | null }[];
+    expect(people.map((person) => person.name)).toEqual(['隊員2', '隊員1', '隊員3', '隊員4', '隊員5', '隊員6', '隊員7', '隊員8']);
+    expect(people.map((person) => [person.captain, person.contributionRank])).toEqual([
+      [true, 2], [false, 1], [false, 3], [false, null], [false, null], [false, null], [false, null], [false, null],
+    ]);
+
+    // 存回去後保留標記
+    const placing = (list: { name: string; captain?: boolean; contributionRank?: number | null }[]) => draft({ category: 'team', placings: [{ placement: 1, teamId: team!.id, people: list }] });
+    const saved = await admin.post(base).send(placing([{ name: '甲', captain: true }, { name: '乙', contributionRank: 1 }])).expect(201);
+    expect(saved.body.placings[0].people.map((person: { captain: boolean; contributionRank: number | null }) => [person.captain, person.contributionRank])).toEqual([[true, null], [false, 1]]);
+    await admin.post(base).send(placing([{ name: '甲', captain: true }, { name: '乙', captain: true }])).expect(400);
+    await admin.post(base).send(placing([{ name: '甲', contributionRank: 1 }, { name: '乙', contributionRank: 1 }])).expect(400);
+    await admin.post(base).send(placing([{ name: '甲', contributionRank: 4 }])).expect(400);
+    await admin.post(base).send(draft({ placings: [{ placement: 1, people: [{ name: '甲', captain: true }] }] })).expect(400);
   });
 
   it('外框可換圖（需正方形透明圖）與還原；背景可上傳與移除', async () => {

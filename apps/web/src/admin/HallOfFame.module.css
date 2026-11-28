@@ -17,7 +17,6 @@
 .inline { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; border: 0; }
 .inline label { display: inline-flex; align-items: center; gap: 6px; }
 .source { display: grid; gap: 12px; padding: 12px; border: 1px dashed var(--line); }
-.warn { color: var(--live); font-size: var(--fs-sm); }
 .publish { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .publish small { color: var(--gray); font-weight: 400; }
 
@@ -30,8 +29,23 @@
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); }
 .chip small { color: var(--gray); }
+.members { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.members li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--paper); }
+.members :global(.select) { width: auto; flex: 0 0 auto; }
+.memberName { flex: 1 1 8rem; font-weight: 600; }
+.memberName small { color: var(--gray); font-weight: 400; }
+.memberOption { display: inline-flex; align-items: center; gap: 6px; }
 .picker { display: grid; gap: 8px; }
 .results { display: grid; gap: 4px; max-height: 14rem; overflow-y: auto; }
+
+.steps { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; color: var(--gray); }
+.steps li { display: inline-flex; align-items: center; gap: 8px; }
+.steps span { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-sm); }
+.steps li[data-state='current'] { color: var(--text); font-weight: 600; }
+.steps li[data-state='current'] span { border-color: var(--gold); background: var(--gold); color: var(--ink); }
+.steps li[data-state='done'] span { border-color: var(--gold); color: var(--gold-deep); }
+.photoSummary { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.dialogActions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
 
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 24px; }
 .photoBox { display: grid; align-content: start; gap: 8px; }

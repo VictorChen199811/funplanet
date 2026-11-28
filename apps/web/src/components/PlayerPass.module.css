@@ -106,6 +106,9 @@
 }
 
 .theme :global(.tabs) :global(.tab) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   margin: 0;
   padding: 0 var(--space-4);

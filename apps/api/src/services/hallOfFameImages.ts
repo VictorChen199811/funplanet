@@ -30,13 +30,15 @@ export async function storeUploads<T>(files: { name: string; data: Buffer }[], s
 
 const PHOTO_SIZE = 1200;
 const PHOTO_MIN = 400;
+const PHOTO_FORMATS = ['png', 'jpeg', 'webp', 'gif', 'heif', 'tiff'];
 
 /**
  * 名人堂照片一律裁成正方形：轉正手機照片的方向，以中央為準裁切，最大 1200×1200，存成 WebP。
  */
 export async function preparePhoto(buffer: Buffer) {
   const metadata = await probe(buffer);
-  if (!['png', 'jpeg', 'webp'].includes(metadata.format ?? '')) throw badRequest('照片只支援 PNG、JPG 或 WebP');
+  // GIF 只取第一格；heif 是 AVIF（這版 sharp 解不了 iPhone 的 HEIC，前端會先轉成 JPG）
+  if (!PHOTO_FORMATS.includes(metadata.format ?? '')) throw badRequest('照片只支援 JPG、PNG、WebP、GIF、AVIF、TIFF 或 HEIC');
   const { width, height } = metadata.autoOrient;
   if (!width || !height) throw badRequest('無法讀取圖片尺寸');
   if (Math.min(width, height) < PHOTO_MIN) throw badRequest(`照片短邊至少需要 ${PHOTO_MIN} 像素（目前 ${width}×${height}）`);
@@ -48,7 +50,7 @@ export async function preparePhoto(buffer: Buffer) {
       .toBuffer();
     return { name: `hof-${randomUUID()}.webp`, data };
   } catch {
-    throw badRequest('圖片內容損毀，無法處理');
+    throw badRequest(metadata.format === 'heif' ? '無法處理這張 HEIC 照片，請先另存成 JPG 再上傳' : '圖片內容損毀，無法處理');
   }
 }
 

@@ -34,7 +34,10 @@ export function FormDialog({
       ref={ref}
       className={wide ? `${styles.sheet} ${styles.wide}` : styles.sheet}
       aria-labelledby={titleId}
-      onClose={() => onCloseRef.current()}
+      onClose={(event) => {
+        // 視窗裡再開的視窗關閉時，close 事件會傳到外層，只處理自己的
+        if (event.target === event.currentTarget) onCloseRef.current();
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onCloseRef.current();
       }}
