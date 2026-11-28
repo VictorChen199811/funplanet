@@ -13,7 +13,7 @@ export function PrivacyPage() {
       <div className={styles.prose}>
         <section className="section">
           <h2 className="section-title">公開的</h2>
-          <p>選手名稱、戰隊、賽程、比分和名次會出現在賽事頁與排名。頭像、自我介紹和 Instagram 會顯示在排名上，不想公開就留空。電子郵件不會放上這些頁面。</p>
+          <p>選手名稱、戰隊、賽程、比分和名次會出現在賽事頁與排名。頭像會顯示在排名上；自我介紹和 Instagram 只顯示在選手簡介頁，不想公開就留空。電子郵件不會放上這些頁面。</p>
         </section>
 
         <section className="section">

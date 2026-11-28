@@ -2,7 +2,6 @@ import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, p
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
-import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { useTeamRankingBar } from '../components/teamRankingBars';
 import { RankingBarEffect } from '../components/RankingBarEffect';
@@ -15,21 +14,6 @@ import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './Rankings.module.css';
-
-function InstagramLink({ handle }: { handle: string }) {
-  return (
-    <a
-      className={styles.instagram}
-      href={`https://www.instagram.com/${encodeURIComponent(handle)}/`}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`Instagram @${handle}`}
-    >
-      <InstagramMark className={styles.igIcon} />
-      <span>@{handle}</span>
-    </a>
-  );
-}
 
 export function Rung({
   rank,
@@ -151,7 +135,6 @@ export function PlayerRung({ player: p, yours }: { player: PlayerRanking; yours:
       medals={playerMedals(p)}
       href={`/players/${p.userId}`}
       bar={p.rankingBar}
-      foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
       uniform
     />
   );
@@ -165,9 +148,9 @@ function PlayerLadder({ rows, mineId, className }: { rows: PlayerRanking[]; mine
   );
 }
 
+/** 只比對選手名稱；Instagram 只在選手簡介頁顯示，排名頁不拿來搜尋 */
 function matchesName(player: PlayerRanking, query: string): boolean {
-  const q = query.trim().replace(/^@/, '').toLocaleLowerCase();
-  return player.name.toLocaleLowerCase().includes(q) || player.instagram.toLocaleLowerCase().includes(q);
+  return player.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 }
 
 function Yours({ member, loading, row }: { member: Member | null; loading: boolean; row: PlayerRanking | undefined }) {
@@ -268,7 +251,6 @@ function BoardLadder({ rows, mineId, unit }: { rows: (BoardRanking | IchibanRow)
           }
           href={`/players/${p.userId}`}
           bar={p.rankingBar}
-          foot={p.instagram ? <InstagramLink handle={p.instagram} /> : undefined}
           uniform
         />
       ))}
@@ -477,7 +459,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
             {kind === 'players' && !board && (
               <label className={`field ${styles.find}`}>
                 <span className="field-label">查選手</span>
-                <input className="input" value={query} placeholder="名稱或 Instagram" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
+                <input className="input" value={query} placeholder="選手名稱" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
               </label>
             )}
           </div>

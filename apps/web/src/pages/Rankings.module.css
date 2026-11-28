@@ -322,7 +322,7 @@ a.podiumCard:hover {
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 }
 
-:not(.teamPodium) > .onBar :is(.rank, .name, .instagram) {
+:not(.teamPodium) > .onBar :is(.rank, .name) {
   color: var(--on-bar-text);
 }
 
@@ -508,49 +508,11 @@ a.podiumCard:hover {
   object-fit: contain;
 }
 
-.uniform > .instagram {
-  grid-row: 2;
-}
-
 .uniform .sub > .team {
   flex: 0 1 auto;
   min-width: 2em;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.uniform .instagram {
-  max-width: 100%;
-  white-space: nowrap;
-}
-
-.instagram {
-  position: relative;
-  z-index: 2;
-  display: inline-flex;
-  grid-column: 3;
-  align-items: center;
-  justify-self: start;
-  gap: var(--space-1);
-  max-width: 100%;
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--fs-xs);
-  line-height: 1;
-  text-decoration: none;
-}
-
-.instagram span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.igIcon {
-  width: 14px;
-  height: 14px;
-  flex: none;
 }
 
 .gold {
