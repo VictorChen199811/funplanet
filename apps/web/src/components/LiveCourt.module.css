@@ -18,15 +18,18 @@
 .event {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4) 0 var(--space-4) var(--space-3);
-  border-left: 3px solid var(--live);
+  /* 進行中：整張卡淡紅底加細紅框，四周留白相同，比分中點落在卡片正中間 */
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--live) 45%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--live) 7%, transparent);
   color: inherit;
   text-decoration: none;
   cursor: pointer;
 }
 
 .event + .event {
-  border-top: 1px solid var(--line);
+  margin-top: var(--space-4);
 }
 
 .event:hover .name {
@@ -35,7 +38,7 @@
 }
 
 .event:active {
-  background: rgb(196 18 18 / 0.06);
+  background: color-mix(in srgb, var(--live) 14%, transparent);
 }
 
 .event:focus-visible {
@@ -115,7 +118,8 @@
   color: var(--gray);
 }
 
-/* 左選手 | 中點 | 右選手：兩側等寬，比分貼著中點，每一列的比分都對齊 */
+/* 左選手 | 中點 | 右選手：兩側等寬，比分貼著中點，每一列的比分都對齊；
+   選手吃滿各自的半邊、頭像在最外側，左右兩位佔的空間看起來一樣大 */
 .bout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -138,7 +142,7 @@
 
 .player {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   font-size: var(--fs-sm);
 }

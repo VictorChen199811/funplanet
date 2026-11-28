@@ -32,6 +32,11 @@
 .compact .text picture.title img { height: 100%; }
 .compact .members { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 
+/* 右側選手：頭像在最外側、文字靠右，和左側選手鏡像對稱 */
+.mirror { flex-direction: row-reverse; }
+.mirror .text { align-items: flex-end; text-align: right; }
+.mirror .text .title img { object-position: right center; }
+
 /* 連到個人頁：維持原本外觀，滑過時名字加底線 */
 .profileLink { color: inherit; text-decoration: none; }
 .profileLink:hover .name, .profileLink:focus-visible .name { text-decoration: underline; text-underline-offset: 0.15em; }
