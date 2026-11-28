@@ -21,6 +21,21 @@
   pointer-events: none;
 }
 
+/* 標語：寬體英文，同 Hall of Fame. 與分段標題的字 */
+.tagline {
+  margin: calc(var(--space-2) * -1) 0 var(--space-5);
+  font-size: clamp(18px, 5.4vw, 30px);
+  line-height: 1.05;
+  color: var(--starlight);
+}
+
+.taglineGold {
+  /* 「my name」不拆開；手機上斷成 NOW YOU KNOW／MY NAME 兩行 */
+  white-space: nowrap;
+  color: var(--stellar);
+  text-shadow: 0 2px 24px rgb(228 197 106 / 30%);
+}
+
 .back {
   flex: none;
   min-height: 44px;

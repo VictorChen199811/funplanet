@@ -2,7 +2,7 @@ import { HALL_OF_FAME_CATEGORY_LABELS, HALL_OF_FAME_KIND_LABELS, type HallOfFame
 import { Link, useSearchParams } from 'react-router';
 import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
 import { ErrorNote, Loading } from '../components/marks';
-import { PassHero, passLead, passTheme, passWide } from '../components/PlayerPass';
+import { PassHero, passTheme, passWide } from '../components/PlayerPass';
 import { useResource } from '../lib/hooks';
 import styles from './HallOfFame.module.css';
 
@@ -32,7 +32,10 @@ export function HallOfFamePage() {
         title="名人堂"
         aside={<Link to="/rankings" className={styles.back}>回到排名</Link>}
       />
-      <p className={passLead}>大賽冠軍與賽季積分第一，在這裡留下影子。</p>
+      {/* 標語沿用寬體英文；「my name」用恆星金，和冠軍名字同色 */}
+      <p className={`${passWide} ${styles.tagline}`} lang="en">
+        now you know <span className={styles.taglineGold}>my name</span>
+      </p>
 
       <nav className="tabs" aria-label="名人堂類別">
         {CATEGORIES.map((item) => (
