@@ -17,7 +17,7 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
         </span>
         <span className={styles.pivot} aria-hidden="true" />
         <span className={styles.sideRight}>
-          <span className={styles.player}><MatchIdentity player={match.player2} /></span>
+          <span className={styles.player}><MatchIdentity player={match.player2} mirror /></span>
         </span>
       </span>
     );
@@ -30,7 +30,7 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
       </span>
       <span className={styles.pivot} aria-hidden="true" />
       <span className={styles.sideRight}>
-        <span className={styles.player}><MatchIdentity player={match.player2} /></span>
+        <span className={styles.player}><MatchIdentity player={match.player2} mirror /></span>
         <span className={`${styles.score} num`}>{match.player2 ? match.score2 : '–'}</span>
       </span>
     </span>
