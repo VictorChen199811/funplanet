@@ -35,7 +35,7 @@ it('管理員可按賽季指定、替換及取消第 0 名，展示選手不參�
   await desk.post('/api/staff/auth/login').send({ username: `${prefix}-staff`, password }).expect(200);
   const people = await db.insert(users).values([0, 1, 2].map((i) => ({ memberNo: `${prefix}-${i}`, displayName: `玩家${i}` }))).returning();
   userIds.push(...people.map((row) => row.id));
-  const rows = await db.insert(seasons).values([0, 1].map((i) => ({ name: `${prefix}-${i}`, startsAt: new Date(), endsAt: new Date(Date.now() + 86400000), qualifiers: { individual: 1, team: 0 } }))).returning();
+  const rows = await db.insert(seasons).values([0, 1].map((i) => ({ name: `${prefix}-${i}`, startsAt: new Date(Date.now() - i * 60000), endsAt: new Date(Date.now() + 86400000), qualifiers: { individual: 1, team: 0 } }))).returning();
   seasonIds.push(...rows.map((row) => row.id));
   const seasonId = rows[0]!.id;
   const base = `/api/staff/seasons/${seasonId}/rank-zero`;
@@ -62,8 +62,13 @@ it('管理員可按賽季指定、替換及取消第 0 名，展示選手不參�
   const noPoints = await rankings();
   expect(noPoints[0]).toMatchObject({ userId: people[2]!.id, rank: 0, points: 0, records: [] });
   expect(noPoints.slice(1)).toEqual(original);
+  // 還沒有積分的展示選手，簡介裡也有本賽季的第 0 名，卡片才能標示特別展示
+  const profile = (await request(app).get(`/api/dojo/players/${people[2]!.id}`).expect(200)).body;
+  expect(profile.currentSeasonId).toBe(seasonId);
+  expect(profile.seasonRecords).toEqual([expect.objectContaining({ seasonId, game: 'beyblade', rank: 0, points: 0, events: 0 })]);
   expect(await activity()).toEqual(qualified);
   await admin.put(base).send({ userId: null }).expect(200);
   expect(await rankings()).toEqual(original);
+  expect((await request(app).get(`/api/dojo/players/${people[2]!.id}`).expect(200)).body.seasonRecords).toEqual([]);
   expect((await admin.get(base).expect(200)).body.player).toBeNull();
 });

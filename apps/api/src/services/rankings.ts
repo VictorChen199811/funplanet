@@ -118,12 +118,12 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
     // 只有確實顯示（仍持有且啟用）時才給 id
     rankingBarId: bars.has(userId) ? person.equippedRankingBarId : null,
     currentSeasonId: season?.id ?? null,
-    seasonRecords: await playerSeasonRecords(userId),
+    seasonRecords: await playerSeasonRecords(userId, season),
   };
 }
 
 /** 選手在每個賽季、每種遊戲的成績；用和排行榜相同的算法，名次才會一致 */
-async function playerSeasonRecords(userId: number): Promise<PlayerSeasonRecord[]> {
+async function playerSeasonRecords(userId: number, current: { id: number; rankZeroUserId: number | null } | null): Promise<PlayerSeasonRecord[]> {
   const [played, adjusted] = await Promise.all([
     db
       .selectDistinct({ seasonId: events.seasonId, game: events.game })
@@ -144,6 +144,8 @@ async function playerSeasonRecords(userId: number): Promise<PlayerSeasonRecord[]
   ]);
   const pairs = new Map<string, { seasonId: number; game: Game }>();
   for (const p of [...played, ...adjusted]) if (p.seasonId !== null) pairs.set(`${p.seasonId}:${p.game}`, { seasonId: p.seasonId, game: p.game });
+  // 本賽季的特別展示即使還沒有積分也列出，簡介卡片才能標示
+  if (current?.rankZeroUserId === userId) pairs.set(`${current.id}:beyblade`, { seasonId: current.id, game: 'beyblade' });
   if (pairs.size === 0) return [];
   const seasonRows = await db.select().from(seasons).where(inArray(seasons.id, [...new Set([...pairs.values()].map((p) => p.seasonId))]));
   const seasonById = new Map(seasonRows.map((row) => [row.id, row] as const));
