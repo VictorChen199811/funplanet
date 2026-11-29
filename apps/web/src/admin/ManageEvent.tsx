@@ -756,7 +756,7 @@ export function ManageEvent() {
         </span>
       </p>
       <div className="cluster" style={{ marginTop: 'var(--space-3)' }}>
-        {staff && e.state !== 'finished' && e.state !== 'cancelled' && <Link to={`/admin/events/${e.id}/edit`}>編輯賽事</Link>}
+        {staff && <Link to={`/admin/events/${e.id}/edit`}>{e.state === 'finished' || e.state === 'cancelled' ? '查看設定' : '編輯賽事'}</Link>}
         {e.state !== 'draft' && <Link to={`/events/${e.id}`}>選手看到的頁面</Link>}
         {can('referee') && (e.state === 'registration' || e.state === 'check_in') && (
           <Link className="btn" to={`/admin/events/${e.id}/scan`}>

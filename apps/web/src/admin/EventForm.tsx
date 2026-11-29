@@ -201,16 +201,8 @@ export function EventForm() {
 
   if (id && !form) return <div className="page">{existing.error ? <ErrorNote message={existing.error} /> : <Loading />}</div>;
   if (!form) return null;
-  if (existing.data && (existing.data.state === 'finished' || existing.data.state === 'cancelled')) {
-    return (
-      <div className="page">
-        <h1 className="page-title">{existing.data.name}</h1>
-        <p>已結束或已取消的賽事無法修改。</p>
-        <Link to={`/admin/events/${id}`}>回到賽事</Link>
-      </div>
-    );
-  }
-
+  /** 已結束或已取消的賽事只能查看設定 */
+  const readOnly = existing.data?.state === 'finished' || existing.data?.state === 'cancelled';
   const formatLocked = existing.data?.state === 'running';
   const savedAlready = id !== undefined || createdId !== null;
   const shownCover = coverPreview ?? (removeCover ? null : (existing.data?.coverUrl ?? null));
@@ -249,9 +241,11 @@ export function EventForm() {
 
   return (
     <div className="page">
-      <h1 className="page-title">{id ? '編輯賽事' : '建立賽事'}</h1>
+      <h1 className="page-title">{readOnly ? `${existing.data!.name}：賽事設定` : id ? '編輯賽事' : '建立賽事'}</h1>
       {!id && <p className="page-lede">新賽事會先存成「未公開」，確認內容後再到賽事頁開放報名。</p>}
+      {readOnly && <p className="page-lede">這場賽事{existing.data!.state === 'finished' ? '已結束' : '已取消'}，設定只能查看，無法修改。</p>}
       <form className={styles.eventForm} onSubmit={submit}>
+        <fieldset className={styles.formFields} disabled={readOnly}>
         <section className={styles.formSection} aria-labelledby="event-basic">
           <h2 id="event-basic" className={styles.formSectionTitle}>基本資料</h2>
           <div className={`form-grid ${styles.sectionGrid}`}>
@@ -278,7 +272,7 @@ export function EventForm() {
               <span className="field-label">頂端圖片</span>
               <span className="field-hint">顯示在這場賽事頁的最上方。PNG、JPG 或 WebP，2MB 以內。儲存時會一起上傳。</span>
               {shownCover ? <img className={styles.poster} src={shownCover} alt="頂端圖片預覽" /> : <p className="muted">還沒有頂端圖片。</p>}
-              <div className="cluster">
+              {!readOnly && <div className="cluster">
                 <label className="btn btn-outline btn-small">
                   {shownCover ? '更換圖片' : '選擇圖片'}
                   <input
@@ -315,7 +309,7 @@ export function EventForm() {
                     移除圖片
                   </button>
                 )}
-              </div>
+              </div>}
               {coverError && <p className="field-hint">{coverError}</p>}
             </div>
             <label className="field">
@@ -789,6 +783,11 @@ export function EventForm() {
             <p className="field-hint">僅套用於這場賽事。已結算的積分請到 <Link to="/admin/points">積分</Link> 調整。</p>
           </fieldset>
         </section>
+        </fieldset>
+        {readOnly ? (
+          <Link to={`/admin/events/${id}`}>回到賽事</Link>
+        ) : (
+          <>
         {badList && (
           <div className={`notice ${styles.wide}`} role="alert">
             <strong>請先修正積分設定</strong>
@@ -804,6 +803,8 @@ export function EventForm() {
         </div>
         {createdId !== null && save.error && <p className="field-hint">賽事已建立，這次圖片沒有上傳。可以再選一次後按儲存變更。</p>}
         {save.error && <ErrorNote message={save.error} />}
+          </>
+        )}
       </form>
     </div>
   );

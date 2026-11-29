@@ -451,6 +451,11 @@
   min-width: 0;
 }
 
+/* 包住所有段落，只用來整段停用（已結束賽事唯讀）；不產生自己的版面 */
+.eventForm .formFields {
+  display: contents;
+}
+
 .formSection {
   display: grid;
   gap: var(--space-4);
