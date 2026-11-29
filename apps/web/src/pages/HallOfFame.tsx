@@ -71,8 +71,7 @@ export function HallOfFamePage() {
                   </span>
                   <span className={styles.caption} aria-hidden="true">
                     <span className={styles.title}>{entry.title}</span>
-                    {/* 比賽類（大賽、賽季第一）的名字是冠軍，前面加獎盃；紀念類的名字是被紀念的人，不加 */}
-                    {entry.champion && <span className={styles.champion}>{entry.kind !== 'other' && '🏆 '}{entry.champion}</span>}
+                    {entry.champion && <span className={styles.champion}>{entry.champion}</span>}
                   </span>
                 </span>
               </Link>
