@@ -37,6 +37,12 @@
 .mirror .text { align-items: flex-end; text-align: right; }
 .mirror .text .title img { object-position: right center; }
 
+/* fit：三行都不換行，字級與稱號圖片高度一起乘上 --fit（由元件量測後寫入），縮到下限仍放不下才截斷 */
+.fit .text > * { white-space: nowrap; overflow: hidden; overflow-wrap: normal; text-overflow: ellipsis; }
+.fit .name { font-size: calc(1em * var(--fit, 1)); }
+.fit .text .title { font-size: calc(10px * var(--board-scale, 1) * var(--fit, 1)); }
+.fit .text .title img { height: calc(14px * var(--board-scale, 1) * var(--fit, 1)); }
+
 /* 連到個人頁：維持原本外觀，滑過時名字加底線 */
 .profileLink { color: inherit; text-decoration: none; }
 .profileLink:hover .name, .profileLink:focus-visible .name { text-decoration: underline; text-underline-offset: 0.15em; }
