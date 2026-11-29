@@ -13,11 +13,11 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
     return (
       <span className={styles.bout}>
         <span className={styles.side}>
-          <span className={styles.player}><MatchIdentity player={match.player1} /></span>
+          <span className={styles.player}><MatchIdentity player={match.player1} fit /></span>
         </span>
         <span className={styles.pivot} aria-hidden="true" />
         <span className={styles.sideRight}>
-          <span className={styles.player}><MatchIdentity player={match.player2} mirror /></span>
+          <span className={styles.player}><MatchIdentity player={match.player2} mirror fit /></span>
         </span>
       </span>
     );
@@ -25,12 +25,12 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
   return (
     <span className={styles.bout}>
       <span className={styles.side}>
-        <span className={styles.player}><MatchIdentity player={match.player1} /></span>
+        <span className={styles.player}><MatchIdentity player={match.player1} fit /></span>
         <span className={`${styles.score} num`}>{match.player1 ? match.score1 : '–'}</span>
       </span>
       <span className={styles.pivot} aria-hidden="true" />
       <span className={styles.sideRight}>
-        <span className={styles.player}><MatchIdentity player={match.player2} mirror /></span>
+        <span className={styles.player}><MatchIdentity player={match.player2} mirror fit /></span>
         <span className={`${styles.score} num`}>{match.player2 ? match.score2 : '–'}</span>
       </span>
     </span>
