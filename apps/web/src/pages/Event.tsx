@@ -541,17 +541,14 @@ export function EventPage() {
                 key={r.entryId}
                 rank={r.finalRank!}
                 avatar={<Avatar src={r.avatarUrl ?? null} name={r.name} size={44} titleFrameId={r.titleFrameId} customFrameId={r.equippedFrameId} frame={teamRankFrame(r.teamFrameRank)} />}
-                name={
-                  <>
-                    <Nickname name={r.name} title={r.title ?? null} />
-                    {r.title && <TitleBadge title={r.title} className={rankStyles.title} />}
-                  </>
-                }
+                name={<Nickname name={r.name} title={r.title ?? null} />}
+                achievement={r.title && <TitleBadge title={r.title} />}
                 decoration={r.decorationTitle && <TitleBadge title={r.decorationTitle} />}
                 sub={squadOf.get(r.entryId) ?? r.teamName}
                 points={r.points ?? 0}
                 href={r.userId ? `/players/${r.userId}` : undefined}
                 bar={r.rankingBar}
+                uniform
               />
             ))}
           </ol>
