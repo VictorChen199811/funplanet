@@ -17,7 +17,7 @@ export function MatchIdentity({ player, hideBar = false, avatar = 24, compact = 
   if (!player) return <span className={styles.name}>待定</span>;
   const bar = hideBar ? null : player.rankingBar;
   const image = bar ? motionImage(bar.staticUrl, bar.animatedUrl) : null;
-  const cls = [styles.identity, compact && styles.compact, mirror && styles.mirror, fit && styles.fit].filter(Boolean).join(' ');
+  const cls = [styles.identity, compact && styles.compact, mirror && styles.mirror, fit && styles.fit, image && styles.onBar].filter(Boolean).join(' ');
   const content = (
     <>
       {image && <picture className={styles.bar} aria-hidden="true">
