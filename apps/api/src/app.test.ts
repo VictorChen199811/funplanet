@@ -706,6 +706,65 @@ describe('名次與決賽圈', () => {
     expect(final).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
+  it('買命多到原本的下半區放不下：買的命全在下半區，補報時第一條命補上半區、買的命補下半區，打完排得出名次', async () => {
+    // 6 人各 3 條命、5 人 1 條命，共 23 筆：32 籤。買的命 12 條，原本的下半區只放得下 8 條
+    const eventId = await openEvent(32, 3, {}, { maxEntries: 3, placings: 8, thirdPlaceMatch: true });
+    const admin = await staff('admin');
+    const agents = new Map<string, Awaited<ReturnType<typeof member>>>();
+    for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K']) {
+      const agent = await member(name);
+      agents.set(name, agent);
+      const lives = 'ABCDEF'.includes(name) ? 3 : 1;
+      for (let l = 0; l < lives; l++) await agent.post(`/api/members/events/${eventId}/entries`).expect(201);
+    }
+    let detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    for (const entry of detail.body.entries as { id: number }[]) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    const lifeOf = async () => {
+      const rows = await db.select().from(entries).where(eq(entries.eventId, eventId));
+      return { life: new Map(rows.map((r) => [r.id, r.life] as const)), owner: new Map(rows.map((r) => [r.id, r.userId] as const)) };
+    };
+    let { life, owner } = await lifeOf();
+    let board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const firstRound = () => (board.matches as MatchView[]).filter((m) => m.stage === 'main' && m.bracket === 'main' && m.round === 1);
+    const side = (top: boolean) => firstRound().filter((m) => (m.slot < 8) === top);
+    const lives = (ms: MatchView[]) => ms.flatMap((m) => [m.player1?.entryId, m.player2?.entryId]).filter((x): x is number => x != null);
+    expect(lives(side(true)).every((id) => life.get(id) === 1)).toBe(true);
+    expect(lives(side(false)).every((id) => life.get(id)! > 1)).toBe(true);
+    expect(lives(side(false))).toHaveLength(12);
+    for (const m of firstRound().filter((x) => !x.isBye)) expect(owner.get(m.player1!.entryId)).not.toBe(owner.get(m.player2!.entryId));
+
+    // 工作台分別列出新選手與買命補進來會對上誰
+    expect(board.lateEntry).toMatchObject({ available: true, reason: null });
+    expect(board.lateEntry.opponent).not.toBe(board.lateEntry.repeatOpponent);
+
+    // G 已在賽程裡，再補一條命：補到下半區的輪空位，對上的是買的命
+    const gId = (await agents.get('G')!.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: gId }).expect(201);
+    // 新選手 L：補到上半區
+    const l = await member('L');
+    const lId = (await l.get('/api/members/me').expect(200)).body.id as number;
+    await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: lId }).expect(201);
+    ({ life, owner } = await lifeOf());
+    board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const slotOf = (userId: number, lifeNo: number) =>
+      firstRound().find((m) => [m.player1?.entryId, m.player2?.entryId].some((id) => id != null && owner.get(id) === userId && life.get(id) === lifeNo))!;
+    const gSecond = slotOf(gId, 2);
+    expect(gSecond.slot).toBeGreaterThanOrEqual(8);
+    expect(life.get(gSecond.player1!.entryId)).toBeGreaterThan(1);
+    expect(slotOf(lId, 1).slot).toBeLessThan(8);
+    expect(lives(side(true)).every((id) => life.get(id) === 1)).toBe(true);
+
+    await playAll(eventId, admin);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const final = [...(await ranks(eventId)).values()].filter((r): r is number => r !== null).sort((x, y) => x - y);
+    expect(final).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect((await ranks(eventId)).size).toBe(25);
+    detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    expect(detail.body.participantCount).toBe(12);
+  });
+
   it('現場補報：輪空選手的下一場已經開打就不能補；其他賽制不提供', async () => {
     const eventId = await openEvent(8, 3);
     const admin = await staff('admin');

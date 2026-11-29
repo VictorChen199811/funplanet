@@ -498,6 +498,8 @@ function LateEntry({ e, status, onChange }: { e: StaffEventDetail; status: LateE
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState('');
   if (!can('referee')) return null;
+  // 買命分半區時，新選手補上半區、已在賽程裡的選手再補一條命補下半區，對上的人可能不同
+  const split = status.repeatOpponent !== status.opponent;
   return (
     <div className="stack" style={{ marginBottom: 'var(--space-5)' }}>
       <div className="cluster">
@@ -518,7 +520,14 @@ function LateEntry({ e, status, onChange }: { e: StaffEventDetail; status: LateE
           {done}
         </p>
       )}
-      {status.available ? (
+      {status.available && split ? (
+        <p className="field-hint">
+          還有輪空位可以補，補進來的選手直接報到，已打的場次不變。新選手補上半區，第一輪
+          {status.opponent ? <>對上 <strong>{status.opponent}</strong>（原本輪空）</> : '沒有位置可補'}；
+          已在賽程裡的選手再買一條命補下半區，第一輪
+          {status.repeatOpponent ? <>對上 <strong>{status.repeatOpponent}</strong>（原本輪空）</> : '沒有位置可補'}。報名後沒來、記為未到的選手也從這裡補。
+        </p>
+      ) : status.available ? (
         <p className="field-hint">
           還有輪空位可以補。補進來的選手直接報到，第一輪對上 <strong>{status.opponent}</strong>（原本輪空），已打的場次不變。報名後沒來、記為未到的選手也從這裡補。
         </p>
@@ -531,7 +540,7 @@ function LateEntry({ e, status, onChange }: { e: StaffEventDetail; status: LateE
           late
           onChange={(d) => {
             setOpen(false);
-            setDone(`已補進賽程，第一輪對上 ${status.opponent}。`);
+            setDone(split ? '已補進賽程。' : `已補進賽程，第一輪對上 ${status.opponent}。`);
             onChange(d);
           }}
         />

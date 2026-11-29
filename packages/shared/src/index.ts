@@ -1211,8 +1211,10 @@ export interface LateEntryStatus {
   available: boolean;
   /** 不能補時的原因；可以補時為 null */
   reason: string | null;
-  /** 補進來的選手首輪對上誰（原本輪空的選手） */
+  /** 補進來的選手首輪對上誰（原本輪空的選手）；買命分半區時是新選手（第一條命）補上半區對上的人 */
   opponent: string | null;
+  /** 買命分半區時，已在賽程裡的選手再補一條命會補到下半區，首輪對上誰；沒分半區時和 opponent 相同 */
+  repeatOpponent: string | null;
 }
 
 /** 已排好的賽程上替換選手：哪些人還能被換下、哪些報名了但不在賽程裡的人可以換上 */

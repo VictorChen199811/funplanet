@@ -21,6 +21,8 @@ import {
   pointsForRank,
   roundRobinPlan,
   singleEliminationPlan,
+  firstRoundByes,
+  type LateEntryPreference,
   SWISS_BYE_SCORE,
   swissFirstRound,
   swissNextRound,
@@ -221,9 +223,11 @@ function isElimination(event: EventRow, stage: MatchStage): boolean {
 /** 買命分半區只用在主籤表，決賽圈照標準排位 */
 const lifeHalvesFor = (event: EventRow, stage: MatchStage) => stage === 'main' && Boolean(event.formatOptions.lifeHalves);
 
+/** 籤表結構依賽程上實際的輪空重建；開賽後樹狀圖不變，輪空位置以資料庫為準 */
 function layoutFor(event: EventRow, stageRows: MatchRow[]) {
   const stage = stageRows[0]?.stage ?? 'main';
-  return eliminationLayout(eliminationEntrants(stageRows.map(toResult)).length, classificationDepth(event.formatOptions), lifeHalvesFor(event, stage));
+  const results = stageRows.map(toResult);
+  return eliminationLayout(eliminationEntrants(results).length, classificationDepth(event.formatOptions), lifeHalvesFor(event, stage), firstRoundByes(results));
 }
 
 function toResult(m: MatchRow) {
@@ -858,26 +862,39 @@ export async function canFinish(eventId: number): Promise<boolean> {
 const LATE_ENTRY_REASONS = {
   full: '籤表已滿，沒有輪空位可以補',
   played: '輪空位的後續比賽已經開打，中途加人會動到已進行的對戰',
+  self: '補進去首輪會對上自己的另一條命，無法補報',
 } as const;
 
 const started = (m: MatchRow) => !m.isBye && (m.winnerEntryId !== null || m.score1 + m.score2 > 0 || m.lockedByStaffId !== null);
 
-function lateEntryPlanFor(event: EventRow, rows: MatchRow[]) {
+function lateEntryPlanFor(event: EventRow, rows: MatchRow[], prefer: LateEntryPreference = {}) {
   return planLateEntry(
     inStage(rows, 'main').map((m) => ({ ...toResult(m), isBye: m.isBye, started: started(m) })),
     classificationDepth(event.formatOptions),
     lifeHalvesFor(event, 'main'),
+    prefer,
   );
+}
+
+/** 分半區時，已經在賽程裡的選手再補一條命算買的命，補下半區；其他人補上半區 */
+function lateEntryHalf(rows: MatchRow[], owners: ReadonlyMap<number, number>, userId: number): LateEntryPreference['half'] {
+  const inBracket = eliminationEntrants(inStage(rows, 'main').map(toResult));
+  return inBracket.some((id) => owners.get(id) === userId) ? 'bottom' : 'top';
 }
 
 /** 工作台顯示：這場現在能不能現場補報、補進來會對上誰 */
 export async function lateEntryStatus(eventId: number): Promise<LateEntryStatus | null> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event || event.state !== 'running' || event.format !== 'single_elimination') return null;
-  const plan = lateEntryPlanFor(event, await eventMatches(db, eventId));
-  if (!plan.ok) return { available: false, reason: LATE_ENTRY_REASONS[plan.reason], opponent: null };
-  const [opponent] = await entriesByIds([plan.opponent]);
-  return { available: true, reason: null, opponent: opponent?.name ?? null };
+  const rows = await eventMatches(db, eventId);
+  const plan = lateEntryPlanFor(event, rows, { half: 'top' });
+  // 分半區時買的命補下半區，對上的人可能不同
+  const repeat = lifeHalvesFor(event, 'main') ? lateEntryPlanFor(event, rows, { half: 'bottom' }) : plan;
+  if (!plan.ok && !repeat.ok) return { available: false, reason: LATE_ENTRY_REASONS[plan.reason], opponent: null, repeatOpponent: null };
+  const ids = [plan, repeat].flatMap((p) => (p.ok ? [p.opponent] : []));
+  const names = new Map((await entriesByIds(ids)).map((e) => [e.id, e.name] as const));
+  const nameOf = (p: typeof plan) => (p.ok ? (names.get(p.opponent) ?? null) : null);
+  return { available: true, reason: null, opponent: nameOf(plan), repeatOpponent: nameOf(repeat) };
 }
 
 /**
@@ -893,10 +910,11 @@ export async function addLateEntry(eventId: number, userId: number, staff: Staff
     if (!user) throw notFound('找不到這位選手');
 
     const rows = await eventMatches(tx, eventId);
-    const plan = lateEntryPlanFor(event, rows);
+    const mine = await tx.select().from(entries).where(eq(entries.eventId, eventId));
+    const owners = new Map(mine.map((r) => [r.id, r.userId] as const));
+    const plan = lateEntryPlanFor(event, rows, { half: lateEntryHalf(rows, owners, userId), avoid: (id) => owners.get(id) === userId });
     if (!plan.ok) throw badRequest(LATE_ENTRY_REASONS[plan.reason]);
 
-    const mine = await tx.select().from(entries).where(eq(entries.eventId, eventId));
     const [opponent] = await tx.select().from(entries).where(eq(entries.id, plan.opponent));
     if (opponent?.userId === userId) throw badRequest('補進去首輪會對上自己的另一條命，無法補報');
 
