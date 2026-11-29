@@ -500,6 +500,12 @@ a.podiumCard:hover {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  /* 和右邊文字欄等高，稱號貼齊底部，和最後一行（獎牌或戰隊）對齊；頭像在剩下的空間置中 */
+  align-self: stretch;
+}
+
+.avatarStack > :first-child {
+  margin-block: auto;
 }
 
 .underAvatar {
