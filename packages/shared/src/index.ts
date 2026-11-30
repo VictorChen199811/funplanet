@@ -1444,7 +1444,7 @@ export interface IssueVoucherInput {
   note: string;
 }
 
-export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'grant'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
@@ -1453,7 +1453,65 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   redemption: '兌換',
   refund: '退點',
   adjust: '手動調整',
+  grant: '普發',
 };
+
+/* ---------- 普發點數 ---------- */
+
+/** 普發對象：全部會員，或某段期間內有參與紀錄的人；期間都以台北時間計 */
+export const POINT_GRANT_RANGES = ['all', 'last_month', 'last_7_days', 'this_week', 'day'] as const;
+export type PointGrantRange = (typeof POINT_GRANT_RANGES)[number];
+
+export const POINT_GRANT_RANGE_LABELS: Record<PointGrantRange, string> = {
+  all: '全部會員',
+  last_month: '過去一個月',
+  last_7_days: '過去七天',
+  this_week: '本週',
+  day: '特定日期',
+};
+
+/** 算「有參與」的活動：比賽要有報到，依賽事日期；一番賞、夾娃娃依登記時間 */
+export const POINT_GRANT_ACTIVITIES = ['event', 'ichiban', 'claw'] as const;
+export type PointGrantActivity = (typeof POINT_GRANT_ACTIVITIES)[number];
+
+export const POINT_GRANT_ACTIVITY_LABELS: Record<PointGrantActivity, string> = {
+  event: '比賽',
+  ichiban: '一番賞',
+  claw: '夾娃娃機',
+};
+
+export interface PointGrantFilter {
+  range: PointGrantRange;
+  /** range 是 day 時的台北日期 YYYY-MM-DD */
+  date: string | null;
+  /** range 是 all 時不看活動 */
+  activities: PointGrantActivity[];
+}
+
+export interface PointGrantRecipient {
+  userId: number;
+  memberNo: string;
+  displayName: string;
+}
+
+export interface PointGrantPreview {
+  /** 實際查詢的期間；全部會員時都是 null */
+  from: string | null;
+  to: string | null;
+  recipients: PointGrantRecipient[];
+}
+
+export interface PointGrantBatch {
+  id: number;
+  points: number;
+  reason: string;
+  filter: PointGrantFilter;
+  from: string | null;
+  to: string | null;
+  recipients: number;
+  staffName: string;
+  createdAt: string;
+}
 
 export interface PointLedgerEntry {
   id: number;
@@ -1552,6 +1610,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'season.ichiban.delete': '刪除一番賞登記',
   'season.ichiban.settings': '修改一番賞榜單設定',
   'points.adjust': '調整商城點數',
+  'points.grant': '普發商城點數',
   'mission.create': '新增任務',
   'mission.update': '修改任務',
   'mission.delete': '刪除任務',
@@ -1597,7 +1656,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('staff.')) return 'account';
   if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
   if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
-  if (action === 'points.adjust') return 'shop-points';
+  if (action === 'points.adjust' || action === 'points.grant') return 'shop-points';
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
