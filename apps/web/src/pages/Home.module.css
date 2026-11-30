@@ -152,6 +152,14 @@
   padding-top: var(--space-4);
 }
 
+.seasonPick {
+  margin-bottom: var(--space-4);
+}
+
+.seasonPick:empty {
+  display: none;
+}
+
 .day + .day {
   margin-top: var(--space-6);
 }

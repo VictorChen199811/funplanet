@@ -1,10 +1,11 @@
 import { GAME_LABELS, type EventState, type EventSummary, type Game, type Member } from '@funplanet/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { PlanetScene } from '../components/PlanetScene';
 import { EventRow } from '../components/EventRow';
 import { GameTabs } from '../components/GameTabs';
+import { SeasonSelect } from '../components/SeasonSelect';
 import { LiveStage } from '../components/LiveCourt';
 import { ErrorNote, Loading } from '../components/marks';
 import { useApp } from '../lib/app';
@@ -98,8 +99,23 @@ export function HomePage() {
   const [filter, setFilter] = useState('all');
   const [game, setGame] = useState<Game | 'all'>('all');
   const [passOpen, setPassOpen] = useState(false);
-  const events = useResource<EventSummary[]>('/dojo/events', { pollMs: 30000 });
-  const season = config.seasons.find((s) => s.id === config.currentSeasonId);
+  const [search, setSearch] = useSearchParams();
+  // 賽季放在網址上，可以回頭看上個賽季的賽事；沒指定時是本賽季
+  const askedSeason = Number(search.get('season'));
+  const seasonId = config.seasons.some((s) => s.id === askedSeason) ? askedSeason : config.currentSeasonId;
+  const setSeasonId = (next: number) =>
+    setSearch(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === config.currentSeasonId) params.delete('season');
+        else params.set('season', String(next));
+        return params;
+      },
+      { replace: true },
+    );
+  const isCurrent = seasonId === config.currentSeasonId;
+  const events = useResource<EventSummary[]>(isCurrent || !seasonId ? '/dojo/events' : `/dojo/events?season=${seasonId}`, { pollMs: 30000 });
+  const season = config.seasons.find((s) => s.id === seasonId);
 
   const { running, upcoming, past } = useMemo(() => {
     const states = FILTERS.find((f) => f.id === filter)?.states;
@@ -129,7 +145,7 @@ export function HomePage() {
           <div className={styles.seasonCopy} data-orbit={season ? '' : undefined}>
             <h1 className={styles.title}>賽事</h1>
             {season && <h2 className={styles.seasonName}>{season.name}</h2>}
-            {season && <p className={styles.lede}>進行中。</p>}
+            {season && <p className={styles.lede}>{isCurrent ? '進行中。' : Date.parse(season.startsAt) > Date.now() ? '尚未開始。' : '已結束。'}</p>}
             {member ? (
               <button type="button" className={`btn btn-small ${styles.passButton}`} onClick={() => setPassOpen(true)}>
                 我的報到碼
@@ -147,6 +163,9 @@ export function HomePage() {
       {member && passOpen && <CheckInPass member={member} onClose={() => setPassOpen(false)} />}
 
       <div className={`page ${styles.events}`}>
+        <div className={styles.seasonPick}>
+          <SeasonSelect seasons={config.seasons} value={seasonId} onChange={setSeasonId} />
+        </div>
         {/* 桌面：遊戲與狀態兩組頁籤合成一列，左右各一組 */}
         <div className={styles.filterBar}>
           <GameTabs value={game} onChange={setGame} includeAll />
