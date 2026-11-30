@@ -723,7 +723,11 @@ export function EventForm() {
                   <strong>{formatLocked ? `本場 ${participantCount} 人` : <>{i === 0 ? '1' : Number.isFinite(maxes[i - 1]) ? maxes[i - 1]! + 1 : '—'}{band.max === null ? ' 人以上' : `–${band.max} 人`}</>}</strong>
                   {!formatLocked && form.bands.length > 1 && (
                     <button type="button" className="btn-link" aria-label={`刪除第 ${i + 1} 個人數級距`}
-                      onClick={() => set('bands', form.bands.filter((_, j) => j !== i))}>刪除級距</button>
+                      onClick={() => {
+                        const rest = form.bands.filter((_, j) => j !== i);
+                        // 只剩一組時不設人數上限，免得人數超過就沒有名次積分
+                        set('bands', rest.length === 1 ? [{ ...rest[0]!, max: null }] : rest);
+                      }}>刪除級距</button>
                   )}
                 </div>
                 {!formatLocked && <div className={styles.pointsRange}>
