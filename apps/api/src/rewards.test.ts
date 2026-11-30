@@ -6,7 +6,7 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword, missionCode, redemptionCode, singleUseMissionCode } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, pointLedger, productCategories, staffAccounts, users, venues } from './db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, notifications, pointLedger, productCategories, staffAccounts, users, venues } from './db/schema.js';
 import { resetClaimFailures } from './routes/members.js';
 
 const app = createApp();
@@ -398,6 +398,86 @@ describe('一次性 QR 任務', () => {
     expect(await completed(other)).toMatchObject({ [once.id]: false });
     const guest = (await request(app).get('/api/members/shop').expect(200)).body.missions as { completed: boolean }[];
     expect(guest.every((m) => !m.completed)).toBe(true);
+  });
+});
+
+describe('註冊任務', () => {
+  async function signupMission(admin: Agent, values: Record<string, unknown> = {}) {
+    const res = await admin.post('/api/staff/missions').send({ kind: 'signup', title: '註冊會員', points: 30, ...values }).expect(201);
+    return res.body as { id: number; claims: number; pointsGranted: number };
+  }
+
+  async function notices(agent: Agent) {
+    const id = (await agent.get('/api/members/me').expect(200)).body.id as number;
+    return db.select({ title: notifications.title, body: notifications.body }).from(notifications).where(eq(notifications.userId, id));
+  }
+
+  it('第一次填完選手資料就自動發點並通知，再存一次不會重複發，商城標成已完成', async () => {
+    const admin = await staff('admin');
+    const { id } = await signupMission(admin);
+    const p = await member('阿光');
+    expect(await balance(p)).toBe(30);
+    expect(await notices(p)).toEqual([{ title: '獲得點數', body: '「註冊會員」送你 30 點，可以到點數商城兌換商品。' }]);
+    await p.patch('/api/members/me').send({ displayName: '阿光', bio: '改一下' }).expect(200);
+    expect(await balance(p)).toBe(30);
+    const shown = ((await p.get('/api/members/shop').expect(200)).body.missions as { id: number; completed: boolean }[]).find((m) => m.id === id);
+    expect(shown).toMatchObject({ completed: true });
+    // 只登入、還沒填資料的人不會拿到
+    const fresh = request.agent(app);
+    await fresh.post('/api/members/dev-login').send({ name: '路人' }).expect(200);
+    expect(await balance(fresh)).toBe(0);
+    expect((await admin.get(`/api/staff/missions/${id}/qr`)).status).toBe(400);
+  });
+
+  it('新增註冊任務時補發給已填完資料的會員，不發給小孩帳號；停用或還沒開始的任務不發', async () => {
+    const admin = await staff('admin');
+    const p = await member('阿光');
+    await p.post('/api/members/me/children').send({ displayName: '小光' }).expect(201);
+    const off = await signupMission(admin, { active: false });
+    await signupMission(admin, { title: '下個月才開始', startsAt: new Date(Date.now() + 86_400_000).toISOString() });
+    expect(await balance(p)).toBe(0);
+    expect((await member('小明').then(balance))).toBe(0);
+
+    await admin.patch(`/api/staff/missions/${off.id}`).send({ active: true }).expect(200);
+    const rows = await db.select({ userId: pointLedger.userId }).from(pointLedger).where(eq(pointLedger.missionId, off.id));
+    expect(rows).toHaveLength(2);
+    expect(await balance(p)).toBe(30);
+    expect(await notices(p)).toHaveLength(1);
+    // 再存一次不會重複補發
+    await admin.patch(`/api/staff/missions/${off.id}`).send({ title: '註冊會員送點' }).expect(200);
+    expect(await db.select().from(pointLedger).where(eq(pointLedger.missionId, off.id))).toHaveLength(2);
+  });
+
+  it('掃碼任務可以改成註冊任務：掃過的人不重複拿、其他填完資料的人補發、舊 QR 失效、寫入稽核', async () => {
+    const admin = await staff('admin');
+    const { id, url } = await qrMission(admin, { title: '註冊會員', points: 30, config: { repeat: 'weekly' } });
+    const scanned = await member('阿光');
+    await scanned.post('/api/members/missions/claim').send({ code: url }).expect(200);
+    const missed = await member('小明');
+    const later = request.agent(app);
+    await later.post('/api/members/dev-login').send({ name: '晚到' }).expect(200);
+
+    const res = await admin.patch(`/api/staff/missions/${id}`).send({ kind: 'signup' }).expect(200);
+    expect(res.body).toMatchObject({ kind: 'signup', config: {}, claims: 2, pointsGranted: 60 });
+    expect(await balance(scanned)).toBe(30);
+    expect(await balance(missed)).toBe(30);
+    expect(await notices(missed)).toHaveLength(1);
+    expect(await notices(scanned)).toHaveLength(0);
+    expect(await balance(later)).toBe(0);
+    await later.patch('/api/members/me').send({ displayName: '晚到' }).expect(200);
+    expect(await balance(later)).toBe(30);
+
+    expect((await scanned.post('/api/members/missions/claim').send({ code: url })).status).toBe(400);
+    const audit = await db.execute<{ summary: string }>(sql`select summary from audit_logs where action = 'mission.update'`);
+    expect(audit.rows[0]!.summary).toBe('修改任務「註冊會員」，改為註冊會員自動發放，補發給 1 位會員共 30 點');
+  });
+
+  it('其他類型不能互相轉換，註冊任務也不能改回掃碼任務', async () => {
+    const admin = await staff('admin');
+    const event = await admin.post('/api/staff/missions').send({ kind: 'event_participation', title: '參加比賽', points: 3 }).expect(201);
+    expect((await admin.patch(`/api/staff/missions/${event.body.id}`).send({ kind: 'signup' })).status).toBe(400);
+    const { id } = await signupMission(admin);
+    expect((await admin.patch(`/api/staff/missions/${id}`).send({ kind: 'qr_scan' })).status).toBe(400);
   });
 });
 

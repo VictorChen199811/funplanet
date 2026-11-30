@@ -132,7 +132,8 @@ staffRewardsRouter.patch(
     const staff = requireStaff(req, 'admin');
     const id = idParam(req);
     const raw = (req.body ?? {}) as Record<string, unknown>;
-    const body = parse(missionSchema.omit({ kind: true }).partial(), req.body);
+    // 類型只接受掃描 QR code 改成註冊會員，其他改法由 updateMission 擋下
+    const body = parse(missionSchema.partial(), req.body);
     await updateMission(staff.id, id, {
       ...body,
       startsAt: 'startsAt' in raw ? body.startsAt : undefined,

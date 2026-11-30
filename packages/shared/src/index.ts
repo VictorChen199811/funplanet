@@ -1258,13 +1258,14 @@ export interface MatchDetail extends MatchView {
 
 /* ---------- 任務與點數商城（點數與賽季積分分開計算） ---------- */
 
-export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use', 'manual'] as const;
+export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use', 'signup', 'manual'] as const;
 export type MissionKind = (typeof MISSION_KINDS)[number];
 
 export const MISSION_KIND_LABELS: Record<MissionKind, string> = {
   event_participation: '參加比賽',
   qr_scan: '掃描 QR code',
   qr_single_use: '一次性 QR code',
+  signup: '註冊會員（自動發放）',
   manual: '其他活動（只顯示）',
 };
 
@@ -1294,6 +1295,8 @@ export interface MissionConfigs {
   qr_scan: { totalLimit: number | null; repeat: MissionRepeat };
   /** 每張 QR 只能用一次；同一人掃不同張可以重複完成，沒有額外設定 */
   qr_single_use: Record<never, never>;
+  /** 選手第一次填完選手資料時自動發放，每人一次；新建或改成這個類型時會補發給已填完資料的會員，沒有額外設定 */
+  signup: Record<never, never>;
   /** 只顯示在任務列表，點數由其他功能發（例如一番賞達人、夾娃娃），沒有額外設定 */
   manual: Record<never, never>;
 }
@@ -1312,7 +1315,7 @@ export interface MissionView {
   endsAt: string | null;
 }
 
-/** 選手自己看到的任務；completed 是掃碼任務在這一期（不重複的就是永遠）已經領過 */
+/** 選手自己看到的任務；completed 是掃碼任務在這一期（不重複的就是永遠）已經領過，或註冊任務已經發過 */
 export interface MemberMissionView extends MissionView {
   completed: boolean;
 }

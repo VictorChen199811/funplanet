@@ -22,7 +22,8 @@ import { createChild, household } from '../services/household.js';
 import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRebuySquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
-import { claimQrMission, memberLedger, memberRedemption, memberVouchers, redeem, shopOverview } from '../services/rewards.js';
+import { claimQrMission, grantSignupMissions, memberLedger, memberRedemption, memberVouchers, redeem, shopOverview, signupNotices } from '../services/rewards.js';
+import { createNotifications, sendPush } from '../services/notify.js';
 import { setTeamFrame } from '../services/teamFrames.js';
 import { equipTitle, equipTitleFrame } from '../services/titles.js';
 
@@ -192,12 +193,22 @@ membersRouter.patch(
   handle(async (req, res) => {
     const member = requireMember(req);
     const body = parse(profileSchema, req.body);
-    const [updated] = await db
-      .update(users)
-      .set({ ...body, profileCompletedAt: member.profileCompletedAt ?? new Date() })
-      .where(eq(users.id, member.id))
-      .returning();
-    res.json(await toMember(updated!));
+    const { updated, notices } = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(users)
+        .set({ ...body, profileCompletedAt: member.profileCompletedAt ?? new Date() })
+        .where(eq(users.id, member.id))
+        .returning();
+      // 第一次填完選手資料就是完成註冊：自動發註冊任務的點數並通知
+      if (member.profileCompletedAt) return { updated: row!, notices: [] };
+      const notices = signupNotices(await grantSignupMissions(tx, member.id));
+      if (notices.length === 0) return { updated: row!, notices };
+      await createNotifications(tx, notices);
+      const [fresh] = await tx.select().from(users).where(eq(users.id, member.id));
+      return { updated: fresh!, notices };
+    });
+    await sendPush(notices);
+    res.json(await toMember(updated));
   }),
 );
 

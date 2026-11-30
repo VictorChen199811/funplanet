@@ -50,6 +50,7 @@ export function normalizeMissionConfig(kind: MissionKind, raw: unknown): Mission
         repeat: MISSION_REPEATS.includes(value.repeat as MissionRepeat) ? (value.repeat as MissionRepeat) : 'none',
       };
     case 'qr_single_use':
+    case 'signup':
     case 'manual':
       return {};
   }
