@@ -407,6 +407,13 @@
       "when": 1794600000000,
       "tag": "0057_hall_of_fame_team_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1794700000000,
+      "tag": "0058_point_grants",
+      "breakpoints": true
     }
   ]
 }

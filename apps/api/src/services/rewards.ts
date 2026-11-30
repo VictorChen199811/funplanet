@@ -213,50 +213,72 @@ function checkWindow(startsAt: Date | null, endsAt: Date | null) {
 
 export async function createMission(staffId: number, input: MissionInput) {
   checkWindow(input.startsAt, input.endsAt);
-  return db.transaction(async (tx) => {
+  const { row, notices } = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(missions)
       .values({ ...input, config: normalizeMissionConfig(input.kind, input.config), qrSecret: randomToken(24), createdByStaffId: staffId })
       .returning();
+    const grants = await backfillSignupMission(tx, row!);
     await writeAudit(tx, {
       staffId,
       action: 'mission.create',
       entityType: 'mission',
       entityId: String(row!.id),
-      summary: `新增任務「${row!.title}」${row!.points} 點`,
-      payload: { ...toMissionView(row!), active: row!.active, listed: row!.listed },
+      summary: `新增任務「${row!.title}」${row!.points} 點${backfillNote(grants)}`,
+      payload: { ...toMissionView(row!), active: row!.active, listed: row!.listed, ...backfillPayload(grants) },
     });
-    return row!;
+    const notices = signupNotices(grants);
+    await createNotifications(tx, notices);
+    return { row: row!, notices };
   });
+  await sendPush(notices);
+  return row;
 }
 
-/** 任務類型建立後不能改，避免已發出的點數對不上原本的規則 */
-export async function updateMission(staffId: number, id: number, input: Partial<Omit<MissionInput, 'kind'>> & { imagePath?: string | null }) {
-  return db.transaction(async (tx) => {
+/**
+ * 任務類型建立後原則上不能改，避免已發出的點數對不上原本的規則；
+ * 唯一的例外是「掃描 QR code」改成「註冊會員」：掃碼領過的人不會重複拿，其他已填完資料的會員會補發。
+ */
+export async function updateMission(staffId: number, id: number, input: Partial<MissionInput> & { imagePath?: string | null }) {
+  const { result, notices } = await db.transaction(async (tx) => {
     const [before] = await tx.select().from(missions).where(eq(missions.id, id)).for('update');
     if (!before || before.deletedAt) throw notFound('找不到這個任務');
     const startsAt = input.startsAt !== undefined ? input.startsAt : before.startsAt;
     const endsAt = input.endsAt !== undefined ? input.endsAt : before.endsAt;
     checkWindow(startsAt, endsAt);
-    const { config, ...rest } = input;
+    const { config, kind: nextKind, ...rest } = input;
+    const kind = nextKind ?? before.kind;
+    if (kind !== before.kind && !(before.kind === 'qr_scan' && kind === 'signup')) throw badRequest('任務類型建立後不能修改；只有掃描 QR code 任務可以改成註冊會員任務');
     const [row] = await tx
       .update(missions)
-      .set({ ...rest, ...(config !== undefined ? { config: normalizeMissionConfig(before.kind, config) } : {}), updatedAt: new Date() })
+      .set({
+        ...rest,
+        kind,
+        ...(config !== undefined || kind !== before.kind ? { config: normalizeMissionConfig(kind, config ?? before.config) } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(missions.id, id))
       .returning();
+    const grants = await backfillSignupMission(tx, row!);
+    const converted = kind !== before.kind ? '，改為註冊會員自動發放' : '';
     await writeAudit(tx, {
       staffId,
       action: 'mission.update',
       entityType: 'mission',
       entityId: String(id),
-      summary: `修改任務「${row!.title}」`,
+      summary: `修改任務「${row!.title}」${converted}${backfillNote(grants)}`,
       payload: {
         before: { ...toMissionView(before), active: before.active, listed: before.listed },
         after: { ...toMissionView(row!), active: row!.active, listed: row!.listed },
+        ...backfillPayload(grants),
       },
     });
-    return { before, after: row! };
+    const notices = signupNotices(grants);
+    await createNotifications(tx, notices);
+    return { result: { before, after: row! }, notices };
   });
+  await sendPush(notices);
+  return result;
 }
 
 /**
@@ -460,6 +482,83 @@ export function eventGrantNotices(event: { id: number; name: string }, grants: E
     userId,
     title: '獲得點數',
     body: `參加「${event.name}」完成任務，獲得 ${points} 點，可以到點數商城兌換商品。`,
+    eventId: null,
+    url: '/shop',
+  }));
+}
+
+/* ---------- 註冊任務 ---------- */
+
+/**
+ * 發註冊任務的點數給這些人；已經從這個任務拿過點的人跳過
+ * （例如任務改成自動發放前就掃碼領過，或重複週期的掃碼紀錄 refKey 不同）。
+ */
+async function grantSignup(tx: Tx, m: MissionRow, userIds: number[], at: Date): Promise<EventGrant[]> {
+  if (userIds.length === 0) return [];
+  const already = new Set(
+    (
+      await tx
+        .selectDistinct({ userId: pointLedger.userId })
+        .from(pointLedger)
+        .where(and(eq(pointLedger.missionId, m.id), inArray(pointLedger.userId, userIds)))
+    ).map((r) => r.userId),
+  );
+  const grants: EventGrant[] = [];
+  for (const userId of [...new Set(userIds)].sort((a, b) => a - b)) {
+    if (already.has(userId)) continue;
+    const done = await applyPoints(tx, {
+      userId,
+      delta: m.points,
+      source: 'mission',
+      refKey: missionClaimKey(m.id, userId, 'none', at),
+      reason: m.title,
+      missionId: m.id,
+    });
+    if (done) grants.push({ userId, missionTitle: m.title, points: m.points });
+  }
+  return grants;
+}
+
+/** 選手第一次填完選手資料、或家長建立小孩帳號時呼叫：發所有進行中的註冊任務 */
+export async function grantSignupMissions(tx: Tx, userId: number, at = new Date()): Promise<EventGrant[]> {
+  const grants: EventGrant[] = [];
+  for (const m of await openMissions(tx, 'signup', at)) grants.push(...(await grantSignup(tx, m, [userId], at)));
+  return grants;
+}
+
+/** 新增、修改註冊任務後呼叫：補發給已經填完資料、還沒拿過的會員（小孩帳號建立時就算填完資料，也會補發） */
+async function backfillSignupMission(tx: Tx, m: MissionRow, at = new Date()): Promise<EventGrant[]> {
+  if (m.kind !== 'signup' || !missionOpen(m, at)) return [];
+  const rows = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        sql`${users.profileCompletedAt} is not null`,
+        sql`not exists (select 1 from ${pointLedger} where ${pointLedger.userId} = ${users.id} and ${pointLedger.missionId} = ${m.id})`,
+      ),
+    );
+  return grantSignup(
+    tx,
+    m,
+    rows.map((r) => r.id),
+    at,
+  );
+}
+
+function backfillNote(grants: EventGrant[]): string {
+  return grants.length ? `，補發給 ${grants.length} 位會員共 ${grants.reduce((n, g) => n + g.points, 0)} 點` : '';
+}
+
+function backfillPayload(grants: EventGrant[]) {
+  return grants.length ? { backfilledUserIds: grants.map((g) => g.userId) } : {};
+}
+
+export function signupNotices(grants: EventGrant[]): NotificationInput[] {
+  return grants.map((g) => ({
+    userId: g.userId,
+    title: '獲得點數',
+    body: `「${g.missionTitle}」送你 ${g.points} 點，可以到點數商城兌換商品。`,
     eventId: null,
     url: '/shop',
   }));
@@ -1024,14 +1123,20 @@ export async function listStaffRedemptions(filter: {
 export async function shopOverview(userId: number | null): Promise<ShopOverview> {
   const [items, active, user, mine] = await Promise.all([
     productRows().where(and(eq(products.active, true), eq(productCategories.enabled, true))).orderBy(asc(products.sort), asc(products.id)),
-    Promise.all([openMissions(db, 'event_participation'), openMissions(db, 'qr_scan'), openMissions(db, 'qr_single_use'), openMissions(db, 'manual')]),
+    Promise.all([
+      openMissions(db, 'event_participation'),
+      openMissions(db, 'qr_scan'),
+      openMissions(db, 'qr_single_use'),
+      openMissions(db, 'manual'),
+      openMissions(db, 'signup'),
+    ]),
     userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
   ]);
   const counts = new Map<number, number>();
   for (const r of mine) if (r.status !== 'cancelled' && r.productId !== null && r.issuedByStaffId === null) counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
-  const listed = [...active[0], ...active[1], ...active[2], ...active[3]].filter((m) => m.listed);
-  // 只有掃碼任務會做完：不重複的領過就算，重複的看這一期領過沒；參賽、一次性 QR、其他活動都不算
+  const listed = [...active[4], ...active[0], ...active[1], ...active[2], ...active[3]].filter((m) => m.listed);
+  // 掃碼任務：不重複的領過就算，重複的看這一期領過沒；註冊任務：拿過點就算；參賽、一次性 QR、其他活動都不算
   const scans = active[1].filter((m) => m.listed);
   const done = new Set<number>();
   if (userId && scans.length > 0) {
@@ -1042,6 +1147,14 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
       .from(pointLedger)
       .where(and(eq(pointLedger.userId, userId), inArray(pointLedger.refKey, [...keys.keys()])));
     for (const r of rows) done.add(keys.get(r.refKey)!);
+  }
+  const signups = active[4].filter((m) => m.listed).map((m) => m.id);
+  if (userId && signups.length > 0) {
+    const rows = await db
+      .selectDistinct({ missionId: pointLedger.missionId })
+      .from(pointLedger)
+      .where(and(eq(pointLedger.userId, userId), inArray(pointLedger.missionId, signups)));
+    for (const r of rows) done.add(r.missionId!);
   }
   const categories = new Map<number, ProductCategory>();
   for (const p of items) if (p.categoryId !== null && !categories.has(p.categoryId)) categories.set(p.categoryId, { id: p.categoryId, name: p.categoryName!, sort: p.categorySort! });

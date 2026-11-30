@@ -1,10 +1,11 @@
 import { ownedAvatarFrames } from './avatarFrames.js';
 import { ownedCustomTitles } from './customTitles.js';
 import { ownedRankingBars } from './rankingBars.js';
+import { missionOpen } from '@funplanet/domain';
 import type { Member, MyTeam } from '@funplanet/shared';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { entries, events, oauthAccounts, teams, users } from '../db/schema.js';
+import { entries, events, missions, oauthAccounts, pointLedger, teams, users } from '../db/schema.js';
 import type { MemberUser } from '../auth/session.js';
 import { currentSeason, logoUrl, toTeamSummary } from './config.js';
 import { availableTeamFrameRank } from './teamFrames.js';
@@ -77,7 +78,25 @@ export async function toMember(user: MemberUser): Promise<Member> {
     avatarFrames: await ownedAvatarFrames(user.id),
     teamFrameRank: await availableTeamFrameRank(user.id, season?.id ?? null),
     pointBalance: user.pointBalance,
+    signupReward: await signupReward(user),
   };
+}
+
+/** 填完選手資料可以拿到幾點：進行中的註冊任務合計，扣掉已經拿過的（例如改成自動發放前掃碼領過） */
+export async function signupReward(user: Pick<MemberUser, 'id' | 'profileCompletedAt'>): Promise<number> {
+  if (user.profileCompletedAt) return 0;
+  const rows = await db
+    .select()
+    .from(missions)
+    .where(
+      and(
+        eq(missions.kind, 'signup'),
+        eq(missions.active, true),
+        sql`not exists (select 1 from ${pointLedger} where ${pointLedger.userId} = ${user.id} and ${pointLedger.missionId} = ${missions.id})`,
+      ),
+    );
+  const now = new Date();
+  return rows.filter((m) => missionOpen(m, now)).reduce((sum, m) => sum + m.points, 0);
 }
 
 export interface ExternalProfile {

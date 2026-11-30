@@ -16,6 +16,7 @@ import type {
   MatchStatus,
   MissionConfig,
   MissionKind,
+  PointGrantFilter,
   PointSource,
   RankingBanners,
   RedemptionStatus,
@@ -683,6 +684,22 @@ export const pointLedger = pgTable(
     index('point_ledger_created_idx').on(t.createdAt),
   ],
 );
+
+/** 普發點數：一次發給一批人，每人的入帳寫在 point_ledger（ref_key 是 grant:<id>:user:<userId>） */
+export const pointGrants = pgTable('point_grants', {
+  id: serial('id').primaryKey(),
+  points: integer('points').notNull(),
+  reason: text('reason').notNull(),
+  filter: jsonb('filter').$type<PointGrantFilter>().notNull(),
+  /** 實際查詢的期間；全部會員時是 null */
+  fromAt: ts('from_at'),
+  toAt: ts('to_at'),
+  recipients: integer('recipients').notNull().default(0),
+  createdByStaffId: integer('created_by_staff_id')
+    .notNull()
+    .references(() => staffAccounts.id),
+  createdAt: createdAt(),
+}, (t) => [check('point_grants_points_positive', sql`${t.points} > 0`)]);
 
 export const notifications = pgTable(
   'notifications',

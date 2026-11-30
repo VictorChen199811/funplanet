@@ -1,5 +1,7 @@
 import { MISSION_REPEAT_PERIODS, type MemberMissionView } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { useApp } from '../lib/app';
 import { formatDate } from '../lib/format';
 import styles from '../pages/Shop.module.css';
 
@@ -10,6 +12,7 @@ function missionRule(m: MemberMissionView): string {
   }
   if (m.kind === 'qr_single_use') return `每掃一張任務 QR code +${m.points} 點，每張限用一次，可以重複完成`;
   if (m.kind === 'manual') return `完成後由工作人員發 +${m.points} 點`;
+  if (m.kind === 'signup') return `填完選手資料就自動發 +${m.points} 點，每人一次`;
   const repeat = 'repeat' in m.config ? m.config.repeat : 'none';
   if (repeat === 'daily') return `掃描現場的任務 QR code +${m.points} 點，每天可以領一次`;
   if (repeat === 'weekly') return `掃描現場的任務 QR code +${m.points} 點，每週可以領一次`;
@@ -29,6 +32,7 @@ const CATEGORY_OF: Record<MemberMissionView['kind'], MissionCategory> = {
   event_participation: 'event',
   qr_scan: 'scan',
   qr_single_use: 'scan',
+  signup: 'other',
   manual: 'other',
 };
 
@@ -54,7 +58,19 @@ function missionWindow(m: MemberMissionView): string | null {
   return null;
 }
 
+/** 註冊任務還沒領時，帶選手去填資料；沒登入的先登入 */
+function SignupAction({ signedIn }: { signedIn: boolean }) {
+  return (
+    <p>
+      <Link className="btn btn-small" to="/account?next=/shop">
+        {signedIn ? '去填寫選手資料' : '登入並填寫選手資料'}
+      </Link>
+    </p>
+  );
+}
+
 export function MissionList({ missions }: { missions: MemberMissionView[] }) {
+  const { member } = useApp();
   const [zoomed, setZoomed] = useState<MemberMissionView | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -87,6 +103,7 @@ export function MissionList({ missions }: { missions: MemberMissionView[] }) {
               <p className={styles.missionRule}>{m.completed ? doneCopy(m).rule : missionRule(m)}</p>
               {m.description && <p className={styles.missionDesc}>{m.description}</p>}
               {!m.completed && missionWindow(m) && <p className="muted">{missionWindow(m)}</p>}
+              {m.kind === 'signup' && !m.completed && !member?.profileComplete && <SignupAction signedIn={member !== null} />}
             </div>
           </li>
         ))}

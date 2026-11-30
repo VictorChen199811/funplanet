@@ -403,3 +403,18 @@
   font-size: var(--fs-md);
   line-height: 1.7;
 }
+
+/* 還沒填資料時提醒填完可以領的註冊點數 */
+.signupReward {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--gold);
+  background: var(--gold-wash);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+
+.signupReward strong {
+  color: var(--gold-deep);
+  font-size: var(--fs-md);
+}

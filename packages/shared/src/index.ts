@@ -977,6 +977,8 @@ export interface Member {
   titleFrameId: string | null;
   /** 點數商城可用點數 */
   pointBalance: number;
+  /** 還沒填完選手資料時，填完可以拿到的註冊任務點數；已填完或沒有進行中的註冊任務時是 0 */
+  signupReward: number;
 }
 
 /** 家長帳號底下可以切換的一個身分 */
@@ -1258,13 +1260,14 @@ export interface MatchDetail extends MatchView {
 
 /* ---------- 任務與點數商城（點數與賽季積分分開計算） ---------- */
 
-export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use', 'manual'] as const;
+export const MISSION_KINDS = ['event_participation', 'qr_scan', 'qr_single_use', 'signup', 'manual'] as const;
 export type MissionKind = (typeof MISSION_KINDS)[number];
 
 export const MISSION_KIND_LABELS: Record<MissionKind, string> = {
   event_participation: '參加比賽',
   qr_scan: '掃描 QR code',
   qr_single_use: '一次性 QR code',
+  signup: '註冊會員（自動發放）',
   manual: '其他活動（只顯示）',
 };
 
@@ -1294,6 +1297,8 @@ export interface MissionConfigs {
   qr_scan: { totalLimit: number | null; repeat: MissionRepeat };
   /** 每張 QR 只能用一次；同一人掃不同張可以重複完成，沒有額外設定 */
   qr_single_use: Record<never, never>;
+  /** 選手第一次填完選手資料（小孩帳號是建立時）自動發放，每人一次；新建或改成這個類型時會補發給已填完資料的會員，沒有額外設定 */
+  signup: Record<never, never>;
   /** 只顯示在任務列表，點數由其他功能發（例如一番賞達人、夾娃娃），沒有額外設定 */
   manual: Record<never, never>;
 }
@@ -1312,7 +1317,7 @@ export interface MissionView {
   endsAt: string | null;
 }
 
-/** 選手自己看到的任務；completed 是掃碼任務在這一期（不重複的就是永遠）已經領過 */
+/** 選手自己看到的任務；completed 是掃碼任務在這一期（不重複的就是永遠）已經領過，或註冊任務已經發過 */
 export interface MemberMissionView extends MissionView {
   completed: boolean;
 }
@@ -1439,7 +1444,7 @@ export interface IssueVoucherInput {
   note: string;
 }
 
-export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'grant'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
@@ -1448,7 +1453,65 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   redemption: '兌換',
   refund: '退點',
   adjust: '手動調整',
+  grant: '普發',
 };
+
+/* ---------- 普發點數 ---------- */
+
+/** 普發對象：全部會員，或某段期間內有參與紀錄的人；期間都以台北時間計 */
+export const POINT_GRANT_RANGES = ['all', 'last_month', 'last_7_days', 'this_week', 'day'] as const;
+export type PointGrantRange = (typeof POINT_GRANT_RANGES)[number];
+
+export const POINT_GRANT_RANGE_LABELS: Record<PointGrantRange, string> = {
+  all: '全部會員',
+  last_month: '過去一個月',
+  last_7_days: '過去七天',
+  this_week: '本週',
+  day: '特定日期',
+};
+
+/** 算「有參與」的活動：比賽要有報到，依賽事日期；一番賞、夾娃娃依登記時間 */
+export const POINT_GRANT_ACTIVITIES = ['event', 'ichiban', 'claw'] as const;
+export type PointGrantActivity = (typeof POINT_GRANT_ACTIVITIES)[number];
+
+export const POINT_GRANT_ACTIVITY_LABELS: Record<PointGrantActivity, string> = {
+  event: '比賽',
+  ichiban: '一番賞',
+  claw: '夾娃娃機',
+};
+
+export interface PointGrantFilter {
+  range: PointGrantRange;
+  /** range 是 day 時的台北日期 YYYY-MM-DD */
+  date: string | null;
+  /** range 是 all 時不看活動 */
+  activities: PointGrantActivity[];
+}
+
+export interface PointGrantRecipient {
+  userId: number;
+  memberNo: string;
+  displayName: string;
+}
+
+export interface PointGrantPreview {
+  /** 實際查詢的期間；全部會員時都是 null */
+  from: string | null;
+  to: string | null;
+  recipients: PointGrantRecipient[];
+}
+
+export interface PointGrantBatch {
+  id: number;
+  points: number;
+  reason: string;
+  filter: PointGrantFilter;
+  from: string | null;
+  to: string | null;
+  recipients: number;
+  staffName: string;
+  createdAt: string;
+}
 
 export interface PointLedgerEntry {
   id: number;
@@ -1547,6 +1610,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'season.ichiban.delete': '刪除一番賞登記',
   'season.ichiban.settings': '修改一番賞榜單設定',
   'points.adjust': '調整商城點數',
+  'points.grant': '普發商城點數',
   'mission.create': '新增任務',
   'mission.update': '修改任務',
   'mission.delete': '刪除任務',
@@ -1592,7 +1656,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('staff.')) return 'account';
   if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
   if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
-  if (action === 'points.adjust') return 'shop-points';
+  if (action === 'points.adjust' || action === 'points.grant') return 'shop-points';
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';

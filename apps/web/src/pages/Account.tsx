@@ -17,6 +17,7 @@ import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMedi
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import { PassCard, PassHero as Hero, PassQr, PassSectionHead as SectionHead, passLead, passTheme, passWide, seasonStanding } from '../components/PlayerPass';
 import styles from './Account.module.css';
+import { rememberSignupGranted } from '../components/SignupPrompt';
 
 function safeNext(value: string | null): string | null {
   return value && value.startsWith('/') && !value.startsWith('//') ? value : null;
@@ -99,7 +100,7 @@ function SignIn() {
   );
 }
 
-function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
+function ProfileForm({ member, onSaved, submitLabel = '儲存選手資料' }: { member: Member; onSaved: (m: Member) => void; submitLabel?: string }) {
   const [form, setForm] = useState({ displayName: member.displayName, bio: member.bio, instagram: member.instagram, lineCommunity: member.lineCommunity });
   const save = useAction(() => patch<Member>('/members/me', form));
   const [saved, setSaved] = useState(false);
@@ -157,7 +158,7 @@ function ProfileForm({ member, onSaved }: { member: Member; onSaved: (m: Member)
       </label>
       <div className="cluster">
         <button type="submit" className="btn" disabled={save.pending}>
-          儲存選手資料
+          {submitLabel}
         </button>
         {saved && <span role="status">已儲存</span>}
       </div>
@@ -513,10 +514,18 @@ export function AccountPage() {
       <div className={`page ${passTheme} ${styles.m1}`} data-m1="">
         <Hero eyebrow="STEP 01 · 選手資料" word="Who's" punch="Spinning?" title="填寫選手資料" aside={signOut} />
         <p className={passLead}>報名前需要一個選手名稱，之後可以隨時修改。</p>
+        {member.signupReward > 0 && (
+          <p className={styles.signupReward}>
+            填完選手資料就送 <strong className="num">{member.signupReward.toLocaleString('zh-TW')}</strong> 點，可以到點數商城兌換商品。只有選手名稱必填，其他之後再補也可以。
+          </p>
+        )}
         <ProfileSwitcher />
         <ProfileForm
           member={member}
+          submitLabel={member.signupReward > 0 ? `儲存並領取 ${member.signupReward.toLocaleString('zh-TW')} 點` : undefined}
           onSaved={(m) => {
+            const gained = m.pointBalance - member.pointBalance;
+            if (gained > 0) rememberSignupGranted(gained);
             setMember(m);
             if (next) navigate(next);
           }}

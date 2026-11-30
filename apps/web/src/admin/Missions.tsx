@@ -62,6 +62,7 @@ function rule(m: StaffMission): string {
   }
   if (m.kind === 'qr_single_use') return `每張 +${m.points}，每張限用一次，可重複完成`;
   if (m.kind === 'manual') return `只顯示，+${m.points} 由其他功能發點`;
+  if (m.kind === 'signup') return `填完選手資料自動發 +${m.points}，每人一次`;
   return `+${m.points}`;
 }
 
@@ -75,7 +76,7 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
   const [file, setFile] = useState<File | null>(null);
   const save = useAction(async () => {
     const saved = editing
-      ? await patch<StaffMission>(`/staff/missions/${editing.id}`, payload(draft))
+      ? await patch<StaffMission>(`/staff/missions/${editing.id}`, { ...payload(draft), ...(draft.kind !== editing.kind ? { kind: draft.kind } : {}) })
       : await post<StaffMission>('/staff/missions', { kind: draft.kind, ...payload(draft) });
     if (!file) return saved;
     const body = new FormData();
@@ -92,7 +93,15 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
   const isSingleUse = draft.kind === 'qr_single_use';
   const isManual = draft.kind === 'manual';
   const isScan = draft.kind === 'qr_scan';
-  const kindHint = isEvent
+  const isSignup = draft.kind === 'signup';
+  // 建立後類型不能改；唯一例外是掃描 QR code 任務可以改成註冊會員自動發放
+  const convertible = editing?.kind === 'qr_scan';
+  const converting = editing !== null && editing.kind !== draft.kind;
+  const kindHint = isSignup
+    ? converting
+      ? '儲存後原本的 QR code 會失效；掃碼領過的人不會重複拿，其他已填完選手資料的會員（含小孩帳號）會立刻補發並收到推播通知。'
+      : '選手第一次填完選手資料時自動發點並推播通知（小孩帳號在家長建立時就發，推播給家長），每人一次；儲存後也會補發給已填完資料、還沒拿過的會員。'
+    : isEvent
     ? '賽事完賽結算時，自動發給有上場的選手。'
     : isSingleUse
       ? '產生多張 QR code，每張掃一次就失效；同一人掃不同張可以重複領。'
@@ -106,8 +115,16 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
       <div className="form-grid">
         <label className="field">
           <span className="field-label">任務類型</span>
-          {editing ? (
+          {editing && !convertible ? (
             <span className={styles.fixed}>{MISSION_KIND_LABELS[draft.kind]}</span>
+          ) : editing ? (
+            <select className="select" value={draft.kind} onChange={(e) => set({ kind: e.target.value as MissionKind })}>
+              {(['qr_scan', 'signup'] as const).map((k) => (
+                <option key={k} value={k}>
+                  {MISSION_KIND_LABELS[k]}
+                </option>
+              ))}
+            </select>
           ) : (
             <select className="select" value={draft.kind} onChange={(e) => set({ kind: e.target.value as MissionKind, limit: '', repeat: 'none' })}>
               {MISSION_KINDS.map((k) => (
@@ -124,7 +141,7 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
           <input className="input" value={draft.title} maxLength={40} required onChange={(e) => set({ title: e.target.value })} />
         </label>
         <label className="field">
-          <span className="field-label">{isEvent ? '每場給幾點' : isManual ? '顯示的點數' : '掃描給幾點'}</span>
+          <span className="field-label">{isEvent ? '每場給幾點' : isManual ? '顯示的點數' : isSignup ? '註冊給幾點' : '掃描給幾點'}</span>
           <input className="input num" type="number" min={1} max={10000} value={draft.points} required onChange={(e) => set({ points: e.target.value })} />
         </label>
         {isScan && (
@@ -174,7 +191,7 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
         <input type="checkbox" checked={draft.listed} onChange={(e) => set({ listed: e.target.checked })} />
         顯示在商城的任務列表
       </label>
-      <span className="field-hint">不顯示時選手在商城看不到這個任務，但仍然可以掃碼或參賽完成。</span>
+      <span className="field-hint">不顯示時選手在商城看不到這個任務，但仍然可以掃碼、參賽或註冊完成。</span>
       <div className="cluster" style={{ marginTop: 'var(--space-4)' }}>
         <button type="submit" className="btn" disabled={save.pending}>
           {editing ? '儲存' : '新增任務'}
