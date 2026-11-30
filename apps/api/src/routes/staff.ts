@@ -8,7 +8,7 @@ import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
-import { canBeViewed, clearStaffViewCookie, clearViewCookie, endSession, endStaffSessions, endStaffViews, endViews, requireOwner, requireStaff, startSession, startStaffView, startView, type StaffUser } from '../auth/session.js';
+import { canBeViewed, clearStaffViewCookie, clearViewCookie, endSession, endStaffSessions, endStaffViews, endViews, requireCheckIn, requireOwner, requireStaff, startSession, startStaffView, startView, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
@@ -110,6 +110,7 @@ const toStaffMe = (s: StaffUser, req?: Request): StaffMe => ({
   username: s.username,
   displayName: s.displayName,
   role: s.role,
+  canCheckIn: s.canCheckIn,
   mustChangePassword: s.mustChangePassword,
   ...(req?.staffView ? { viewAs: { ownerName: req.staffView.owner.displayName, expiresAt: req.staffView.expiresAt.toISOString() } } : {}),
 });
@@ -643,7 +644,7 @@ staffRouter.delete(
 staffRouter.post(
   '/events/:id/squads/:squadId/check-in',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'referee');
+    const staff = requireCheckIn(req);
     const id = idParam(req);
     await checkInSquad(id, idParam(req, 'squadId'), staff.id);
     res.json(await getStaffEventDetail(id));
@@ -653,7 +654,7 @@ staffRouter.post(
 staffRouter.post(
   '/events/:id/squads/:squadId/undo-check-in',
   handle(async (req, res) => {
-    requireStaff(req, 'referee');
+    requireCheckIn(req);
     const id = idParam(req);
     await undoSquadCheckIn(id, idParam(req, 'squadId'));
     res.json(await getStaffEventDetail(id));
@@ -684,7 +685,7 @@ staffRouter.put(
 staffRouter.post(
   '/events/:id/check-in',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'referee');
+    const staff = requireCheckIn(req);
     const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
     const userId = verifyCheckInCode(body.code);
     if (userId === null) throw badRequest('無法辨識這個報到碼，請選手重新整理後再掃');
@@ -701,7 +702,7 @@ async function entryEventId(entryId: number): Promise<number> {
 staffRouter.post(
   '/entries/:id/check-in',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'referee');
+    const staff = requireCheckIn(req);
     const id = idParam(req);
     await checkInByEntry(id, staff.id);
     res.json(await getStaffEventDetail(await entryEventId(id)));
@@ -711,7 +712,7 @@ staffRouter.post(
 staffRouter.post(
   '/entries/:id/undo-check-in',
   handle(async (req, res) => {
-    requireStaff(req, 'referee');
+    requireCheckIn(req);
     const id = idParam(req);
     await undoCheckIn(id);
     res.json(await getStaffEventDetail(await entryEventId(id)));
@@ -1197,6 +1198,7 @@ const accountView = (a: typeof staffAccounts.$inferSelect) => ({
   username: a.username,
   displayName: a.displayName,
   role: a.role,
+  canCheckIn: a.canCheckIn,
   active: a.active,
   mustChangePassword: a.mustChangePassword,
   createdAt: a.createdAt.toISOString(),
@@ -1237,6 +1239,7 @@ staffRouter.post(
         username: usernameSchema,
         displayName: z.string().trim().min(1).max(24),
         role: z.enum(STAFF_ROLES),
+        canCheckIn: z.boolean().default(false),
       }),
       req.body,
     );
@@ -1261,6 +1264,7 @@ staffRouter.patch(
         username: usernameSchema.optional(),
         displayName: z.string().trim().min(1).max(24).optional(),
         role: z.enum(STAFF_ROLES).optional(),
+        canCheckIn: z.boolean().optional(),
         active: z.boolean().optional(),
       }),
       req.body,

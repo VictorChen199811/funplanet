@@ -1,4 +1,4 @@
-import { isOwnerAccount, type StaffRole } from '@funplanet/shared';
+import { canCheckInPlayers, isOwnerAccount, type StaffRole } from '@funplanet/shared';
 import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import { db } from '../db/client.js';
@@ -242,6 +242,13 @@ export function requireStaff(req: Request, minimum: StaffRole = 'referee'): Staf
   if (!staff) throw unauthorized('請先登入工作人員帳號');
   if (staff.mustChangePassword) throw forbidden('請先設定新密碼');
   if (ROLE_RANK[staff.role] < ROLE_RANK[minimum]) throw forbidden();
+  return staff;
+}
+
+/** 幫選手報到、取消報到：裁判要管理員開放才可以 */
+export function requireCheckIn(req: Request): StaffUser {
+  const staff = requireStaff(req, 'referee');
+  if (!canCheckInPlayers(staff)) throw forbidden('這個裁判帳號沒有幫選手報到的權限，請洽管理員開放');
   return staff;
 }
 

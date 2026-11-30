@@ -195,12 +195,12 @@ function Unassigned({ e, size, onChange }: { e: StaffEventDetail; size: number; 
 
 /** 團體賽現場組隊：開賽前建立隊伍、分配隊員；開賽後只顯示 */
 export function Squads({ e, onChange }: { e: StaffEventDetail; onChange: Change }) {
-  const { can } = useStaff();
+  const { can, canCheckIn } = useStaff();
   const [name, setName] = useState('');
   const create = useAction((teamName: string) => post<StaffEventDetail>(`/staff/events/${e.id}/squads`, { name: teamName }));
   const size = e.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE;
   const editable = can('referee') && ['draft', 'registration', 'check_in'].includes(e.state);
-  const checkIn = can('referee') && ['registration', 'check_in'].includes(e.state);
+  const checkIn = canCheckIn && ['registration', 'check_in'].includes(e.state);
 
   return (
     <section className="section">

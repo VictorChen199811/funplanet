@@ -217,6 +217,9 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
 /** 最高權限只給這個帳號；其他帳號即使角色是管理員也沒有 */
 export const OWNER_USERNAME = 'admin';
 
+/** 工作人員以上都能幫選手報到；裁判要管理員開放才可以 */
+export const canCheckInPlayers = (a: { role: StaffRole; canCheckIn: boolean }) => a.role !== 'referee' || a.canCheckIn;
+
 export const isOwnerAccount = (a: { username: string; role: StaffRole }) => a.username === OWNER_USERNAME && a.role === 'admin';
 
 export const MATCH_STATUSES = ['pending', 'ready', 'live', 'done'] as const;
@@ -1041,6 +1044,8 @@ export interface StaffMe {
   username: string;
   displayName: string;
   role: StaffRole;
+  /** 裁判是否被開放幫選手報到；用 canCheckInPlayers 判斷 */
+  canCheckIn: boolean;
   mustChangePassword: boolean;
   /** 只有站長以其他身分檢視後台時才有；此時其餘欄位都是被檢視的帳號 */
   viewAs?: StaffViewAsInfo;

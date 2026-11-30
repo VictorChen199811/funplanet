@@ -170,6 +170,8 @@ export const staffAccounts = pgTable('staff_accounts', {
   role: text('role').$type<StaffRole>().notNull(),
   mustChangePassword: boolean('must_change_password').notNull().default(true),
   active: boolean('active').notNull().default(true),
+  /** 裁判能不能幫選手報到；工作人員以上一律可以，不看這個欄位 */
+  canCheckIn: boolean('can_check_in').notNull().default(false),
   /** 刪除後保留資料列，讓操作紀錄與賽事紀錄仍對得上；刪除的帳號不會出現在帳號列表 */
   deletedAt: ts('deleted_at'),
   createdAt: createdAt(),
