@@ -16,6 +16,23 @@ import { NotFoundPage } from './NotFound';
 import { PlayerRecordTabs } from './PlayerRecords';
 import styles from './Player.module.css';
 
+/** 選手卡的照片區直接鋪滿整張頭像圖，不加頭像框；沒有頭像或載入失敗時退回首字頭像 */
+function PassPhoto({ src, name }: { src: string | null; name: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <>
+      {src && failed !== src ? (
+        <img className={styles.passPhoto} src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+      ) : (
+        <span className={styles.passPhotoInitial}>
+          <Avatar src={null} name={name} size={120} />
+        </span>
+      )}
+      <span className={styles.passPhotoSpace} aria-hidden="true" />
+    </>
+  );
+}
+
 /** 所有賽季中最好的一場名次；同名次取最近的一場 */
 function bestFinish(rows: PlayerSeasonRecord[]): PassBest | null {
   let best: PassBest | null = null;
@@ -82,9 +99,7 @@ export function PlayerPage() {
             seasonRank={standing}
             badge={p.teamName ? '戰隊選手' : '選手'}
             media={
-              <span className={styles.passAvatar}>
-                <Avatar src={p.avatarUrl} name={p.name} size={120} titleFrameId={p.titleFrameId} customFrameId={p.equippedFrameId} frame={teamRankFrame(p.teamFrameRank)} />
-              </span>
+              <PassPhoto src={p.avatarUrl} name={p.name} />
             }
             name={<Nickname name={p.name} title={p.title} />}
             team={p.teamName}
