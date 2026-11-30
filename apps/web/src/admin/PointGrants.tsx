@@ -111,7 +111,8 @@ export function PointGrants() {
               <span className="field-hint">有參與任一項就算。比賽要有報到，依賽事日期；一番賞、夾娃娃機依工作人員登記的時間（夾娃娃機的扣分紀錄不算）。</span>
             </fieldset>
           )}
-          <div className="cluster">
+          {/* 原因下面有說明文字，頂端對齊兩個欄位才會在同一條線上 */}
+          <div className="cluster" style={{ alignItems: 'flex-start' }}>
             <label className="field">
               <span className="field-label">每人發幾點</span>
               <input className="input num" type="number" min={1} max={10000} value={points} required onChange={(e) => setPoints(e.target.value)} />
