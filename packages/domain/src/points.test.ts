@@ -41,6 +41,13 @@ describe('名次積分', () => {
     expect(pointsForRank(4, 32, rule)).toBe(1);
   });
 
+  it('只有一檔時不設人數上限', () => {
+    const rule = { bands: [{ maxParticipants: 20, table: [10, 5, 3, 2] }] };
+    expect(normalizePointsRule(rule).bands).toEqual([{ maxParticipants: null, table: [10, 5, 3, 2] }]);
+    expect(pointsForRank(1, 26, rule)).toBe(10);
+    expect(pointsForRank(4, 26, rule)).toBe(2);
+  });
+
   it('沒有規則時用預設三檔', () => {
     expect(normalizePointsRule(null).bands).toEqual(DEFAULT_POINTS_RULE.bands);
   });

@@ -33,6 +33,7 @@ export function sortBands(bands: PointsBand[]): PointsBand[] {
   });
 }
 
+/** 只有一檔時一律不設人數上限，不然人數超過就沒有名次積分 */
 export function normalizePointsRule(raw: unknown): PointsRule {
   if (!raw || typeof raw !== 'object') return DEFAULT_POINTS_RULE;
   const r = raw as Record<string, unknown>;
@@ -40,6 +41,7 @@ export function normalizePointsRule(raw: unknown): PointsRule {
     const bands = r.bands
       .map((item) => asBand(item))
       .filter((b): b is PointsBand => b !== null);
+    if (bands.length === 1) return { bands: [{ ...bands[0]!, maxParticipants: null }] };
     return bands.length > 0 ? { bands: sortBands(bands) } : DEFAULT_POINTS_RULE;
   }
   if (Array.isArray(r.table)) {
