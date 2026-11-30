@@ -34,6 +34,12 @@ beforeEach(async () => {
   ]);
 });
 
+// 「本月」的過去場次：月初幾小時內跑測試時，往前推幾小時會落到上個月，最早只算到本月月初
+async function hoursAgoThisMonth(now: number, hours: number) {
+  const { from } = await periodRange('month', new Date(now));
+  return new Date(Math.max(now - hours * HOUR, from.getTime()));
+}
+
 async function staff(username: string) {
   const agent = request.agent(app);
   await agent.post('/api/staff/auth/login').send({ username, password: PASSWORD }).expect(200);
@@ -57,8 +63,8 @@ describe('儀表板', () => {
     const [done, unfinalized, draft, full] = await db
       .insert(events)
       .values([
-        { name: '已結算', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'finished', finalizedAt: new Date() },
-        { name: '未結算', venueId: 'taipei', startsAt: new Date(now - 2 * HOUR), state: 'finished' },
+        { name: '已結算', venueId: 'taipei', startsAt: await hoursAgoThisMonth(now, 1), state: 'finished', finalizedAt: new Date() },
+        { name: '未結算', venueId: 'taipei', startsAt: await hoursAgoThisMonth(now, 2), state: 'finished' },
         { name: '草稿', venueId: 'taipei', startsAt: new Date(now + 24 * HOUR), state: 'draft' },
         { name: '快額滿', venueId: 'taipei', startsAt: new Date(now + 48 * HOUR), state: 'registration', capacity: 2 },
       ])
@@ -97,13 +103,14 @@ describe('儀表板', () => {
       .insert(users)
       .values([1, 2].map((i) => ({ memberNo: `M${i}`, displayName: `選手${i}` })))
       .returning();
+    const startsAt = await hoursAgoThisMonth(now, 1);
     const [paid, free, cancelled, upcoming] = await db
       .insert(events)
       .values([
-        { name: '收費', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'finished', entryFee: 200 },
-        { name: '免費', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'finished' },
-        { name: '取消', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'cancelled', entryFee: 500 },
-        { name: '報名中', venueId: 'taipei', startsAt: new Date(now - HOUR), state: 'registration', entryFee: 500 },
+        { name: '收費', venueId: 'taipei', startsAt, state: 'finished', entryFee: 200 },
+        { name: '免費', venueId: 'taipei', startsAt, state: 'finished' },
+        { name: '取消', venueId: 'taipei', startsAt, state: 'cancelled', entryFee: 500 },
+        { name: '報名中', venueId: 'taipei', startsAt, state: 'registration', entryFee: 500 },
       ])
       .returning();
     const checkedInAt = new Date();
