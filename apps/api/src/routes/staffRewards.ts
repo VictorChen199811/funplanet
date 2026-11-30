@@ -4,7 +4,7 @@ import { listRankingBars } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { MISSION_KINDS, MISSION_REPEATS, POINT_GRANT_ACTIVITIES, POINT_GRANT_RANGES, POINT_SOURCES, REDEMPTION_STATUSES, type MissionCodePrint } from '@funplanet/shared';
+import { MISSION_KINDS, MISSION_REPEATS, BENEFIT_ACTIVITIES, BENEFIT_RANGES, POINT_SOURCES, REDEMPTION_STATUSES, type MissionCodePrint } from '@funplanet/shared';
 import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import QRCode from 'qrcode';
@@ -40,7 +40,7 @@ import {
   verifyLedger,
   voidMissionCodes,
 } from '../services/rewards.js';
-import { grantPoints, listPointGrants, previewPointGrant } from '../services/pointGrants.js';
+import { grantBenefit, listBenefits, previewBenefit } from '../services/benefits.js';
 
 mkdirSync(env.uploadDir, { recursive: true });
 
@@ -482,43 +482,50 @@ staffRewardsRouter.post(
   }),
 );
 
-/* ---------- 普發點數（只有管理員） ---------- */
+/* ---------- 福利：一次發點數或裝飾給一群會員（只有管理員） ---------- */
 
-const grantFilterSchema = z.object({
-  range: z.enum(POINT_GRANT_RANGES),
+const benefitFilterSchema = z.object({
+  range: z.enum(BENEFIT_RANGES),
   date: z.string().nullable().default(null),
-  activities: z.array(z.enum(POINT_GRANT_ACTIVITIES)).default([]),
+  activities: z.array(z.enum(BENEFIT_ACTIVITIES)).default([]),
 });
 
+const benefitDecorationSchema = z
+  .object({ kind: z.enum(['avatarFrame', 'customTitle', 'rankingBar']), id: z.string().trim().min(1).max(200) })
+  .nullable()
+  .default(null);
+
 staffRewardsRouter.post(
-  '/points/grants/preview',
+  '/benefits/preview',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    res.json(await previewPointGrant(parse(grantFilterSchema, req.body)));
+    const body = parse(z.object({ filter: benefitFilterSchema, decoration: benefitDecorationSchema }), req.body);
+    res.json(await previewBenefit(body.filter, body.decoration));
   }),
 );
 
 staffRewardsRouter.get(
-  '/points/grants',
+  '/benefits',
   handle(async (req, res) => {
     requireStaff(req, 'admin');
-    res.json(await listPointGrants());
+    res.json(await listBenefits());
   }),
 );
 
 staffRewardsRouter.post(
-  '/points/grants',
+  '/benefits',
   handle(async (req, res) => {
     const staff = requireStaff(req, 'admin');
     const body = parse(
       z.object({
-        filter: grantFilterSchema,
-        points: z.number().int().min(1, '點數至少 1').max(10000, '點數最多 10000'),
-        reason: z.string().trim().min(1, '請填寫普發原因').max(100, '原因最多 100 字'),
+        filter: benefitFilterSchema,
+        points: z.number().int().min(0, '點數不能是負數').max(10000, '點數最多 10000').default(0),
+        decoration: benefitDecorationSchema,
+        reason: z.string().trim().min(1, '請填寫發放原因').max(100, '原因最多 100 字'),
       }),
       req.body,
     );
-    res.status(201).json(await grantPoints({ staffId: staff.id, ...body }));
+    res.status(201).json(await grantBenefit({ staffId: staff.id, ...body }));
   }),
 );
 

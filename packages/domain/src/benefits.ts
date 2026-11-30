@@ -1,10 +1,10 @@
-import type { PointGrantRange } from '@funplanet/shared';
+import type { BenefitRange } from '@funplanet/shared';
 import { taipeiWeekStart } from './missions.js';
 
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export interface GrantWindow {
+export interface BenefitWindow {
   from: Date | null;
   to: Date | null;
 }
@@ -21,11 +21,11 @@ export function taipeiDayStart(date: string): Date | null {
 }
 
 /**
- * 普發的查詢期間 [from, to)，以台北時間計：
+ * 福利的查詢期間 [from, to)，以台北時間計：
  * 過去一個月是上個月的同一時刻（沒有那一天就取月底）到現在；過去七天是 7×24 小時；本週從週一 00:00 起；特定日期是那一整天。
  * 全部會員不限期間，回傳 null。
  */
-export function pointGrantWindow(range: PointGrantRange, date: string | null, now: Date): GrantWindow | null {
+export function benefitWindow(range: BenefitRange, date: string | null, now: Date): BenefitWindow | null {
   switch (range) {
     case 'all':
       return { from: null, to: null };

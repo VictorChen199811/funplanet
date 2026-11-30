@@ -1,6 +1,6 @@
 import type { DecorationKind, EventDecoration } from '@funplanet/shared';
 import { DECORATION_KIND_LABELS } from '@funplanet/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
 import { avatarFrames, customTitles, events, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars } from '../db/schema.js';
 import { badRequest } from '../http.js';
@@ -17,7 +17,7 @@ function pick(row: DecorationColumns): { kind: DecorationKind; id: string } | nu
 }
 
 /** 讀出這個裝飾目前的名稱與圖片；已停用或不存在時回傳 null */
-async function loadDecoration(ex: Executor, kind: DecorationKind, id: string): Promise<EventDecoration | null> {
+export async function loadDecoration(ex: Executor, kind: DecorationKind, id: string): Promise<EventDecoration | null> {
   if (kind === 'avatarFrame') {
     const [row] = await ex.select().from(avatarFrames).where(eq(avatarFrames.id, id));
     if (!row?.enabled || !row.name || !row.staticPath) return null;
@@ -47,11 +47,10 @@ export interface DecorationGrant {
   decoration: EventDecoration;
 }
 
-/** 完賽結算時呼叫：發給還沒有這個裝飾的參賽選手，不會自動換上，選手自己到稱號頁套用 */
-export async function grantEventDecoration(tx: Tx, event: EventRow, userIds: number[]): Promise<DecorationGrant[]> {
-  const decoration = await eventDecoration(event, tx);
+/** 發裝飾給還沒有的人，回傳這次真的拿到的人；不會自動換上，選手自己到稱號頁套用 */
+export async function giveDecoration(tx: Tx, decoration: EventDecoration, userIds: number[]): Promise<number[]> {
   const people = [...new Set(userIds)].sort((a, b) => a - b);
-  if (!decoration || people.length === 0) return [];
+  if (people.length === 0) return [];
   const granted: { userId: number }[] =
     decoration.kind === 'avatarFrame'
       ? await tx
@@ -70,7 +69,26 @@ export async function grantEventDecoration(tx: Tx, event: EventRow, userIds: num
             .values(people.map((userId) => ({ userId, barId: decoration.id })))
             .onConflictDoNothing()
             .returning({ userId: userRankingBars.userId });
-  return granted.map(({ userId }) => ({ userId, decoration }));
+  return granted.map(({ userId }) => userId);
+}
+
+/** 誰已經有這個裝飾 */
+export async function decorationOwners(ex: Executor, decoration: { kind: DecorationKind; id: string }, userIds: number[]): Promise<Set<number>> {
+  if (userIds.length === 0) return new Set();
+  const rows =
+    decoration.kind === 'avatarFrame'
+      ? await ex.select({ userId: userAvatarFrames.userId }).from(userAvatarFrames).where(and(eq(userAvatarFrames.frameId, decoration.id), inArray(userAvatarFrames.userId, userIds)))
+      : decoration.kind === 'customTitle'
+        ? await ex.select({ userId: userCustomTitles.userId }).from(userCustomTitles).where(and(eq(userCustomTitles.titleId, decoration.id), inArray(userCustomTitles.userId, userIds)))
+        : await ex.select({ userId: userRankingBars.userId }).from(userRankingBars).where(and(eq(userRankingBars.barId, decoration.id), inArray(userRankingBars.userId, userIds)));
+  return new Set(rows.map((r) => r.userId));
+}
+
+/** 完賽結算時呼叫：發給還沒有這個裝飾的參賽選手 */
+export async function grantEventDecoration(tx: Tx, event: EventRow, userIds: number[]): Promise<DecorationGrant[]> {
+  const decoration = await eventDecoration(event, tx);
+  if (!decoration) return [];
+  return (await giveDecoration(tx, decoration, userIds)).map((userId) => ({ userId, decoration }));
 }
 
 export function decorationNotices(event: { name: string }, grants: DecorationGrant[]): NotificationInput[] {

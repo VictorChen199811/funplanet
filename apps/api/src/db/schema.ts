@@ -16,7 +16,8 @@ import type {
   MatchStatus,
   MissionConfig,
   MissionKind,
-  PointGrantFilter,
+  BenefitFilter,
+  DecorationKind,
   PointSource,
   RankingBanners,
   RedemptionStatus,
@@ -685,21 +686,34 @@ export const pointLedger = pgTable(
   ],
 );
 
-/** 普發點數：一次發給一批人，每人的入帳寫在 point_ledger（ref_key 是 grant:<id>:user:<userId>） */
-export const pointGrants = pgTable('point_grants', {
-  id: serial('id').primaryKey(),
-  points: integer('points').notNull(),
-  reason: text('reason').notNull(),
-  filter: jsonb('filter').$type<PointGrantFilter>().notNull(),
-  /** 實際查詢的期間；全部會員時是 null */
-  fromAt: ts('from_at'),
-  toAt: ts('to_at'),
-  recipients: integer('recipients').notNull().default(0),
-  createdByStaffId: integer('created_by_staff_id')
-    .notNull()
-    .references(() => staffAccounts.id),
-  createdAt: createdAt(),
-}, (t) => [check('point_grants_points_positive', sql`${t.points} > 0`)]);
+/** 福利：一次發點數或裝飾給一群會員；點數入帳寫在 point_ledger（ref_key 是 benefit:<id>:user:<userId>） */
+export const benefitGrants = pgTable(
+  'benefit_grants',
+  {
+    id: serial('id').primaryKey(),
+    points: integer('points').notNull().default(0),
+    decorationKind: text('decoration_kind').$type<DecorationKind>(),
+    decorationId: text('decoration_id'),
+    /** 發放當下的名稱，裝飾之後改名或刪除，紀錄仍看得懂 */
+    decorationName: text('decoration_name'),
+    reason: text('reason').notNull(),
+    filter: jsonb('filter').$type<BenefitFilter>().notNull(),
+    /** 實際查詢的期間；全部會員時是 null */
+    fromAt: ts('from_at'),
+    toAt: ts('to_at'),
+    recipients: integer('recipients').notNull().default(0),
+    decorationRecipients: integer('decoration_recipients').notNull().default(0),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('benefit_grants_points', sql`${t.points} >= 0`),
+    check('benefit_grants_something', sql`${t.points} > 0 OR ${t.decorationId} IS NOT NULL`),
+    check('benefit_grants_decoration_kind', sql`${t.decorationKind} IS NULL OR ${t.decorationKind} in ('avatarFrame', 'customTitle', 'rankingBar')`),
+  ],
+);
 
 export const notifications = pgTable(
   'notifications',
