@@ -1297,7 +1297,7 @@ export interface MissionConfigs {
   qr_scan: { totalLimit: number | null; repeat: MissionRepeat };
   /** 每張 QR 只能用一次；同一人掃不同張可以重複完成，沒有額外設定 */
   qr_single_use: Record<never, never>;
-  /** 選手第一次填完選手資料時自動發放，每人一次；新建或改成這個類型時會補發給已填完資料的會員，沒有額外設定 */
+  /** 選手第一次填完選手資料（小孩帳號是建立時）自動發放，每人一次；新建或改成這個類型時會補發給已填完資料的會員，沒有額外設定 */
   signup: Record<never, never>;
   /** 只顯示在任務列表，點數由其他功能發（例如一番賞達人、夾娃娃），沒有額外設定 */
   manual: Record<never, never>;

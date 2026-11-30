@@ -144,6 +144,13 @@ membersRouter.post(
     const account = requireAccount(req);
     const body = parse(z.object({ displayName: z.string().trim().min(1, '請填寫小孩的選手名稱').max(24, '選手名稱最多 24 字') }), req.body);
     const child = await createChild(account, body.displayName);
+    // 小孩帳號建立時就算填完資料，註冊任務的點數發給小孩；推播會轉給家長
+    const notices = await db.transaction(async (tx) => {
+      const items = signupNotices(await grantSignupMissions(tx, child.id));
+      await createNotifications(tx, items);
+      return items;
+    });
+    await sendPush(notices);
     res.status(201).json({ childId: child.id, household: await household(account, requireMember(req)) });
   }),
 );

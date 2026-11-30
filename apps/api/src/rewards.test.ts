@@ -434,7 +434,21 @@ describe('註冊任務', () => {
     expect((await admin.get(`/api/staff/missions/${id}/qr`)).status).toBe(400);
   });
 
-  it('新增註冊任務時補發給已填完資料的會員，不發給小孩帳號；停用或還沒開始的任務不發', async () => {
+  it('建立小孩帳號時發點給小孩，家長自己的點數不變', async () => {
+    const admin = await staff('admin');
+    const { id } = await signupMission(admin);
+    const p = await member('阿光');
+    const created = await p.post('/api/members/me/children').send({ displayName: '小光' }).expect(201);
+    const childId = created.body.childId as number;
+    expect(await balance(p)).toBe(30);
+    const [child] = await db.select({ pointBalance: users.pointBalance }).from(users).where(eq(users.id, childId));
+    expect(child!.pointBalance).toBe(30);
+    const rows = await db.select({ userId: pointLedger.userId }).from(pointLedger).where(eq(pointLedger.missionId, id));
+    expect(rows.map((r) => r.userId).sort()).toContain(childId);
+    expect(await db.select().from(notifications).where(eq(notifications.userId, childId))).toHaveLength(1);
+  });
+
+  it('新增註冊任務時補發給已填完資料的會員（含小孩帳號）；停用或還沒開始的任務不發', async () => {
     const admin = await staff('admin');
     const p = await member('阿光');
     await p.post('/api/members/me/children').send({ displayName: '小光' }).expect(201);
@@ -445,12 +459,12 @@ describe('註冊任務', () => {
 
     await admin.patch(`/api/staff/missions/${off.id}`).send({ active: true }).expect(200);
     const rows = await db.select({ userId: pointLedger.userId }).from(pointLedger).where(eq(pointLedger.missionId, off.id));
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(await balance(p)).toBe(30);
     expect(await notices(p)).toHaveLength(1);
     // 再存一次不會重複補發
     await admin.patch(`/api/staff/missions/${off.id}`).send({ title: '註冊會員送點' }).expect(200);
-    expect(await db.select().from(pointLedger).where(eq(pointLedger.missionId, off.id))).toHaveLength(2);
+    expect(await db.select().from(pointLedger).where(eq(pointLedger.missionId, off.id))).toHaveLength(3);
   });
 
   it('掃碼任務可以改成註冊任務：掃過的人不重複拿、其他填完資料的人補發、舊 QR 失效、寫入稽核', async () => {

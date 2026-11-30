@@ -99,8 +99,8 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
   const converting = editing !== null && editing.kind !== draft.kind;
   const kindHint = isSignup
     ? converting
-      ? '儲存後原本的 QR code 會失效；掃碼領過的人不會重複拿，其他已填完選手資料的會員會立刻補發並收到推播通知。'
-      : '選手第一次填完選手資料時自動發點並推播通知，每人一次；儲存後也會補發給已填完資料、還沒拿過的會員。'
+      ? '儲存後原本的 QR code 會失效；掃碼領過的人不會重複拿，其他已填完選手資料的會員（含小孩帳號）會立刻補發並收到推播通知。'
+      : '選手第一次填完選手資料時自動發點並推播通知（小孩帳號在家長建立時就發，推播給家長），每人一次；儲存後也會補發給已填完資料、還沒拿過的會員。'
     : isEvent
     ? '賽事完賽結算時，自動發給有上場的選手。'
     : isSingleUse

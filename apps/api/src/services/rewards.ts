@@ -27,7 +27,7 @@ import { and, asc, count, desc, eq, gte, getTableColumns, ilike, inArray, isNull
 import { alias } from 'drizzle-orm/pg-core';
 import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, oauthAccounts, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
+import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { logoUrl } from './config.js';
@@ -519,17 +519,14 @@ async function grantSignup(tx: Tx, m: MissionRow, userIds: number[], at: Date): 
   return grants;
 }
 
-/** 選手第一次填完選手資料時呼叫：發所有進行中的註冊任務 */
+/** 選手第一次填完選手資料、或家長建立小孩帳號時呼叫：發所有進行中的註冊任務 */
 export async function grantSignupMissions(tx: Tx, userId: number, at = new Date()): Promise<EventGrant[]> {
   const grants: EventGrant[] = [];
   for (const m of await openMissions(tx, 'signup', at)) grants.push(...(await grantSignup(tx, m, [userId], at)));
   return grants;
 }
 
-/**
- * 新增、修改註冊任務後呼叫：補發給已經填完資料、還沒拿過的會員。
- * 只算自己能登入的會員；家長建立的小孩帳號建立時就算填完資料，不補發，避免多開小孩帳號換點數。
- */
+/** 新增、修改註冊任務後呼叫：補發給已經填完資料、還沒拿過的會員（小孩帳號建立時就算填完資料，也會補發） */
 async function backfillSignupMission(tx: Tx, m: MissionRow, at = new Date()): Promise<EventGrant[]> {
   if (m.kind !== 'signup' || !missionOpen(m, at)) return [];
   const rows = await tx
@@ -538,7 +535,6 @@ async function backfillSignupMission(tx: Tx, m: MissionRow, at = new Date()): Pr
     .where(
       and(
         sql`${users.profileCompletedAt} is not null`,
-        sql`exists (select 1 from ${oauthAccounts} where ${oauthAccounts.userId} = ${users.id})`,
         sql`not exists (select 1 from ${pointLedger} where ${pointLedger.userId} = ${users.id} and ${pointLedger.missionId} = ${m.id})`,
       ),
     );
