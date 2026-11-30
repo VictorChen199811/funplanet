@@ -26,7 +26,8 @@ beforeEach(async () => {
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
     { username: 'admin', displayName: '站長', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
-    { username: 'ref1', displayName: '裁判一', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
+    // ref1 已被開放幫選手報到；ref2 維持預設（不能報到）
+    { username: 'ref1', displayName: '裁判一', role: 'referee', canCheckIn: true, passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
     { username: 'ref2', displayName: '裁判二', role: 'referee', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
   ]);
 });
@@ -189,6 +190,44 @@ describe('工作人員權限', () => {
     await ref.post(`/api/staff/entries/${entryId}/undo-check-in`).expect(400);
     await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(400);
     await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(400);
+  });
+
+  it('裁判預設不能幫選手報到，管理員開放後才可以', async () => {
+    const eventId = await openEvent(2);
+    const admin = await staff('admin');
+    const ref = await staff('ref2');
+    const player = await member('選手');
+    const entryId = (await player.post(`/api/members/events/${eventId}/entries`).expect(201)).body.myEntries[0].id;
+    const playerId = (await player.get('/api/members/me').expect(200)).body.id;
+    const code = checkInCode(playerId);
+
+    expect((await ref.get('/api/staff/me').expect(200)).body.canCheckIn).toBe(false);
+    await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(403);
+    await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(403);
+    // 其他裁判權限不受影響
+    await ref.post(`/api/staff/entries/${entryId}/reserve`).send({ reserved: true }).expect(200);
+
+    // 只有管理員能開放
+    const list = (await admin.get('/api/staff/accounts').expect(200)).body as { id: number; username: string; canCheckIn: boolean }[];
+    const ref2 = list.find((a) => a.username === 'ref2')!;
+    expect(ref2.canCheckIn).toBe(false);
+    await ref.patch(`/api/staff/accounts/${ref2.id}`).send({ canCheckIn: true }).expect(403);
+    const opened = await admin.patch(`/api/staff/accounts/${ref2.id}`).send({ canCheckIn: true }).expect(200);
+    expect(opened.body.canCheckIn).toBe(true);
+
+    expect((await ref.get('/api/staff/me').expect(200)).body.canCheckIn).toBe(true);
+    await ref.post(`/api/staff/entries/${entryId}/check-in`).expect(200);
+    await ref.post(`/api/staff/entries/${entryId}/undo-check-in`).expect(200);
+    await ref.post(`/api/staff/events/${eventId}/check-in`).send({ code }).expect(200);
+
+    // 關閉後立即生效，取消報到也一起擋下
+    await admin.patch(`/api/staff/accounts/${ref2.id}`).send({ canCheckIn: false }).expect(200);
+    await ref.post(`/api/staff/entries/${entryId}/undo-check-in`).expect(403);
+
+    // 新建的裁判預設關閉；工作人員不需要開放就能報到
+    const created = await admin.post('/api/staff/accounts').send({ username: 'ref3', displayName: '裁判三', role: 'referee' }).expect(201);
+    expect(created.body.account.canCheckIn).toBe(false);
+    await admin.post(`/api/staff/entries/${entryId}/undo-check-in`).expect(200);
   });
 
   it('新密碼至少 8 碼，7 碼拒絕且 8 碼可以登入', async () => {

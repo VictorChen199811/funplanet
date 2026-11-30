@@ -280,6 +280,19 @@ function Guard({ role, children }: { role: StaffRole; children: ReactNode }) {
   return children;
 }
 
+function CheckInGuard({ children }: { children: ReactNode }) {
+  const { canCheckIn } = useStaff();
+  if (!canCheckIn) {
+    return (
+      <div className="page">
+        <h1 className="page-title">沒有權限</h1>
+        <p>這個裁判帳號沒有幫選手報到的權限，請洽管理員開放。</p>
+      </div>
+    );
+  }
+  return children;
+}
+
 function OwnerGuard({ children }: { children: ReactNode }) {
   const { me } = useStaff();
   if (!canViewDashboard(me)) {
@@ -320,7 +333,7 @@ export default function AdminApp() {
           <Route path="events/new" element={<Guard role="staff"><EventForm /></Guard>} />
           <Route path="events/:id" element={<ManageEvent />} />
           <Route path="events/:id/edit" element={<Guard role="staff"><EventForm /></Guard>} />
-          <Route path="events/:id/scan" element={<Guard role="referee"><Scan /></Guard>} />
+          <Route path="events/:id/scan" element={<CheckInGuard><Scan /></CheckInGuard>} />
           <Route path="members" element={<Guard role="staff"><Members /></Guard>} />
           <Route path="players" element={<Navigate to="/admin/members" replace />} />
           <Route path="teams" element={<Guard role="staff"><Teams /></Guard>} />

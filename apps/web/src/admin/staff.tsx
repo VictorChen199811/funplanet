@@ -1,4 +1,4 @@
-import type { StaffMe, StaffRole } from '@funplanet/shared';
+import { canCheckInPlayers, type StaffMe, type StaffRole } from '@funplanet/shared';
 import { createContext, useContext } from 'react';
 
 const RANK: Record<StaffRole, number> = { referee: 0, staff: 1, admin: 2 };
@@ -12,8 +12,9 @@ interface StaffState {
 
 export const StaffContext = createContext<StaffState | null>(null);
 
-export function useStaff(): StaffState & { can: (role: StaffRole) => boolean } {
+export function useStaff(): StaffState & { can: (role: StaffRole) => boolean; canCheckIn: boolean } {
   const value = useContext(StaffContext);
   if (!value) throw new Error('useStaff 必須在工作人員頁面內使用');
-  return { ...value, can: (role) => atLeast(value.me, role) };
+  // 裁判要管理員開放才能幫選手報到
+  return { ...value, can: (role) => atLeast(value.me, role), canCheckIn: canCheckInPlayers(value.me) };
 }

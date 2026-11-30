@@ -110,7 +110,7 @@ function StateActions({ e, onChange }: { e: StaffEventDetail; onChange: (d: Staf
 }
 
 function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEventDetail; onChange: (d: StaffEventDetail) => void }) {
-  const { can } = useStaff();
+  const { can, canCheckIn } = useStaff();
   const [confirm, setConfirm] = useState(false);
   const act = useAction((path: string, body?: unknown) => post<StaffEventDetail>(`/staff/entries/${entry.id}/${path}`, body));
   const run = async (path: string, body?: unknown) => {
@@ -151,17 +151,16 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
       <td>
         {can('referee') && active && beforeStart && (
           <div className={styles.rowActions}>
-            {entry.checkedInAt ? (
-              can('referee') && beforeStart && (
+            {canCheckIn &&
+              (entry.checkedInAt ? (
                 <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('undo-check-in')}>
                   取消報到
                 </button>
-              )
-            ) : (
-              <button type="button" className="btn btn-small" disabled={act.pending} onClick={() => run('check-in')}>
-                報到
-              </button>
-            )}
+              ) : (
+                <button type="button" className="btn btn-small" disabled={act.pending} onClick={() => run('check-in')}>
+                  報到
+                </button>
+              ))}
             {can('referee') && beforeStart && entry.status === 'confirmed' && (
               <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('reserve', { reserved: !entry.reserved })}>
                 {entry.reserved ? '取消保留' : '保留席位'}
@@ -683,7 +682,7 @@ function EventPhotos({ e, canEdit, onChange }: { e: StaffEventDetail; canEdit: b
 
 export function ManageEvent() {
   const { id } = useParams();
-  const { can } = useStaff();
+  const { can, canCheckIn } = useStaff();
   const [showCancelled, setShowCancelled] = useState(false);
   const res = useResource<StaffEventDetail>(`/staff/events/${id}`, { pollMs: 10000 });
   const exportRoster = useAction(async () => {
@@ -758,7 +757,7 @@ export function ManageEvent() {
       <div className="cluster" style={{ marginTop: 'var(--space-3)' }}>
         {staff && <Link to={`/admin/events/${e.id}/edit`}>{e.state === 'finished' || e.state === 'cancelled' ? '查看設定' : '編輯賽事'}</Link>}
         {e.state !== 'draft' && <Link to={`/events/${e.id}`}>選手看到的頁面</Link>}
-        {can('referee') && (e.state === 'registration' || e.state === 'check_in') && (
+        {canCheckIn && (e.state === 'registration' || e.state === 'check_in') && (
           <Link className="btn" to={`/admin/events/${e.id}/scan`}>
             掃碼報到
           </Link>

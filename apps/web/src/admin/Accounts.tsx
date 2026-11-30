@@ -12,6 +12,8 @@ interface Account {
   username: string;
   displayName: string;
   role: StaffRole;
+  /** 裁判是否可以幫選手報到；工作人員以上不看這個欄位 */
+  canCheckIn: boolean;
   active: boolean;
   mustChangePassword: boolean;
 }
@@ -66,7 +68,7 @@ export function Accounts() {
   return (
     <div className="page-wide">
       <h1 className="page-title">工作人員帳號</h1>
-      <p className="page-lede">裁判可以判分、代報名、取消報名、報到、取消報到、保留席位、開始比賽與結算比賽；工作人員可以管理賽事、報到與選手；管理員另外可以管理帳號與賽季設定。</p>
+      <p className="page-lede">裁判可以判分、代報名、取消報名、保留席位、開始比賽與結算比賽，報到與取消報到要另外開放「可幫選手報到」；工作人員可以管理賽事、報到與選手；管理員另外可以管理帳號與賽季設定。</p>
 
       {issued && (
         <div className="notice" role="status">
@@ -258,6 +260,17 @@ export function Accounts() {
                         disabled={self || isOwnerAccount(a) || update.pending || (roleDraft !== null && roleDraft.id !== a.id)}
                         onChange={(role) => setRoleDraft(role === a.role ? null : { id: a.id, role })}
                       />
+                      {a.role === 'referee' && roleDraft?.id !== a.id && (
+                        <label className={accountStyles.checkInToggle}>
+                          <input
+                            type="checkbox"
+                            checked={a.canCheckIn}
+                            disabled={update.pending}
+                            onChange={(event) => apply(a.id, { canCheckIn: event.target.checked })}
+                          />
+                          可幫選手報到
+                        </label>
+                      )}
                       {roleDraft?.id === a.id && (
                         <div className={accountStyles.roleConfirm}>
                           <span>
