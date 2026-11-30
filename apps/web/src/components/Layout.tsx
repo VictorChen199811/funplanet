@@ -1,6 +1,6 @@
-import { useLayoutEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApp } from '../lib/app';
+import { useScrollMemory } from '../lib/scrollMemory';
 import { EntranceNotice } from './EntranceNotice';
 import { ActingBanner } from './Household';
 import { NotificationBell } from './NotificationBell';
@@ -63,9 +63,7 @@ export function Layout() {
   const accountName = household && household.actingUserId !== household.accountId ? household.profiles[0]?.displayName : null;
   const { pathname } = useLocation();
 
-  useLayoutEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
+  useScrollMemory();
 
   const items = NAV.map((item) => (
     <NavLink

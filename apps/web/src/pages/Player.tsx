@@ -1,6 +1,6 @@
 import { decorationKey, resolveAvatarFrame, type PlayerProfile, type PlayerSeasonRecord } from '@funplanet/shared';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { useAvatarFrames } from '../components/avatarFrameConfig';
 import { DecorationDetail, DetailChevron, useDecorationOrigins, type DecorationDetailTarget } from '../components/DecorationOrigin';
@@ -12,6 +12,7 @@ import { RankingBarEffect } from '../components/RankingBarEffect';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
 import { useResource } from '../lib/hooks';
+import { previousPathname } from '../lib/scrollMemory';
 import { NotFoundPage } from './NotFound';
 import { PlayerRecordTabs } from './PlayerRecords';
 import styles from './Player.module.css';
@@ -60,6 +61,7 @@ function useWornFrame(p: PlayerProfile | undefined) {
 }
 
 export function PlayerPage() {
+  const navigate = useNavigate();
   const { id } = useParams();
   const player = useResource<PlayerProfile>(id ? `/dojo/players/${id}` : null);
   const worn = useWornFrame(player.data);
@@ -86,7 +88,16 @@ export function PlayerPage() {
         punch="Card."
         title={p.name}
         aside={
-          <Link to="/rankings" className={styles.back}>
+          <Link
+            to="/rankings"
+            className={styles.back}
+            onClick={(e) => {
+              // 從排名點進來的就直接回上一頁，排名的分頁、賽季與捲動位置都會留著
+              if (previousPathname() !== '/rankings') return;
+              e.preventDefault();
+              navigate(-1);
+            }}
+          >
             回到排名
           </Link>
         }

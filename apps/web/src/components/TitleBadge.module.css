@@ -55,6 +55,8 @@
   position: relative;
   isolation: isolate;
   color: var(--title-on-solid, var(--white));
+  /* 實心牌自己有底色撐對比；不吃外層（例如排名條）傳下來的文字陰影，否則深字會糊 */
+  text-shadow: none;
   background: linear-gradient(
     168deg,
     color-mix(in srgb, var(--title-solid, var(--ink)) 84%, #fff) 0%,

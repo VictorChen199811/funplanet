@@ -312,9 +312,21 @@ const CLAW_NOTE = '夾娃娃高手的積分由店內工作人員登記，每個�
 
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const { config, member, memberLoading } = useApp();
-  const [seasonId, setSeasonId] = useState(config.currentSeasonId);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useSearchParams();
+  // 賽季放在網址上：從選手頁按上一頁回來，還是同一個賽季
+  const askedSeason = Number(search.get('season'));
+  const seasonId = config.seasons.some((s) => s.id === askedSeason) ? askedSeason : config.currentSeasonId;
+  const setSeasonId = (next: number) =>
+    setSearch(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === config.currentSeasonId) params.delete('season');
+        else params.set('season', String(next));
+        return params;
+      },
+      { replace: true },
+    );
   // 夾娃娃高手、一番賞達人和個人、戰隊並列，網址仍掛在 /rankings?board=
   const board = kind === 'players' ? parseStaffBoard(search.get('board')) : null;
   const game = board ? 'beyblade' : parseGame(search.get('game'));
