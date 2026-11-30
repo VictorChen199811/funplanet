@@ -977,6 +977,8 @@ export interface Member {
   titleFrameId: string | null;
   /** 點數商城可用點數 */
   pointBalance: number;
+  /** 還沒填完選手資料時，填完可以拿到的註冊任務點數；已填完或沒有進行中的註冊任務時是 0 */
+  signupReward: number;
 }
 
 /** 家長帳號底下可以切換的一個身分 */

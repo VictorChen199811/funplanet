@@ -7,6 +7,7 @@ import { NotificationBell } from './NotificationBell';
 import { ViewAsBanner } from './ViewAsBanner';
 import { Mark } from './Logo';
 import styles from './Layout.module.css';
+import { SignupPrompt } from './SignupPrompt';
 
 const NAV = [
   { to: '/', label: '賽事', end: true, also: ['/events'] },
@@ -101,6 +102,7 @@ export function Layout() {
         <main id="main" className={styles.main}>
           <div key={pathname} className={styles.enter}>
             <ActingBanner />
+            <SignupPrompt />
             <Outlet />
           </div>
         </main>

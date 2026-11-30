@@ -426,6 +426,11 @@ describe('註冊任務', () => {
     const fresh = request.agent(app);
     await fresh.post('/api/members/dev-login').send({ name: '路人' }).expect(200);
     expect(await balance(fresh)).toBe(0);
+    // 前台用 signupReward 提醒填完資料可以拿幾點，填完就歸零
+    expect((await fresh.get('/api/members/me').expect(200)).body.signupReward).toBe(30);
+    expect((await p.get('/api/members/me').expect(200)).body.signupReward).toBe(0);
+    await signupMission(admin, { title: '停用的', active: false });
+    expect((await fresh.get('/api/members/me').expect(200)).body.signupReward).toBe(30);
     expect((await admin.get(`/api/staff/missions/${id}/qr`)).status).toBe(400);
   });
 
@@ -464,6 +469,7 @@ describe('註冊任務', () => {
     expect(await notices(missed)).toHaveLength(1);
     expect(await notices(scanned)).toHaveLength(0);
     expect(await balance(later)).toBe(0);
+    expect((await later.get('/api/members/me').expect(200)).body.signupReward).toBe(30);
     await later.patch('/api/members/me').send({ displayName: '晚到' }).expect(200);
     expect(await balance(later)).toBe(30);
 
