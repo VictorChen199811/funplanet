@@ -45,10 +45,26 @@
 }
 
 /* 頭像框往外長約 1/3，卡片照片區留出空間 */
-.passAvatar {
+.passPhoto {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.passPhotoInitial {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  padding: 36px 0 28px;
+  padding-top: 26px;
+}
+
+/* 照片是絕對定位，用這塊撐出照片區原本的高度 */
+.passPhotoSpace {
+  display: block;
+  height: 184px;
 }
 
 /* 配戴中的排名條放在頭像上方當一條橫幅，不疊文字，不必加暗幕 */

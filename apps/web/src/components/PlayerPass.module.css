@@ -296,6 +296,7 @@
 /* 左上角的編號與特別展示標記，直向堆疊 */
 .tags {
   position: absolute;
+  z-index: 1;
   left: 10px;
   top: 10px;
   display: grid;
@@ -312,6 +313,7 @@
 
 .badge {
   position: absolute;
+  z-index: 1;
   right: 10px;
   top: 10px;
   padding: 4px 9px;
