@@ -8,7 +8,7 @@ const TABS: { to: string; label: string; role: StaffRole }[] = [
   { to: 'redemptions', label: '兌換', role: 'staff' },
   { to: 'vouchers', label: '兌換券', role: 'staff' },
   { to: 'ledger', label: '點數', role: 'staff' },
-  { to: 'grants', label: '普發點數', role: 'admin' },
+  { to: 'benefits', label: '福利', role: 'admin' },
 ];
 
 export function ShopIndex() {

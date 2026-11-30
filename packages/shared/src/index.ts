@@ -1444,7 +1444,7 @@ export interface IssueVoucherInput {
   note: string;
 }
 
-export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'grant'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
@@ -1453,16 +1453,16 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   redemption: '兌換',
   refund: '退點',
   adjust: '手動調整',
-  grant: '普發',
+  benefit: '福利',
 };
 
-/* ---------- 普發點數 ---------- */
+/* ---------- 福利：一次發點數或裝飾給一群會員 ---------- */
 
-/** 普發對象：全部會員，或某段期間內有參與紀錄的人；期間都以台北時間計 */
-export const POINT_GRANT_RANGES = ['all', 'last_month', 'last_7_days', 'this_week', 'day'] as const;
-export type PointGrantRange = (typeof POINT_GRANT_RANGES)[number];
+/** 發給誰：全部會員，或某段期間內有參與紀錄的人；期間都以台北時間計 */
+export const BENEFIT_RANGES = ['all', 'last_month', 'last_7_days', 'this_week', 'day'] as const;
+export type BenefitRange = (typeof BENEFIT_RANGES)[number];
 
-export const POINT_GRANT_RANGE_LABELS: Record<PointGrantRange, string> = {
+export const BENEFIT_RANGE_LABELS: Record<BenefitRange, string> = {
   all: '全部會員',
   last_month: '過去一個月',
   last_7_days: '過去七天',
@@ -1471,44 +1471,58 @@ export const POINT_GRANT_RANGE_LABELS: Record<PointGrantRange, string> = {
 };
 
 /** 算「有參與」的活動：比賽要有報到，依賽事日期；一番賞、夾娃娃依登記時間 */
-export const POINT_GRANT_ACTIVITIES = ['event', 'ichiban', 'claw'] as const;
-export type PointGrantActivity = (typeof POINT_GRANT_ACTIVITIES)[number];
+export const BENEFIT_ACTIVITIES = ['event', 'ichiban', 'claw'] as const;
+export type BenefitActivity = (typeof BENEFIT_ACTIVITIES)[number];
 
-export const POINT_GRANT_ACTIVITY_LABELS: Record<PointGrantActivity, string> = {
+export const BENEFIT_ACTIVITY_LABELS: Record<BenefitActivity, string> = {
   event: '比賽',
   ichiban: '一番賞',
   claw: '夾娃娃機',
 };
 
-export interface PointGrantFilter {
-  range: PointGrantRange;
+export interface BenefitFilter {
+  range: BenefitRange;
   /** range 是 day 時的台北日期 YYYY-MM-DD */
   date: string | null;
   /** range 是 all 時不看活動 */
-  activities: PointGrantActivity[];
+  activities: BenefitActivity[];
 }
 
-export interface PointGrantRecipient {
+export interface BenefitDecorationRef {
+  kind: DecorationKind;
+  id: string;
+}
+
+export interface BenefitRecipient {
   userId: number;
   memberNo: string;
   displayName: string;
+  /** 已經有這次要發的裝飾，不會重複發 */
+  ownsDecoration: boolean;
 }
 
-export interface PointGrantPreview {
+export interface BenefitPreview {
   /** 實際查詢的期間；全部會員時都是 null */
   from: string | null;
   to: string | null;
-  recipients: PointGrantRecipient[];
+  recipients: BenefitRecipient[];
 }
 
-export interface PointGrantBatch {
+/** 後台的福利發放紀錄 */
+export interface BenefitGrant {
   id: number;
+  /** 每人發幾點，0 表示只發裝飾 */
   points: number;
+  /** 發放當下的裝飾名稱；沒發裝飾時是 null */
+  decoration: { kind: DecorationKind; id: string; name: string } | null;
   reason: string;
-  filter: PointGrantFilter;
+  filter: BenefitFilter;
   from: string | null;
   to: string | null;
+  /** 實際有拿到東西的人數 */
   recipients: number;
+  /** 拿到裝飾的人數（已經有的不算） */
+  decorationRecipients: number;
   staffName: string;
   createdAt: string;
 }
@@ -1610,7 +1624,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'season.ichiban.delete': '刪除一番賞登記',
   'season.ichiban.settings': '修改一番賞榜單設定',
   'points.adjust': '調整商城點數',
-  'points.grant': '普發商城點數',
+  'benefit.grant': '發放福利',
   'mission.create': '新增任務',
   'mission.update': '修改任務',
   'mission.delete': '刪除任務',
@@ -1656,7 +1670,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('staff.')) return 'account';
   if (action === 'season.points.adjust' || action === 'season.team-points.adjust') return 'season-points';
   if (action.startsWith('season.board-points.') || action.startsWith('season.ichiban.')) return 'board-points';
-  if (action === 'points.adjust' || action === 'points.grant') return 'shop-points';
+  if (action === 'points.adjust' || action === 'benefit.grant') return 'shop-points';
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';

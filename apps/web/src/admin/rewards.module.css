@@ -233,7 +233,7 @@
   }
 }
 
-/* 普發點數：一組單選或複選，選項靠左排在一起 */
+/* 福利：一組單選或複選，選項靠左排在一起 */
 .choiceGroup {
   display: grid;
   gap: var(--space-2);
@@ -252,4 +252,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-5);
+}
+
+.decorationPreview {
+  display: block;
+  max-width: 240px;
+  max-height: 100px;
+  margin-top: var(--space-2);
+  object-fit: contain;
 }
