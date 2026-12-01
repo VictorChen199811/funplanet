@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, isOwnerAccount, OWNER_USERNAME, type StaffMe, DASHBOARD_PERIODS, canViewDashboard } from '@funplanet/shared';
+import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, TEAM_NAME_MAX, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, isOwnerAccount, OWNER_USERNAME, type StaffMe, DASHBOARD_PERIODS, canViewDashboard } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -1162,7 +1162,7 @@ staffRouter.get(
 );
 
 const teamSchema = z.object({
-  name: z.string().trim().min(1, '請填寫戰隊名稱').max(24),
+  name: z.string().trim().min(1, '請填寫戰隊名稱').max(TEAM_NAME_MAX),
   venueId: z.string().nullable(),
   active: z.boolean().default(true),
   captainUserId: z.number().int().positive().nullable().default(null),

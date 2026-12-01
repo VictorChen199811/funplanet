@@ -1,8 +1,9 @@
-import { RECRUIT_MESSAGE_MAX, TEAM_ANNOUNCEMENT_MAX, type Member, type MyTeam, type TeamMate } from '@funplanet/shared';
+import { RECRUIT_MESSAGE_MAX, TEAM_ANNOUNCEMENT_MAX, TEAM_NAME_MAX, type Member, type MyTeam, type TeamMate } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, del, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -86,6 +87,72 @@ export function TeamField({ member, onSaved }: { member: Member; onSaved: (m: Me
         </form>
       )}
       {apply.error && <ErrorNote message={apply.error} />}
+      <CreateTeam member={member} onSaved={onSaved} />
+    </div>
+  );
+}
+
+/* ---------- 還沒有戰隊：自己建立 ---------- */
+
+function CreateTeam({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const create = useAction(() => post<Member>('/members/me/team', { name: name.trim() }));
+  const request = member.teamRequest;
+  const close = () => {
+    if (create.pending) return;
+    setOpen(false);
+    setName('');
+  };
+
+  return (
+    <div className={`stack ${styles.createTeam}`}>
+      <p className="section-note">找不到想加入的戰隊？也可以自己建立一支，建立後你就是隊長，可以招募隊員、指定副隊長。</p>
+      <div>
+        <button type="button" className="btn btn-outline" onClick={() => setOpen(true)}>
+          建立新戰隊
+        </button>
+      </div>
+      <FormDialog open={open} title="建立新戰隊" onClose={close}>
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const m = await create.run();
+            if (m) {
+              setOpen(false);
+              setName('');
+              onSaved(m);
+            }
+          }}
+        >
+          <label className="field">
+            <span className="field-label">戰隊名稱</span>
+            <input
+              className="input"
+              value={name}
+              required
+              maxLength={TEAM_NAME_MAX}
+              disabled={create.pending}
+              data-autofocus=""
+              onChange={(e) => setName(e.target.value)}
+            />
+            <span className="field-hint">
+              最多 {TEAM_NAME_MAX} 個字，不能和現有戰隊同名；建立後要改名請洽管理員。
+              {request && `送出後會取消申請加入「${request.teamName}」。`}
+            </span>
+          </label>
+          {create.error && <ErrorNote message={create.error} />}
+          <div className="cluster">
+            <button type="submit" className="btn" disabled={!name.trim() || create.pending}>
+              {create.pending ? '建立中…' : '建立戰隊'}
+            </button>
+            <button type="button" className="btn btn-outline" disabled={create.pending} onClick={close}>
+              取消
+            </button>
+          </div>
+        </form>
+      </FormDialog>
     </div>
   );
 }
