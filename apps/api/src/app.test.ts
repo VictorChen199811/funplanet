@@ -5,9 +5,10 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { auditLogs, entries, events, notifications, seasons, staffAccounts, teams, users, userTitles, venues } from './db/schema.js';
+import { auditLogs, entries, events, matches, notifications, seasons, staffAccounts, teams, users, userTitles, venues } from './db/schema.js';
 import type { FormatOptions, MatchView } from '@funplanet/shared';
 import { moveToTeam } from './services/members.js';
+import { grantTitles } from './services/titles.js';
 /** 測試用：直接把選手放進戰隊（正式流程要隊長核准），回傳最新的 /me */
 async function joinTeam(agent: ReturnType<typeof request.agent>, teamId: number) {
   const me = await agent.get('/api/members/me').expect(200);
@@ -994,6 +995,15 @@ describe('名次與決賽圈', () => {
     await champion.agent.put('/api/members/me/title').send({ titleId: 'champion-1' }).expect(200);
     const bare = await champion.agent.put('/api/members/me/title-frame').send({ titleId: null }).expect(200);
     expect(bare.body).toMatchObject({ equippedTitleFrameId: null, titleFrameId: null, title: { id: 'champion-1' } });
+
+    // 夜貓子：最後一場對戰在台北時間 23:59 完成不算，隔天 0 點以後才算
+    const ids = players.map((p) => p.id);
+    await db.update(events).set({ startsAt: new Date('2026-03-10T11:00:00.000Z') }).where(eq(events.id, eventId));
+    await db.update(matches).set({ completedAt: new Date('2026-03-10T15:59:00.000Z') }).where(eq(matches.eventId, eventId));
+    expect((await grantTitles(db, ids)).filter((g) => g.titleId === 'night-1')).toHaveLength(0);
+    await db.update(matches).set({ completedAt: new Date('2026-03-10T16:20:00.000Z') }).where(eq(matches.eventId, eventId));
+    expect((await grantTitles(db, ids)).filter((g) => g.titleId === 'night-1').map((g) => g.userId).sort()).toEqual([...ids].sort());
+    expect((await unlocked(champion.agent)).find((t) => t.id === 'night-1')).toMatchObject({ unlocked: true, holders: 8 });
   });
 
   it('手動調整戰隊積分達標時取得稱號並收到通知', async () => {

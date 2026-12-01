@@ -15,6 +15,7 @@ const PLACING = { color: '#e4c56a', ink: '#806016' };
 const SILVER = { color: '#d5dee8', ink: '#536276' };
 const BRONZE = { color: '#e7b08a', ink: '#874b2b' };
 const BATTLE = { color: '#d2b8ff', ink: '#71419b' };
+const NIGHT = { color: '#f77ee8', ink: '#8e1a7e' };
 
 /** Each stable title ID has its own generated transparent animation assets. */
 export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
@@ -173,7 +174,12 @@ export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
   "runner-up-10": { ...SILVER, label: "雙月銀弧・並蒂星芒", assetBase: "/title-effects/runner-up-10" },
   "runner-up-25": { ...SILVER, label: "無冕銀翼・滿月星冠", assetBase: "/title-effects/runner-up-25" },
   "third-10": { ...BRONZE, label: "銅甲六角・雙翼銅葉", assetBase: "/title-effects/third-10" },
-  "third-25": { ...BRONZE, label: "傳說銅翼・三星銅冠", assetBase: "/title-effects/third-25" }
+  "third-25": { ...BRONZE, label: "傳說銅翼・三星銅冠", assetBase: "/title-effects/third-25" },
+  "night-1": { ...NIGHT, label: "新月單環・四角星芒", assetBase: "/title-effects/night-1" },
+  "night-10": { ...NIGHT, label: "雙月星核・夜翼環", assetBase: "/title-effects/night-10" },
+  "night-30": { ...NIGHT, label: "狂翼荊冠・紫晶星刺", assetBase: "/title-effects/night-30" },
+  "night-50": { ...NIGHT, label: "破曉日冕・晨光羽翼", assetBase: "/title-effects/night-50" },
+  "night-champion-5": { ...NIGHT, label: "金月王冠・永夜雙翼", assetBase: "/title-effects/night-champion-5" }
 };
 
 export function titleAppearance(title?: TitleRef | null) {

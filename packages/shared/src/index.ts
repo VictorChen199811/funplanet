@@ -890,7 +890,7 @@ export interface Activity {
   team: { slots: number; qualified: TeamRanking[] };
 }
 
-export const TITLE_CATEGORIES = ['team', 'attendance', 'placing', 'battle'] as const;
+export const TITLE_CATEGORIES = ['team', 'attendance', 'placing', 'battle', 'night'] as const;
 export type TitleCategory = (typeof TITLE_CATEGORIES)[number];
 
 export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
@@ -898,6 +898,7 @@ export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
   attendance: '參賽',
   placing: '名次',
   battle: '對戰',
+  night: '夜貓子',
 };
 
 /** 稀有度，1 最常見、5 最難取得；決定稱號在畫面上的份量。5 是各類別的頂點，只給極少數稱號 */

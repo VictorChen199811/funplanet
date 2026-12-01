@@ -16,7 +16,9 @@ export type TitleRule =
   /** 連續幾個月（台北時間）每月至少一場 */
   | { kind: 'monthStreak'; count: number }
   /** 連續幾場有效賽事都進前三名 */
-  | { kind: 'podiumStreak'; count: number };
+  | { kind: 'podiumStreak'; count: number }
+  /** 跨過台北時間午夜才結束的有效賽事；有 rank 時只算拿到該名次的場次 */
+  | { kind: 'lateNights'; count: number; rank?: 1 };
 
 export interface TitleDef {
   /** 配戴紀錄靠 id 對應，上線後不要改 */
@@ -73,6 +75,12 @@ export const TITLES: readonly TitleDef[] = [
   { id: 'over-50', name: '場外送客', category: 'battle', tier: 3, description: '在有效賽事累積 50 次擊飛得分。', rule: { kind: 'finishes', finish: 'over', count: 50 } },
   { id: 'spin-20', name: '轉到最後', category: 'battle', tier: 2, description: '在有效賽事累積 20 次旋轉得分。', rule: { kind: 'finishes', finish: 'spin', count: 20 } },
   { id: 'spin-50', name: '陀螺儀', category: 'battle', tier: 3, description: '在有效賽事累積 50 次旋轉得分。', rule: { kind: 'finishes', finish: 'spin', count: 50 } },
+
+  { id: 'night-1', name: '夜行者', category: 'night', tier: 1, description: '完成 1 場打到午夜 0 點以後才結束的有效賽事。', rule: { kind: 'lateNights', count: 1 } },
+  { id: 'night-10', name: '午夜獵手', category: 'night', tier: 2, description: '累積完成 10 場打到午夜 0 點以後才結束的有效賽事。', rule: { kind: 'lateNights', count: 10 } },
+  { id: 'night-30', name: '深夜瘋狗', category: 'night', tier: 3, description: '累積完成 30 場打到午夜 0 點以後才結束的有效賽事。', rule: { kind: 'lateNights', count: 30 } },
+  { id: 'night-50', name: '破曉見證者', category: 'night', tier: 4, description: '累積完成 50 場打到午夜 0 點以後才結束的有效賽事。', rule: { kind: 'lateNights', count: 50 } },
+  { id: 'night-champion-5', name: '永夜帝王', category: 'night', tier: 5, description: '在打到午夜 0 點以後才結束的有效賽事拿下 5 次冠軍。', rule: { kind: 'lateNights', count: 5, rank: 1 } },
 ];
 
 export function findTitle(id: string): TitleDef | undefined {
@@ -89,6 +97,8 @@ export interface TitleEventRecord {
   date: string;
   /** 這場實際上場的不重複人數 */
   participants: number;
+  /** 最後一場對戰完成的時間；還沒有任何完成紀錄時為 null */
+  endedAt: string | null;
   rank: number | null;
   finishes: Partial<Record<FinishType, number>>;
 }
@@ -116,6 +126,18 @@ export interface TitleProgress {
 
 export function titleTarget(rule: TitleRule): number {
   return rule.kind === 'captain' ? 1 : rule.count;
+}
+
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** 台北時區的 YYYY-MM-DD */
+export function taipeiDay(iso: string): string {
+  return dayFmt.format(new Date(iso));
+}
+
+/** 結束時已經是開賽隔天（台北時間 0 點以後）才算打過午夜 */
+export function endedPastMidnight(e: Pick<TitleEventRecord, 'date' | 'endedAt'>): boolean {
+  return e.endedAt !== null && taipeiDay(e.endedAt) > taipeiDay(e.date);
 }
 
 const monthFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit' });
@@ -223,6 +245,9 @@ function evaluate(rule: TitleRule, stats: TitleStats, valid: TitleEventRecord[])
       break;
     case 'podiumStreak':
       result = streak(valid, target, (e) => e.rank !== null && e.rank <= 3);
+      break;
+    case 'lateNights':
+      result = counted((e) => (endedPastMidnight(e) && (rule.rank === undefined || e.rank === rule.rank) ? 1 : 0));
       break;
     case 'eventsInMonth':
       result = earliest(groupBy(valid, (e) => taipeiMonth(e.date)).map((month) => climb(month.map((e) => ({ date: e.date, amount: 1 })), target)));
