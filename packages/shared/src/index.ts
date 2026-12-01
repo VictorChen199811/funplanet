@@ -247,6 +247,8 @@ export interface Season {
   qualifiers: SeasonQualifiers;
   /** 賽季紀念稱號用的簡稱；沒填時為 null，稱號改用賽季名稱 */
   titleShortName: string | null;
+  /** 關閉後建立或修改賽事時不能再選這個賽季 */
+  openForEvents: boolean;
   /** 這個賽季前台有開放的一番賞子榜單 */
   ichibanLists: IchibanList[];
 }

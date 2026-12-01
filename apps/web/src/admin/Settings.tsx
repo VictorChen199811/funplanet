@@ -40,6 +40,7 @@ interface SeasonForm {
   endsOn: string;
   individual: number;
   team: number;
+  openForEvents: boolean;
 }
 
 const toForm = (s: StaffSeason): SeasonForm => ({
@@ -49,6 +50,7 @@ const toForm = (s: StaffSeason): SeasonForm => ({
   endsOn: dateKey(s.endsAt),
   individual: s.qualifiers.individual,
   team: s.qualifiers.team,
+  openForEvents: s.openForEvents,
 });
 
 function SeasonImage({
@@ -131,7 +133,7 @@ function SeasonEditor({
   onChanged?: (next: StaffSeason) => void;
 }) {
   const [form, setForm] = useState<SeasonForm>(() =>
-    season ? toForm(season) : { name: '', titleShortName: '', startsOn: '', endsOn: '', individual: 6, team: 4 },
+    season ? toForm(season) : { name: '', titleShortName: '', startsOn: '', endsOn: '', individual: 6, team: 4, openForEvents: true },
   );
   const save = useAction(() => {
     const body = {
@@ -140,6 +142,7 @@ function SeasonEditor({
       startsAt: new Date(`${form.startsOn}T00:00:00+08:00`).toISOString(),
       endsAt: new Date(`${form.endsOn}T23:59:59+08:00`).toISOString(),
       qualifiers: { individual: form.individual, team: form.team },
+      openForEvents: form.openForEvents,
     };
     return season ? patch(`/staff/seasons/${season.id}`, body) : post('/staff/seasons', body);
   });
@@ -178,6 +181,13 @@ function SeasonEditor({
           <span className="field-label">結束日期</span>
           <input className="input" type="date" value={form.endsOn} required onChange={(e) => setForm({ ...form, endsOn: e.target.value })} />
         </label>
+      </div>
+      <div className="field">
+        <label className="check">
+          <input type="checkbox" checked={form.openForEvents} onChange={(e) => setForm({ ...form, openForEvents: e.target.checked })} />
+          開放賽事選擇這個賽季
+        </label>
+        <span className="field-hint">賽季結束後取消勾選，建立或修改賽事時就選不到這個賽季；已經歸在這個賽季的賽事與積分不受影響。</span>
       </div>
       {season ? (
         <div className={styles.pair}>
@@ -230,7 +240,7 @@ function SeasonEditor({
           {season ? '儲存賽季' : '建立賽季'}
         </button>
         {onCancel && (
-          <button type="button" className="btn-link" onClick={onCancel}>
+          <button type="button" className="btn btn-outline" onClick={onCancel}>
             不儲存
           </button>
         )}
@@ -324,8 +334,9 @@ export function SeasonSettings() {
                     {dateKey(s.startsAt)} 至 {dateKey(s.endsAt)}
                   </span>
                   {s.id === config.currentSeasonId && <span>目前賽季</span>}
+                  {!s.openForEvents && <span className="muted">已關閉，賽事不能選</span>}
                   {editing === null && (
-                    <button type="button" className="btn-link" onClick={() => setEditing(s.id)}>
+                    <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(s.id)}>
                       編輯
                     </button>
                   )}

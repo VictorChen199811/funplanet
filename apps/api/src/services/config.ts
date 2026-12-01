@@ -29,6 +29,7 @@ export function toSeason(row: typeof seasons.$inferSelect): Season {
     ) as RankingBanners,
     qualifiers: { individual: asSlots(row.qualifiers.individual), team: asSlots(row.qualifiers.team) },
     titleShortName: row.titleShortName,
+    openForEvents: row.openForEvents,
     ichibanLists: enabledIchibanLists(normalizeIchibanSettings(row.ichibanSettings)),
   };
 }

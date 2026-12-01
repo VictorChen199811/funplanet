@@ -316,6 +316,14 @@ staffRouter.get(
   }),
 );
 
+/** 賽事只能歸到開放中的賽季 */
+async function assertSeasonOpen(seasonId: number | null): Promise<void> {
+  if (seasonId === null) return;
+  const [season] = await db.select({ openForEvents: seasons.openForEvents }).from(seasons).where(eq(seasons.id, seasonId));
+  if (!season) throw badRequest('找不到這個賽季');
+  if (!season.openForEvents) throw badRequest('這個賽季已關閉，不能再加入賽事');
+}
+
 staffRouter.post(
   '/events',
   handle(async (req, res) => {
@@ -326,6 +334,7 @@ staffRouter.post(
     assertTeamOptions(body.format, body.formatOptions);
     assertBuyBack(body.format, body.formatOptions);
     await assertEventDecoration(db, body);
+    await assertSeasonOpen(body.seasonId);
     const site = await siteVenue();
     if (!site) throw badRequest('尚未設定場地');
     const [created] = await db
@@ -376,6 +385,8 @@ staffRouter.patch(
     const decorationChanged =
       decoration.avatarFrameId !== event.avatarFrameId || decoration.customTitleId !== event.customTitleId || decoration.rankingBarId !== event.rankingBarId;
     if (decorationChanged) await assertEventDecoration(db, decoration);
+    // 沒換賽季就不檢查，賽季關閉後既有賽事仍可修改其他欄位
+    if (body.seasonId !== undefined && body.seasonId !== event.seasonId) await assertSeasonOpen(body.seasonId);
     const { capacity, venueId: _venueId, ...rest } = body;
     // 團體賽的名額是隊伍數，改賽制或每隊人數也會改變能收的人數，要先確認放得下目前的正取
     const next = { format: body.format ?? event.format, formatOptions: body.formatOptions ?? event.formatOptions, capacity: capacity ?? event.capacity };
@@ -1494,6 +1505,7 @@ const seasonSchema = z.object({
   }),
   /** 空字串視為沒填，稱號改用賽季名稱 */
   titleShortName: z.string().trim().max(12).nullish().transform((v) => v || null),
+  openForEvents: z.boolean().optional(),
 });
 
 const seasonView = (row: typeof seasons.$inferSelect) => ({

@@ -147,7 +147,10 @@ export function EventForm() {
     ...(decorations.data?.titles ?? []).map((f) => ({ value: `customTitleId:${f.id}`, label: `稱號：${f.name}`, enabled: f.enabled, staticUrl: f.staticUrl })),
     ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `姓名條：${f.name}`, enabled: f.enabled, staticUrl: f.staticUrl })),
   ];
-  const [form, setForm] = useState<FormState | null>(id ? null : blank(config.venues[0]?.id ?? '', config.currentSeasonId));
+  const [form, setForm] = useState<FormState | null>(id ? null : blank(
+      config.venues[0]?.id ?? '',
+      config.seasons.find((s) => s.id === config.currentSeasonId && s.openForEvents)?.id ?? null,
+    ));
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
@@ -261,11 +264,14 @@ export function EventForm() {
               <span className="field-label">賽季</span>
               <select className="select" value={form.seasonId ?? ''} onChange={(e) => set('seasonId', e.target.value ? Number(e.target.value) : null)}>
                 <option value="">不計入賽季</option>
-                {config.seasons.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                {/* 關閉的賽季不能再選；這場賽事原本就在關閉的賽季時仍顯示，避免存檔時被悄悄改掉 */}
+                {config.seasons
+                  .filter((s) => s.openForEvents || s.id === (existing.data?.seasonId ?? null))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.openForEvents ? s.name : `${s.name}（已關閉）`}
+                    </option>
+                  ))}
               </select>
             </label>
             <div className="field">
