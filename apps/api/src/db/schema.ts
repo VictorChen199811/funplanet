@@ -79,6 +79,10 @@ export const seasons = pgTable('seasons', {
   ichibanSettings: jsonb('ichiban_settings').$type<Partial<IchibanSettings>>().notNull().default({}),
   /** 賽季結束後已把戰隊前三名姓名條發給隊員的時間 */
   teamBarsAwardedAt: ts('team_bars_awarded_at'),
+  /** 賽季紀念稱號用的簡稱；沒填就用賽季名稱 */
+  titleShortName: text('title_short_name'),
+  /** 賽季結束後已發放個人與戰隊前三名稱號的時間 */
+  rankTitlesAwardedAt: ts('rank_titles_awarded_at'),
   createdAt: createdAt(),
 });
 

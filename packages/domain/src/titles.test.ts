@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endedPastMidnight, evaluateTitles, MIN_VALID_PARTICIPANTS, taipeiMonth, type TitleDef, type TitleEventRecord, type TitleStats } from './titles.js';
+import { endedPastMidnight, evaluateTitles, isSeasonTitleId, MIN_VALID_PARTICIPANTS, seasonTitles, taipeiMonth, type TitleDef, type TitleEventRecord, type TitleStats } from './titles.js';
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString();
 
@@ -164,6 +164,48 @@ describe('稱號', () => {
     });
     expect(only({ kind: 'lateNights', count: 3 }, s)).toMatchObject({ current: 3, unlocked: true, unlockedAt: '2026-01-15T12:00:00.000Z' });
     expect(only({ kind: 'lateNights', count: 3, rank: 1 }, s)).toMatchObject({ current: 2, unlocked: false });
+  });
+
+  it('賽季紀念稱號只算該賽季的有效賽事，名稱跟著賽季走', () => {
+    const all = seasonTitles({ id: 7, name: '第二屆積分榮譽戰' });
+    expect(all.slice(5).map((d) => [d.id, d.name, d.tier])).toEqual([
+      ['season-7-p1', '第二屆積分榮譽戰 冠軍', 5],
+      ['season-7-p2', '第二屆積分榮譽戰 亞軍', 4],
+      ['season-7-p3', '第二屆積分榮譽戰 季軍', 4],
+      ['season-7-t1', '第二屆積分榮譽戰 戰隊冠軍', 5],
+      ['season-7-t2', '第二屆積分榮譽戰 戰隊亞軍', 4],
+      ['season-7-t3', '第二屆積分榮譽戰 戰隊季軍', 4],
+    ]);
+    expect(seasonTitles({ id: 7, name: '第二屆積分榮譽戰', titleShortName: '榮譽戰Ⅱ' })[4]!.name).toBe('榮譽戰Ⅱ Lv.5');
+    expect(isSeasonTitleId('season-7-p3')).toBe(true);
+    expect(isSeasonTitleId('season-7-t4')).toBe(false);
+    // 名次稱號季末才發，不會從成績判定解鎖
+    expect(evaluateTitles(stats({ events: [played(1, { seasonId: 7, rank: 1 })] }), all.slice(5)).every((p) => !p.unlocked)).toBe(true);
+
+    const defs = all.slice(0, 5);
+    expect(defs.map((d) => [d.id, d.name, d.tier, d.category])).toEqual([
+      ['season-7-1', '第二屆積分榮譽戰 Lv.1', 1, 'season'],
+      ['season-7-2', '第二屆積分榮譽戰 Lv.2', 2, 'season'],
+      ['season-7-3', '第二屆積分榮譽戰 Lv.3', 3, 'season'],
+      ['season-7-4', '第二屆積分榮譽戰 Lv.4', 4, 'season'],
+      ['season-7-5', '第二屆積分榮譽戰 Lv.5', 5, 'season'],
+    ]);
+    expect(defs.every((d) => isSeasonTitleId(d.id))).toBe(true);
+    expect(isSeasonTitleId('season-7-6')).toBe(false);
+    expect(isSeasonTitleId('events-1')).toBe(false);
+
+    const s = stats({
+      events: [
+        ...Array.from({ length: 5 }, (_, i) => played(i + 1, { seasonId: 7 })),
+        played(10, { seasonId: 7, participants: MIN_VALID_PARTICIPANTS - 1 }),
+        played(11, { seasonId: 8 }),
+        played(12, { seasonId: null }),
+      ],
+    });
+    const progress = evaluateTitles(s, defs);
+    expect(progress[0]).toMatchObject({ unlocked: true, unlockedAt: day(1) });
+    expect(progress[1]).toMatchObject({ current: 5, unlocked: true, unlockedAt: day(5) });
+    expect(progress[2]).toMatchObject({ current: 5, unlocked: false });
   });
 
   it('預設清單的 id 不重複', () => {

@@ -1,21 +1,50 @@
 import {
   evaluateTitles,
   findTitle,
+  isSeasonTitleId,
   MIN_VALID_PARTICIPANTS,
+  seasonTitles,
   TITLES,
   titleRef,
   titleTarget,
+  type TitleDef,
   type TitleEventRecord,
   type TitleStats,
 } from '@funplanet/domain';
 import type { EarnedTitleRef, TitleBoard, UploadedTitleRef } from '@funplanet/shared';
-import { and, count, countDistinct, eq, inArray, isNotNull, max, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, inArray, isNotNull, lte, max, or, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { entries, events, heats, matches, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
+import { entries, events, heats, matches, scores, seasonPointAdjustments, seasons, teams, users, userTitles } from '../db/schema.js';
 import { badRequest } from '../http.js';
 import { getAvatarFrame } from './avatarFrames.js';
 import { equipGrantedTitle, wornCustomTitleRefs } from './customTitles.js';
 import type { NotificationInput } from './notify.js';
+
+/** 全部稱號：固定的成就稱號，加上已開始賽季的紀念稱號（新的賽季排前面） */
+export async function titleCatalog(ex: Executor = db): Promise<TitleDef[]> {
+  const rows = await ex
+    .select({ id: seasons.id, name: seasons.name, titleShortName: seasons.titleShortName })
+    .from(seasons)
+    .where(lte(seasons.startsAt, new Date()))
+    .orderBy(desc(seasons.startsAt), desc(seasons.id));
+  return [...TITLES, ...rows.flatMap(seasonTitles)];
+}
+
+/** 依 id 找稱號定義，包含賽季紀念稱號；找不到的不放進結果 */
+export async function resolveTitles(ids: Iterable<string>, ex: Executor = db): Promise<Map<string, TitleDef>> {
+  const found = new Map<string, TitleDef>();
+  const seasonIds = new Set<number>();
+  for (const id of ids) {
+    const def = findTitle(id);
+    if (def) found.set(id, def);
+    else if (isSeasonTitleId(id)) seasonIds.add(Number(id.split('-')[1]));
+  }
+  if (seasonIds.size > 0) {
+    const rows = await ex.select({ id: seasons.id, name: seasons.name, titleShortName: seasons.titleShortName }).from(seasons).where(inArray(seasons.id, [...seasonIds]));
+    for (const def of rows.flatMap(seasonTitles)) found.set(def.id, def);
+  }
+  return found;
+}
 
 /** 從已結算的賽事整理稱號判定需要的資料；跨賽季累計 */
 export async function titleStats(userIds: number[], ex: Executor = db): Promise<Map<number, TitleStats>> {
@@ -30,6 +59,7 @@ export async function titleStats(userIds: number[], ex: Executor = db): Promise<
       teamId: entries.teamId,
       rank: entries.finalRank,
       points: entries.points,
+      seasonId: events.seasonId,
       date: events.startsAt,
     })
     .from(entries)
@@ -81,6 +111,7 @@ export async function titleStats(userIds: number[], ex: Executor = db): Promise<
     const record = records.get(key) ?? {
       userId: r.userId,
       eventId: r.eventId,
+      seasonId: r.seasonId,
       date: r.date.toISOString(),
       participants: people.get(r.eventId) ?? 0,
       endedAt: endedAt.get(r.eventId)?.toISOString() ?? null,
@@ -113,33 +144,34 @@ async function captainIds(ex: Executor, userIds: number[]): Promise<Set<number>>
 export interface GrantedTitle {
   userId: number;
   titleId: string;
+  /** 取得當下的稱號名稱，給通知用 */
+  name: string;
   unlockedAt: Date;
 }
 
 /** 把已符合條件、還沒記錄的成就類稱號寫入解鎖紀錄，回傳這次新取得的 */
 export async function grantTitles(ex: Executor, userIds: number[]): Promise<GrantedTitle[]> {
-  const stats = await titleStats(userIds, ex);
-  const rows: GrantedTitle[] = [];
+  const [stats, catalog] = await Promise.all([titleStats(userIds, ex), titleCatalog(ex)]);
+  const names = new Map(catalog.map((def) => [def.id, def.name] as const));
+  const rows: Omit<GrantedTitle, 'name'>[] = [];
   for (const [userId, s] of stats) {
-    for (const p of evaluateTitles(s)) {
+    for (const p of evaluateTitles(s, catalog)) {
       if (p.unlocked && p.unlockedAt) rows.push({ userId, titleId: p.id, unlockedAt: new Date(p.unlockedAt) });
     }
   }
   if (rows.length === 0) return [];
-  return ex
+  const inserted = await ex
     .insert(userTitles)
     .values(rows)
     .onConflictDoNothing()
     .returning({ userId: userTitles.userId, titleId: userTitles.titleId, unlockedAt: userTitles.unlockedAt });
+  return inserted.map((row) => ({ ...row, name: names.get(row.titleId) ?? row.titleId }));
 }
 
 /** 每人一則通知，一次取得多個稱號時合在一起 */
 export function titleNotices(granted: GrantedTitle[]): NotificationInput[] {
   const byUser = new Map<number, string[]>();
-  for (const g of granted) {
-    const name = findTitle(g.titleId)?.name;
-    if (name) byUser.set(g.userId, [...(byUser.get(g.userId) ?? []), name]);
-  }
+  for (const g of granted) byUser.set(g.userId, [...(byUser.get(g.userId) ?? []), g.name]);
   return [...byUser].map(([userId, names]) => ({
     userId,
     title: '取得新稱號',
@@ -183,8 +215,9 @@ async function holderCounts(): Promise<Map<string, number>> {
 
 export async function titleBoard(userId: number | null): Promise<TitleBoard> {
   if (userId) await grantTitles(db, [userId]);
+  const catalog = await titleCatalog();
   const [progress, held, holders, equipped] = await Promise.all([
-    userId ? titleStats([userId]).then((s) => evaluateTitles(s.get(userId)!)) : null,
+    userId ? titleStats([userId]).then((s) => evaluateTitles(s.get(userId)!, catalog)) : null,
     userId ? heldTitles([userId]).then((h) => h.get(userId)!) : null,
     holderCounts(),
     userId ? equippedTitles([userId]).then((e) => e.get(userId)?.title) : undefined,
@@ -194,7 +227,7 @@ export async function titleBoard(userId: number | null): Promise<TitleBoard> {
     minParticipants: MIN_VALID_PARTICIPANTS,
     signedIn: userId !== null,
     equippedId: equipped?.id ?? null,
-    titles: TITLES.map((def) => {
+    titles: catalog.map((def) => {
       const target = titleTarget(def.rule);
       const unlocked = held?.has(def.id) ?? false;
       return {
@@ -230,7 +263,8 @@ export async function equippedTitles(userIds: number[]): Promise<Map<number, Wor
     .from(users)
     .where(and(inArray(users.id, userIds), or(isNotNull(users.equippedTitleId), isNotNull(users.equippedDecorationTitleId), isNotNull(users.equippedTitleFrameId))));
   if (wearing.length === 0) return shown;
-  const builtin = wearing.filter((row) => (row.titleId && findTitle(row.titleId)) || (row.frameId && findTitle(row.frameId)));
+  const defs = await resolveTitles(wearing.flatMap((row) => [row.titleId, row.frameId].filter((id): id is string => id !== null)));
+  const builtin = wearing.filter((row) => (row.titleId && defs.has(row.titleId)) || (row.frameId && findTitle(row.frameId)));
   const decorated = wearing.filter((row) => row.decorationId);
   const [held, granted] = await Promise.all([
     heldTitles(builtin.map((row) => row.id)),
@@ -243,7 +277,7 @@ export async function equippedTitles(userIds: number[]): Promise<Map<number, Wor
   };
   for (const row of builtin) {
     const owned = held.get(row.id)!;
-    const def = row.titleId ? findTitle(row.titleId) : undefined;
+    const def = row.titleId ? defs.get(row.titleId) : undefined;
     if (def && owned.has(def.id)) slot(row.id).title = titleRef(def);
     if (row.frameId && owned.has(row.frameId)) slot(row.id).titleFrameId = row.frameId;
   }
@@ -255,7 +289,7 @@ export type TitleSlot = 'achievement' | 'decoration';
 
 /** 配戴或取下一種稱號；另一種稱號與頭像框不受影響。取下時用 slot 指定哪一種。 */
 export async function equipTitle(userId: number, titleId: string | null, slot: TitleSlot = 'achievement') {
-  if (titleId !== null && !findTitle(titleId)) return equipGrantedTitle(userId, titleId);
+  if (titleId !== null && !(await resolveTitles([titleId])).has(titleId)) return equipGrantedTitle(userId, titleId);
   if (titleId === null && slot === 'decoration') {
     const [updated] = await db.update(users).set({ equippedDecorationTitleId: null }).where(eq(users.id, userId)).returning();
     return updated!;
@@ -268,7 +302,7 @@ export async function equipTitle(userId: number, titleId: string | null, slot: T
   return updated!;
 }
 
-/** 套用或取下成就頭像框；成就稱號不受影響。套用時改用這個框，所以一併卸下自訂框與戰隊框。 */
+/** 套用或取下成就頭像框；成就稱號不受影響。賽季紀念稱號沒有頭像框。套用時改用這個框，所以一併卸下自訂框與戰隊框。 */
 export async function equipTitleFrame(userId: number, titleId: string | null) {
   if (titleId !== null) {
     if (!findTitle(titleId)) throw badRequest('找不到這個成就頭像框');

@@ -28,6 +28,7 @@ export function toSeason(row: typeof seasons.$inferSelect): Season {
       Object.entries(row.rankingBanners ?? {}).flatMap(([slot, file]) => (file ? [[slot, logoUrl(file)!]] : [])),
     ) as RankingBanners,
     qualifiers: { individual: asSlots(row.qualifiers.individual), team: asSlots(row.qualifiers.team) },
+    titleShortName: row.titleShortName,
     ichibanLists: enabledIchibanLists(normalizeIchibanSettings(row.ichibanSettings)),
   };
 }

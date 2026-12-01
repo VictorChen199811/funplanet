@@ -18,7 +18,13 @@ export type TitleRule =
   /** 連續幾場有效賽事都進前三名 */
   | { kind: 'podiumStreak'; count: number }
   /** 跨過台北時間午夜才結束的有效賽事；有 rank 時只算拿到該名次的場次 */
-  | { kind: 'lateNights'; count: number; rank?: 1 };
+  | { kind: 'lateNights'; count: number; rank?: 1 }
+  /** 在指定賽季完成的有效賽事場數 */
+  | { kind: 'seasonEvents'; seasonId: number; count: number }
+  /** 賽季結束時的個人或戰隊名次；賽季結束後一次發放，不從成績判定 */
+  | { kind: 'seasonRank'; seasonId: number; scope: SeasonRankScope; rank: 1 | 2 | 3 };
+
+export type SeasonRankScope = 'player' | 'team';
 
 export interface TitleDef {
   /** 配戴紀錄靠 id 對應，上線後不要改 */
@@ -87,6 +93,56 @@ export function findTitle(id: string): TitleDef | undefined {
   return TITLES.find((t) => t.id === id);
 }
 
+/** 賽季紀念稱號：每個賽季五級加上個人、戰隊前三名，名稱跟著賽季簡稱走；只有稱號，沒有頭像框 */
+export const SEASON_TITLE_STEPS: readonly { tier: TitleTier; count: number }[] = [
+  { tier: 1, count: 1 },
+  { tier: 2, count: 5 },
+  { tier: 3, count: 10 },
+  { tier: 4, count: 20 },
+  { tier: 5, count: 30 },
+];
+
+export function seasonTitleId(seasonId: number, tier: TitleTier): string {
+  return `season-${seasonId}-${tier}`;
+}
+
+export function seasonRankTitleId(seasonId: number, scope: SeasonRankScope, rank: 1 | 2 | 3): string {
+  return `season-${seasonId}-${scope === 'player' ? 'p' : 't'}${rank}`;
+}
+
+const SEASON_TITLE_ID = /^season-(\d+)-([1-5]|[pt][1-3])$/;
+
+export function isSeasonTitleId(id: string): boolean {
+  return SEASON_TITLE_ID.test(id);
+}
+
+const PLACE_NAMES = { 1: '冠軍', 2: '亞軍', 3: '季軍' } as const;
+
+export function seasonTitles(season: { id: number; name: string; titleShortName?: string | null }): TitleDef[] {
+  const label = season.titleShortName?.trim() || season.name;
+  const levels = SEASON_TITLE_STEPS.map(({ tier, count }): TitleDef => ({
+    id: seasonTitleId(season.id, tier),
+    name: `${label} Lv.${tier}`,
+    category: 'season',
+    tier,
+    description: count === 1 ? `在${season.name}完成第 1 場有效賽事。` : `在${season.name}累積完成 ${count} 場有效賽事。`,
+    rule: { kind: 'seasonEvents', seasonId: season.id, count },
+  }));
+  const places = (scope: SeasonRankScope) =>
+    ([1, 2, 3] as const).map((rank): TitleDef => ({
+      id: seasonRankTitleId(season.id, scope, rank),
+      name: `${label} ${scope === 'team' ? '戰隊' : ''}${PLACE_NAMES[rank]}`,
+      category: 'season',
+      tier: rank === 1 ? 5 : 4,
+      description:
+        scope === 'player'
+          ? `${season.name}結束時，個人排名第 ${rank} 名。`
+          : `${season.name}結束時，戰隊排名第 ${rank} 名；這季有替戰隊拿到積分的隊員取得。`,
+      rule: { kind: 'seasonRank', seasonId: season.id, scope, rank },
+    }));
+  return [...levels, ...places('player'), ...places('team')];
+}
+
 export function titleRef(def: TitleDef): EarnedTitleRef {
   return { id: def.id, name: def.name, category: def.category, tier: def.tier };
 }
@@ -94,6 +150,8 @@ export function titleRef(def: TitleDef): EarnedTitleRef {
 /** 一位選手在一場已結算賽事的成績；買命時取最好的名次（積分另外每條命加總） */
 export interface TitleEventRecord {
   eventId: number;
+  /** 賽事所屬賽季；舊資料或不屬於任何賽季時為 null */
+  seasonId?: number | null;
   date: string;
   /** 這場實際上場的不重複人數 */
   participants: number;
@@ -125,7 +183,7 @@ export interface TitleProgress {
 }
 
 export function titleTarget(rule: TitleRule): number {
-  return rule.kind === 'captain' ? 1 : rule.count;
+  return rule.kind === 'captain' || rule.kind === 'seasonRank' ? 1 : rule.count;
 }
 
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -225,6 +283,8 @@ function evaluate(rule: TitleRule, stats: TitleStats, valid: TitleEventRecord[])
   switch (rule.kind) {
     case 'captain':
       return { peak: stats.captain ? 1 : 0, unlockedAt: null, unlocked: stats.captain };
+    case 'seasonRank':
+      return { peak: 0, unlockedAt: null, unlocked: false };
     case 'eventsPlayed':
       result = counted(() => 1);
       break;
@@ -248,6 +308,9 @@ function evaluate(rule: TitleRule, stats: TitleStats, valid: TitleEventRecord[])
       break;
     case 'lateNights':
       result = counted((e) => (endedPastMidnight(e) && (rule.rank === undefined || e.rank === rule.rank) ? 1 : 0));
+      break;
+    case 'seasonEvents':
+      result = counted((e) => (e.seasonId === rule.seasonId ? 1 : 0));
       break;
     case 'eventsInMonth':
       result = earliest(groupBy(valid, (e) => taipeiMonth(e.date)).map((month) => climb(month.map((e) => ({ date: e.date, amount: 1 })), target)));
