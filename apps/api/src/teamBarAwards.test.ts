@@ -11,6 +11,14 @@ import { runMigrations } from './db/migrations.js';
 import { rankingBars, seasons, staffAccounts, teams, userRankingBars, users } from './db/schema.js';
 import { env } from './env.js';
 import { awardEndedSeasonTeamBars } from './services/teamRankingBars.js';
+import { moveToTeam } from './services/members.js';
+/** 測試用：直接把選手放進戰隊（正式流程要隊長核准），回傳最新的 /me */
+async function joinTeam(agent: ReturnType<typeof request.agent>, teamId: number) {
+  const me = await agent.get('/api/members/me').expect(200);
+  await moveToTeam(db, me.body.id, teamId);
+  return agent.get('/api/members/me').expect(200);
+}
+
 
 const app = createApp();
 const password = 'team-bar-award-password';
@@ -36,7 +44,7 @@ afterAll(async () => {
 async function member(name: string, teamId: number) {
   const agent = request.agent(app);
   await agent.post('/api/members/dev-login').send({ name }).expect(200);
-  const { body } = await agent.put('/api/members/me/team').send({ teamId }).expect(200);
+  const { body } = await joinTeam(agent, teamId);
   return { agent, id: body.id as number };
 }
 

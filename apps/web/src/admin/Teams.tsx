@@ -94,7 +94,7 @@ export function Teams() {
   return (
     <div className="page-wide">
       <h1 className="page-title">戰隊</h1>
-      <p className="page-lede">隊員在<Link to="/admin/members">會員</Link>頁分配，隊長也在那裡指定。隊長可以更換圖像和戰隊介紹，戰隊名稱只有管理員能改。</p>
+      <p className="page-lede">隊員在<Link to="/admin/members">會員</Link>頁分配，隊長也在那裡指定。隊長可以更換圖像和戰隊介紹、審核入隊申請、移出隊員、指定副隊長和交出隊長；副隊長可以審核申請、移出一般隊員、更換圖像和介紹；戰隊名稱只有管理員能改。停用戰隊會取消等待中的入隊申請。</p>
       <form
         className={styles.toolbar}
         onSubmit={async (e) => {

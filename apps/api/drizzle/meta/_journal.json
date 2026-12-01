@@ -421,6 +421,27 @@
       "when": 1794800000000,
       "tag": "0059_referee_check_in",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1794900000000,
+      "tag": "0060_team_join_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795000000000,
+      "tag": "0061_vice_captain",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795100000000,
+      "tag": "0062_team_guild",
+      "breakpoints": true
     }
   ]
 }

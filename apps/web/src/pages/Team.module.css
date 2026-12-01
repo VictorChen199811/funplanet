@@ -1,0 +1,195 @@
+.back {
+  flex: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* 隊徽、隊名與本季成績 */
+.crest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.crestCopy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.crestMark {
+  flex: none;
+  padding: var(--space-4);
+  margin: calc(-1 * var(--space-4)) 0;
+}
+
+.meta,
+.stat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.stat {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.statLabel {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.intro {
+  max-width: 34em;
+  margin-bottom: var(--space-6);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 招募卡：狀態、標語與申請按鈕 */
+.recruit {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 34rem;
+  margin-bottom: var(--space-7);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.recruitHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.recruitTitle {
+  font-size: var(--fs-md);
+}
+
+.status {
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+/* 招募中用實底標示，暫停與額滿只留細框 */
+.statusOpen {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+
+.recruitMessage {
+  font-size: var(--fs-md);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.joinRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* 說明文字在左、按鈕靠右，和上方的招募狀態對齊 */
+.joinEnd {
+  margin-left: auto;
+}
+
+.joinNote {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* 隊員與貢獻 */
+.members {
+  list-style: none;
+  max-width: 40rem;
+}
+
+.member + .member {
+  border-top: 1px solid var(--line);
+}
+
+.memberLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.memberLink:hover .memberName,
+.memberLink:focus-visible .memberName {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.memberName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  color: var(--gray);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.6;
+  vertical-align: 0.1em;
+  white-space: nowrap;
+}
+
+/* 隊長用實底；金、銀、銅只給本季貢獻前三名 */
+.tagCaptain {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+
+.tag[data-rank='1'] {
+  color: var(--gold);
+}
+
+.tag[data-rank='2'] {
+  color: var(--silver-deep);
+}
+
+.tag[data-rank='3'] {
+  color: var(--bronze-deep);
+}
+
+.points {
+  flex: none;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.note {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}

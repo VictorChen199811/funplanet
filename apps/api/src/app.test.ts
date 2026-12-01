@@ -5,8 +5,16 @@ import { createApp } from './app.js';
 import { checkInCode, hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { auditLogs, entries, events, notifications, seasons, staffAccounts, teams, userTitles, venues } from './db/schema.js';
+import { auditLogs, entries, events, notifications, seasons, staffAccounts, teams, users, userTitles, venues } from './db/schema.js';
 import type { FormatOptions, MatchView } from '@funplanet/shared';
+import { moveToTeam } from './services/members.js';
+/** 測試用：直接把選手放進戰隊（正式流程要隊長核准），回傳最新的 /me */
+async function joinTeam(agent: ReturnType<typeof request.agent>, teamId: number) {
+  const me = await agent.get('/api/members/me').expect(200);
+  await moveToTeam(db, me.body.id, teamId);
+  return agent.get('/api/members/me').expect(200);
+}
+
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -21,7 +29,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate site_notice, point_ledger, redemptions, products, missions, user_titles, audit_logs, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate site_notice, team_announcements, point_ledger, redemptions, products, missions, user_titles, audit_logs, team_join_requests, team_point_adjustments, season_point_adjustments, notifications, push_subscriptions, scores, matches, entries, event_photos, events, sessions, oauth_accounts, users, teams, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   await db.insert(staffAccounts).values([
@@ -995,7 +1003,7 @@ describe('名次與決賽圈', () => {
       .values({ name: '調分賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
       .returning();
     const player = await member('阿光');
-    const me = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const me = await joinTeam(player, red!.id);
     const admin = await staff('admin');
     const adjust = (delta: number, applyToTeam: boolean) =>
       admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId: me.body.id, delta, reason: '補登', applyToTeam }).expect(201);
@@ -1190,7 +1198,7 @@ describe('賽季積分', () => {
       .values({ name: '扣回賽', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
       .returning();
     const player = await member('阿光');
-    const me = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const me = await joinTeam(player, red!.id);
     const eventId = await openEvent(8, 4, { seasonId: season!.id, state: 'finished', name: '週末賽', finalizedAt: new Date() });
     await db.insert(entries).values({ eventId, userId: me.body.id, teamId: red!.id, status: 'confirmed', finalRank: 1, points: 3 });
     const admin = await staff('admin');
@@ -1241,7 +1249,7 @@ describe('賽季積分', () => {
         .expect(201)
     ).body.id as number;
     const player = await member('阿光');
-    const me = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const me = await joinTeam(player, red!.id);
     await admin.post(`/api/staff/seasons/${seasonId}/points`).send({ userId: me.body.id, delta: 2, reason: '個人', applyToTeam: false }).expect(201);
 
     const send = (delta: number) => admin.post(`/api/staff/seasons/${seasonId}/team-points`).send({ teamId: red!.id, delta, reason: '戰隊加分' });
@@ -1336,28 +1344,241 @@ describe('賽季積分', () => {
 });
 
 describe('選手戰隊', () => {
-  it('只能自己選一次，報名中的賽事一起歸到新戰隊；之後由工作人員更換', async () => {
+  it('申請加入要隊長核准，報名中的賽事一起歸到新戰隊；可以自己退出再申請別隊', async () => {
     const [red, blue] = await db.insert(teams).values([{ name: '紅隊' }, { name: '藍隊' }]).returning();
+    const captain = await member('紅隊長');
+    const captainId = (await captain.get('/api/members/me').expect(200)).body.id;
+    const admin = await staff('admin');
+    await admin.patch(`/api/staff/players/${captainId}`).send({ teamId: red!.id }).expect(200);
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: captainId }).expect(200);
+
     const eventId = await openEvent(8);
     const player = await member('阿明');
     await player.post(`/api/members/events/${eventId}/entries`).expect(201);
-    const before = await player.get('/api/members/me').expect(200);
-    expect(before.body.canChooseTeam).toBe(true);
 
-    const chosen = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
-    expect(chosen.body.team.name).toBe('紅隊');
-    expect(chosen.body.canChooseTeam).toBe(false);
+    // 先申請藍隊，再改申請紅隊：同時只有一筆
+    await player.put('/api/members/me/team-request').send({ teamId: blue!.id }).expect(200);
+    const pending = await player.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(200);
+    expect(pending.body.team).toBeNull();
+    expect(pending.body.teamRequest).toMatchObject({ teamId: red!.id, teamName: '紅隊' });
+
+    const roster = await captain.get('/api/members/me/team').expect(200);
+    expect(roster.body.requests).toEqual([expect.objectContaining({ name: '阿明' })]);
+    const [toCaptain] = await db.select().from(notifications).where(eq(notifications.userId, captainId));
+    expect(toCaptain!.title).toBe('有人申請加入戰隊');
+
+    // 一般隊員不能審核
+    const approved = await captain.post(`/api/members/captain/team/requests/${roster.body.requests[0].id}/approve`).expect(200);
+    expect(approved.body.requests).toEqual([]);
+    expect(approved.body.members.map((m: { name: string }) => m.name)).toEqual(['紅隊長', '阿明']);
+    const joined = await player.get('/api/members/me').expect(200);
+    expect(joined.body.team.name).toBe('紅隊');
+    expect(joined.body.teamRequest).toBeNull();
     const [entry] = await db.select().from(entries).where(eq(entries.eventId, eventId));
     expect(entry!.teamId).toBe(red!.id);
+    await player.put('/api/members/me/team-request').send({ teamId: blue!.id }).expect(409);
 
-    await player.put('/api/members/me/team').send({ teamId: blue!.id }).expect(403);
+    // 自己退出：未結算的報名跟著變成無戰隊，之後可以申請別隊
+    const left = await player.delete('/api/members/me/team').expect(200);
+    expect(left.body.team).toBeNull();
+    const [after] = await db.select().from(entries).where(eq(entries.eventId, eventId));
+    expect(after!.teamId).toBeNull();
+    await player.put('/api/members/me/team-request').send({ teamId: blue!.id }).expect(200);
+    await player.delete('/api/members/me/team-request').expect(200);
+    expect((await player.get('/api/members/me').expect(200)).body.teamRequest).toBeNull();
+  });
 
+  it('隊長可以拒絕申請、移出隊員、交出隊長；隊長要先交出才能退出', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const captain = await member('紅隊長');
+    const mate = await member('小華');
+    const outsider = await member('路人');
+    const [captainId, mateId] = [(await captain.get('/api/members/me')).body.id, (await mate.get('/api/members/me')).body.id];
     const admin = await staff('admin');
-    await admin.patch(`/api/staff/players/${before.body.id}`).send({ teamId: null }).expect(200);
-    const cleared = await player.get('/api/members/me').expect(200);
-    expect(cleared.body.team).toBeNull();
-    expect(cleared.body.canChooseTeam).toBe(false);
-    await player.put('/api/members/me/team').send({ teamId: blue!.id }).expect(403);
+    await admin.patch(`/api/staff/players/${captainId}`).send({ teamId: red!.id }).expect(200);
+    await admin.patch(`/api/staff/players/${mateId}`).send({ teamId: red!.id }).expect(200);
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: captainId }).expect(200);
+
+    // 一般隊員不能管理
+    await outsider.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(200);
+    const requestId = (await captain.get('/api/members/me/team').expect(200)).body.requests[0].id;
+    await mate.post(`/api/members/captain/team/requests/${requestId}/approve`).expect(403);
+    await mate.delete(`/api/members/captain/team/members/${captainId}`).expect(403);
+
+    await captain.post(`/api/members/captain/team/requests/${requestId}/reject`).expect(200);
+    const outsiderView = await outsider.get('/api/members/me').expect(200);
+    expect(outsiderView.body.team).toBeNull();
+    expect(outsiderView.body.teamRequest).toBeNull();
+    await captain.post(`/api/members/captain/team/requests/${requestId}/approve`).expect(404);
+
+    // 隊長還有隊員時不能直接退出，交出隊長後可以
+    await captain.delete('/api/members/me/team').expect(403);
+    await captain.delete(`/api/members/captain/team/members/${captainId}`).expect(400);
+    const handed = await captain.put('/api/members/captain/team/captain').send({ userId: mateId }).expect(200);
+    expect(handed.body.isCaptain).toBe(false);
+    expect((await mate.get('/api/members/me').expect(200)).body.isCaptain).toBe(true);
+
+    // 新隊長把前隊長移出
+    const removed = await mate.delete(`/api/members/captain/team/members/${captainId}`).expect(200);
+    expect(removed.body.members.map((m: { name: string }) => m.name)).toEqual(['小華']);
+    const notices = await db.select().from(notifications).where(eq(notifications.userId, captainId));
+    expect(notices.map((n) => n.title)).toContain('已離開戰隊');
+
+    // 只剩自己的隊長可以直接退出，戰隊變成沒有隊長
+    await mate.delete('/api/members/me/team').expect(200);
+    const [team] = await db.select().from(teams).where(eq(teams.id, red!.id));
+    expect(team!.captainUserId).toBeNull();
+  });
+
+  it('副隊長可以審核申請、移出一般隊員、編輯介紹；只有隊長能指定副隊長，最多 2 位', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const names = ['紅隊長', '副手', '副手二', '副手三', '隊員甲'] as const;
+    const agents = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await member(n)] as const)));
+    const ids: Record<string, number> = {};
+    for (const n of names) ids[n] = (await agents[n]!.get('/api/members/me')).body.id;
+    const admin = await staff('admin');
+    for (const n of names) await admin.patch(`/api/staff/players/${ids[n]}`).send({ teamId: red!.id }).expect(200);
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: ids['紅隊長'] }).expect(200);
+    const captain = agents['紅隊長']!;
+    const vice = agents['副手']!;
+
+    // 只有隊長能指定；最多 2 位（管理員也受同樣上限）
+    await vice.put(`/api/members/captain/team/vice-captains/${ids['隊員甲']}`).send({ viceCaptain: true }).expect(403);
+    const roster = await captain.put(`/api/members/captain/team/vice-captains/${ids['副手']}`).send({ viceCaptain: true }).expect(200);
+    expect(roster.body.members.find((m: { name: string }) => m.name === '副手').viceCaptain).toBe(true);
+    await admin.patch(`/api/staff/players/${ids['副手二']}`).send({ viceCaptain: true }).expect(200);
+    await captain.put(`/api/members/captain/team/vice-captains/${ids['副手三']}`).send({ viceCaptain: true }).expect(409);
+    expect((await vice.get('/api/members/me').expect(200)).body.isViceCaptain).toBe(true);
+
+    // 副隊長：審核申請、編輯介紹
+    const outsider = await member('路人');
+    await outsider.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(200);
+    const view = await vice.get('/api/members/me/team').expect(200);
+    expect(view.body.requests).toHaveLength(1);
+    await vice.post(`/api/members/captain/team/requests/${view.body.requests[0].id}/approve`).expect(200);
+    await vice.patch('/api/members/captain/team').send({ description: '副隊長寫的介紹' }).expect(200);
+    expect((await agents['隊員甲']!.get('/api/members/me/team').expect(200)).body.requests).toEqual([]);
+
+    // 副隊長只能移出一般隊員
+    await vice.delete(`/api/members/captain/team/members/${ids['紅隊長']}`).expect(403);
+    await vice.delete(`/api/members/captain/team/members/${ids['副手二']}`).expect(403);
+    await vice.delete(`/api/members/captain/team/members/${ids['隊員甲']}`).expect(200);
+
+    // 一般隊員不能管理
+    await agents['副手三']!.patch('/api/members/captain/team').send({ description: 'x' }).expect(403);
+
+    // 換隊就不再是副隊長；副隊長升任隊長後也不佔名額
+    await vice.delete('/api/members/me/team').expect(200);
+    const [left] = await db.select().from(users).where(eq(users.id, ids['副手']!));
+    expect(left!.viceCaptain).toBe(false);
+    await captain.put('/api/members/captain/team/captain').send({ userId: ids['副手二'] }).expect(200);
+    const [promoted] = await db.select().from(users).where(eq(users.id, ids['副手二']!));
+    expect(promoted!.viceCaptain).toBe(false);
+  });
+
+  it('招募設定：暫停招募或額滿時不能申請，額滿時也不能核准', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const captain = await member('紅隊長');
+    const captainId = (await captain.get('/api/members/me')).body.id;
+    const admin = await staff('admin');
+    await admin.patch(`/api/staff/players/${captainId}`).send({ teamId: red!.id }).expect(200);
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: captainId }).expect(200);
+
+    const first = await member('阿明');
+    const second = await member('小華');
+    await first.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(200);
+    const set = await captain.patch('/api/members/captain/team').send({ recruiting: false, recruitMessage: '週末一起練！', memberLimit: 2 }).expect(200);
+    expect(set.body.recruit).toEqual({ recruiting: false, message: '週末一起練！', memberLimit: 2 });
+    await second.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(400);
+    const config = await second.get('/api/dojo/config').expect(200);
+    expect(config.body.teams.find((t: { id: number }) => t.id === red!.id).recruiting).toBe(false);
+
+    // 暫停招募時，之前送出的申請仍可核准；核准後滿 2 人
+    await captain.patch('/api/members/captain/team').send({ recruiting: true }).expect(200);
+    await second.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(200);
+    const requests = (await captain.get('/api/members/me/team').expect(200)).body.requests;
+    await captain.post(`/api/members/captain/team/requests/${requests[0].id}/approve`).expect(200);
+    await captain.post(`/api/members/captain/team/requests/${requests[1].id}/approve`).expect(409);
+    const third = await member('路人');
+    await third.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(409);
+    await captain.patch('/api/members/captain/team').send({ memberLimit: 0 }).expect(400);
+  });
+
+  it('戰隊公告：隊長與副隊長發布並通知隊員，置頂排前面；一般隊員不能發', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const captain = await member('紅隊長');
+    const vice = await member('副手');
+    const mate = await member('隊員甲');
+    const ids = await Promise.all([captain, vice, mate].map(async (a) => (await a.get('/api/members/me')).body.id as number));
+    const admin = await staff('admin');
+    for (const id of ids) await admin.patch(`/api/staff/players/${id}`).send({ teamId: red!.id }).expect(200);
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: ids[0] }).expect(200);
+    await admin.patch(`/api/staff/players/${ids[1]}`).send({ viceCaptain: true }).expect(200);
+
+    await captain.post('/api/members/captain/team/announcements').send({ body: '週六下午練習' }).expect(201);
+    const posted = await vice.post('/api/members/captain/team/announcements').send({ body: '記得帶陀螺', pinned: true }).expect(201);
+    expect(posted.body.announcements.map((a: { body: string }) => a.body)).toEqual(['記得帶陀螺', '週六下午練習']);
+    await mate.post('/api/members/captain/team/announcements').send({ body: 'x' }).expect(403);
+    await captain.post('/api/members/captain/team/announcements').send({ body: '  ' }).expect(400);
+
+    const seen = await mate.get('/api/members/me/team').expect(200);
+    expect(seen.body.announcements).toHaveLength(2);
+    expect(seen.body.announcements[0]).toMatchObject({ body: '記得帶陀螺', pinned: true, authorName: '副手' });
+    const notes = await db.select().from(notifications).where(eq(notifications.userId, ids[2]!));
+    expect(notes.filter((n) => n.title === '「紅隊」新公告')).toHaveLength(2);
+
+    const pinnedId = seen.body.announcements[0].id;
+    const unpinned = await captain.patch(`/api/members/captain/team/announcements/${pinnedId}`).send({ pinned: false }).expect(200);
+    expect(unpinned.body.announcements[0].body).toBe('記得帶陀螺');
+    expect(unpinned.body.announcements[0].pinned).toBe(false);
+    const removed = await captain.delete(`/api/members/captain/team/announcements/${pinnedId}`).expect(200);
+    expect(removed.body.announcements.map((a: { body: string }) => a.body)).toEqual(['週六下午練習']);
+  });
+
+  it('公開戰隊頁：顯示招募狀態、本季名次與隊員貢獻前三名', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊', description: '紅色旋風', recruitMessage: '歡迎新手' }]).returning();
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '公會賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const names = ['甲', '乙', '丙', '丁'];
+    const ids: number[] = [];
+    for (const n of names) {
+      const agent = await member(n);
+      ids.push((await joinTeam(agent, red!.id)).body.id);
+    }
+    await db.update(teams).set({ captainUserId: ids[3] }).where(eq(teams.id, red!.id));
+    const cup = await openEvent(8, 4, { seasonId: season!.id, state: 'finished', name: '週末賽', finalizedAt: new Date() });
+    await db.insert(entries).values([
+      { eventId: cup, userId: ids[0]!, teamId: red!.id, status: 'confirmed', finalRank: 2, points: 2 },
+      { eventId: cup, userId: ids[1]!, teamId: red!.id, status: 'confirmed', finalRank: 1, points: 3 },
+      { eventId: cup, userId: ids[2]!, teamId: red!.id, status: 'confirmed', finalRank: 3, points: 1 },
+    ]);
+
+    const profile = await request(app).get(`/api/dojo/teams/${red!.id}`).expect(200);
+    expect(profile.body).toMatchObject({ name: '紅隊', description: '紅色旋風', memberCount: 4, full: false, rank: 1, points: 6 });
+    expect(profile.body.recruit).toEqual({ recruiting: true, message: '歡迎新手', memberLimit: null });
+    expect(profile.body.season.name).toBe('公會賽季');
+    expect(profile.body.members.map((m: { name: string; points: number; contributionRank: number | null }) => [m.name, m.points, m.contributionRank])).toEqual([
+      ['乙', 3, 1],
+      ['甲', 2, 2],
+      ['丙', 1, 3],
+      ['丁', 0, null],
+    ]);
+    expect(profile.body.members[3].captain).toBe(true);
+
+    await db.update(teams).set({ active: false }).where(eq(teams.id, red!.id));
+    await request(app).get(`/api/dojo/teams/${red!.id}`).expect(404);
+  });
+
+  it('戰隊停用後，等待中的申請一併取消', async () => {
+    const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
+    const player = await member('阿明');
+    await player.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(200);
+    const admin = await staff('admin');
+    await admin.patch(`/api/staff/teams/${red!.id}`).send({ active: false }).expect(200);
+    expect((await player.get('/api/members/me').expect(200)).body.teamRequest).toBeNull();
+    await player.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(400);
   });
 
   it('本賽季前三名戰隊可以套用戰隊頭像框，稱號維持不變', async () => {
@@ -1370,9 +1591,9 @@ describe('選手戰隊', () => {
     const runner = await member('銀隊選手');
     const bench = await member('無分選手');
     const outsider = await member('路人');
-    const lead = await leader.put('/api/members/me/team').send({ teamId: gold!.id }).expect(200);
-    await runner.put('/api/members/me/team').send({ teamId: silver!.id }).expect(200);
-    await bench.put('/api/members/me/team').send({ teamId: none!.id }).expect(200);
+    const lead = await joinTeam(leader, gold!.id);
+    await joinTeam(runner, silver!.id);
+    await joinTeam(bench, none!.id);
     expect(lead.body).toMatchObject({ teamFrame: false, teamFrameRank: null });
 
     const admin = await staff('admin');
@@ -1445,8 +1666,8 @@ describe('選手戰隊', () => {
     const mate = await member('隊員');
     await captain.get('/api/members/me/team').expect(404);
 
-    const joined = await captain.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
-    await mate.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const joined = await joinTeam(captain, red!.id);
+    await joinTeam(mate, red!.id);
     const admin = await staff('admin');
     await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: joined.body.id }).expect(200);
 
@@ -1477,9 +1698,9 @@ describe('選手戰隊', () => {
     expect(await counts()).toMatchObject({ 紅隊: 0, 藍隊: 0 });
 
     const player = await member('新人');
-    const joined = await player.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const joined = await joinTeam(player, red!.id);
     const mate = await member('隊友');
-    await mate.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    await joinTeam(mate, red!.id);
     expect(await counts()).toMatchObject({ 紅隊: 2, 藍隊: 0 });
 
     await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: joined.body.id }).expect(200);
@@ -1511,7 +1732,7 @@ describe('選手戰隊', () => {
   it('隊長可寫戰隊介紹，排名展開時帶出這段文字', async () => {
     const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
     const captain = await member('隊長');
-    const joined = await captain.put('/api/members/me/team').send({ teamId: red!.id }).expect(200);
+    const joined = await joinTeam(captain, red!.id);
     const admin = await staff('admin');
     await admin.patch(`/api/staff/teams/${red!.id}`).send({ captainUserId: joined.body.id }).expect(200);
 

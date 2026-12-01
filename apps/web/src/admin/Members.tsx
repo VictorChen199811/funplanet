@@ -18,6 +18,7 @@ interface MemberRow {
   lineCommunity: string;
   teamId: number | null;
   teamName: string | null;
+  viceCaptain: boolean;
   pointBalance: number;
   provider: 'google' | 'dev' | null;
   profileComplete: boolean;
@@ -48,6 +49,10 @@ function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; t
   });
   const captain = useAction(async () => {
     await patch(`/staff/teams/${m.teamId}`, { captainUserId: m.id });
+    return true;
+  });
+  const vice = useAction(async () => {
+    await patch(`/staff/players/${m.id}`, { viceCaptain: !m.viceCaptain });
     return true;
   });
   const team = teams.find((t) => t.id === m.teamId);
@@ -102,6 +107,7 @@ function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; t
           <div className="cell-lines">
             {m.teamName ?? <span className="muted">—</span>}
             {isCaptain && <span className="muted">　隊長</span>}
+            {!isCaptain && m.viceCaptain && <span className="muted">　副隊長</span>}
           </div>
         )}
       </td>
@@ -127,51 +133,63 @@ function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; t
                   }
                 }}
               >
-                儲存
+                {save.pending ? '儲存中…' : '儲存變更'}
               </button>
               <button
                 type="button"
-                className="btn-link"
+                className="btn btn-outline btn-small"
                 onClick={() => {
                   setName(m.displayName);
                   setTeamId(m.teamId);
                   setEditing(false);
                 }}
               >
-                不儲存
+                取消
               </button>
             </>
           ) : (
             <>
-              <button type="button" className="btn-link" onClick={() => setEditing(true)}>
-                編輯
+              <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(true)}>
+                編輯選手
               </button>
               {canAdjust && (
-                <Link to={`/admin/points?${new URLSearchParams({ player: String(m.id), name: m.displayName })}`} className="btn-link">
-                  積分
+                <Link to={`/admin/points?${new URLSearchParams({ player: String(m.id), name: m.displayName })}`} className="btn btn-outline btn-small">
+                  調整積分
                 </Link>
               )}
               {canView && (
-                <button type="button" className="btn-link" aria-label={`以 ${m.displayName} 的角度檢視前台`} disabled={view.pending} onClick={() => view.run()}>
+                <button type="button" className="btn btn-outline btn-small" aria-label={`以 ${m.displayName} 的角度檢視前台`} disabled={view.pending} onClick={() => view.run()}>
                   檢視前台
                 </button>
               )}
               {m.teamId && !isCaptain && (
                 <button
                   type="button"
-                  className="btn-link"
+                  className="btn btn-outline btn-small"
                   disabled={captain.pending}
                   onClick={async () => {
                     if (await captain.run()) onSaved();
                   }}
                 >
-                  設為隊長
+                  {captain.pending ? '設定中…' : '設為隊長'}
+                </button>
+              )}
+              {m.teamId && !isCaptain && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-small"
+                  disabled={vice.pending}
+                  onClick={async () => {
+                    if (await vice.run()) onSaved();
+                  }}
+                >
+                  {vice.pending ? '更新中…' : m.viceCaptain ? '取消副隊長' : '設為副隊長'}
                 </button>
               )}
             </>
           )}
         </div>
-        {(save.error || captain.error || view.error) && <p className="field-hint">{save.error ?? captain.error ?? view.error}</p>}
+        {(save.error || captain.error || vice.error || view.error) && <p className="field-hint">{save.error ?? captain.error ?? vice.error ?? view.error}</p>}
       </td>
     </tr>
   );
@@ -192,7 +210,7 @@ export function Members() {
   return (
     <div className="page-wide">
       <h1 className="page-title">會員清單</h1>
-      <p className="page-lede">登入過的人都在這裡。可以更正名稱、分配戰隊與指定隊長。選手自己選過戰隊後就不能再改，換隊在這裡處理；還沒結算的賽事會一起改到新戰隊。</p>
+      <p className="page-lede">登入過的人都在這裡。可以更正名稱、分配戰隊、指定隊長與副隊長（每隊最多 2 位）。選手也可以自己申請加入（由隊長核准）或退出戰隊；在這裡分配會直接生效，還沒結算的賽事會一起改到新戰隊。</p>
       <form
         className={styles.toolbar}
         onSubmit={(e) => {

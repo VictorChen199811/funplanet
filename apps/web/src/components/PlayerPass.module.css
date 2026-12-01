@@ -8,6 +8,8 @@
   --muted: rgb(232 241 255 / 72%);
   --dim: rgb(232 241 255 / 50%);
   --line-2: rgb(122 215 240 / 40%);
+  /* 深色選手證上外框按鈕滑過、選單展開時的淡底 */
+  --accent-wash: rgb(122 215 240 / 16%);
   --panel: var(--hull);
   --cut: 12px;
   --chamfer: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
@@ -168,6 +170,12 @@
   background: rgb(8 14 28 / 60%);
   color: var(--starlight);
   box-shadow: inset 0 0 0 1.5px var(--line-2);
+}
+
+/* 外框按鈕保持淺色字，滑過或選單展開時只加一層淡色，不套用實心按鈕的亮底 */
+.theme[data-m1] :global(.btn-outline):hover,
+.theme[data-m1] :global(.btn-outline)[aria-expanded='true'] {
+  background: var(--accent-wash);
 }
 
 .theme[data-m1] :global(.btn):disabled,

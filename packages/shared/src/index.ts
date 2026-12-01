@@ -40,6 +40,9 @@ export function allowsBuyBack(format: EventFormat): boolean {
 
 /* ---------- 團體賽 ---------- */
 
+/** 一支戰隊最多幾位副隊長 */
+export const MAX_VICE_CAPTAINS = 2;
+
 export const DEFAULT_TEAM_SIZE = 3;
 export const MIN_TEAM_SIZE = 2;
 export const MAX_TEAM_SIZE = 8;
@@ -257,6 +260,61 @@ export interface TeamSummary {
   name: string;
   venueId: string | null;
   logoUrl: string | null;
+  /** 是否開放申請入隊 */
+  recruiting: boolean;
+}
+
+/** 招募標語最多幾字 */
+export const RECRUIT_MESSAGE_MAX = 60;
+/** 戰隊公告最多幾字 */
+export const TEAM_ANNOUNCEMENT_MAX = 500;
+
+/** 戰隊招募設定；隊長與副隊長可以改 */
+export interface TeamRecruit {
+  recruiting: boolean;
+  message: string;
+  /** 人數上限；null 表示不限 */
+  memberLimit: number | null;
+}
+
+/** 戰隊公告，只有隊員看得到；置頂的排最前面 */
+export interface TeamAnnouncement {
+  id: number;
+  body: string;
+  pinned: boolean;
+  authorName: string | null;
+  createdAt: string;
+}
+
+/** 公開戰隊頁上的隊員：依本季貢獻排序 */
+export interface TeamProfileMember {
+  userId: number;
+  name: string;
+  avatarUrl: string | null;
+  captain: boolean;
+  viceCaptain: boolean;
+  /** 本季替戰隊拿到的積分 */
+  points: number;
+  /** 本季貢獻前三名才有，1～3 */
+  contributionRank: number | null;
+}
+
+/** 公開戰隊頁 */
+export interface TeamProfile {
+  id: number;
+  name: string;
+  logoUrl: string | null;
+  venueId: string | null;
+  description: string;
+  recruit: TeamRecruit;
+  memberCount: number;
+  /** 有人數上限而且已經額滿 */
+  full: boolean;
+  season: { id: number; name: string } | null;
+  /** 本季戰隊排名；還沒有積分時為 null */
+  rank: number | null;
+  points: number;
+  members: TeamProfileMember[];
 }
 
 export interface TeamMate {
@@ -264,6 +322,23 @@ export interface TeamMate {
   name: string;
   avatarUrl: string | null;
   captain: boolean;
+  viceCaptain: boolean;
+}
+
+/** 等隊長審核的入隊申請 */
+export interface TeamJoinRequest {
+  id: number;
+  userId: number;
+  name: string;
+  avatarUrl: string | null;
+  createdAt: string;
+}
+
+/** 選手自己送出、還在等隊長審核的申請 */
+export interface MyTeamRequest {
+  teamId: number;
+  teamName: string;
+  createdAt: string;
 }
 
 /** 登入選手自己的戰隊與隊員 */
@@ -273,6 +348,10 @@ export interface MyTeam {
   logoUrl: string | null;
   description: string;
   members: TeamMate[];
+  /** 只有隊長與副隊長看得到；其他隊員是空陣列 */
+  requests: TeamJoinRequest[];
+  recruit: TeamRecruit;
+  announcements: TeamAnnouncement[];
 }
 
 /** 選手進站時看到的懸浮公告。沒有在顯示時，公開設定裡是 null。 */
@@ -951,9 +1030,11 @@ export interface Member {
   /** 選手自行填寫的 LINE 社群名稱 */
   lineCommunity: string;
   team: TeamSummary | null;
-  /** 還沒有戰隊、也還沒自行選過，才能自己選一次 */
-  canChooseTeam: boolean;
+  /** 沒有戰隊時送出的入隊申請，等隊長審核 */
+  teamRequest: MyTeamRequest | null;
   isCaptain: boolean;
+  /** 副隊長：可以審核申請、移出一般隊員、編輯戰隊介紹與圖像 */
+  isViceCaptain: boolean;
   profileComplete: boolean;
   /** 配戴中、而且目前仍可顯示的成就稱號 */
   title: EarnedTitleRef | null;

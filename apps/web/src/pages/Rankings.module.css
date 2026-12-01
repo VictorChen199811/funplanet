@@ -590,6 +590,13 @@ a.podiumCard:hover {
   overflow-wrap: anywhere;
 }
 
+/* 展開戰隊後，連到公開戰隊頁 */
+/* 展開後的「查看戰隊頁」是列內按鈕，對齊隊名 */
+.teamPageLink {
+  justify-self: start;
+  margin: 0 0 var(--space-3) var(--name-indent);
+}
+
 .members li {
   display: flex;
   justify-content: space-between;

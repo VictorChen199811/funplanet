@@ -33,7 +33,7 @@ export function PrivacyPage() {
 
         <section className="section">
           <h2 className="section-title">修改與刪除</h2>
-          <p>選手名稱、頭像、自我介紹和 Instagram 可以在「我的」修改。戰隊選定後要更換，請聯絡管理員。這個網站沒有自行刪除帳號的按鈕。要刪除帳號，<WriteMochi>寫信給麻糬</WriteMochi>。</p>
+          <p>選手名稱、頭像、自我介紹和 Instagram 可以在「我的」修改。戰隊可以在「我的」申請加入或退出，加入要隊長核准。這個網站沒有自行刪除帳號的按鈕。要刪除帳號，<WriteMochi>寫信給麻糬</WriteMochi>。</p>
         </section>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { DecorationStudio } from '../components/DecorationStudio';
-import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type MyTeam, type PlayerProfile } from '@funplanet/shared';
+import { ENTRY_STATUS_LABELS, type Member, type MemberEntry, type PlayerProfile } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -9,14 +9,14 @@ import { HomeScreenGuide } from '../components/HomeScreenGuide';
 import { AddChildForm, FamilyPanel, ProfileSwitcher } from '../components/Household';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
-import { api, del, patch, post, put } from '../lib/api';
+import { api, del, patch, post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMediaQuery } from '../lib/homeScreenInstall';
-import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import { PassCard, PassHero as Hero, PassQr, PassSectionHead as SectionHead, passLead, passTheme, passWide, seasonStanding } from '../components/PlayerPass';
 import styles from './Account.module.css';
+import { TeamField, TeamSheet } from './TeamPanel';
 import { rememberSignupGranted } from '../components/SignupPrompt';
 
 function safeNext(value: string | null): string | null {
@@ -217,89 +217,6 @@ function AvatarField({ member, onSaved }: { member: Member; onSaved: (m: Member)
   );
 }
 
-function TeamField({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
-  const { config } = useApp();
-  const [teamId, setTeamId] = useState('');
-  const [confirming, setConfirming] = useState(false);
-  const choose = useAction(() => put<Member>('/members/me/team', { teamId: Number(teamId) }));
-  const picked = config.teams.find((t) => String(t.id) === teamId);
-
-  if (!member.canChooseTeam) {
-    return (
-      <div className={styles.team}>
-        {member.team ? (
-          <p className={styles.teamName}>
-            {member.team.logoUrl && <img className={styles.teamLogo} src={thumbnailUrl(member.team.logoUrl)} alt="" onError={imageFallback(thumbnailUrl(member.team.logoUrl), member.team.logoUrl)} />}
-            {member.team.name}
-            {member.isCaptain && <span className="muted">隊長</span>}
-          </p>
-        ) : (
-          <p>目前沒有戰隊。</p>
-        )}
-        <p className="field-hint">戰隊已鎖定，要更換請聯絡管理員。</p>
-      </div>
-    );
-  }
-
-  if (config.teams.length === 0) return <p className="muted">目前沒有可加入的戰隊。</p>;
-
-  return (
-    <div className={styles.teamPick}>
-      <form
-        className={styles.inline}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (picked) setConfirming(true);
-        }}
-      >
-        <label className="field">
-          <span className="field-label">選擇戰隊</span>
-          <span className="field-hint">只能選一次，選定後要換隊需聯絡管理員。</span>
-          <select
-            className="select"
-            value={teamId}
-            required
-            disabled={confirming}
-            onChange={(e) => setTeamId(e.target.value)}
-          >
-            <option value="">請選擇</option>
-            {config.teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!confirming && (
-          <button type="submit" className="btn btn-outline" disabled={!picked}>
-            加入戰隊
-          </button>
-        )}
-      </form>
-      {confirming && picked && (
-        <div className="cluster">
-          <span>確定加入「{picked.name}」？之後不能自己更改。</span>
-          <button
-            type="button"
-            className="btn btn-small"
-            disabled={choose.pending}
-            onClick={async () => {
-              const m = await choose.run();
-              if (m) onSaved(m);
-            }}
-          >
-            確定加入
-          </button>
-          <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
-            再想想
-          </button>
-        </div>
-      )}
-      {choose.error && <ErrorNote message={choose.error} />}
-    </div>
-  );
-}
-
 function EntryList({ entries, empty }: { entries: MemberEntry[]; empty: ReactNode }) {
   const active = entries.filter((e) => e.status !== 'cancelled');
   if (active.length === 0) return <p className="muted">{empty}</p>;
@@ -331,125 +248,6 @@ function EntryList({ entries, empty }: { entries: MemberEntry[]; empty: ReactNod
         </li>
       ))}
     </ul>
-  );
-}
-
-function TeamMark({ name, logoUrl }: { name: string; logoUrl: string | null }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (logoUrl && failed !== logoUrl) {
-    return <img className={styles.crestMark} src={thumbnailUrl(logoUrl)} alt="" width={128} height={128} onError={() => setFailed(logoUrl)} />;
-  }
-  return (
-    <span className={`${styles.crestMark} ${styles.crestInitial}`} aria-hidden="true">
-      {Array.from(name.trim())[0] ?? '?'}
-    </span>
-  );
-}
-
-function TeamIntroForm({ description, onSaved }: { description: string; onSaved: (team: MyTeam) => void }) {
-  const [text, setText] = useState(description);
-  const [saved, setSaved] = useState(false);
-  const save = useAction(() => patch<MyTeam>('/members/captain/team', { description: text }));
-
-  return (
-    <form
-      className={`form-grid ${styles.profileForm}`}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setSaved(false);
-        const team = await save.run();
-        if (team) {
-          onSaved(team);
-          setSaved(true);
-        }
-      }}
-    >
-      <label className="field">
-        <span className="field-label">戰隊介紹</span>
-        <span className="field-hint">會顯示在戰隊排名，點開戰隊後出現在隊名下方，最多 200 字。</span>
-        <textarea className="textarea" rows={3} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <div className="cluster">
-        <button type="submit" className="btn" disabled={save.pending}>
-          儲存戰隊介紹
-        </button>
-        {saved && <span role="status">已儲存</span>}
-      </div>
-      {save.error && <ErrorNote message={save.error} />}
-    </form>
-  );
-}
-
-function TeamSheet({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
-  const team = member.team!;
-  const roster = useResource<MyTeam>('/members/me/team');
-  const upload = useAction((file: File) => {
-    const body = new FormData();
-    body.append('logo', file);
-    return api<Member>('/members/captain/team/logo', { method: 'POST', body });
-  });
-  const count = roster.data?.members.length;
-
-  return (
-    <div className={styles.sheet}>
-      <div className={styles.crest}>
-        <TeamMark name={team.name} logoUrl={team.logoUrl} />
-        <div className={styles.crestCopy}>
-          <h2 className={styles.crestName}>{team.name}</h2>
-          <p className={styles.crestMeta}>
-            {member.isCaptain ? '隊長' : '隊員'}
-            {count !== undefined && <span className="num">　{count} 人</span>}
-          </p>
-          {member.isCaptain && (
-            <div className={styles.crestActions}>
-              <label className="btn btn-outline btn-small">
-                {upload.pending ? '上傳中' : '更換圖像'}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="visually-hidden"
-                  disabled={upload.pending}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!file) return;
-                    const saved = await upload.run(file);
-                    if (saved) onSaved(saved);
-                  }}
-                />
-              </label>
-              <span className="field-hint">PNG、JPG 或 WebP，2MB 以內。</span>
-            </div>
-          )}
-          {upload.error && <ErrorNote message={upload.error} />}
-        </div>
-      </div>
-
-      {roster.data && member.isCaptain && <TeamIntroForm description={roster.data.description} onSaved={roster.setData} />}
-      {roster.data && !member.isCaptain && roster.data.description && <p className={styles.intro}>{roster.data.description}</p>}
-
-      <section>
-        <h3 className={styles.subhead}>隊員</h3>
-        {roster.data ? (
-          <ul className={styles.mates}>
-            {roster.data.members.map((person) => (
-              <li key={person.userId} className={styles.mate}>
-                <Avatar src={person.avatarUrl} name={person.name} size={36} />
-                <span className={styles.mateName}>
-                  {person.name}
-                  {person.userId === member.id && <span className={styles.you}>你</span>}
-                </span>
-                {person.captain && <span className={styles.mateRole}>隊長</span>}
-              </li>
-            ))}
-          </ul>
-        ) : roster.error ? (
-          <ErrorNote message={roster.error} onRetry={roster.reload} />
-        ) : (
-          <Loading />
-        )}
-      </section>
-    </div>
   );
 }
 

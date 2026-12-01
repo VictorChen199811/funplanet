@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
 import { canBeViewed, clearStaffViewCookie, clearViewCookie, endSession, endStaffSessions, endStaffViews, endViews, requireCheckIn, requireOwner, requireStaff, startSession, startStaffView, startView, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
-import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teams, users, venues } from '../db/schema.js';
+import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teamJoinRequests, teams, users, venues } from '../db/schema.js';
 import { env } from '../env.js';
 import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '../services/heats.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
@@ -20,6 +20,7 @@ import { auditReport, auditReportCsv, auditStaff, writeAudit } from '../services
 import { badRequest, conflict, forbidden, handle, HttpError, idParam, notFound, parse, unauthorized } from '../http.js';
 import { listVenues, readSiteNotice, siteVenue, toSeason, toStaffNotice } from '../services/config.js';
 import { moveToTeam } from '../services/members.js';
+import { clearRequest, setViceCaptain } from '../services/teamMembership.js';
 import {
   applyPromotions,
   cancelEntry,
@@ -1008,6 +1009,7 @@ staffRouter.get(
         lineCommunity: r.user.lineCommunity,
         teamId: r.user.teamId,
         teamName: r.teamName,
+        viceCaptain: r.user.viceCaptain,
         pointBalance: r.user.pointBalance,
         provider: r.provider,
         profileComplete: r.user.profileCompletedAt !== null,
@@ -1096,7 +1098,11 @@ staffRouter.patch(
     requireStaff(req, 'staff');
     const id = idParam(req);
     const body = parse(
-      z.object({ displayName: z.string().trim().min(1).max(24).optional(), teamId: z.number().int().positive().nullable().optional() }),
+      z.object({
+        displayName: z.string().trim().min(1).max(24).optional(),
+        teamId: z.number().int().positive().nullable().optional(),
+        viceCaptain: z.boolean().optional(),
+      }),
       req.body,
     );
     await db.transaction(async (tx) => {
@@ -1112,8 +1118,15 @@ staffRouter.patch(
           .set({ captainUserId: null })
           .where(and(eq(teams.captainUserId, id)));
         await moveToTeam(tx, id, body.teamId);
+        if (body.teamId) await clearRequest(tx, id);
       }
       if (body.displayName !== undefined) await tx.update(users).set({ displayName: body.displayName }).where(eq(users.id, id));
+      if (body.viceCaptain !== undefined) {
+        const teamId = body.teamId !== undefined ? body.teamId : user.teamId;
+        const [team] = teamId ? await tx.select().from(teams).where(eq(teams.id, teamId)).for('update') : [];
+        if (!team) throw badRequest('這位選手沒有戰隊');
+        await setViceCaptain(tx, team, id, body.viceCaptain);
+      }
     });
     res.json({ ok: true });
   }),
@@ -1186,7 +1199,11 @@ staffRouter.patch(
     }
     await assertCaptainMember(id, body.captainUserId);
     const [updated] = await db.update(teams).set(body).where(eq(teams.id, id)).returning();
+    // 副隊長升任隊長後就不再佔副隊長名額
+    if (body.captainUserId) await db.update(users).set({ viceCaptain: false }).where(eq(users.id, body.captainUserId));
     if (!updated) throw notFound('找不到這支戰隊');
+    // 停用的戰隊不再收人，等待中的申請一併取消
+    if (!updated.active) await db.delete(teamJoinRequests).where(eq(teamJoinRequests.teamId, id));
     res.json(updated);
   }),
 );

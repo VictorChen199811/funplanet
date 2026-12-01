@@ -20,6 +20,7 @@ import { PrivacyPage, TermsPage } from './pages/Legal';
 import { NotFoundPage } from './pages/NotFound';
 import { RankingsPage } from './pages/Rankings';
 import { PlayerPage } from './pages/Player';
+import { TeamPage } from './pages/Team';
 import { ShopPage } from './pages/Shop';
 import { VouchersPage } from './pages/Vouchers';
 import { ShopClaimPage } from './pages/ShopClaim';
@@ -93,6 +94,7 @@ export function App() {
             <Route path="hall-of-fame/:id" element={<HallOfFameEntryPage />} />
             <Route path="players/:id" element={<PlayerPage />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
+            <Route path="teams/:id" element={<TeamPage />} />
             <Route path="titles" element={<TitlesPage />} />
             <Route path="shop" element={<ShopPage />} />
             <Route path="shop/claim" element={<ShopClaimPage />} />
