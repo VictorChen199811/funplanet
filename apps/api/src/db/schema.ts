@@ -83,6 +83,8 @@ export const seasons = pgTable('seasons', {
   titleShortName: text('title_short_name'),
   /** 賽季結束後已發放個人與戰隊前三名稱號的時間 */
   rankTitlesAwardedAt: ts('rank_titles_awarded_at'),
+  /** 關閉後建立或修改賽事時不能再選這個賽季 */
+  openForEvents: boolean('open_for_events').notNull().default(true),
   createdAt: createdAt(),
 });
 

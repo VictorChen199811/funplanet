@@ -1089,6 +1089,44 @@ describe('名次與決賽圈', () => {
 });
 
 describe('賽季積分', () => {
+  it('關閉的賽季不能被新賽事選用，既有賽事仍可修改其他欄位', async () => {
+    const admin = await staff('admin');
+    const created = await admin.post('/api/staff/seasons').send({
+      name: '已結束賽季',
+      startsAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+      endsAt: new Date(Date.now() - 86400000).toISOString(),
+      qualifiers: { individual: 0, team: 0 },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.openForEvents).toBe(true);
+    const seasonId = created.body.id as number;
+    const eventBody = {
+      name: '季末賽',
+      venueId: 'taipei',
+      seasonId,
+      startsAt: new Date().toISOString(),
+      capacity: 8,
+      entryFee: 0,
+      format: 'single_elimination',
+      formatOptions: { seeding: 'random', thirdPlaceMatch: false, swissRounds: 4, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 },
+    };
+    const event = await admin.post('/api/staff/events').send(eventBody);
+    expect(event.status).toBe(201);
+
+    const closed = await admin.patch(`/api/staff/seasons/${seasonId}`).send({ openForEvents: false });
+    expect(closed.status).toBe(200);
+    expect(closed.body.openForEvents).toBe(false);
+
+    const rejected = await admin.post('/api/staff/events').send(eventBody);
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.error).toBe('這個賽季已關閉，不能再加入賽事');
+
+    await admin.patch(`/api/staff/events/${event.body.id}`).send({ name: '季末賽改名', seasonId }).expect(200);
+    await admin.patch(`/api/staff/events/${event.body.id}`).send({ seasonId: null }).expect(200);
+    const back = await admin.patch(`/api/staff/events/${event.body.id}`).send({ seasonId });
+    expect(back.status).toBe(400);
+  });
+
   it('手動調整會寫入稽核紀錄並計入排名', async () => {
     const admin = await staff('admin');
     const created = await admin.post('/api/staff/seasons').send({
