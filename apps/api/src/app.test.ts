@@ -1388,6 +1388,31 @@ describe('選手戰隊', () => {
     expect((await player.get('/api/members/me').expect(200)).body.teamRequest).toBeNull();
   });
 
+  it('選手可以自己建立戰隊並成為隊長；已有戰隊或同名時不能建立', async () => {
+    await db.insert(teams).values([{ name: '紅隊' }]);
+    const [red] = await db.select().from(teams).where(eq(teams.name, '紅隊'));
+    const eventId = await openEvent(8);
+    const founder = await member('阿創');
+    await founder.post(`/api/members/events/${eventId}/entries`).expect(201);
+    await founder.put('/api/members/me/team-request').send({ teamId: red!.id }).expect(200);
+
+    await founder.post('/api/members/me/team').send({ name: '紅隊' }).expect(409);
+    await founder.post('/api/members/me/team').send({ name: '  ' }).expect(400);
+    const created = await founder.post('/api/members/me/team').send({ name: ' 新星隊 ' }).expect(201);
+    expect(created.body.team.name).toBe('新星隊');
+    expect(created.body.teamRequest).toBeNull();
+
+    const roster = await founder.get('/api/members/me/team').expect(200);
+    expect(roster.body.members).toEqual([expect.objectContaining({ name: '阿創', captain: true })]);
+    const [entry] = await db.select().from(entries).where(eq(entries.eventId, eventId));
+    expect(entry!.teamId).toBe(roster.body.id);
+    await founder.post('/api/members/me/team').send({ name: '第二隊' }).expect(409);
+
+    // 新戰隊預設開放招募，其他選手可以申請
+    const joiner = await member('小新');
+    await joiner.put('/api/members/me/team-request').send({ teamId: roster.body.id }).expect(200);
+  });
+
   it('隊長可以拒絕申請、移出隊員、交出隊長；隊長要先交出才能退出', async () => {
     const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
     const captain = await member('紅隊長');

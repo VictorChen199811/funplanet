@@ -266,6 +266,8 @@ export interface TeamSummary {
 
 /** 招募標語最多幾字 */
 export const RECRUIT_MESSAGE_MAX = 60;
+/** 戰隊名稱字數上限（後台與選手自建共用） */
+export const TEAM_NAME_MAX = 24;
 /** 戰隊公告最多幾字 */
 export const TEAM_ANNOUNCEMENT_MAX = 500;
 

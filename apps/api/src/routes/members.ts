@@ -3,7 +3,7 @@ import { equipRankingBar } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { RECRUIT_MESSAGE_MAX, TEAM_ANNOUNCEMENT_MAX, type MemberEntry, type Notification } from '@funplanet/shared';
+import { RECRUIT_MESSAGE_MAX, TEAM_ANNOUNCEMENT_MAX, TEAM_NAME_MAX, type MemberEntry, type Notification } from '@funplanet/shared';
 import { waitlistPosition } from '@funplanet/domain';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { Router } from 'express';
@@ -20,7 +20,7 @@ import { badRequest, forbidden, handle, HttpError, idParam, notFound, parse } fr
 import { cancelEntry, register } from '../services/entries.js';
 import { createChild, household } from '../services/household.js';
 import { deleteAnnouncement, postAnnouncement, setAnnouncementPinned } from '../services/teamGuild.js';
-import { approveRequest, cancelRequest, captainSetViceCaptain, leaveTeam, managedTeam, rejectRequest, removeMember, requestToJoin, transferCaptain } from '../services/teamMembership.js';
+import { approveRequest, cancelRequest, createOwnTeam, captainSetViceCaptain, leaveTeam, managedTeam, rejectRequest, removeMember, requestToJoin, transferCaptain } from '../services/teamMembership.js';
 import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRebuySquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
 import { findOrCreateMember, teamRoster, toMember } from '../services/members.js';
@@ -261,6 +261,17 @@ membersRouter.delete(
     const member = requireMember(req);
     await cancelRequest(member.id);
     res.json(await toMember(member));
+  }),
+);
+
+/** 自己建立戰隊，建立者成為隊長 */
+membersRouter.post(
+  '/me/team',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ name: z.string().trim().min(1, '請填寫戰隊名稱').max(TEAM_NAME_MAX) }), req.body);
+    const teamId = await createOwnTeam(member.id, body.name);
+    res.status(201).json(await toMember({ ...member, teamId }));
   }),
 );
 

@@ -279,6 +279,13 @@
   max-width: 30rem;
 }
 
+/* 申請加入與自己建立之間用細線分開 */
+.createTeam {
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
 .teamName {
   display: flex;
   align-items: center;

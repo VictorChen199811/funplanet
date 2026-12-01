@@ -78,6 +78,20 @@ export async function clearRequest(tx: Tx, userId: number) {
   await tx.delete(teamJoinRequests).where(eq(teamJoinRequests.userId, userId));
 }
 
+/** 選手自己建立戰隊並成為隊長；原本等待中的申請一併取消 */
+export async function createOwnTeam(userId: number, name: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const user = await lockUser(tx, userId);
+    if (user.teamId !== null) throw conflict('已經有戰隊了，要建立新戰隊請先退出目前的戰隊');
+    // 名稱有唯一限制，同時有人搶同一個名字時也只會有一人成功
+    const [team] = await tx.insert(teams).values({ name, captainUserId: userId }).onConflictDoNothing().returning({ id: teams.id });
+    if (!team) throw conflict('已有同名戰隊，請換一個名稱');
+    await clearRequest(tx, userId);
+    await moveToTeam(tx, userId, team.id);
+    return team.id;
+  });
+}
+
 /** 選手自己退出；隊長要先把隊長交出去，隊上只剩自己時可以直接退 */
 export async function leaveTeam(userId: number) {
   await db.transaction(async (tx) => {
