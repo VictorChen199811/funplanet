@@ -36,8 +36,8 @@ function JoinAction({ team, open }: { team: TeamProfile; open: boolean }) {
     return (
       <div className={styles.joinRow}>
         <p className={styles.joinNote}>你是這支戰隊的成員。</p>
-        <Link to="/account?tab=team" className="btn btn-outline btn-small">
-          前往我的戰隊
+        <Link to="/account?tab=team" className={`btn btn-outline btn-small ${styles.joinEnd}`}>
+          前往戰隊
         </Link>
       </div>
     );
@@ -51,7 +51,7 @@ function JoinAction({ team, open }: { team: TeamProfile; open: boolean }) {
         </p>
         <button
           type="button"
-          className="btn btn-outline btn-small"
+          className={`btn btn-outline btn-small ${styles.joinEnd}`}
           disabled={cancel.pending}
           onClick={async () => {
             const m = await cancel.run();
