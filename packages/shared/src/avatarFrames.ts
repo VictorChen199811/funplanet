@@ -302,6 +302,41 @@ export const BUILTIN_AVATAR_FRAMES: readonly AvatarFrameDefinition[] = [
     "animatedUrl": "/title-effects/third-25/frame.webp"
   },
   {
+    "id": "night-1",
+    "name": "夜行者",
+    "kind": "title",
+    "staticUrl": "/title-effects/night-1/frame.png",
+    "animatedUrl": "/title-effects/night-1/frame.webp"
+  },
+  {
+    "id": "night-10",
+    "name": "午夜獵手",
+    "kind": "title",
+    "staticUrl": "/title-effects/night-10/frame.png",
+    "animatedUrl": "/title-effects/night-10/frame.webp"
+  },
+  {
+    "id": "night-30",
+    "name": "深夜瘋狗",
+    "kind": "title",
+    "staticUrl": "/title-effects/night-30/frame.png",
+    "animatedUrl": "/title-effects/night-30/frame.webp"
+  },
+  {
+    "id": "night-50",
+    "name": "破曉見證者",
+    "kind": "title",
+    "staticUrl": "/title-effects/night-50/frame.png",
+    "animatedUrl": "/title-effects/night-50/frame.webp"
+  },
+  {
+    "id": "night-champion-5",
+    "name": "永夜帝王",
+    "kind": "title",
+    "staticUrl": "/title-effects/night-champion-5/frame.png",
+    "animatedUrl": "/title-effects/night-champion-5/frame.webp"
+  },
+  {
     "id": "team-rank-1",
     "name": "冠軍金框",
     "kind": "team",

@@ -9,9 +9,9 @@ import {
   type TitleStats,
 } from '@funplanet/domain';
 import type { EarnedTitleRef, TitleBoard, UploadedTitleRef } from '@funplanet/shared';
-import { and, count, countDistinct, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, eq, inArray, isNotNull, max, or, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { entries, events, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
+import { entries, events, heats, matches, scores, seasonPointAdjustments, teams, users, userTitles } from '../db/schema.js';
 import { badRequest } from '../http.js';
 import { getAvatarFrame } from './avatarFrames.js';
 import { equipGrantedTitle, wornCustomTitleRefs } from './customTitles.js';
@@ -54,6 +54,14 @@ export async function titleStats(userIds: number[], ex: Executor = db): Promise<
           .innerJoin(entries, sql`coalesce(${scores.memberEntryId}, ${scores.entryId}) = ${entries.id}`)
           .where(and(inArray(entries.userId, userIds), inArray(entries.eventId, eventIds)))
           .groupBy(entries.userId, entries.eventId, scores.finish);
+  // 結束時間取最後一場對戰（或分組）完成的時間，結算時間可能晚很多不準
+  const endings =
+    eventIds.length === 0
+      ? []
+      : await Promise.all([
+          ex.select({ eventId: matches.eventId, at: max(matches.completedAt) }).from(matches).where(inArray(matches.eventId, eventIds)).groupBy(matches.eventId),
+          ex.select({ eventId: heats.eventId, at: max(heats.completedAt) }).from(heats).where(inArray(heats.eventId, eventIds)).groupBy(heats.eventId),
+        ]).then((sets) => sets.flat());
   const adjustments = await ex
     .select({ userId: seasonPointAdjustments.userId, teamId: seasonPointAdjustments.teamId, delta: seasonPointAdjustments.delta, at: seasonPointAdjustments.createdAt })
     .from(seasonPointAdjustments)
@@ -61,6 +69,12 @@ export async function titleStats(userIds: number[], ex: Executor = db): Promise<
   const captains = await captainIds(ex, userIds);
 
   const people = new Map(heads.map((h) => [h.eventId, h.people] as const));
+  const endedAt = new Map<number, Date>();
+  for (const e of endings) {
+    if (!e.at) continue;
+    const prev = endedAt.get(e.eventId);
+    if (!prev || e.at > prev) endedAt.set(e.eventId, e.at);
+  }
   const records = new Map<string, TitleEventRecord & { userId: number }>();
   for (const r of rows) {
     const key = `${r.userId}:${r.eventId}`;
@@ -69,6 +83,7 @@ export async function titleStats(userIds: number[], ex: Executor = db): Promise<
       eventId: r.eventId,
       date: r.date.toISOString(),
       participants: people.get(r.eventId) ?? 0,
+      endedAt: endedAt.get(r.eventId)?.toISOString() ?? null,
       rank: null,
       finishes: {},
     };

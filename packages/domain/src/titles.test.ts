@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateTitles, MIN_VALID_PARTICIPANTS, taipeiMonth, type TitleDef, type TitleEventRecord, type TitleStats } from './titles.js';
+import { endedPastMidnight, evaluateTitles, MIN_VALID_PARTICIPANTS, taipeiMonth, type TitleDef, type TitleEventRecord, type TitleStats } from './titles.js';
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString();
 
@@ -7,6 +7,7 @@ const played = (n: number, values: Partial<TitleEventRecord> = {}): TitleEventRe
   eventId: n,
   date: day(n),
   participants: 16,
+  endedAt: null,
   rank: null,
   finishes: {},
   ...values,
@@ -141,6 +142,28 @@ describe('稱號', () => {
     });
     expect(only({ kind: 'podiumStreak', count: 2 }, s)).toMatchObject({ current: 2, unlocked: true, unlockedAt: day(5) });
     expect(only({ kind: 'podiumStreak', count: 3 }, s)).toMatchObject({ current: 2, unlocked: false });
+  });
+
+  it('夜場以台北時間跨過午夜才算，23:59 結束不算', () => {
+    const start = '2026-01-10T11:00:00.000Z'; // 台北 19:00
+    expect(endedPastMidnight({ date: start, endedAt: '2026-01-10T15:59:59.000Z' })).toBe(false); // 23:59:59
+    expect(endedPastMidnight({ date: start, endedAt: '2026-01-10T16:00:00.000Z' })).toBe(true); // 隔天 00:00
+    expect(endedPastMidnight({ date: start, endedAt: null })).toBe(false);
+  });
+
+  it('夜場只算有效賽事，冠軍版只算夜場冠軍', () => {
+    const late = (n: number, values: Partial<TitleEventRecord> = {}) => played(n, { date: `2026-01-${10 + n}T12:00:00.000Z`, endedAt: `2026-01-${10 + n}T16:30:00.000Z`, ...values });
+    const s = stats({
+      events: [
+        late(1, { rank: 1 }),
+        late(2, { rank: 1, participants: MIN_VALID_PARTICIPANTS - 1 }),
+        late(3, { rank: 2 }),
+        played(4, { rank: 1, endedAt: day(4) }),
+        late(5, { rank: 1 }),
+      ],
+    });
+    expect(only({ kind: 'lateNights', count: 3 }, s)).toMatchObject({ current: 3, unlocked: true, unlockedAt: '2026-01-15T12:00:00.000Z' });
+    expect(only({ kind: 'lateNights', count: 3, rank: 1 }, s)).toMatchObject({ current: 2, unlocked: false });
   });
 
   it('預設清單的 id 不重複', () => {
