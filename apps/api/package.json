@@ -13,7 +13,8 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:seed:finished": "tsx src/scripts/seedFinishedEvent.ts",
     "db:seed:team": "tsx src/scripts/seedTeamEvent.ts",
-    "staff:create": "tsx src/scripts/createStaff.ts"
+    "staff:create": "tsx src/scripts/createStaff.ts",
+    "points:copy": "tsx src/scripts/copySeasonPoints.ts"
   },
   "dependencies": {
     "@funplanet/domain": "workspace:*",
