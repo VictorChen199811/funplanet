@@ -29,6 +29,9 @@
   /* 夜貓子稱號：洋紅紫，和對戰的藍紫拉開色相 */
   --midnight-deep: #8e1a7e;
   --midnight-wash: #f9e8f5;
+  /* 賽季紀念稱號：楓橘，和名次的金、季軍的銅分開 */
+  --season-deep: #a8460c;
+  --season-wash: #fcefe4;
   /* 灰底只用在表單與按下狀態，不另起色票 */
   --wash: #f4f4f4;
 
@@ -226,6 +229,14 @@ button:disabled {
   --title-star: var(--midnight-deep);
   --title-wash: var(--midnight-wash);
   --title-solid: var(--midnight-deep);
+  --title-on-solid: var(--white);
+}
+
+[data-title-category='season'] {
+  --title-deep: var(--season-deep);
+  --title-star: var(--season-deep);
+  --title-wash: var(--season-wash);
+  --title-solid: var(--season-deep);
   --title-on-solid: var(--white);
 }
 

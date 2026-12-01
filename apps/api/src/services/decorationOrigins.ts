@@ -1,9 +1,9 @@
-import { findTitle } from '@funplanet/domain';
 import { DECORATION_ORIGIN_LIMIT, type DecorationOrigin, type DecorationOrigins } from '@funplanet/shared';
 import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { avatarFrames, customTitles, events, productCategories, products, rankingBars, seasons } from '../db/schema.js';
 import { currentSeason } from './config.js';
+import { resolveTitles } from './titles.js';
 
 const PLACE = { 1: '冠軍', 2: '亞軍', 3: '季軍' } as const;
 
@@ -74,12 +74,14 @@ export async function decorationOrigins(keys: string[]): Promise<DecorationOrigi
   const out: DecorationOrigins = {};
   const byKind: Record<Uploaded, string[]> = { frame: [], customTitle: [], bar: [] };
   let teamRanks: string[] = [];
+  const titleIds = [...new Set(keys)].slice(0, DECORATION_ORIGIN_LIMIT).map(parseKey).filter((p) => p?.kind === 'title').map((p) => p!.id);
+  const titleDefs = await resolveTitles(titleIds);
   for (const key of [...new Set(keys)].slice(0, DECORATION_ORIGIN_LIMIT)) {
     const parsed = parseKey(key);
     if (!parsed) continue;
     if (parsed.kind === 'title') {
       // 成就稱號與成就頭像框：解鎖條件
-      const def = findTitle(parsed.id);
+      const def = titleDefs.get(parsed.id);
       if (def) out[key] = { kind: 'achievement', name: def.name, label: def.description, href: '/titles' };
     } else if (parsed.kind === 'teamFrame') {
       teamRanks.push(parsed.id);

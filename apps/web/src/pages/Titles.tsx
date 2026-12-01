@@ -179,7 +179,7 @@ function AppearancePreview({ title, member, equipped, replacing, busy, error, on
         </div>
         {appearance?.label && <p className={styles.appearanceLabel}>{appearance.label}</p>}
         <p className={styles.previewDesc}>{title.description}</p>
-        <p className={styles.previewHint}>稱號（含暱稱特效）與頭像框可以分開設定，都會顯示在個人頁與排名。</p>
+        <p className={styles.previewHint}>{title.category === 'season' ? '賽季稱號是紀念稱號，只有稱號與暱稱特效，沒有頭像框。' : '稱號（含暱稱特效）與頭像框可以分開設定，都會顯示在個人頁與排名。'}</p>
         {error && <ErrorNote message={error} />}
         <div className={styles.previewActions}>
           {!member ? <Link className="btn" to="/account?next=/titles">登入查看解鎖進度</Link> : !title.unlocked ? (
@@ -435,7 +435,7 @@ export function TitlesPage() {
       {member && <MyAvatarFrames member={member} onSaved={setMember} />}
       {data && !member && (
         <p className={styles.guest}>
-          每個稱號都有專屬頭像框與暱稱特效。可以先預覽，<Link to="/account?next=/titles">登入</Link>後查看解鎖進度並配戴。
+          成就稱號都有專屬頭像框與暱稱特效。可以先預覽，<Link to="/account?next=/titles">登入</Link>後查看解鎖進度並配戴。
         </p>
       )}
 

@@ -205,7 +205,7 @@ describe('發送與配戴', () => {
     expect((await other.agent.get('/api/members/me')).body.customTitles).toEqual([]);
     expect(await db.select().from(userTitles).where(eq(userTitles.titleId, title.id))).toEqual([]);
     const board = await receiver.agent.get('/api/dojo/titles').expect(200);
-    expect(board.body.titles).toHaveLength(TITLES.length);
+    expect(board.body.titles.filter((row: { category: string }) => row.category !== 'season')).toHaveLength(TITLES.length);
     expect(board.body.titles.some((row: { id: string }) => row.id === title.id)).toBe(false);
 
     const achievement = TITLES.find((row) => row.id !== 'captain')!;

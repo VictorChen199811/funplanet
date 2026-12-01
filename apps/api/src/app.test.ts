@@ -1004,6 +1004,19 @@ describe('名次與決賽圈', () => {
     await db.update(matches).set({ completedAt: new Date('2026-03-10T16:20:00.000Z') }).where(eq(matches.eventId, eventId));
     expect((await grantTitles(db, ids)).filter((g) => g.titleId === 'night-1').map((g) => g.userId).sort()).toEqual([...ids].sort());
     expect((await unlocked(champion.agent)).find((t) => t.id === 'night-1')).toMatchObject({ unlocked: true, holders: 8 });
+
+    // 賽季紀念稱號：在這個賽季打了 1 場，取得 Lv.1；只能配戴稱號，沒有頭像框
+    const seasonTitle = `season-${season!.id}-1`;
+    expect((await unlocked(champion.agent)).find((t) => t.id === seasonTitle)).toMatchObject({ unlocked: true, holders: 8, name: '稱號賽季 Lv.1', category: 'season' });
+    expect((await unlocked(champion.agent)).find((t) => t.id === `season-${season!.id}-2`)).toMatchObject({ unlocked: false, current: 1 });
+    expect(notice.body).toContain('「稱號賽季 Lv.1」');
+    const seasonWorn = await champion.agent.put('/api/members/me/title').send({ titleId: seasonTitle }).expect(200);
+    expect(seasonWorn.body.title).toEqual({ id: seasonTitle, name: '稱號賽季 Lv.1', category: 'season', tier: 1 });
+    await champion.agent.put('/api/members/me/title').send({ titleId: `season-${season!.id}-2` }).expect(400);
+    await champion.agent.put('/api/members/me/title-frame').send({ titleId: seasonTitle }).expect(400);
+    // 賽季改名，稱號名稱跟著改
+    await db.update(seasons).set({ name: '第二屆積分榮譽戰' }).where(eq(seasons.id, season!.id));
+    expect((await champion.agent.get('/api/members/me').expect(200)).body.title).toMatchObject({ id: seasonTitle, name: '第二屆積分榮譽戰 Lv.1' });
   });
 
   it('手動調整戰隊積分達標時取得稱號並收到通知', async () => {

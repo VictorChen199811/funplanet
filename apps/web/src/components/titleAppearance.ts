@@ -16,6 +16,8 @@ const SILVER = { color: '#d5dee8', ink: '#536276' };
 const BRONZE = { color: '#e7b08a', ink: '#874b2b' };
 const BATTLE = { color: '#d2b8ff', ink: '#71419b' };
 const NIGHT = { color: '#f77ee8', ink: '#8e1a7e' };
+/** 賽季紀念稱號每季都有新的 id，共用同一組暱稱配色，沒有頭像框 */
+const SEASON: TitleAppearance = { color: '#ffa66e', ink: '#a8460c', label: '', assetBase: '' };
 
 /** Each stable title ID has its own generated transparent animation assets. */
 export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
@@ -183,7 +185,9 @@ export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
 };
 
 export function titleAppearance(title?: TitleRef | null) {
-  return title && Object.hasOwn(TITLE_APPEARANCES, title.id) ? TITLE_APPEARANCES[title.id] : undefined;
+  if (!title) return undefined;
+  if (Object.hasOwn(TITLE_APPEARANCES, title.id)) return TITLE_APPEARANCES[title.id];
+  return 'category' in title && title.category === 'season' ? SEASON : undefined;
 }
 
 export function appearanceStyle(appearance: { color: string; ink: string }): CSSProperties {
