@@ -90,6 +90,12 @@ export const teams = pgTable('teams', {
   /** 隊長撰寫，展開戰隊排名時顯示在隊名下方 */
   description: text('description').notNull().default(''),
   captainUserId: integer('captain_user_id'),
+  /** 是否開放申請入隊；關閉時已送出的申請仍可審核 */
+  recruiting: boolean('recruiting').notNull().default(true),
+  /** 招募標語，顯示在公開戰隊頁 */
+  recruitMessage: text('recruit_message').notNull().default(''),
+  /** 人數上限；空值表示不限，管理員分配不受限 */
+  memberLimit: integer('member_limit'),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 });
@@ -108,8 +114,8 @@ export const users = pgTable('users', {
   /** 選手填寫的 LINE 社群名稱，顯示在個人簡介 */
   lineCommunity: text('line_community').notNull().default(''),
   teamId: integer('team_id').references(() => teams.id),
-  /** 選手自行選定戰隊的時間；選過之後只能由工作人員更改 */
-  teamChosenAt: ts('team_chosen_at'),
+  /** 副隊長：可以審核入隊申請、移出一般隊員、編輯戰隊介紹與圖像；換隊時取消 */
+  viceCaptain: boolean('vice_captain').notNull().default(false),
   /** 成就稱號；顯示前會再確認仍持有 */
   equippedTitleId: text('equipped_title_id'),
   /** 成就頭像框（成就稱號的 id），和成就稱號分開配戴；顯示前會再確認仍持有該稱號 */
@@ -462,6 +468,38 @@ export const seasonPointAdjustments = pgTable(
     index('season_point_adj_user_idx').on(t.userId),
     index('season_point_adj_event_idx').on(t.eventId),
   ],
+);
+
+/** 戰隊公告：隊長或副隊長發布，只有隊員看得到 */
+export const teamAnnouncements = pgTable(
+  'team_announcements',
+  {
+    id: serial('id').primaryKey(),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    authorUserId: integer('author_user_id').references(() => users.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    pinned: boolean('pinned').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index('team_announcements_team_idx').on(t.teamId, sql`${t.createdAt} desc`)],
+);
+
+/** 選手申請加入戰隊，等隊長核准或拒絕；每位選手同時只有一筆，處理完就刪除 */
+export const teamJoinRequests = pgTable(
+  'team_join_requests',
+  {
+    id: serial('id').primaryKey(),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('team_join_requests_user_idx').on(t.userId), index('team_join_requests_team_idx').on(t.teamId)],
 );
 
 /** 只計入戰隊排名，不計入任何選手的個人積分 */

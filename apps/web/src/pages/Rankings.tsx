@@ -192,6 +192,9 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
           detail={
             <>
               {t.description && <p className={styles.teamIntro}>{t.description}</p>}
+              <Link to={`/teams/${t.teamId}`} className={`btn btn-outline btn-small ${styles.teamPageLink}`}>
+                查看戰隊頁
+              </Link>
               <ul className={styles.members}>
                 {[...t.members]
                   .sort((a, b) => b.points - a.points)
@@ -491,7 +494,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
               ? CLAW_NOTE
               : kind === 'players'
               ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
-              : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分。'}
+              : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分，也可以進戰隊頁申請加入。'}
           </p>
         </div>
       </div>

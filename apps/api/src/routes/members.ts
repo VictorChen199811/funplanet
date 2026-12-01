@@ -3,7 +3,7 @@ import { equipRankingBar } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import type { MemberEntry, Notification } from '@funplanet/shared';
+import { RECRUIT_MESSAGE_MAX, TEAM_ANNOUNCEMENT_MAX, type MemberEntry, type Notification } from '@funplanet/shared';
 import { waitlistPosition } from '@funplanet/domain';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { Router } from 'express';
@@ -19,9 +19,11 @@ import { env, googleEnabled } from '../env.js';
 import { badRequest, forbidden, handle, HttpError, idParam, notFound, parse } from '../http.js';
 import { cancelEntry, register } from '../services/entries.js';
 import { createChild, household } from '../services/household.js';
+import { deleteAnnouncement, postAnnouncement, setAnnouncementPinned } from '../services/teamGuild.js';
+import { approveRequest, cancelRequest, captainSetViceCaptain, leaveTeam, managedTeam, rejectRequest, removeMember, requestToJoin, transferCaptain } from '../services/teamMembership.js';
 import { memberCreateSquad, memberJoinSquad, memberLeaveSquad, memberRebuySquad, memberRegenerateCode, memberRemoveFromSquad } from '../services/squads.js';
 import { getEventDetail, toEntryState } from '../services/events.js';
-import { findOrCreateMember, moveToTeam, teamRoster, toMember } from '../services/members.js';
+import { findOrCreateMember, teamRoster, toMember } from '../services/members.js';
 import { claimQrMission, grantSignupMissions, memberLedger, memberRedemption, memberVouchers, redeem, shopOverview, signupNotices } from '../services/rewards.js';
 import { createNotifications, sendPush } from '../services/notify.js';
 import { setTeamFrame } from '../services/teamFrames.js';
@@ -242,21 +244,33 @@ membersRouter.delete(
   }),
 );
 
+/** 申請加入戰隊，等隊長審核；已有申請時改申請這一隊 */
 membersRouter.put(
-  '/me/team',
+  '/me/team-request',
   handle(async (req, res) => {
     const member = requireMember(req);
     const body = parse(z.object({ teamId: z.number().int().positive() }), req.body);
-    const updated = await db.transaction(async (tx) => {
-      const [user] = await tx.select().from(users).where(eq(users.id, member.id)).for('update');
-      if (user!.teamId !== null || user!.teamChosenAt !== null) throw forbidden('戰隊已鎖定，要更換請聯絡管理員');
-      const [team] = await tx.select().from(teams).where(eq(teams.id, body.teamId));
-      if (!team?.active) throw badRequest('找不到這支戰隊');
-      await moveToTeam(tx, member.id, team.id);
-      const [row] = await tx.update(users).set({ teamChosenAt: new Date() }).where(eq(users.id, member.id)).returning();
-      return row!;
-    });
-    res.json(await toMember(updated));
+    await requestToJoin(member.id, body.teamId);
+    res.json(await toMember(member));
+  }),
+);
+
+membersRouter.delete(
+  '/me/team-request',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    await cancelRequest(member.id);
+    res.json(await toMember(member));
+  }),
+);
+
+/** 自己退出戰隊；已結算的積分留在原戰隊 */
+membersRouter.delete(
+  '/me/team',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    await leaveTeam(member.id);
+    res.json(await toMember({ ...member, teamId: null }));
   }),
 );
 
@@ -366,10 +380,9 @@ membersRouter.get(
   }),
 );
 
+/** 隊長與副隊長都可以改戰隊介紹與圖像 */
 async function captainTeam(userId: number) {
-  const [team] = await db.select().from(teams).where(eq(teams.captainUserId, userId));
-  if (!team) throw forbidden('只有隊長可以管理戰隊');
-  return team;
+  return (await managedTeam(db, userId)).team;
 }
 
 membersRouter.patch(
@@ -377,11 +390,109 @@ membersRouter.patch(
   handle(async (req, res) => {
     const member = requireMember(req);
     const team = await captainTeam(member.id);
-    const body = parse(z.object({ description: z.string().trim().max(200, '戰隊介紹最多 200 字') }), req.body);
-    await db.update(teams).set({ description: body.description }).where(eq(teams.id, team.id));
-    const roster = await teamRoster(member);
-    if (!roster) throw notFound('目前沒有戰隊');
-    res.json(roster);
+    const body = parse(
+      z.object({
+        description: z.string().trim().max(200, '戰隊介紹最多 200 字').optional(),
+        recruiting: z.boolean().optional(),
+        recruitMessage: z.string().trim().max(RECRUIT_MESSAGE_MAX, `招募標語最多 ${RECRUIT_MESSAGE_MAX} 字`).optional(),
+        memberLimit: z.number().int().min(1, '人數上限至少 1 人').max(200).nullable().optional(),
+      }),
+      req.body,
+    );
+    if (Object.values(body).some((v) => v !== undefined)) await db.update(teams).set(body).where(eq(teams.id, team.id));
+    res.json(await rosterOf(member));
+  }),
+);
+
+/* ---------- 戰隊公告：隊長與副隊長管理，隊員在戰隊頁看得到 ---------- */
+
+membersRouter.post(
+  '/captain/team/announcements',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(
+      z.object({
+        body: z.string().trim().min(1, '請輸入公告內容').max(TEAM_ANNOUNCEMENT_MAX, `公告最多 ${TEAM_ANNOUNCEMENT_MAX} 字`),
+        pinned: z.boolean().default(false),
+      }),
+      req.body,
+    );
+    await postAnnouncement(member.id, body.body, body.pinned);
+    res.status(201).json(await rosterOf(member));
+  }),
+);
+
+membersRouter.patch(
+  '/captain/team/announcements/:id',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ pinned: z.boolean() }), req.body);
+    await setAnnouncementPinned(member.id, idParam(req), body.pinned);
+    res.json(await rosterOf(member));
+  }),
+);
+
+membersRouter.delete(
+  '/captain/team/announcements/:id',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    await deleteAnnouncement(member.id, idParam(req));
+    res.json(await rosterOf(member));
+  }),
+);
+
+async function rosterOf(member: Parameters<typeof teamRoster>[0]) {
+  const roster = await teamRoster(member);
+  if (!roster) throw notFound('目前沒有戰隊');
+  return roster;
+}
+
+membersRouter.post(
+  '/captain/team/requests/:id/approve',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    await approveRequest(member.id, idParam(req));
+    res.json(await rosterOf(member));
+  }),
+);
+
+membersRouter.post(
+  '/captain/team/requests/:id/reject',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    await rejectRequest(member.id, idParam(req));
+    res.json(await rosterOf(member));
+  }),
+);
+
+membersRouter.delete(
+  '/captain/team/members/:id',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    await removeMember(member.id, idParam(req));
+    res.json(await rosterOf(member));
+  }),
+);
+
+/** 隊長指定或取消副隊長，每支戰隊最多 2 位 */
+membersRouter.put(
+  '/captain/team/vice-captains/:id',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ viceCaptain: z.boolean() }), req.body);
+    await captainSetViceCaptain(member.id, idParam(req), body.viceCaptain);
+    res.json(await rosterOf(member));
+  }),
+);
+
+/** 把隊長交給其他隊員；交出後自己變成一般隊員 */
+membersRouter.put(
+  '/captain/team/captain',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ userId: z.number().int().positive() }), req.body);
+    await transferCaptain(member.id, body.userId);
+    res.json(await toMember(member));
   }),
 );
 

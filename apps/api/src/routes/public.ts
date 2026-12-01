@@ -11,6 +11,7 @@ import { decorationOrigins } from '../services/decorationOrigins.js';
 import { hallOfFameBoard, hallOfFameDetail } from '../services/hallOfFame.js';
 import { ichibanBoard } from '../services/ichiban.js';
 import { titleBoard } from '../services/titles.js';
+import { teamProfile } from '../services/teamGuild.js';
 
 const filterSchema = z.object({
   season: z.coerce.number().int().positive().optional(),
@@ -74,6 +75,14 @@ publicRouter.get(
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
     res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue, game: q.game }));
+  }),
+);
+
+/** 公開戰隊頁：介紹、招募狀態、本季名次與隊員貢獻 */
+publicRouter.get(
+  '/teams/:id',
+  handle(async (req, res) => {
+    res.json(await teamProfile(idParam(req)));
   }),
 );
 

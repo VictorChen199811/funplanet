@@ -58,9 +58,54 @@
 }
 
 .crestActions {
+  margin-top: var(--space-1);
+}
+
+/* 戰隊公告：沿用全域 .notice，置頂用文字標籤標示 */
+.notices {
   display: grid;
-  justify-items: start;
-  gap: var(--space-1);
+  gap: var(--space-3);
+  max-width: 34em;
+  margin-top: var(--space-4);
+}
+
+.teamNotice {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.noticeMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--gray);
+  font-size: var(--fs-xs);
+}
+
+.noticeMeta .roleTag {
+  margin-left: 0;
+}
+
+.noticeBody {
+  color: var(--text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.noticeActions {
+  margin-top: var(--space-3);
+}
+
+/* 單欄表單：欄位佔滿寬度，按鈕放在下方 */
+.introForm {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 34em;
+}
+
+.limitInput {
+  max-width: 8rem;
 }
 
 .intro {
@@ -75,27 +120,102 @@
 
 .mate {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  min-height: 52px;
-  padding: var(--space-2) 0;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
 }
 
 .mateName {
+  flex: 1 1 8rem;
+  min-width: 0;
   font-weight: 600;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .you {
   margin-left: var(--space-2);
+  color: var(--gray);
   font-size: var(--fs-xs);
   font-weight: 600;
 }
 
-.mateRole {
-  margin-left: auto;
+/* 隊長、副隊長、置頂標籤：細框文字，隊長用實底區分 */
+.roleTag {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
   color: var(--gray);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.6;
+  vertical-align: 0.1em;
+  white-space: nowrap;
+}
+
+.roleCaptain {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--white);
+}
+
+/* 入隊申請的核准、拒絕，靠右 */
+.mateActions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* 隊員的操作收在「管理隊員」的選單，貼著按鈕右下展開；不用陰影，用墨色框線分層 */
+.manage {
+  position: relative;
+  margin-left: auto;
+}
+
+.manageMenu {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 11rem;
+  border: 1px solid var(--ink);
+  background: var(--white);
+}
+
+.manageItem {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
   font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 200ms ease;
+}
+
+.manageItem:hover,
+.manageItem:focus-visible {
+  background: var(--wash);
+}
+
+.manageItem + .manageItem {
+  border-top: 1px solid var(--line);
+}
+
+/* 移出是破壞性操作，可以用 --live */
+.manageDanger {
+  color: var(--live);
 }
 
 @media (min-width: 640px) {

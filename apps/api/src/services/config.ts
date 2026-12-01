@@ -42,7 +42,7 @@ export function logoUrl(path: string | null): string | null {
 }
 
 export function toTeamSummary(row: typeof teams.$inferSelect): TeamSummary {
-  return { id: row.id, name: row.name, venueId: row.venueId, logoUrl: logoUrl(row.logoPath) };
+  return { id: row.id, name: row.name, venueId: row.venueId, logoUrl: logoUrl(row.logoPath), recruiting: row.recruiting };
 }
 
 export async function listVenues(ex: Executor = db): Promise<Venue[]> {

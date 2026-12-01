@@ -7,6 +7,14 @@ import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { events, notifications, seasons, staffAccounts, teams, venues } from './db/schema.js';
 import type { FormatOptions, MatchView, StaffEventDetail } from '@funplanet/shared';
+import { moveToTeam } from './services/members.js';
+/** 測試用：直接把選手放進戰隊（正式流程要隊長核准），回傳最新的 /me */
+async function joinTeam(agent: ReturnType<typeof request.agent>, teamId: number) {
+  const me = await agent.get('/api/members/me').expect(200);
+  await moveToTeam(db, me.body.id, teamId);
+  return agent.get('/api/members/me').expect(200);
+}
+
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -73,7 +81,7 @@ async function teamEvent(names: string[], options: Partial<FormatOptions> = {}, 
     players.set(name, agent);
     await agent.post('/api/members/dev-login').send({ name }).expect(200);
     await agent.patch('/api/members/me').send({ displayName: name }).expect(200);
-    if (clubId !== null) await agent.put('/api/members/me/team').send({ teamId: clubId }).expect(200);
+    if (clubId !== null) await joinTeam(agent, clubId);
     await agent.post(`/api/members/events/${event!.id}/entries`).expect(201);
     const me = await agent.get('/api/members/me').expect(200);
     await admin.post(`/api/staff/events/${event!.id}/check-in`).send({ code: checkInCode(me.body.id) }).expect(200);

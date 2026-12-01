@@ -10,6 +10,8 @@ import type { MemberUser } from '../auth/session.js';
 import { currentSeason, logoUrl, toTeamSummary } from './config.js';
 import { availableTeamFrameRank } from './teamFrames.js';
 import { equippedTitles, wornOf } from './titles.js';
+import { myTeamRequest, pendingRequests } from './teamMembership.js';
+import { teamAnnouncementsOf, toRecruit } from './teamGuild.js';
 
 export function formatMemberNo(id: number): string {
   return `FP${String(id).padStart(5, '0')}`;
@@ -19,9 +21,9 @@ export function avatarOf(user: { avatarPath: string | null; avatarUrl: string | 
   return logoUrl(user.avatarPath) ?? user.avatarUrl;
 }
 
-/** 換隊時，還沒結算的報名一起改到新戰隊，結算後的積分留在原戰隊 */
+/** 換隊時，還沒結算的報名一起改到新戰隊，結算後的積分留在原戰隊；副隊長身分不帶走 */
 export async function moveToTeam(ex: Executor, userId: number, teamId: number | null) {
-  await ex.update(users).set({ teamId }).where(eq(users.id, userId));
+  await ex.update(users).set({ teamId, viceCaptain: false }).where(eq(users.id, userId));
   await ex
     .update(entries)
     .set({ teamId })
@@ -34,7 +36,7 @@ export async function teamRoster(user: MemberUser): Promise<MyTeam | null> {
   const [team] = await db.select().from(teams).where(eq(teams.id, user.teamId));
   if (!team) return null;
   const people = await db
-    .select({ id: users.id, name: users.displayName, avatarUrl: users.avatarUrl, avatarPath: users.avatarPath })
+    .select({ id: users.id, name: users.displayName, avatarUrl: users.avatarUrl, avatarPath: users.avatarPath, viceCaptain: users.viceCaptain })
     .from(users)
     .where(eq(users.teamId, team.id))
     .orderBy(asc(users.displayName));
@@ -44,9 +46,21 @@ export async function teamRoster(user: MemberUser): Promise<MyTeam | null> {
       name: person.name,
       avatarUrl: avatarOf(person),
       captain: person.id === team.captainUserId,
+      viceCaptain: person.viceCaptain,
     }))
-    .sort((a, b) => Number(b.captain) - Number(a.captain) || a.name.localeCompare(b.name, 'zh-Hant'));
-  return { id: team.id, name: team.name, logoUrl: logoUrl(team.logoPath), description: team.description, members };
+    .sort((a, b) => Number(b.captain) - Number(a.captain) || Number(b.viceCaptain) - Number(a.viceCaptain) || a.name.localeCompare(b.name, 'zh-Hant'));
+  const manager = team.captainUserId === user.id || members.some((m) => m.userId === user.id && m.viceCaptain);
+  const requests = manager ? await pendingRequests(team.id) : [];
+  return {
+    id: team.id,
+    name: team.name,
+    logoUrl: logoUrl(team.logoPath),
+    description: team.description,
+    members,
+    requests,
+    recruit: toRecruit(team),
+    announcements: await teamAnnouncementsOf(team.id),
+  };
 }
 
 export async function toMember(user: MemberUser): Promise<Member> {
@@ -63,8 +77,9 @@ export async function toMember(user: MemberUser): Promise<Member> {
     instagram: user.instagram,
     lineCommunity: user.lineCommunity,
     team: team ? toTeamSummary(team) : null,
-    canChooseTeam: user.teamId === null && user.teamChosenAt === null,
+    teamRequest: user.teamId === null ? await myTeamRequest(user.id) : null,
     isCaptain: team?.captainUserId === user.id,
+    isViceCaptain: team !== null && user.viceCaptain,
     profileComplete: user.profileCompletedAt !== null,
     ...wornOf(await equippedTitles([user.id]), user.id),
     equippedTitleId: user.equippedTitleId,
