@@ -23,7 +23,7 @@ import type { NotificationInput } from './notify.js';
 /** 全部稱號：固定的成就稱號，加上已開始賽季的紀念稱號（新的賽季排前面） */
 export async function titleCatalog(ex: Executor = db): Promise<TitleDef[]> {
   const rows = await ex
-    .select({ id: seasons.id, name: seasons.name })
+    .select({ id: seasons.id, name: seasons.name, titleShortName: seasons.titleShortName })
     .from(seasons)
     .where(lte(seasons.startsAt, new Date()))
     .orderBy(desc(seasons.startsAt), desc(seasons.id));
@@ -40,7 +40,7 @@ export async function resolveTitles(ids: Iterable<string>, ex: Executor = db): P
     else if (isSeasonTitleId(id)) seasonIds.add(Number(id.split('-')[1]));
   }
   if (seasonIds.size > 0) {
-    const rows = await ex.select({ id: seasons.id, name: seasons.name }).from(seasons).where(inArray(seasons.id, [...seasonIds]));
+    const rows = await ex.select({ id: seasons.id, name: seasons.name, titleShortName: seasons.titleShortName }).from(seasons).where(inArray(seasons.id, [...seasonIds]));
     for (const def of rows.flatMap(seasonTitles)) found.set(def.id, def);
   }
   return found;

@@ -245,6 +245,8 @@ export interface Season {
   /** 排名頁最上方的圖片，依排名選項分開；沒上傳的選項不顯示 */
   rankingBanners: RankingBanners;
   qualifiers: SeasonQualifiers;
+  /** 賽季紀念稱號用的簡稱；沒填時為 null，稱號改用賽季名稱 */
+  titleShortName: string | null;
   /** 這個賽季前台有開放的一番賞子榜單 */
   ichibanLists: IchibanList[];
 }

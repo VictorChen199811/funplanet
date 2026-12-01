@@ -35,6 +35,7 @@ type StaffSeason = Season;
 
 interface SeasonForm {
   name: string;
+  titleShortName: string;
   startsOn: string;
   endsOn: string;
   individual: number;
@@ -43,6 +44,7 @@ interface SeasonForm {
 
 const toForm = (s: StaffSeason): SeasonForm => ({
   name: s.name,
+  titleShortName: s.titleShortName ?? '',
   startsOn: dateKey(s.startsAt),
   endsOn: dateKey(s.endsAt),
   individual: s.qualifiers.individual,
@@ -129,11 +131,12 @@ function SeasonEditor({
   onChanged?: (next: StaffSeason) => void;
 }) {
   const [form, setForm] = useState<SeasonForm>(() =>
-    season ? toForm(season) : { name: '', startsOn: '', endsOn: '', individual: 6, team: 4 },
+    season ? toForm(season) : { name: '', titleShortName: '', startsOn: '', endsOn: '', individual: 6, team: 4 },
   );
   const save = useAction(() => {
     const body = {
       name: form.name,
+      titleShortName: form.titleShortName.trim() || null,
       startsAt: new Date(`${form.startsOn}T00:00:00+08:00`).toISOString(),
       endsAt: new Date(`${form.endsOn}T23:59:59+08:00`).toISOString(),
       qualifiers: { individual: form.individual, team: form.team },
@@ -152,6 +155,19 @@ function SeasonEditor({
       <label className="field">
         <span className="field-label">賽季名稱</span>
         <input className="input" value={form.name} maxLength={30} required onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      </label>
+      <label className="field">
+        <span className="field-label">稱號簡稱（選填）</span>
+        <input
+          className="input"
+          value={form.titleShortName}
+          maxLength={12}
+          placeholder={form.name || '例如：榮譽戰Ⅱ'}
+          onChange={(e) => setForm({ ...form, titleShortName: e.target.value })}
+        />
+        <span className="field-hint">
+          賽季稱號的名稱，例如「{form.titleShortName.trim() || form.name || '榮譽戰Ⅱ'} Lv.5」「{form.titleShortName.trim() || form.name || '榮譽戰Ⅱ'} 冠軍」。沒填就用賽季名稱；建議 6 個字以內，排名上比較不會斷行。
+        </span>
       </label>
       <div className="cluster">
         <label className="field">

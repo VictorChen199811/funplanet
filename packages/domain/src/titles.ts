@@ -20,7 +20,11 @@ export type TitleRule =
   /** 跨過台北時間午夜才結束的有效賽事；有 rank 時只算拿到該名次的場次 */
   | { kind: 'lateNights'; count: number; rank?: 1 }
   /** 在指定賽季完成的有效賽事場數 */
-  | { kind: 'seasonEvents'; seasonId: number; count: number };
+  | { kind: 'seasonEvents'; seasonId: number; count: number }
+  /** 賽季結束時的個人或戰隊名次；賽季結束後一次發放，不從成績判定 */
+  | { kind: 'seasonRank'; seasonId: number; scope: SeasonRankScope; rank: 1 | 2 | 3 };
+
+export type SeasonRankScope = 'player' | 'team';
 
 export interface TitleDef {
   /** 配戴紀錄靠 id 對應，上線後不要改 */
@@ -89,7 +93,7 @@ export function findTitle(id: string): TitleDef | undefined {
   return TITLES.find((t) => t.id === id);
 }
 
-/** 賽季紀念稱號：每個賽季五級，名稱跟著賽季名稱走；只有稱號，沒有頭像框 */
+/** 賽季紀念稱號：每個賽季五級加上個人、戰隊前三名，名稱跟著賽季簡稱走；只有稱號，沒有頭像框 */
 export const SEASON_TITLE_STEPS: readonly { tier: TitleTier; count: number }[] = [
   { tier: 1, count: 1 },
   { tier: 2, count: 5 },
@@ -102,21 +106,41 @@ export function seasonTitleId(seasonId: number, tier: TitleTier): string {
   return `season-${seasonId}-${tier}`;
 }
 
-const SEASON_TITLE_ID = /^season-(\d+)-([1-5])$/;
+export function seasonRankTitleId(seasonId: number, scope: SeasonRankScope, rank: 1 | 2 | 3): string {
+  return `season-${seasonId}-${scope === 'player' ? 'p' : 't'}${rank}`;
+}
+
+const SEASON_TITLE_ID = /^season-(\d+)-([1-5]|[pt][1-3])$/;
 
 export function isSeasonTitleId(id: string): boolean {
   return SEASON_TITLE_ID.test(id);
 }
 
-export function seasonTitles(season: { id: number; name: string }): TitleDef[] {
-  return SEASON_TITLE_STEPS.map(({ tier, count }) => ({
+const PLACE_NAMES = { 1: '冠軍', 2: '亞軍', 3: '季軍' } as const;
+
+export function seasonTitles(season: { id: number; name: string; titleShortName?: string | null }): TitleDef[] {
+  const label = season.titleShortName?.trim() || season.name;
+  const levels = SEASON_TITLE_STEPS.map(({ tier, count }): TitleDef => ({
     id: seasonTitleId(season.id, tier),
-    name: `${season.name} Lv.${tier}`,
+    name: `${label} Lv.${tier}`,
     category: 'season',
     tier,
     description: count === 1 ? `在${season.name}完成第 1 場有效賽事。` : `在${season.name}累積完成 ${count} 場有效賽事。`,
     rule: { kind: 'seasonEvents', seasonId: season.id, count },
   }));
+  const places = (scope: SeasonRankScope) =>
+    ([1, 2, 3] as const).map((rank): TitleDef => ({
+      id: seasonRankTitleId(season.id, scope, rank),
+      name: `${label} ${scope === 'team' ? '戰隊' : ''}${PLACE_NAMES[rank]}`,
+      category: 'season',
+      tier: rank === 1 ? 5 : 4,
+      description:
+        scope === 'player'
+          ? `${season.name}結束時，個人排名第 ${rank} 名。`
+          : `${season.name}結束時，戰隊排名第 ${rank} 名；這季有替戰隊拿到積分的隊員取得。`,
+      rule: { kind: 'seasonRank', seasonId: season.id, scope, rank },
+    }));
+  return [...levels, ...places('player'), ...places('team')];
 }
 
 export function titleRef(def: TitleDef): EarnedTitleRef {
@@ -159,7 +183,7 @@ export interface TitleProgress {
 }
 
 export function titleTarget(rule: TitleRule): number {
-  return rule.kind === 'captain' ? 1 : rule.count;
+  return rule.kind === 'captain' || rule.kind === 'seasonRank' ? 1 : rule.count;
 }
 
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -259,6 +283,8 @@ function evaluate(rule: TitleRule, stats: TitleStats, valid: TitleEventRecord[])
   switch (rule.kind) {
     case 'captain':
       return { peak: stats.captain ? 1 : 0, unlockedAt: null, unlocked: stats.captain };
+    case 'seasonRank':
+      return { peak: 0, unlockedAt: null, unlocked: false };
     case 'eventsPlayed':
       result = counted(() => 1);
       break;

@@ -6,6 +6,7 @@ import { runMigrations } from './db/migrations.js';
 import { seedDemoData } from './db/seed.js';
 import { env, googleEnabled, pushEnabled } from './env.js';
 import { awardEndedSeasonTeamBars } from './services/teamRankingBars.js';
+import { awardEndedSeasonRankTitles } from './services/seasonRankTitles.js';
 import { backfillTitles } from './services/titles.js';
 import { prewarmAnimatedUploads } from './services/uploadImages.js';
 
@@ -51,6 +52,15 @@ const awardTeamBars = () => {
 };
 awardTeamBars();
 setInterval(awardTeamBars, 60 * 60 * 1000).unref();
+
+// 賽季結束後自動發放個人與戰隊前三名稱號
+const awardRankTitles = () => {
+  awardEndedSeasonRankTitles()
+    .then((count) => { if (count > 0) console.log(`已發放 ${count} 個賽季的前三名稱號`); })
+    .catch((err) => console.warn('發放賽季前三名稱號失敗', err));
+};
+awardRankTitles();
+setInterval(awardRankTitles, 60 * 60 * 1000).unref();
 
 // 啟動後在背景先把動圖縮圖轉好；使用者要的圖會插隊
 setTimeout(() => {
