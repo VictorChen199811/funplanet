@@ -189,10 +189,10 @@ describe('名人堂', () => {
     await admin.post(base).send(draft({ placings: [{ placement: 1, people: [{ name: '   ' }] }] })).expect(400);
     await admin.post(base).send(draft({ placings: [{ placement: 1, people: [{ userId: 9999 }] }] })).expect(400);
     await admin.post(base).send(draft({ category: 'team', placings: [{ placement: 1, people: [] }] })).expect(400);
-    // 戰隊最多 8 位隊員
-    const nine = Array.from({ length: 9 }, (_, i) => ({ name: `隊員${i + 1}` }));
-    await admin.post(base).send(draft({ category: 'team', placings: [{ placement: 1, teamId: team!.id, people: nine }] })).expect(400);
-    await admin.post(base).send(draft({ category: 'team', placings: [{ placement: 1, teamId: team!.id, people: nine.slice(0, 8) }] })).expect(201);
+    // 戰隊收錄全隊，不再限 8 位
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ name: `隊員${i + 1}` }));
+    const whole = await admin.post(base).send(draft({ category: 'team', placings: [{ placement: 1, teamId: team!.id, people: twelve }] })).expect(201);
+    expect(whole.body.placings[0].people).toHaveLength(12);
     await admin.post(base).send(draft({ frameId: 'nope' })).expect(400);
 
     const created = await admin.post(base).send(draft({
@@ -202,6 +202,11 @@ describe('名人堂', () => {
     })).expect(201);
     expect(created.body.champion).toBe('星河戰隊');
     expect(created.body.placings[1].team).toEqual({ id: null, name: '已解散的隊', logoUrl: null });
+    // 戰隊類別每個名次一頁
+    expect(created.body.placements).toEqual([
+      { placement: 1, teamName: '星河戰隊', photoUrl: null },
+      { placement: 2, teamName: '已解散的隊', photoUrl: null },
+    ]);
   });
 
   it('從賽事帶入個人前三名（買命取最好名次），從賽季帶入戰隊前三名', async () => {
@@ -236,7 +241,7 @@ describe('名人堂', () => {
     await admin.get('/api/staff/hall-of-fame-prefill?category=team').expect(400);
   });
 
-  it('戰隊帶入隊長加貢獻度最高的七位，標出貢獻度前三名；隊長與名次不能重複', async () => {
+  it('戰隊帶入全隊（隊長在前，其餘依貢獻度），標出貢獻度前三名；隊長與名次不能重複', async () => {
     const admin = await login();
     const [team] = await db.insert(teams).values({ name: '星河戰隊' }).returning();
     const members: number[] = [];
@@ -250,9 +255,9 @@ describe('名人堂', () => {
 
     const prefill = await admin.get(`/api/staff/hall-of-fame-prefill?category=team&seasonId=${season!.id}`).expect(200);
     const people = prefill.body.placings[0].people as { name: string; captain: boolean; contributionRank: number | null }[];
-    expect(people.map((person) => person.name)).toEqual(['隊員2', '隊員1', '隊員3', '隊員4', '隊員5', '隊員6', '隊員7', '隊員8']);
+    expect(people.map((person) => person.name)).toEqual(['隊員2', '隊員1', '隊員3', '隊員4', '隊員5', '隊員6', '隊員7', '隊員8', '隊員9', '隊員10']);
     expect(people.map((person) => [person.captain, person.contributionRank])).toEqual([
-      [true, 2], [false, 1], [false, 3], [false, null], [false, null], [false, null], [false, null], [false, null],
+      [true, 2], [false, 1], [false, 3], [false, null], [false, null], [false, null], [false, null], [false, null], [false, null], [false, null],
     ]);
 
     // 存回去後保留標記

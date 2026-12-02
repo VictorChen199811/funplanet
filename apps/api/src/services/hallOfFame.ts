@@ -4,7 +4,6 @@ import { aggregateTeams } from '@funplanet/domain';
 import {
   BUILTIN_HALL_OF_FAME_FRAMES,
   DEFAULT_HALL_OF_FAME_FRAME_ID,
-  HALL_OF_FAME_TEAM_MAX_PEOPLE,
   type HallOfFameBoard,
   type HallOfFameCard,
   type HallOfFameCategory,
@@ -181,8 +180,19 @@ export function championOf(placings: HallOfFamePlacing[]): string {
     .join('、');
 }
 
+/** 戰隊類別每個名次一頁：列出有填戰隊的名次，帶上隊名與該名次獨照 */
+function cardPlacements(row: EntryRow, placings: HallOfFamePlacing[]): HallOfFameCard['placements'] {
+  if (row.category !== 'team') return [];
+  return ([1, 2, 3] as const).flatMap((placement) => {
+    const names = placings.filter((placing) => placing.placement === placement && placing.team).map((placing) => placing.team!.name).filter(Boolean);
+    if (names.length === 0) return [];
+    return [{ placement, teamName: names.join('、'), photoUrl: uploadUrl(row.placementPhotos[placement] ?? null) }];
+  });
+}
+
 function toCard(row: EntryRow, placings: HallOfFamePlacing[], frames: HallOfFameFrameDefinition[]): HallOfFameCard {
   return {
+    placements: cardPlacements(row, placings),
     id: row.id,
     category: row.category,
     kind: row.kind,
@@ -294,7 +304,6 @@ async function preparePlacings(ex: Executor, input: HallOfFameEntryInput) {
     }
     const name = placing.teamId ? teamName.get(placing.teamId)! : placing.teamName?.trim();
     if (!name) throw badRequest(`戰隊類別的${label}要選擇戰隊或填寫隊名`);
-    if (people.length > HALL_OF_FAME_TEAM_MAX_PEOPLE) throw badRequest(`${label}戰隊最多 ${HALL_OF_FAME_TEAM_MAX_PEOPLE} 位隊員`);
     if (people.filter((person) => person.captain).length > 1) throw badRequest(`${label}戰隊只能有一位隊長`);
     const ranks = people.flatMap((person) => (person.contributionRank ? [person.contributionRank] : []));
     if (new Set(ranks).size !== ranks.length) throw badRequest(`${label}戰隊的貢獻度名次不能重複`);
@@ -499,7 +508,7 @@ async function peopleById(ids: number[]) {
   return new Map(rows.map((row) => [row.id, { userId: row.id, name: row.name, avatarUrl: avatarOf(row), captain: false, contributionRank: null } as HallOfFamePlacing['people'][number]]));
 }
 
-/** 戰隊名次：隊長排第一，接著是貢獻度最高的隊員，共 8 位；貢獻度前三名（含隊長）標上名次 */
+/** 戰隊名次：隊長排第一，接著全隊依貢獻度由高到低；貢獻度前三名（含隊長）標上名次 */
 async function teamPlacings(ranked: { teamId: number; rank: number; members: { userId: number; points: number }[] }[]): Promise<HallOfFamePlacing[]> {
   const teamIds = ranked.map((team) => team.teamId);
   const teamRows = teamIds.length ? await db.select().from(teams).where(inArray(teams.id, teamIds)) : [];
@@ -513,7 +522,7 @@ async function teamPlacings(ranked: { teamId: number; rank: number; members: { u
       const captainId = row?.captainUserId ?? null;
       // members 已依貢獻度由高到低排序
       const topRank = new Map(team.members.slice(0, 3).map((member, index) => [member.userId, (index + 1) as HallOfFameContributionRank]));
-      const ids = [...(captainId ? [captainId] : []), ...team.members.map((m) => m.userId).filter((id) => id !== captainId)].slice(0, HALL_OF_FAME_TEAM_MAX_PEOPLE);
+      const ids = [...(captainId ? [captainId] : []), ...team.members.map((m) => m.userId).filter((id) => id !== captainId)];
       return {
         placement: team.rank as HallOfFamePlacement,
         team: { id: team.teamId, name: row?.name ?? '', logoUrl: logoUrl(row?.logoPath ?? null) },

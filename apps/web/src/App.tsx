@@ -92,6 +92,7 @@ export function App() {
             <Route path="rankings" element={<RankingsPage kind="players" />} />
             <Route path="hall-of-fame" element={<HallOfFamePage />} />
             <Route path="hall-of-fame/:id" element={<HallOfFameEntryPage />} />
+            <Route path="hall-of-fame/:id/:placement" element={<HallOfFameEntryPage />} />
             <Route path="players/:id" element={<PlayerPage />} />
             <Route path="teams" element={<RankingsPage kind="teams" />} />
             <Route path="teams/:id" element={<TeamPage />} />

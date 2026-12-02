@@ -4,6 +4,58 @@
   position: relative;
 }
 
+/* 名人堂項目頁背景的金色流光：疊在星空光束上，一道斜向金光緩慢掃過整個畫面 */
+.goldSweep {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(ellipse 80% 50% at 50% 0%, color-mix(in srgb, var(--stellar) 16%, transparent), transparent 70%);
+}
+
+.goldSweep::before,
+.goldSweep::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    108deg,
+    transparent 38%,
+    color-mix(in srgb, var(--stellar) 12%, transparent) 44%,
+    color-mix(in srgb, var(--stellar) 38%, transparent) 48.5%,
+    color-mix(in srgb, var(--stellar) 62%, transparent) 50%,
+    color-mix(in srgb, var(--stellar) 38%, transparent) 51.5%,
+    color-mix(in srgb, var(--stellar) 12%, transparent) 56%,
+    transparent 62%
+  );
+  animation: goldSweep 9s ease-in-out infinite;
+}
+
+/* 第二道較淡、較寬的光，錯開半個週期 */
+.goldSweep::after {
+  filter: blur(24px) opacity(0.5);
+  animation-delay: -4.5s;
+}
+
+@keyframes goldSweep {
+  0% { opacity: 0; transform: translateX(-45%); }
+  15% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(45%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goldSweep::before,
+  .goldSweep::after {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
 /* 後台上傳的背景：鋪在標題區後面，往下漸層融入星空底色 */
 .backdrop {
   position: absolute;
@@ -136,6 +188,15 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+/* 戰隊卡的名次字：冠亞季軍各用名次色 */
+.cardPlace {
+  margin-right: 4px;
+  color: var(--stellar);
+}
+
+.card[data-placement='2'] .cardPlace { color: #c9d3de; }
+.card[data-placement='3'] .cardPlace { color: #d9935f; }
 
 .champion {
   overflow: hidden;
@@ -532,10 +593,11 @@ a.person:hover {
 .core {
   --ring: var(--line-2);
   display: grid;
+  /* 角色區可伸縮：隊長兼 MVP 時標籤兩行，名字仍貼底與其他卡對齊 */
+  grid-template-rows: auto 1fr auto;
   justify-items: center;
   gap: 6px;
   height: 100%;
-  align-content: start;
   padding: var(--space-4) 6px var(--space-3);
   border: 1.5px solid color-mix(in srgb, var(--ring) 55%, transparent);
   background: linear-gradient(180deg, color-mix(in srgb, var(--ring) 16%, transparent), rgb(7 11 22 / 60%) 70%);
@@ -571,6 +633,8 @@ a.core:hover {
 }
 
 .coreRole {
+  display: grid;
+  align-content: start;
   margin-top: 2px;
   font-size: 10px;
   letter-spacing: 0.1em;
@@ -628,6 +692,57 @@ a.roster:hover {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 榮譽陣容以外的隊員：不編號、不加名次色條，淡色小籤排成一片，和前 8 位明顯分開 */
+.members {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid rgb(232 241 255 / 8%);
+}
+
+.membersHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
+.membersHead > :first-child {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.memberList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.member {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 2px var(--space-2) 2px 4px;
+  border: 1px solid rgb(232 241 255 / 10%);
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.member .rosterName {
+  font-weight: 400;
+}
+
+a.member:hover {
+  border-color: var(--line-2);
+  color: var(--starlight);
 }
 
 @media (min-width: 900px) {
