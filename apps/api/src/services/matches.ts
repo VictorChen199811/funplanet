@@ -882,10 +882,11 @@ export async function finishEvent(eventId: number) {
         (r) => [r.id, r.userId] as const,
       ),
     );
-    const people = new Set(owners.values()).size;
+    // 積分級距依命數：買命的每條命都算一人
+    const lives = participants.length;
     for (const entryId of participants) {
       const rank = placements.get(entryId) ?? null;
-      const ranked = rank === null ? 0 : pointsForRank(rank, people, rule);
+      const ranked = rank === null ? 0 : pointsForRank(rank, lives, rule);
       // 參賽積分每條命各加一次，買幾次命就加幾次
       await tx
         .update(entries)

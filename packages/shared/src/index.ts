@@ -1424,7 +1424,7 @@ export interface FinalPairSetting {
 }
 
 export interface StaffEventDetail extends EventDetail {
-  /** 已排入賽程的實際人數，同一人的多次報名只計一次 */
+  /** 已排入賽程的人數，結算時依此選用積分級距：一般賽事依命數（買命每條命各算一人），團體賽同一人只計一次 */
   participantCount: number;
   pointsRule: { bands: { maxParticipants: number | null; table: number[] }[] };
   /** 參賽裝飾的原始設定；裝飾停用時 participationDecoration 為 null，這裡仍保留 id */
