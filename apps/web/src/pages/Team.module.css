@@ -86,11 +86,11 @@
   line-height: 1.8;
 }
 
-/* 招募中用實底標示，暫停與額滿只留細框 */
+/* 招募中用螢光黃實底，暫停與額滿只留細框 */
 .statusOpen {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--white);
+  border-color: var(--recruit);
+  background: var(--recruit);
+  color: var(--on-recruit);
 }
 
 .recruitMessage {

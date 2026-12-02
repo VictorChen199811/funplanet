@@ -34,6 +34,9 @@
   --season-wash: #fcefe4;
   /* 灰底只用在表單與按下狀態，不另起色票 */
   --wash: #f4f4f4;
+  /* 「招募中」標籤的螢光黃底；字色固定用深色，深色主題下 --ink 會被換掉 */
+  --recruit: #e4ff1a;
+  --on-recruit: #111111;
 
   --font: 'IBM Plex Sans TC', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', system-ui, sans-serif;
 

@@ -93,8 +93,13 @@
   white-space: nowrap;
 }
 
-/* 招募中與已申請用實底標示，額滿與暫停只留細框（和公開戰隊頁一致） */
-.open,
+/* 招募中用螢光黃實底；已申請用實底，額滿與暫停只留細框（和公開戰隊頁一致） */
+.open {
+  border-color: var(--recruit);
+  background: var(--recruit);
+  color: var(--on-recruit);
+}
+
 .requested {
   border-color: var(--ink);
   background: var(--ink);
