@@ -6,6 +6,7 @@ import {
   eliminationLayout,
   eliminationPlacements,
   expectedEliminationPlayers,
+  firstRoundByes,
   matchKey,
   planLateEntry,
   seedOrder,
@@ -279,6 +280,17 @@ describe('買命分半區', () => {
     return firstRound(plan).filter((m) => (m.slot < quarter) === top);
   };
   const players = (ms: PlannedMatch[]) => ms.flatMap((m) => [m.player1, m.player2]).filter((p): p is number => p !== null);
+  /** 首輪相鄰兩場（第二輪會碰頭）裡同一人的命出現在兩邊的次數 */
+  const secondRoundClashes = (plan: PlannedMatch[], owners: ReadonlyMap<number, number>) => {
+    const r1 = firstRound(plan).sort((x, y) => x.slot - y.slot);
+    let clashes = 0;
+    for (let s = 0; s < r1.length; s += 2) {
+      const a = players([r1[s]!]).map((x) => owners.get(x));
+      const b = players([r1[s + 1]!]).map((x) => owners.get(x));
+      if (a.some((o) => b.includes(o))) clashes++;
+    }
+    return clashes;
+  };
 
   it('64 人：上半區全是第一條命，買命的人兩條命分在兩邊，只會在決賽碰頭', () => {
     const owners = field(40, 24);
@@ -295,31 +307,89 @@ describe('買命分半區', () => {
     }
   });
 
-  it('輪空都在下半區，上半區不夠的位置由第二條命補', () => {
-    // 30 人、20 人買命，共 50 筆：64 籤，14 個輪空
+  it('買的命原本的下半區放不下時，輪空挪到上半區，買的命全在下半區', () => {
+    // 30 人、20 人買命，共 50 筆：64 籤。原本下半區只放得下 18 條命，改成下半區放 20 條買的命
     const owners = field(30, 20);
-    const plan = singleEliminationPlan([...owners.keys()], { seeding: 'registration', depth: 0, owners, lifeHalves: true });
-    expect(half(plan, true).some((m) => m.isBye)).toBe(false);
-    expect(half(plan, false).filter((m) => m.isBye)).toHaveLength(14);
-    const top = players(half(plan, true));
-    expect(top.filter((id) => id <= 30)).toHaveLength(30);
-    expect(top.filter((id) => id > 30)).toHaveLength(2);
-    for (const m of firstRound(plan).filter((p) => !p.isBye)) expect(owners.get(m.player1!)).not.toBe(owners.get(m.player2!));
+    for (const seeding of ['registration', 'random'] as const) {
+      const plan = singleEliminationPlan([...owners.keys()], { seeding, depth: 0, owners, lifeHalves: true, rng: seededRng(7) });
+      const top = players(half(plan, true));
+      const bottom = players(half(plan, false));
+      expect(top.sort((x, y) => x - y)).toEqual(ids(30));
+      expect(bottom.every((id) => id > 30)).toBe(true);
+      expect(bottom).toHaveLength(20);
+      // 上半區 2 個輪空給第一條命，下半區 12 個輪空給買的命，其餘 4 場買的命互打
+      expect(half(plan, true).filter((m) => m.isBye)).toHaveLength(2);
+      expect(half(plan, false).filter((m) => m.isBye)).toHaveLength(12);
+      for (const m of firstRound(plan).filter((p) => !p.isBye)) expect(owners.get(m.player1!)).not.toBe(owners.get(m.player2!));
+    }
   });
 
-  it('輪空一律先給第二條命，給完才輪到第一條命', () => {
+  it('買的命原本的下半區放得下時，籤表和原本一樣：輪空都在下半區', () => {
+    // 34 人、14 人買命，共 48 筆：下半區 16 個位置放得下 14 條買的命
+    const owners = field(34, 14);
+    const plan = singleEliminationPlan([...owners.keys()], { seeding: 'registration', depth: 0, owners, lifeHalves: true });
+    expect(half(plan, true).some((m) => m.isBye)).toBe(false);
+    expect(half(plan, false).filter((m) => m.isBye)).toHaveLength(16);
+    expect(players(half(plan, true)).every((id) => id <= 34)).toBe(true);
+    expect([...firstRoundByes(plan)].sort((x, y) => x - y)).toEqual(
+      eliminationLayout(48, 0, true).matches.filter((m) => m.round === 1 && m.seeds![1] === null).map((m) => m.slot),
+    );
+  });
+
+  it('買的命都在下半區，下半區的輪空先給買的命', () => {
     const cases: [number, number][] = [[30, 20], [45, 10], [30, 5], [20, 2], [9, 1], [40, 24], [12, 11]];
     for (const [persons, buyers] of cases) {
       const owners = field(persons, buyers);
       for (const seeding of ['registration', 'random'] as const) {
         const plan = singleEliminationPlan([...owners.keys()], { seeding, depth: 0, owners, lifeHalves: true, rng: seededRng(persons) });
-        const byes = firstRound(plan).filter((m) => m.isBye).map((m) => m.player1!);
-        const repeatByes = byes.filter((id) => id > persons);
-        // 第二條命不是全拿到輪空，就是輪空全給了第二條命
-        expect(repeatByes.length).toBe(Math.min(byes.length, buyers));
-        const firstByes = byes.filter((id) => id <= persons).sort((x, y) => x - y);
+        expect(players(half(plan, true)).filter((id) => id > persons)).toEqual([]);
+        const bottomByes = half(plan, false).filter((m) => m.isBye).map((m) => m.player1!);
+        // 下半區的輪空不是全給了買的命，就是買的命全拿到輪空
+        expect(bottomByes.filter((id) => id > persons)).toHaveLength(Math.min(bottomByes.length, buyers));
+        const firstByes = firstRound(plan).filter((m) => m.isBye).map((m) => m.player1!).filter((id) => id <= persons).sort((x, y) => x - y);
         // 依報名順序排時，第一條命的輪空給報名早的；隨機抽籤時看抽籤結果
         if (seeding === 'registration') expect(firstByes).toEqual(ids(firstByes.length));
+      }
+    }
+  });
+
+  it('買的命比半區還多時，多出來的才放上半區', () => {
+    // 20 人都買 3 條命，共 60 筆：64 籤，下半區最多 32 條，另 8 條買的命放上半區
+    const owners = new Map<number, number>();
+    for (let i = 1; i <= 60; i++) owners.set(i, ((i - 1) % 20) + 1);
+    const plan = singleEliminationPlan([...owners.keys()], { seeding: 'random', depth: 0, owners, lifeHalves: true, rng: seededRng(5) });
+    expect(players(half(plan, false)).every((id) => id > 20)).toBe(true);
+    expect(players(half(plan, false))).toHaveLength(32);
+    expect(players(half(plan, true)).filter((id) => id > 20)).toHaveLength(8);
+  });
+
+  it('第 45 場的名單：買的命 36 條全在下半區，首輪與第二輪都不會自己打自己', () => {
+    // 1 條命 12 人、2 條命 18 人、3 條命 9 人，共 75 筆
+    const owners = new Map<number, number>();
+    let id = 0;
+    for (let p = 1; p <= 39; p++) {
+      const lives = p <= 12 ? 1 : p <= 30 ? 2 : 3;
+      for (let l = 0; l < lives; l++) owners.set(++id, p);
+    }
+    const repeat = (x: number) => [...owners.keys()].filter((y) => owners.get(y) === owners.get(x))[0] !== x;
+    for (let run = 1; run <= 200; run++) {
+      const plan = singleEliminationPlan([...owners.keys()], { seeding: 'random', depth: 8, owners, lifeHalves: true, rng: seededRng(run) });
+      expect(players(half(plan, true)).some(repeat)).toBe(false);
+      expect(players(half(plan, false)).filter(repeat)).toHaveLength(36);
+      expect(half(plan, false).filter((m) => !m.isBye)).toHaveLength(4);
+      expect(secondRoundClashes(plan, owners)).toBe(0);
+      for (const m of firstRound(plan).filter((p) => !p.isBye)) expect(owners.get(m.player1!)).not.toBe(owners.get(m.player2!));
+    }
+  });
+
+  it('第二輪會碰頭的兩場避開同一人的命', () => {
+    for (const [persons, triples] of [[12, 6], [20, 10], [30, 9], [9, 9]] as const) {
+      const owners = new Map<number, number>();
+      let id = 0;
+      for (let p = 1; p <= persons; p++) for (let l = 0; l < (p <= triples ? 3 : 1); l++) owners.set(++id, p);
+      for (let run = 1; run <= 50; run++) {
+        const plan = singleEliminationPlan([...owners.keys()], { seeding: 'random', depth: 0, owners, lifeHalves: true, rng: seededRng(run * 31 + persons) });
+        expect(secondRoundClashes(plan, owners), `${persons}/${triples}/${run}`).toBe(0);
       }
     }
   });
@@ -338,18 +408,96 @@ describe('買命分半區', () => {
     }
   });
 
+  it('舊賽事：依賽程上的輪空重建的結構，和依人數推算的完全相同', () => {
+    for (let n = 2; n <= 128; n++) {
+      for (const lifeHalves of [false, true]) {
+        for (const depth of [0, 3, 8, 12]) {
+          const byCount = eliminationLayout(n, depth, lifeHalves);
+          const standard = new Set(byCount.matches.filter((m) => m.round === 1 && m.bracket === 'main' && m.seeds![1] === null).map((m) => m.slot));
+          expect(eliminationLayout(n, depth, lifeHalves, standard)).toEqual(byCount);
+        }
+      }
+    }
+  });
+
   it('沒傳 owners 時照標準排位', () => {
     const a = singleEliminationPlan(ids(10), { seeding: 'registration', depth: 0, lifeHalves: true });
     const b = singleEliminationPlan(ids(10), { seeding: 'registration', depth: 0 });
     expect(a).toEqual(b);
   });
 
-  it('分半區籤表也能中途補報，補進下半區的輪空位', () => {
+  it('分半區籤表也能中途補報：第一條命補上半區、買的命補下半區', () => {
     const owners = field(30, 20);
     const plan = singleEliminationPlan([...owners.keys()], { seeding: 'registration', depth: 3, owners, lifeHalves: true });
-    const late = planLateEntry(plan.map((m) => ({ ...m, started: false })), 3, true);
-    expect(late.ok).toBe(true);
-    if (late.ok) expect(late.target.slot).toBeGreaterThanOrEqual(16);
+    const rows = plan.map((m) => ({ ...m, started: false }));
+    const top = planLateEntry(rows, 3, true, { half: 'top' });
+    const bottom = planLateEntry(rows, 3, true, { half: 'bottom' });
+    if (!top.ok || !bottom.ok) throw new Error('應該可以補');
+    expect(top.target.slot).toBeLessThan(16);
+    expect(bottom.target.slot).toBeGreaterThanOrEqual(16);
+    // 下半區輪空的都是買的命
+    expect(bottom.opponent).toBeGreaterThan(30);
+  });
+
+  it('偏好的半區沒有輪空位時改補另一半區', () => {
+    // 原本的排法：輪空都在下半區
+    const owners = field(34, 14);
+    const rows = singleEliminationPlan([...owners.keys()], { seeding: 'registration', depth: 3, owners, lifeHalves: true }).map((m) => ({ ...m, started: false }));
+    const plan = planLateEntry(rows, 3, true, { half: 'top' });
+    if (!plan.ok) throw new Error('應該可以補');
+    expect(plan.target.slot).toBeGreaterThanOrEqual(16);
+  });
+
+  it('沒有指定半區時照原本的規則補第 N+1 號種子的輪空位', () => {
+    const owners = field(34, 14);
+    const rows = singleEliminationPlan([...owners.keys()], { seeding: 'registration', depth: 3, owners, lifeHalves: true }).map((m) => ({ ...m, started: false }));
+    const plan = planLateEntry(rows, 3, true);
+    if (!plan.ok) throw new Error('應該可以補');
+    const target = eliminationLayout(49, 3, true).matches.find((m) => m.seeds && m.seeds[1] === 49)!;
+    expect(plan.target.slot).toBe(target.slot);
+  });
+
+  it('補報會對上自己的另一條命時，換下一個輪空位；都換不開就不能補', () => {
+    const owners = field(34, 14);
+    const rows = singleEliminationPlan([...owners.keys()], { seeding: 'registration', depth: 3, owners, lifeHalves: true }).map((m) => ({ ...m, started: false }));
+    const first = planLateEntry(rows, 3, true, { half: 'bottom' });
+    if (!first.ok) throw new Error('應該可以補');
+    const self = owners.get(first.opponent)!;
+    const next = planLateEntry(rows, 3, true, { half: 'bottom', avoid: (x) => owners.get(x) === self });
+    if (!next.ok) throw new Error('應該可以補');
+    expect(next.target.slot).not.toBe(first.target.slot);
+    expect(owners.get(next.opponent)).not.toBe(self);
+    expect(planLateEntry(rows, 3, true, { avoid: () => true })).toEqual({ ok: false, reason: 'self' });
+  });
+
+  it('輪空挪到上半區的籤表：一路打完也排得出名次，補報後也一樣', () => {
+    const owners = field(30, 20);
+    const plan = singleEliminationPlan([...owners.keys()], { seeding: 'random', depth: 8, owners, lifeHalves: true, rng: seededRng(11) });
+    const layout = eliminationLayout(50, 8, true, firstRoundByes(plan));
+    const finish = (rows: PlannedMatch[], lay: typeof layout) => {
+      for (let pass = 0; pass < 50; pass++) {
+        const expected = expectedEliminationPlayers(lay, rows);
+        for (const m of rows) {
+          const next = expected.get(matchKey(m));
+          if (next) Object.assign(m, { player1: next.player1, player2: next.player2, ...(next.winner !== undefined ? { winner: next.winner } : {}) });
+          if (!m.isBye && m.winner === null && m.player1 !== null && m.player2 !== null) m.winner = Math.min(m.player1, m.player2);
+        }
+      }
+      return eliminationPlacements(lay, rows);
+    };
+    const ranks = finish(plan.map((m) => ({ ...m })), layout);
+    for (const r of [1, 2, 3, 4, 5, 6, 7, 8]) expect([...ranks.values()].filter((x) => x === r)).toHaveLength(1);
+    expect(ranks.size).toBe(50);
+
+    // 補一條買的命進下半區後，依實際輪空重建的結構照樣打得完
+    const late = planLateEntry(plan.map((m) => ({ ...m, started: false })), 8, true, { half: 'bottom' });
+    if (!late.ok) throw new Error('應該可以補');
+    const rows = plan.map((m) => ({ ...m }));
+    const target = rows.find((m) => matchKey(m) === matchKey(late.target))!;
+    Object.assign(target, { player2: 999, isBye: false, winner: null });
+    const after = finish(rows, eliminationLayout(51, 8, true, firstRoundByes(rows)));
+    expect(after.size).toBe(51);
+    for (const r of [1, 2, 3, 4, 5, 6, 7, 8]) expect([...after.values()].filter((x) => x === r)).toHaveLength(1);
   });
 
   it('打完可以排出名次', () => {

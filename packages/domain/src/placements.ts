@@ -1,5 +1,5 @@
 import { isEliminationFormat, type EventFormat } from '@funplanet/shared';
-import { classificationDepth, eliminationEntrants, eliminationLayout, eliminationPlacements, type MatchResult } from './bracket.js';
+import { classificationDepth, eliminationEntrants, eliminationLayout, eliminationPlacements, firstRoundByes, type MatchResult } from './bracket.js';
 import { heatPlacements, type HeatResult } from './heats.js';
 import { computeStandings, type PlayedMatch } from './standings.js';
 import { applyTiebreaks } from './tiebreak.js';
@@ -17,7 +17,8 @@ export interface PlacementInput {
   options: PlacementOptions;
   /** 依報名順序，作為分組賽最後的破同分依據 */
   participants: readonly number[];
-  main: readonly (MatchResult & PlayedMatch)[];
+  /** isBye 有傳時以它判斷首輪輪空，沒傳時看第二位是否為空 */
+  main: readonly (MatchResult & PlayedMatch & { isBye?: boolean })[];
   playoff: readonly MatchResult[];
   /** 循環賽同分加賽 */
   tiebreak?: readonly (MatchResult & PlayedMatch)[];
@@ -36,7 +37,7 @@ export function finalPlacements(input: PlacementInput): Map<number, number> {
   if (input.format === 'heats') {
     ranks = heatPlacements(input.heats ?? []);
   } else if (isEliminationFormat(input.format)) {
-    ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth, input.options.lifeHalves), input.main);
+    ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth, input.options.lifeHalves, firstRoundByes(input.main)), input.main);
   } else {
     const table = computeStandings(input.participants, input.main, { useBuchholz: input.format === 'swiss' });
     const standings = input.tiebreak?.length ? applyTiebreaks(table, input.tiebreak) : table;

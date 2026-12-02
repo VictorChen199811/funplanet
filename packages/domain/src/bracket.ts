@@ -92,10 +92,25 @@ export function classificationDepth(options: { thirdPlaceMatch: boolean; placing
 }
 
 /**
+ * 已排好的主籤表首輪有哪幾場是輪空（依 slot）。開賽後一律以賽程上實際的輪空為準，
+ * 不再依人數推算：分半區時買命多，輪空位置會和人數推出來的不同。
+ */
+export function firstRoundByes(results: readonly (MatchResult & { isBye?: boolean })[]): Set<number> {
+  const byes = new Set<number>();
+  for (const m of results) {
+    if (m.bracket !== 'main' || m.round !== 1) continue;
+    if (m.isBye ?? m.player2 === null) byes.add(m.slot);
+  }
+  return byes;
+}
+
+/**
  * 單淘汰的完整結構。主籤表第 r 輪的敗者從第 size/2^r + 1 名起並列；
  * 起始名次在 depth 以內的組別再打一輪，勝方與敗方各自成組往下分，直到名次確定。
+ * byes 是首輪實際輪空的場次（slot）；沒傳時依人數推算，第 N 號種子以後的籤位是輪空。
+ * 傳入的輪空只改變首輪哪幾場輪空，第二輪以後的晉級路線不變。
  */
-export function eliminationLayout(players: number, depth: number, lifeHalves = false): EliminationLayout {
+export function eliminationLayout(players: number, depth: number, lifeHalves = false, byes?: ReadonlySet<number>): EliminationLayout {
   if (players < 2) throw new Error('至少需要 2 位選手才能產生賽程');
   const size = bracketSize(players);
   const rounds = Math.log2(size);
@@ -105,7 +120,8 @@ export function eliminationLayout(players: number, depth: number, lifeHalves = f
 
   for (let slot = 0; slot < size / 2; slot++) {
     const b = order[slot * 2 + 1]!;
-    matches.push({ bracket: 'main', round: 1, slot, seeds: [order[slot * 2]!, b <= players ? b : null] });
+    const bye = byes ? byes.has(slot) : b > players;
+    matches.push({ bracket: 'main', round: 1, slot, seeds: [order[slot * 2]!, bye ? null : b] });
   }
   for (let round = 2; round <= rounds; round++) {
     for (let slot = 0; slot < size / 2 ** round; slot++) {
@@ -289,6 +305,142 @@ export function separateFirstRound(seeds: number[], layout: EliminationLayout, o
   }
 }
 
+/** 首輪籤位：第 2s、2s+1 位是首輪第 s 場的兩位選手，null 表示輪空 */
+type Seats = (number | null)[];
+
+/** 依版面把種子順序的報名放進首輪籤位 */
+function seatsFromSeeds(layout: EliminationLayout, seeds: readonly number[]): Seats {
+  return layout.matches
+    .filter((m) => m.bracket === 'main' && m.round === 1)
+    .flatMap((m) => [seeds[m.seeds![0] - 1]!, m.seeds![1] === null ? null : seeds[m.seeds![1] - 1]!]);
+}
+
+function byesOf(seats: Seats): Set<number> {
+  const byes = new Set<number>();
+  for (let i = 0; i < seats.length; i += 2) if (seats[i + 1] === null) byes.add(i / 2);
+  return byes;
+}
+
+/**
+ * 分半區時下半區放幾條命。買的命（第二條命以後）原本的下半區放得下就照舊；
+ * 放不下時把輪空挪去上半區，讓下半區有位置給買的命互打，買的命不會被擠到上半區。
+ * 下半區最多一整個半區，上半區每場也至少要留一位選手。
+ */
+export function bottomHalfLives(players: number, repeats: number): number {
+  const size = bracketSize(players);
+  const base = players - topHalfCount(players);
+  if (size < 4) return base;
+  return Math.max(base, Math.min(repeats, size / 2, players - size / 4));
+}
+
+/** 依報名先後算出每筆報名是第幾條命（0 是第一條命），不受抽籤影響 */
+function lifeTiers(seeds: readonly number[], owner: (id: number) => number): Map<number, number> {
+  const byOwner = new Map<number, number[]>();
+  for (const id of seeds) byOwner.set(owner(id), [...(byOwner.get(owner(id)) ?? []), id]);
+  const tier = new Map<number, number>();
+  for (const list of byOwner.values()) [...list].sort((a, b) => a - b).forEach((id, i) => tier.set(id, i));
+  return tier;
+}
+
+/**
+ * 買的命多到原本的下半區放不下時：下半區放 bottomLives 條買的命，其中一部分首輪互打；
+ * 上半區放全部第一條命（買的命比整個半區還多時，多出來的也放上半區）。
+ * 各半區照標準種子排位，前面的人拿輪空：下半區輪空先給報名早的買命，上半區先給多出來的買命、再給第一條命。
+ */
+function packedHalvesSeats(seeds: readonly number[], owner: (id: number) => number, bottomLives: number): Seats {
+  const tier = lifeTiers(seeds, owner);
+  const ordered = seeds
+    .map((id, index) => ({ id, index }))
+    .sort((a, b) => tier.get(a.id)! - tier.get(b.id)! || a.index - b.index)
+    .map((s) => s.id);
+  const firsts = ordered.filter((id) => tier.get(id) === 0);
+  const repeats = ordered.filter((id) => tier.get(id)! > 0);
+  const bottom = repeats.slice(0, bottomLives);
+  const top = [...repeats.slice(bottomLives), ...firsts];
+  const local = seedOrder(bracketSize(seeds.length) / 2);
+  const place = (list: number[]): Seats => local.map((j) => (j <= list.length ? list[j - 1]! : null));
+  return [...place(top), ...place(bottom)];
+}
+
+/** 首輪同一人的命碰頭時，和同一半區另一場的下半籤對調 */
+function separateSeats(seats: Seats, owner: (id: number) => number): void {
+  const half = seats.length / 2;
+  for (let i = 0; i < seats.length; i += 2) {
+    const a = seats[i]!;
+    const b = seats[i + 1];
+    if (b == null || owner(a) !== owner(b)) continue;
+    const lo = i < half ? 0 : half;
+    for (let k = lo; k < lo + half; k += 2) {
+      const c = seats[k]!;
+      const d = seats[k + 1];
+      if (k === i || d == null || owner(d) === owner(a) || owner(b) === owner(c)) continue;
+      seats[i + 1] = d;
+      seats[k + 1] = b;
+      break;
+    }
+  }
+}
+
+/**
+ * 第二輪會碰頭的兩場（首輪第 2k、2k+1 場）裡有同一人的命時，把其中一場整場和同一半區另一場對調。
+ * 只和輪空狀態相同的場次對調，首輪對手、誰拿輪空、上下半區都不變；真的換不開時保持原樣。
+ */
+export function separateSecondRound(seats: (number | null)[], owner: (id: number) => number): void {
+  const count = seats.length / 2;
+  const quarter = count / 2;
+  if (quarter < 2) return;
+  const ownersOf = (s: number) => [seats[s * 2], seats[s * 2 + 1]].filter((id): id is number => id != null).map(owner);
+  const clash = (s: number, t: number) => ownersOf(s).some((o) => ownersOf(t).includes(o));
+  const bye = (s: number) => seats[s * 2 + 1] == null;
+  const swap = (s: number, t: number) => {
+    [seats[s * 2], seats[t * 2]] = [seats[t * 2]!, seats[s * 2]!];
+    [seats[s * 2 + 1], seats[t * 2 + 1]] = [seats[t * 2 + 1]!, seats[s * 2 + 1]!];
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (let s = 0; s < count; s += 2) {
+      if (!clash(s, s + 1)) continue;
+      const lo = s < quarter ? 0 : quarter;
+      // 兩場都可以拿去換：要打的場次少時，只換其中一場常常找不到同類型的場次
+      search: for (const x of [s + 1, s]) {
+        const other = x ^ 1;
+        for (let t = lo; t < lo + quarter; t++) {
+          if (t === s || t === s + 1 || bye(t) !== bye(x)) continue;
+          // 對調後：other 和 t 原本那場碰頭，t 的鄰場和 x 原本那場碰頭
+          if (clash(other, t) || clash(t ^ 1, x)) continue;
+          swap(x, t);
+          changed = true;
+          break search;
+        }
+      }
+    }
+    if (!changed) return;
+  }
+}
+
+/**
+ * 買命分半區的首輪籤位。買的命在原本的下半區放得下時照 splitLives 排；
+ * 放不下時改成買的命全放下半區、輪空挪到上半區。最後避開首輪與第二輪自己打自己。
+ */
+function halvesSeats(seeds: readonly number[], owner: (id: number) => number): Seats {
+  const players = seeds.length;
+  const tier = lifeTiers(seeds, owner);
+  const repeats = seeds.filter((id) => tier.get(id)! > 0).length;
+  const bottomLives = bottomHalfLives(players, repeats);
+  let seats: Seats;
+  if (bottomLives === players - topHalfCount(players)) {
+    const layout = eliminationLayout(players, 0, true);
+    const split = splitLives(seeds, owner);
+    separateFirstRound(split, layout, owner, true);
+    seats = seatsFromSeeds(layout, split);
+  } else {
+    seats = packedHalvesSeats(seeds, owner, bottomLives);
+    separateSeats(seats, owner);
+  }
+  separateSecondRound(seats, owner);
+  return seats;
+}
+
 /**
  * 讓指定的兩筆報名分在不同半區，兩人都一路贏才會在冠亞戰碰頭。
  * 同一半區時，把其中一人和另一半區的某位選手對調；挑選順序：
@@ -363,20 +515,29 @@ export function separatePair(
 export function singleEliminationPlan(entryIds: readonly number[], options: SingleEliminationOptions): PlannedMatch[] {
   let seeds = options.seeding === 'random' ? shuffle(entryIds, options.rng) : [...entryIds];
   const lifeHalves = Boolean(options.lifeHalves && options.owners);
-  const layout = eliminationLayout(seeds.length, options.depth, lifeHalves);
-  if (options.owners) {
-    const owners = options.owners;
-    const owner = (id: number) => owners.get(id) ?? -id;
-    seeds = lifeHalves ? splitLives(seeds, owner) : spreadLives(seeds, owner);
-    separateFirstRound(seeds, layout, owner, lifeHalves);
+  let layout: EliminationLayout;
+  let seats: Seats;
+  if (lifeHalves) {
+    const owners = options.owners!;
+    seats = halvesSeats(seeds, (id) => owners.get(id) ?? -id);
+    layout = eliminationLayout(seeds.length, options.depth, true, byesOf(seats));
+  } else {
+    layout = eliminationLayout(seeds.length, options.depth);
+    if (options.owners) {
+      const owners = options.owners;
+      const owner = (id: number) => owners.get(id) ?? -id;
+      seeds = spreadLives(seeds, owner);
+      separateFirstRound(seeds, layout, owner);
+    }
+    seats = seatsFromSeeds(layout, seeds);
   }
   if (options.apart) {
     const owners = options.owners;
     separatePair(seeds, layout, options.apart, (id) => owners?.get(id) ?? -id, lifeHalves);
   }
   const matches: PlannedMatch[] = layout.matches.map((m) => {
-    const player1 = m.seeds ? seeds[m.seeds[0] - 1]! : null;
-    const player2 = m.seeds && m.seeds[1] !== null ? seeds[m.seeds[1] - 1]! : null;
+    const player1 = m.seeds ? seats[m.slot * 2]! : null;
+    const player2 = m.seeds ? (seats[m.slot * 2 + 1] ?? null) : null;
     const isBye = isByeSlot(m);
     return {
       round: m.round,
@@ -492,43 +653,69 @@ export type LateEntryPlan =
       /** 人數變多後不再需要的場次，要刪掉 */
       remove: string[];
     }
-  | { ok: false; reason: 'full' | 'played' };
+  | { ok: false; reason: 'full' | 'played' | 'self' };
 
 const feedsOf = (m: LayoutMatch) => JSON.stringify(m.seeds ?? m.feeds);
 
+/** 分半區時補報的偏好：要補到哪一半區，以及不能對上誰（例如自己的另一條命） */
+export interface LateEntryPreference {
+  half?: 'top' | 'bottom';
+  avoid?: (opponent: number) => boolean;
+}
+
 /**
- * 單淘汰中途加入一位選手：開賽後籤表是依人數排的，多一人時只有「第 N+1 號種子」的首輪輪空位能補，
- * 原本輪空的選手改和新選手打。籤表已滿，或補位會改動到已開打的場次時不能補。
+ * 單淘汰中途加入一位選手：補進首輪某個輪空位，原本輪空的選手改和新選手打。樹狀圖不變，只有那場不再輪空。
+ * 一般籤表補「第 N+1 號種子」的輪空位，和人數多一位時的標準排位相同。
+ * 分半區時依偏好先找該半區的輪空位（第一條命補上半區、買的命補下半區），同一半區內一樣照種子順序，
+ * 該半區補不了才找另一半區；對上的人在 avoid 裡時換下一個輪空位。
+ * 籤表已滿，或補位會改動到已開打的場次時不能補。
  */
-export function planLateEntry(results: readonly LateEntryMatch[], depth: number, lifeHalves = false): LateEntryPlan {
+export function planLateEntry(
+  results: readonly LateEntryMatch[],
+  depth: number,
+  lifeHalves = false,
+  prefer: LateEntryPreference = {},
+): LateEntryPlan {
   const players = eliminationEntrants(results).length;
   if (players < 2 || bracketSize(players + 1) !== bracketSize(players)) return { ok: false, reason: 'full' };
-  const before = eliminationLayout(players, depth, lifeHalves);
-  const after = eliminationLayout(players + 1, depth, lifeHalves);
-  const target = after.matches.find((m) => m.seeds && m.seeds[1] === players + 1)!;
+  const size = bracketSize(players);
+  const order = lifeHalves ? halvesOrder(size) : seedOrder(size);
+  const byes = firstRoundByes(results);
+  const before = eliminationLayout(players, depth, lifeHalves, byes);
   const byKey = new Map(results.map((m) => [matchKey(m), m] as const));
-  const current = byKey.get(matchKey(target));
-  if (!current || !current.isBye || current.player1 === null) return { ok: false, reason: 'full' };
+  const away = (slot: number) => (lifeHalves && prefer.half && slot < size / 4 !== (prefer.half === 'top') ? 1 : 0);
+  const candidates = results
+    .filter((m) => m.bracket === 'main' && m.round === 1 && m.isBye && m.player1 !== null)
+    .sort((a, b) => away(a.slot) - away(b.slot) || order[a.slot * 2 + 1]! - order[b.slot * 2 + 1]!);
+  if (candidates.length === 0) return { ok: false, reason: 'full' };
 
-  const old = new Map(before.matches.map((m) => [matchKey(m), m] as const));
-  const next = new Set(after.matches.map(matchKey));
-  const remove = [...old.keys()].filter((key) => !next.has(key));
-  const add = after.matches.filter((m) => !old.has(matchKey(m)));
-  // 首輪輪空場、結構變了的場次、新增的場次，以及它們之後的所有場次，都還不能開打
-  const touched = new Set<string>([...remove]);
-  for (const m of after.matches) {
-    const prev = old.get(matchKey(m));
-    if (prev && feedsOf(prev) === feedsOf(m)) continue;
-    touched.add(matchKey(m));
-    for (const key of eliminationDownstream(after, m)) touched.add(key);
+  let played = false;
+  for (const current of lifeHalves ? candidates : candidates.slice(0, 1)) {
+    if (prefer.avoid?.(current.player1!)) continue;
+    const after = eliminationLayout(players + 1, depth, lifeHalves, new Set([...byes].filter((s) => s !== current.slot)));
+    const old = new Map(before.matches.map((m) => [matchKey(m), m] as const));
+    const next = new Set(after.matches.map(matchKey));
+    const remove = [...old.keys()].filter((key) => !next.has(key));
+    const add = after.matches.filter((m) => !old.has(matchKey(m)));
+    // 首輪輪空場、結構變了的場次、新增的場次，以及它們之後的所有場次，都還不能開打
+    const touched = new Set<string>([...remove]);
+    for (const m of after.matches) {
+      const prev = old.get(matchKey(m));
+      if (prev && feedsOf(prev) === feedsOf(m)) continue;
+      touched.add(matchKey(m));
+      for (const key of eliminationDownstream(after, m)) touched.add(key);
+    }
+    if ([...touched].some((key) => byKey.get(key)?.started)) {
+      played = true;
+      continue;
+    }
+    return {
+      ok: true,
+      target: { bracket: 'main', round: 1, slot: current.slot },
+      opponent: current.player1!,
+      add: add.map((m) => ({ bracket: m.bracket, round: m.round, slot: m.slot, isBye: isByeSlot(m) })),
+      remove,
+    };
   }
-  if ([...touched].some((key) => byKey.get(key)?.started)) return { ok: false, reason: 'played' };
-
-  return {
-    ok: true,
-    target: { bracket: target.bracket, round: target.round, slot: target.slot },
-    opponent: current.player1,
-    add: add.map((m) => ({ bracket: m.bracket, round: m.round, slot: m.slot, isBye: isByeSlot(m) })),
-    remove,
-  };
+  return { ok: false, reason: played ? 'played' : 'self' };
 }
