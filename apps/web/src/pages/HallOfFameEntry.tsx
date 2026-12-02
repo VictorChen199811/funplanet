@@ -201,8 +201,8 @@ export function HallOfFameEntryPage() {
   const pagePlacings = page ? data.placings.filter((placing) => placing.placement === page) : data.placings;
   const honoree = findHonoree({ ...data, placings: pagePlacings }, member?.id);
   const back = data.category === 'team' ? '/hall-of-fame?tab=team' : '/hall-of-fame';
-  // 名次頁用該名次獨照；冠軍頁沒有獨照時沿用項目照片，亞季軍不借冠軍的照片
-  const photoUrl = page ? (data.placementPhotos[page] ?? (page === 1 ? data.photoUrl : null)) : data.photoUrl;
+  // 名次頁用那一頁的照片（沒上傳時是戰隊頭像），亞季軍不借冠軍的照片
+  const photoUrl = page ? (data.placements.find((item) => item.placement === page)?.photoUrl ?? null) : data.photoUrl;
   const headline = page ? pagePlacings.map((placing) => placing.team!.name).join('、') : data.champion;
   const pageLink = (placement: HallOfFamePlacement) => `/hall-of-fame/${data.id}/${placement}`;
 

@@ -86,7 +86,7 @@ export interface HallOfFameCardPlacement {
   placement: HallOfFamePlacement;
   /** 同名次並列時以頓號分隔 */
   teamName: string;
-  /** 該名次的照片，沒有時為 null */
+  /** 那一頁的照片：有上傳用上傳的，沒有時用該名次戰隊的頭像；都沒有時為 null */
   photoUrl: string | null;
 }
 
@@ -97,7 +97,7 @@ export interface HallOfFameCard {
   kind: HallOfFameKind;
   title: string;
   achievedOn: string;
-  /** 代表照片：個人類別為主照片，戰隊類別為冠軍照片（舊資料沒有時沿用主照片） */
+  /** 代表照片：個人類別為主照片，戰隊類別為冠軍那一頁的照片（沒上傳時是冠軍戰隊頭像） */
   photoUrl: string | null;
   frameId: string;
   /** 冠軍名稱：戰隊類別為隊名，個人類別為選手名（同列冠軍以頓號分隔） */
@@ -118,7 +118,7 @@ export interface HallOfFameDetail extends HallOfFameCard {
   season: { id: number; name: string } | null;
   frame: HallOfFameFrameDefinition;
   placings: HallOfFamePlacing[];
-  /** 各名次的照片：個人類別為選填的獨照；戰隊類別為冠亞季軍各自一頁的照片 */
+  /** 各名次實際上傳的照片（選填）：個人類別為獨照；戰隊類別為冠亞季軍各自一頁的照片 */
   placementPhotos: Partial<Record<HallOfFamePlacement, string>>;
 }
 
