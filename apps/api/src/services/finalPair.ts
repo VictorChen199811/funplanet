@@ -2,9 +2,7 @@ import type { FinalPairSetting } from '@funplanet/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { entries, events } from '../db/schema.js';
-import type { StaffUser } from '../auth/session.js';
 import { badRequest } from '../http.js';
-import { writeAudit } from './audit.js';
 import { getEventRow, lockEvent } from './events.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -23,7 +21,8 @@ export async function getFinalPair(eventId: number): Promise<FinalPairSetting> {
   };
 }
 
-export async function setFinalPair(eventId: number, userIds: [number, number] | null, staff: StaffUser): Promise<FinalPairSetting> {
+/** 站長專屬功能，不留稽核紀錄 */
+export async function setFinalPair(eventId: number, userIds: [number, number] | null): Promise<FinalPairSetting> {
   await db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (!supports(event)) throw badRequest('只有單淘汰賽可以指定冠亞戰對手');
@@ -38,14 +37,6 @@ export async function setFinalPair(eventId: number, userIds: [number, number] | 
       if (!userIds.every((id) => found.has(id))) throw badRequest('只能選擇有報名這場賽事的會員');
     }
     await tx.update(events).set({ finalPair: userIds }).where(eq(events.id, eventId));
-    await writeAudit(tx, {
-      staffId: staff.id,
-      action: 'event.final-pair',
-      entityType: 'event',
-      entityId: String(eventId),
-      summary: userIds ? `指定冠亞戰對手：會員 #${userIds[0]}、#${userIds[1]}` : '取消指定冠亞戰對手',
-      payload: { userIds },
-    });
   });
   return getFinalPair(eventId);
 }

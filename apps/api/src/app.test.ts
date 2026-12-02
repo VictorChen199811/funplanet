@@ -2474,8 +2474,8 @@ describe('指定冠亞戰對手', () => {
     await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: [pair[0], pair[0]] }).expect(400);
     const saved = await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: pair }).expect(200);
     expect(saved.body).toEqual({ userIds: pair, supported: true, editable: true });
-    const [audit] = await db.select().from(auditLogs).where(eq(auditLogs.action, 'event.final-pair'));
-    expect(audit).toBeDefined();
+    // 站長專屬功能不留稽核紀錄
+    expect(await db.select().from(auditLogs)).toEqual([]);
 
     // 一般賽事資料不會透露這個設定
     const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);

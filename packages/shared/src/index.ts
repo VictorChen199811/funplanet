@@ -1862,7 +1862,6 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'event.replace-entry': '替換賽程選手',
   'event.draw': '賽事抽獎',
   'event.draw.clear': '清除抽獎結果',
-  'event.final-pair': '指定冠亞戰對手',
   'event.finished-score.delete': '賽事結束後刪除判分紀錄',
   'member.view-as.start': '開始檢視會員角度',
   'member.view-as.end': '結束檢視會員角度',
