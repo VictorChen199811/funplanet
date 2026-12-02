@@ -181,33 +181,34 @@ export function championOf(placings: HallOfFamePlacing[]): string {
     .join('、');
 }
 
-/** 戰隊類別每個名次一頁：列出有填戰隊的名次，帶上隊名與該名次獨照 */
+/**
+ * 戰隊類別每個名次一頁：列出有填戰隊的名次，帶上隊名與那一頁的照片。
+ * 照片選填：沒上傳時用該名次戰隊的頭像（冠軍會先沿用舊資料留下的主照片）。
+ */
 function cardPlacements(row: EntryRow, placings: HallOfFamePlacing[]): HallOfFameCard['placements'] {
   if (row.category !== 'team') return [];
   return ([1, 2, 3] as const).flatMap((placement) => {
-    const names = placings.filter((placing) => placing.placement === placement && placing.team).map((placing) => placing.team!.name).filter(Boolean);
+    const teams = placings.filter((placing) => placing.placement === placement && placing.team).map((placing) => placing.team!);
+    const names = teams.map((team) => team.name).filter(Boolean);
     if (names.length === 0) return [];
-    return [{ placement, teamName: names.join('、'), photoUrl: uploadUrl(row.placementPhotos[placement] ?? null) }];
+    const uploaded = row.placementPhotos[placement] ?? (placement === 1 ? row.photoPath : null);
+    const logo = teams.find((team) => team.logoUrl)?.logoUrl ?? null;
+    return [{ placement, teamName: names.join('、'), photoUrl: uploadUrl(uploaded) ?? logo }];
   });
 }
 
-/**
- * 項目的代表照片：個人類別用主照片；戰隊類別沒有主照片，改用冠軍照片
- * （舊資料若只有主照片則沿用）。
- */
-function coverPath(row: Pick<EntryRow, 'category' | 'photoPath' | 'placementPhotos'>): string | null {
-  return row.category === 'team' ? (row.placementPhotos[1] ?? row.photoPath) : row.photoPath;
-}
-
 function toCard(row: EntryRow, placings: HallOfFamePlacing[], frames: HallOfFameFrameDefinition[]): HallOfFameCard {
+  const placements = cardPlacements(row, placings);
+  // 代表照片：個人類別用主照片；戰隊類別用冠軍那一頁的照片（沒上傳時是冠軍戰隊頭像）
+  const champion = placements.find((item) => item.placement === 1);
   return {
-    placements: cardPlacements(row, placings),
+    placements,
     id: row.id,
     category: row.category,
     kind: row.kind,
     title: row.title,
     achievedOn: row.achievedOn,
-    photoUrl: uploadUrl(coverPath(row)),
+    photoUrl: row.category === 'team' ? (champion?.photoUrl ?? uploadUrl(row.photoPath)) : uploadUrl(row.photoPath),
     frameId: resolveFrameId(frames, row.frameId),
     champion: championOf(placings),
   };
@@ -334,9 +335,10 @@ async function assertReferences(ex: Executor, input: HallOfFameEntryInput) {
   }
 }
 
-function assertPublishable(published: boolean, category: HallOfFameCategory, cover: string | null, placings: { placement: number }[]) {
+/** 公開前檢查：個人類別要有主照片；戰隊類別照片選填（沒有時用戰隊頭像） */
+function assertPublishable(published: boolean, category: HallOfFameCategory, photoPath: string | null, placings: { placement: number }[]) {
   if (!published) return;
-  if (!cover) throw badRequest(category === 'team' ? '請先上傳冠軍照片再公開' : '請先上傳照片再公開');
+  if (category !== 'team' && !photoPath) throw badRequest('請先上傳照片再公開');
   if (!placings.some((placing) => placing.placement === 1)) throw badRequest('請至少填寫冠軍再公開');
 }
 
@@ -393,7 +395,7 @@ export async function updateHallOfFameEntry(staffId: number, id: number, input: 
       if (kept.has(Number(placement) as HallOfFamePlacement)) placementPhotos[Number(placement) as HallOfFamePlacement] = file;
       else dropped.push(file);
     }
-    assertPublishable(input.published, input.category, coverPath({ category: input.category, photoPath: before.photoPath, placementPhotos }), placings);
+    assertPublishable(input.published, input.category, before.photoPath, placings);
     const [after] = await tx
       .update(hallOfFameEntries)
       .set({ ...entryValues(input), placementPhotos, updatedAt: new Date() })
@@ -448,9 +450,7 @@ export async function setHallOfFamePhoto(staffId: number, id: number, placement:
       if (file) placementPhotos[placement] = file;
       else delete placementPhotos[placement];
     }
-    if (before.published && !coverPath({ category: before.category, photoPath, placementPhotos })) {
-      throw badRequest(team ? '公開中的項目不能移除冠軍照片，請先改為草稿' : '公開中的項目不能移除照片，請先改為草稿');
-    }
+    if (before.published && !team && !photoPath) throw badRequest('公開中的項目不能移除照片，請先改為草稿');
     await tx.update(hallOfFameEntries).set({ photoPath, placementPhotos, updatedAt: new Date() }).where(eq(hallOfFameEntries.id, id));
     const label = placement === null ? '' : HALL_OF_FAME_PLACEMENT_LABELS[placement];
     const target = placement === null ? '照片' : `${label}${team ? '照片' : '獨照'}`;

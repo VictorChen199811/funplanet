@@ -230,9 +230,10 @@ function PhotoUpload({ entry, placement, onUpdate }: { entry: HallOfFameStaffEnt
   const url = placement === null ? `/staff/hall-of-fame/${entry.id}/photo` : `/staff/hall-of-fame/${entry.id}/placement-photos/${placement}`;
   const team = entry.category === 'team';
   const current = placement === null ? entry.photoUrl : (entry.placementPhotos[placement] ?? null);
-  // 戰隊類別沒有主照片，冠亞季軍各自一頁，照片直接當那一頁的登入證照片；冠軍照片公開前必填
-  const label = placement === null ? '主照片' : team ? `${HALL_OF_FAME_PLACEMENT_LABELS[placement]}照片${placement === 1 ? '' : '（選填）'}` : `${HALL_OF_FAME_PLACEMENT_LABELS[placement]}獨照（選填）`;
+  // 戰隊類別沒有主照片，冠亞季軍各自一頁，照片直接當那一頁的登入證照片；都是選填，沒上傳時用戰隊頭像
+  const label = placement === null ? '主照片' : `${HALL_OF_FAME_PLACEMENT_LABELS[placement]}${team ? '照片' : '獨照'}（選填）`;
   const framed = placement === null || team;
+  const fallback = team && placement !== null && !current ? (entry.placements.find((item) => item.placement === placement)?.photoUrl ?? null) : null;
   const action = useAction(async (kind: 'upload' | 'remove') => {
     if (kind === 'remove' && !window.confirm(`確定要移除${label}嗎？`)) return;
     const next = kind === 'upload' ? await put<HallOfFameStaffEntry>(url, imageForm(checkUpload(await normalizePhoto(file)))) : await del<HallOfFameStaffEntry>(url);
@@ -245,9 +246,10 @@ function PhotoUpload({ entry, placement, onUpdate }: { entry: HallOfFameStaffEnt
       <h3>{label}</h3>
       <div className={framed ? styles.mainPreview : styles.smallPreview}>
         {framed
-          ? <HallOfFamePhoto photoUrl={current} frame={entry.frame} alt={`${entry.title} ${label}`} />
+          ? <HallOfFamePhoto photoUrl={current ?? fallback} frame={entry.frame} alt={`${entry.title} ${label}`} />
           : current ? <img src={current} alt={label} /> : <span className="muted">尚未上傳</span>}
       </div>
+      {team && placement !== null && !current && <p className="field-hint">{fallback ? '尚未上傳，前台使用戰隊頭像' : '尚未上傳，戰隊也沒有頭像'}</p>}
       <fieldset className={styles.fields} disabled={action.pending}>
         <input key={inputKey} type="file" accept={PHOTO_ACCEPT} aria-label={`選擇${label}`} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
         <div className={styles.actions}>
@@ -339,9 +341,10 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
     // 新增流程走完（公開、存草稿或稍後再上傳）就直接回到列表
     if (justCreated) navigate('/admin/hall-of-fame', { replace: true });
   };
-  const step = !saved ? 1 : !saved.photoUrl ? 2 : !saved.published ? 3 : null;
   const team = (saved?.category ?? form.category) === 'team';
-  const coverName = team ? '冠軍照片' : '主照片';
+  // 戰隊照片選填，不用等照片就能公開
+  const needsPhoto = !team && !saved?.photoUrl;
+  const step = !saved ? 1 : needsPhoto ? 2 : !saved.published ? 3 : null;
   const savedPlacements = saved ? PLACEMENTS.filter((placement) => saved.placings.some((placing) => placing.placement === placement)) : [];
   const switchCategory = (category: HallOfFameCategory) => {
     if (category === form.category) return;
@@ -353,7 +356,7 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
     <div className={styles.editor}>
       {step !== null && (
         <ol className={styles.steps} aria-label="建立流程">
-          {['填寫資料', `上傳${coverName}`, '公開到前台'].map((label, index) => (
+          {['填寫資料', team ? '上傳照片（選填）' : '上傳主照片', '公開到前台'].map((label, index) => (
             <li key={label} data-state={index + 1 < step ? 'done' : index + 1 === step ? 'current' : undefined} aria-current={index + 1 === step ? 'step' : undefined}>
               <span>{index + 1}</span>{label}
             </li>
@@ -432,8 +435,8 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
 
           {saved && (
             <label className={styles.publish}>
-              <input type="checkbox" checked={form.published} disabled={!saved.photoUrl} onChange={(event) => set('published', event.target.checked)} />
-              公開在前台{!saved.photoUrl && <small>（需要先上傳{coverName}）</small>}
+              <input type="checkbox" checked={form.published} disabled={needsPhoto} onChange={(event) => set('published', event.target.checked)} />
+              公開在前台{needsPhoto && <small>（需要先上傳主照片）</small>}
             </label>
           )}
           <div className={styles.actions}>
@@ -454,8 +457,8 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
             <div className={styles.rowText}>
               {team ? (
                 <>
-                  <span>{saved.placementPhotos[1] ? '冠軍照片已上傳' : '還沒有冠軍照片'}</span>
-                  <small>{savedPlacements.map((placement) => `${HALL_OF_FAME_PLACEMENT_LABELS[placement]}${saved.placementPhotos[placement] ? '✓' : '—'}`).join('　')}</small>
+                  <span>冠亞季軍照片（選填）</span>
+                  <small>{savedPlacements.map((placement) => `${HALL_OF_FAME_PLACEMENT_LABELS[placement]}：${saved.placementPhotos[placement] ? '已上傳' : '戰隊頭像'}`).join('　')}</small>
                 </>
               ) : (
                 <>
@@ -464,7 +467,7 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
                 </>
               )}
             </div>
-            <button className={saved.photoUrl ? 'btn btn-outline' : 'btn'} type="button" onClick={() => setPhotosOpen(true)}>{saved.photoUrl ? '管理照片' : '上傳照片'}</button>
+            <button className={needsPhoto ? 'btn' : 'btn btn-outline'} type="button" onClick={() => setPhotosOpen(true)}>{needsPhoto ? '上傳照片' : '管理照片'}</button>
           </div>
         </section>
       )}
@@ -479,21 +482,21 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
             ))}
           </div>
           {team ? (
-            <p className="field-hint">戰隊不用主照片：冠亞季軍各自一頁，照片就是那一頁的主圖。冠軍照片必填，亞軍、季軍沒上傳時那一頁不顯示照片。先填好名次並儲存，才會出現對應的上傳欄。</p>
+            <p className="field-hint">戰隊不用主照片：冠亞季軍各自一頁，照片就是那一頁的主圖。三張都是選填，沒上傳時用該戰隊的頭像。先填好名次並儲存，才會出現對應的上傳欄。</p>
           ) : (
             <p className="field-hint">名次獨照會在前台詳情頁顯示在該名次旁邊；儲存名次後才能上傳。</p>
           )}
           <div className={styles.dialogActions}>
             {saved.published ? (
               <button className="btn" type="button" onClick={closePhotos}>完成</button>
-            ) : saved.photoUrl ? (
+            ) : !needsPhoto ? (
               <>
                 <button className="btn" type="button" disabled={publish.pending} onClick={() => void publish.run()}>{publish.pending ? '公開中…' : '公開到前台'}</button>
                 <button className="btn-link" type="button" onClick={closePhotos}>先存成草稿</button>
               </>
             ) : (
               <>
-                <span className="muted">上傳{coverName}後即可公開到前台</span>
+                <span className="muted">上傳主照片後即可公開到前台</span>
                 <button className="btn-link" type="button" onClick={closePhotos}>稍後再上傳</button>
               </>
             )}
