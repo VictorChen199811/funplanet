@@ -1,5 +1,6 @@
+import { CrossTable } from './CrossTable';
 import { MatchIdentity } from './MatchIdentity';
-import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
+import { bracketLabel, isEliminationFormat, placementRange, tiebreakSections, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { motionImage } from '../lib/thumbnail';
@@ -49,7 +50,7 @@ function Side({ player, score, won, done }: { player: MatchView['player1']; scor
   );
 }
 
-export function MatchCard({ match, href, final = false }: { match: MatchView; href?: string; final?: boolean }) {
+export function MatchCard({ match, href, final = false, crown = '冠軍' }: { match: MatchView; href?: string; final?: boolean; crown?: string }) {
   const done = match.status === 'done';
   const crowned = final && done && match.winnerEntryId !== null;
   const body = (
@@ -72,7 +73,7 @@ export function MatchCard({ match, href, final = false }: { match: MatchView; hr
           <Side player={match.player2} score={match.score2} won={done && match.winnerEntryId === match.player2?.entryId} done={done} />
         </>
       )}
-      {crowned && <span className={styles.crown}>冠軍</span>}
+      {crowned && <span className={styles.crown}>{crown}</span>}
       {match.status === 'live' && (
         <span className={styles.live}>
           <span className={styles.liveDot} aria-hidden="true" />
@@ -321,10 +322,10 @@ function Placements({ matches, matchHref }: { matches: MatchView[]; matchHref?: 
 /** 第一輪達到這麼多場（64 人以上）時，樹狀圖會長到好幾個畫面，改成依輪次分頁 */
 const LARGE_FIRST_ROUND = 32;
 
-export function Bracket({ matches, matchHref, myEntryIds }: { matches: MatchView[]; matchHref?: MatchHref; myEntryIds?: number[] }) {
+export function Bracket({ matches, matchHref, myEntryIds, crown }: { matches: MatchView[]; matchHref?: MatchHref; myEntryIds?: number[]; crown?: string }) {
   const [tree, setTree] = useState(false);
   const firstRound = matches.filter((m) => m.bracket === 'main' && m.round === 1).length;
-  if (firstRound < LARGE_FIRST_ROUND) return <BracketTree matches={matches} matchHref={matchHref} />;
+  if (firstRound < LARGE_FIRST_ROUND) return <BracketTree matches={matches} matchHref={matchHref} crown={crown} />;
   return (
     <div className="stack">
       <div className={styles.viewSwitch}>
@@ -480,7 +481,7 @@ function RoundTabs({ matches, matchHref, myEntryIds }: { matches: MatchView[]; m
   );
 }
 
-function BracketTree({ matches, matchHref }: { matches: MatchView[]; matchHref?: MatchHref }) {
+function BracketTree({ matches, matchHref, crown }: { matches: MatchView[]; matchHref?: MatchHref; crown?: string }) {
   const main = useMemo(() => matches.filter((m) => m.bracket === 'main'), [matches]);
   const rounds = [...new Set(main.map((m) => m.round))].sort((a, b) => a - b);
   const third = matches.find((m) => m.bracket === 'p3-4');
@@ -499,7 +500,7 @@ function BracketTree({ matches, matchHref }: { matches: MatchView[]; matchHref?:
       <ul className={styles.roundList}>
         {list.map((m) => (
           <li key={m.id} className={styles.slot} data-match={`${m.round}:${m.slot}`}>
-            <MatchCard match={m} href={matchHref?.(m)} final={round === finalRound} />
+            <MatchCard match={m} href={matchHref?.(m)} final={round === finalRound} crown={crown} />
           </li>
         ))}
       </ul>
@@ -667,6 +668,7 @@ function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
   const main = board.matches.filter((m) => m.stage === 'main');
   if (isEliminationFormat(board.format)) return <Bracket matches={main} matchHref={matchHref} myEntryIds={myEntryIds} />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
+  const tiebreaks = tiebreakSections(board.matches);
   return (
     <div className="stack">
       {playoff.length > 0 && (
@@ -675,6 +677,29 @@ function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
           <Bracket matches={playoff} matchHref={matchHref} myEntryIds={myEntryIds} />
         </section>
       )}
+      {tiebreaks.map((t) => (
+        <section key={t.key} className="stack">
+          <h3 className={styles.roundTitle}>同分加賽：{t.title}</h3>
+          {t.roundRobin.length > 1 ? (
+            <CrossTable matches={t.roundRobin} game={board.game} matchHref={matchHref} caption="小循環對戰表" />
+          ) : (
+            <ul className={styles.grid}>
+              {t.roundRobin.map((m) => (
+                <li key={m.id}>
+                  <MatchCard match={m} href={matchHref?.(m)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {t.eliminations.map((e) => (
+            <section key={e.key} className="stack">
+              <h4 className={styles.roundTitle}>{e.title}</h4>
+              <Bracket matches={e.matches} matchHref={matchHref} myEntryIds={myEntryIds} crown={e.crown} />
+            </section>
+          ))}
+        </section>
+      ))}
+      {board.format === 'round_robin' && <CrossTable matches={main} game={board.game} matchHref={matchHref} />}
       <Standings board={board} />
       <RoundsList matches={main} matchHref={matchHref} />
     </div>

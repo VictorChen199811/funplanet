@@ -25,10 +25,16 @@ import {
   swissFirstRound,
   swissNextRound,
   tallyScores,
+  applyTiebreaks,
+  nextTiebreakMatches,
+  tiebreakEliminationUnits,
+  type EliminationLayout,
   type PlannedMatch,
 } from '@funplanet/domain';
 import {
   FINISH_POINTS,
+  parseTiebreakBracket,
+  tiebreakGroupKey,
   GAME_LABELS,
   isEliminationFormat,
   PLAYABLE_GAMES,
@@ -215,7 +221,7 @@ async function eventMatches(ex: Executor, eventId: number) {
 const inStage = (rows: MatchRow[], stage: MatchStage) => rows.filter((m) => m.stage === stage);
 
 function isElimination(event: EventRow, stage: MatchStage): boolean {
-  return stage === 'playoff' || isEliminationFormat(event.format);
+  return stage === 'playoff' || stage === 'tiebreak' || isEliminationFormat(event.format);
 }
 
 /** 買命分半區只用在主籤表，決賽圈照標準排位 */
@@ -240,12 +246,29 @@ function toResult(m: MatchRow) {
   };
 }
 
+/**
+ * 一個階段裡各自獨立的淘汰賽：主籤表與決賽圈各一個；
+ * 循環賽加賽每組同分選手各一個，場次換成組內籤表名稱（key 用組內名稱）。
+ */
+function eliminationUnits(event: EventRow, stageRows: MatchRow[]): { layout: EliminationLayout; rows: { row: MatchRow; key: string; result: ReturnType<typeof toResult> }[] }[] {
+  if (stageRows[0]?.stage !== 'tiebreak') {
+    return [{ layout: layoutFor(event, stageRows), rows: stageRows.map((row) => ({ row, key: matchKey(row), result: toResult(row) })) }];
+  }
+  return tiebreakEliminationUnits(stageRows.map((row) => ({ ...toResult(row), row }))).map((unit) => ({
+    layout: unit.layout,
+    rows: unit.local.map((local) => ({ row: local.row, key: matchKey(local), result: local })),
+  }));
+}
+
 /** 淘汰賽：把勝敗方放進後續場次與排位賽；輪空場隨之決定勝方 */
 async function propagateElimination(tx: Tx, event: EventRow, stage: MatchStage) {
-  const rows = inStage(await eventMatches(tx, event.id), stage);
-  const expected = expectedEliminationPlayers(layoutFor(event, rows), rows.map(toResult));
-  for (const m of rows) {
-    const next = expected.get(matchKey(m));
+  for (const unit of eliminationUnits(event, inStage(await eventMatches(tx, event.id), stage))) await propagateUnit(tx, unit);
+}
+
+async function propagateUnit(tx: Tx, unit: ReturnType<typeof eliminationUnits>[number]) {
+  const expected = expectedEliminationPlayers(unit.layout, unit.rows.map((r) => r.result));
+  for (const { row: m, key } of unit.rows) {
+    const next = expected.get(key);
     if (!next) continue;
     const winner = next.winner !== undefined ? next.winner : m.winnerEntryId;
     if (next.player1 === m.player1EntryId && next.player2 === m.player2EntryId && winner === m.winnerEntryId) continue;
@@ -268,15 +291,55 @@ function groupStageDone(event: EventRow, mainRows: MatchRow[]): boolean {
   return true;
 }
 
-/** 瑞士制／循環賽打完後，依戰績取前幾名產生決賽圈，名次即種子順序 */
+const isTiebreakRoundRobin = (m: MatchRow) => m.stage === 'tiebreak' && parseTiebreakBracket(m.bracket)?.phase.type === 'roundRobin';
+
+/** 取前 N 名時一定要分出的名次；不限時為 null */
+function placingCut(event: EventRow): number | null {
+  const placings = event.formatOptions.placings ?? null;
+  return placings === null ? null : Math.max(placings, event.formatOptions.classifyTo ?? 0);
+}
+
+/** 只看主賽程的戰績表（同分時為報名順序） */
+function mainStandings(event: EventRow, rows: MatchRow[]) {
+  return computeStandings(participantIds(rows), inStage(rows, 'main').map(toResult), { useBuchholz: event.format === 'swiss' });
+}
+
+/** 瑞士制／循環賽的戰績表；循環賽已打完的同分加賽會套進名次 */
+function rankedStandings(event: EventRow, rows: MatchRow[]) {
+  const table = mainStandings(event, rows);
+  const tiebreak = inStage(rows, 'tiebreak');
+  return tiebreak.length ? applyTiebreaks(table, tiebreak.map(toResult)) : table;
+}
+
+/**
+ * 循環賽主賽程打完：完全同分的選手先打小循環，小循環後仍同分的再打淘汰賽。
+ * 有新場次要打或還有加賽沒打完時回傳 false。
+ */
+async function tiebreaksSettled(tx: Tx, event: EventRow, rows: MatchRow[]): Promise<boolean> {
+  if (event.format !== 'round_robin') return true;
+  const existing = inStage(rows, 'tiebreak');
+  const next = nextTiebreakMatches(mainStandings(event, rows), existing.map(toResult), {
+    participants: participantIds(rows).length,
+    playoffSize: event.formatOptions.playoffSize ?? null,
+    cut: placingCut(event),
+  });
+  if (next.length) {
+    await tx.insert(matches).values(eliminationInserts(event.id, 'tiebreak', next));
+    return false;
+  }
+  return existing.every((m) => m.winnerEntryId !== null);
+}
+
+/** 瑞士制／循環賽打完（循環賽含同分加賽）後，依戰績取前幾名產生決賽圈，名次即種子順序 */
 async function maybeStartPlayoff(tx: Tx, event: EventRow) {
-  const size = event.formatOptions.playoffSize;
-  if (isEliminationFormat(event.format) || !size) return;
+  if (isEliminationFormat(event.format)) return;
   const rows = await eventMatches(tx, event.id);
   if (rows.some((m) => m.stage === 'playoff')) return;
-  const mainRows = inStage(rows, 'main');
-  if (!groupStageDone(event, mainRows)) return;
-  const standings = computeStandings(participantIds(rows), mainRows.map(toResult), { useBuchholz: event.format === 'swiss' });
+  if (!groupStageDone(event, inStage(rows, 'main'))) return;
+  if (!(await tiebreaksSettled(tx, event, rows))) return;
+  const size = event.formatOptions.playoffSize;
+  if (!size) return;
+  const standings = rankedStandings(event, await eventMatches(tx, event.id));
   const qualified = standings.slice(0, size).map((s) => s.entryId);
   if (qualified.length < 2) return;
   const planned = singleEliminationPlan(qualified, { seeding: 'registration', depth: classificationDepth(event.formatOptions) });
@@ -396,7 +459,7 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
 
   let standings: StandingRow[] = [];
   if (!isEliminationFormat(event.format) && rows.length) {
-    const table = computeStandings(participantIds(rows), inStage(rows, 'main').map(toResult), { useBuchholz: event.format === 'swiss' });
+    const table = rankedStandings(event, rows);
     const people = new Map((await entriesByIds(table.map((s) => s.entryId))).map((p) => [p.id, p] as const));
     standings = table.map((s) => ({
       entryId: s.entryId,
@@ -448,13 +511,22 @@ async function correctionContext(tx: Executor, event: EventRow, m: MatchRow, sta
   const rows = await eventMatches(tx, event.id);
   const stageRows = inStage(rows, m.stage);
   let downstreamStarted = false;
-  if (isElimination(event, m.stage)) {
-    const keys = eliminationDownstream(layoutFor(event, stageRows), m);
-    downstreamStarted = stageRows.some(
-      (r) => keys.has(matchKey(r)) && !r.isBye && (r.winnerEntryId !== null || r.score1 + r.score2 > 0 || r.lockedByStaffId !== null),
+  const tiebreakGroup = m.stage === 'tiebreak' ? tiebreakGroupKey(m.bracket) : null;
+  if (m.stage === 'tiebreak' && parseTiebreakBracket(m.bracket)?.phase.type === 'roundRobin') {
+    // 小循環打完會產生再同分的淘汰賽；之後或決賽圈產生後就不能再改
+    downstreamStarted = rows.some((r) => r.stage === 'playoff' || (tiebreakGroupKey(r.bracket) === tiebreakGroup && !isTiebreakRoundRobin(r)));
+  } else if (isElimination(event, m.stage)) {
+    const unit = eliminationUnits(event, stageRows).find((u) => u.rows.some((r) => r.row.id === m.id))!;
+    const self = unit.rows.find((r) => r.row.id === m.id)!;
+    const keys = eliminationDownstream(unit.layout, self.result);
+    downstreamStarted = unit.rows.some(
+      ({ row: r, key }) => keys.has(key) && !r.isBye && (r.winnerEntryId !== null || r.score1 + r.score2 > 0 || r.lockedByStaffId !== null),
     );
+    // 加賽打完後已經產生決賽圈，加賽的結果就不能再改
+    if (m.stage === 'tiebreak' && rows.some((r) => r.stage === 'playoff')) downstreamStarted = true;
   } else {
-    downstreamStarted = rows.some((r) => r.stage === 'playoff') || (event.format === 'swiss' && stageRows.some((r) => r.round > m.round));
+    downstreamStarted =
+      rows.some((r) => r.stage === 'playoff' || r.stage === 'tiebreak') || (event.format === 'swiss' && stageRows.some((r) => r.round > m.round));
   }
   const roundComplete = stageRows.filter((r) => r.bracket === m.bracket && r.round === m.round).every((r) => r.winnerEntryId !== null);
   return canCorrectMatch({
@@ -698,6 +770,9 @@ async function finishMatch(tx: Tx, event: EventRow, m: MatchRow, winner: number,
     })
     .where(eq(matches.id, m.id));
   if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+  // 加賽打完一場就看要不要產生再同分的淘汰賽或決賽圈
+  if (m.stage === 'tiebreak') await maybeStartPlayoff(tx, event);
+  else if (isElimination(event, m.stage)) return;
   else if (event.format === 'swiss') await advanceSwiss(tx, event);
   else await maybeStartPlayoff(tx, event);
 }
@@ -765,6 +840,7 @@ export async function cancelMatch(matchId: number, staff: StaffUser) {
 function allDone(event: EventRow, rows: MatchRow[], heatRows: Awaited<ReturnType<typeof loadHeats>>): boolean {
   if (event.format === 'heats') return heatRows.length > 0 && heatRows.every((h) => h.completedAt !== null);
   if (!groupStageDone(event, inStage(rows, 'main'))) return false;
+  if (inStage(rows, 'tiebreak').some((m) => m.winnerEntryId === null)) return false;
   if (isEliminationFormat(event.format) || !event.formatOptions.playoffSize) return true;
   const playoff = inStage(rows, 'playoff');
   return playoff.length > 0 && playoff.every((m) => m.winnerEntryId !== null);
@@ -789,6 +865,7 @@ export async function finishEvent(eventId: number) {
       participants,
       main: inStage(rows, 'main').map(toResult),
       playoff: inStage(rows, 'playoff').map(toResult),
+      tiebreak: inStage(rows, 'tiebreak').map(toResult),
       heats: heatResults(heatRows),
     });
     const rule = normalizePointsRule(event.pointsRule);
