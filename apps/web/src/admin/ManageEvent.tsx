@@ -1,8 +1,9 @@
-import { DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type LateEntryStatus, type ReplacementStatus, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { isOwnerAccount, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, FORMAT_LABELS, GAME_LABELS, MAX_EVENT_PHOTOS, type EventBoard, type EventState, type LateEntryStatus, type ReplacementStatus, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AdminBoard } from './AdminBoard';
 import { EventDraw } from './EventDraw';
+import { FinalPair } from './FinalPair';
 import { Squads } from './Squads';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { api, del, post } from '../lib/api';
@@ -682,7 +683,7 @@ function EventPhotos({ e, canEdit, onChange }: { e: StaffEventDetail; canEdit: b
 
 export function ManageEvent() {
   const { id } = useParams();
-  const { can, canCheckIn } = useStaff();
+  const { me, can, canCheckIn } = useStaff();
   const [showCancelled, setShowCancelled] = useState(false);
   const res = useResource<StaffEventDetail>(`/staff/events/${id}`, { pollMs: 10000 });
   const exportRoster = useAction(async () => {
@@ -779,6 +780,8 @@ export function ManageEvent() {
           {(e.state === 'running' || e.state === 'finished') && <LiveBoard e={e} onFinished={res.setData} />}
 
           {e.format === 'team' && e.state !== 'cancelled' && <Squads e={e} onChange={res.setData} />}
+
+          {isOwnerAccount(me) && e.format === 'single_elimination' && e.state !== 'cancelled' && e.state !== 'finished' && <FinalPair e={e} />}
 
           {can('referee') && ['draft', 'registration', 'check_in'].includes(e.state) && (
             <section className="section">

@@ -36,6 +36,7 @@ import {
 } from '../services/entries.js';
 import { assertEventDecoration } from '../services/eventDecorations.js';
 import { dashboard } from '../services/dashboard.js';
+import { getFinalPair, setFinalPair } from '../services/finalPair.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addLateEntry,
@@ -539,6 +540,25 @@ staffRouter.get(
     requireStaff(req);
     const id = idParam(req);
     res.json({ ...(await getBoard(id)), canFinish: await canFinish(id), lateEntry: await lateEntryStatus(id), replacement: await replacementStatus(id) });
+  }),
+);
+
+/* ---------- 指定冠亞戰對手（只有站長帳號 admin，其他管理員也不行） ---------- */
+
+staffRouter.get(
+  '/events/:id/final-pair',
+  handle(async (req, res) => {
+    requireOwner(req);
+    res.json(await getFinalPair(idParam(req)));
+  }),
+);
+
+staffRouter.put(
+  '/events/:id/final-pair',
+  handle(async (req, res) => {
+    const staff = requireOwner(req);
+    const body = parse(z.object({ userIds: z.tuple([z.number().int().positive(), z.number().int().positive()]).nullable() }), req.body);
+    res.json(await setFinalPair(idParam(req), body.userIds, staff));
   }),
 );
 

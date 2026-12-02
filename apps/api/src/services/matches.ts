@@ -64,6 +64,7 @@ import { decorationNotices, grantEventDecoration } from './eventDecorations.js';
 import { equippedTitles, grantTitles, titleNotices , wornOf } from './titles.js';
 import { clearSquadAnchors, lockSquadsForStart, squadsByAnchor, type SquadSide } from './squads.js';
 import { claimLife } from './entries.js';
+import { finalPairEntries } from './finalPair.js';
 import { writeAudit } from './audit.js';
 import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
@@ -173,7 +174,13 @@ export async function startEvent(eventId: number) {
       inserts = eliminationInserts(
         eventId,
         'main',
-        singleEliminationPlan(plan.participants, { seeding: opts.seeding, depth: classificationDepth(opts), owners, lifeHalves: opts.lifeHalves }),
+        singleEliminationPlan(plan.participants, {
+          seeding: opts.seeding,
+          depth: classificationDepth(opts),
+          owners,
+          lifeHalves: opts.lifeHalves,
+          apart: finalPairEntries(event, plan.participants, rows),
+        }),
       );
     } else if (event.format === 'swiss') {
       inserts = swissFirstRound(plan.participants, opts.seeding).map((p, slot) =>

@@ -176,6 +176,8 @@ export interface SingleEliminationOptions {
   owners?: ReadonlyMap<number, number>;
   /** 買命分半區：第一條命集中在上半區，第二條命以後與輪空在下半區（需搭配 owners） */
   lifeHalves?: boolean;
+  /** 管理員指定的兩筆報名：排在不同半區，最快只會在冠亞戰相遇 */
+  apart?: readonly [number, number] | null;
 }
 
 /** 每人的第一條命排在前面，第二條命接在所有第一條命之後，依此類推；同一層維持原本順序 */
@@ -288,6 +290,73 @@ export function separateFirstRound(seeds: number[], layout: EliminationLayout, o
 }
 
 /**
+ * 讓指定的兩筆報名分在不同半區，兩人都一路贏才會在冠亞戰碰頭。
+ * 同一半區時，把其中一人和另一半區的某位選手對調；挑選順序：
+ * 首輪不會變成同一人的兩條命對打 > 輪空與否相同（不改變誰拿輪空）> 分半區時同樣是第一條命或第二條命以後 > 種子號碼最接近。
+ */
+export function separatePair(
+  seeds: number[],
+  layout: EliminationLayout,
+  pair: readonly [number, number],
+  owner: (id: number) => number,
+  lifeHalves = false,
+): void {
+  const [a, b] = pair;
+  if (a === b) return;
+  const size = bracketSize(seeds.length);
+  if (size < 4) return;
+  // 種子號碼（從 0 起）→ 半區、首輪對手、是否輪空
+  const half = new Map<number, number>();
+  const opponent = new Map<number, number | null>();
+  for (const m of layout.matches) {
+    if (!m.seeds) continue;
+    const side = m.slot < size / 4 ? 0 : 1;
+    const [x, y] = [m.seeds[0] - 1, m.seeds[1] === null ? null : m.seeds[1] - 1];
+    half.set(x, side);
+    opponent.set(x, y);
+    if (y !== null) {
+      half.set(y, side);
+      opponent.set(y, x);
+    }
+  }
+  const ia = seeds.indexOf(a);
+  const ib = seeds.indexOf(b);
+  if (ia < 0 || ib < 0 || half.get(ia) !== half.get(ib)) return;
+
+  // 第幾條命看報名先後（id 小的先報），和 splitLives 相同
+  const tier = new Map<number, number>();
+  const byOwner = new Map<number, number[]>();
+  for (const id of seeds) byOwner.set(owner(id), [...(byOwner.get(owner(id)) ?? []), id]);
+  for (const list of byOwner.values()) [...list].sort((x, y) => x - y).forEach((id, i) => tier.set(id, i));
+
+  /** 把 seeds[from] 和 seeds[to] 對調的代價；越小越好 */
+  const cost = (from: number, to: number) => {
+    const swapped = (i: number) => (i === from ? seeds[to]! : i === to ? seeds[from]! : seeds[i]!);
+    const clashAt = (i: number) => {
+      const o = opponent.get(i);
+      return o !== null && o !== undefined && owner(swapped(i)) === owner(swapped(o));
+    };
+    const clash = clashAt(from) || clashAt(to) ? 1 : 0;
+    const bye = (opponent.get(from) === null) !== (opponent.get(to) === null) ? 1 : 0;
+    const life = lifeHalves && (tier.get(seeds[from]!)! > 0) !== (tier.get(seeds[to]!)! > 0) ? 1 : 0;
+    // 種子距離一定小於 k，依序比較：首輪撞同一人 > 輪空 > 第幾條命 > 種子距離
+    const k = seeds.length;
+    return clash * 4 * k + bye * 2 * k + life * k + Math.abs(from - to);
+  };
+
+  let best: { from: number; to: number; cost: number } | null = null;
+  for (const from of [ib, ia]) {
+    for (let to = 0; to < seeds.length; to++) {
+      if (half.get(to) === half.get(from)) continue;
+      const c = cost(from, to);
+      if (!best || c < best.cost) best = { from, to, cost: c };
+    }
+  }
+  if (!best) return;
+  [seeds[best.from], seeds[best.to]] = [seeds[best.to]!, seeds[best.from]!];
+}
+
+/**
  * 產生完整單淘汰賽程。entryIds 依種子順序傳入（報名順序或分組賽名次）；
  * 輪空給前段種子，第一輪輪空直接晉級。
  */
@@ -300,6 +369,10 @@ export function singleEliminationPlan(entryIds: readonly number[], options: Sing
     const owner = (id: number) => owners.get(id) ?? -id;
     seeds = lifeHalves ? splitLives(seeds, owner) : spreadLives(seeds, owner);
     separateFirstRound(seeds, layout, owner, lifeHalves);
+  }
+  if (options.apart) {
+    const owners = options.owners;
+    separatePair(seeds, layout, options.apart, (id) => owners?.get(id) ?? -id, lifeHalves);
   }
   const matches: PlannedMatch[] = layout.matches.map((m) => {
     const player1 = m.seeds ? seeds[m.seeds[0] - 1]! : null;
