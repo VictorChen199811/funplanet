@@ -719,7 +719,13 @@ describe('名次與決賽圈', () => {
       if (!entry.checkedInAt) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
     }
     await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
-    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(3);
+    // 結算人數依命數：A、A #2、B、C 共 4 條命
+    expect((await admin.get(`/api/staff/events/${eventId}`).expect(200)).body.participantCount).toBe(4);
+    // 3 人以下不給名次積分、4 人以上才給：依命數結算才會拿到名次積分
+    await admin
+      .patch(`/api/staff/events/${eventId}`)
+      .send({ pointsRule: { bands: [{ maxParticipants: 3, table: [0, 0, 0] }, { maxParticipants: null, table: [10, 8, 5] }] } })
+      .expect(200);
 
     const owner = new Map((detail.body.entries as { id: number; userId: number }[]).map((e) => [e.id, e.userId] as const));
     const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
@@ -742,8 +748,7 @@ describe('名次與決賽圈', () => {
     const rows = await db.select().from(entries).where(eq(entries.eventId, eventId));
     const lives = rows.filter((r) => r.userId === me.body.id).sort((x, y) => x.life - y.life);
     expect(lives.map((r) => r.finalRank)).toEqual([1, 2]);
-    expect(lives[0]!.points).toBeGreaterThan(lives[1]!.points!);
-    expect(lives[1]!.points).toBeGreaterThan(0);
+    expect(lives.map((r) => r.points)).toEqual([10, 8]);
   });
 
   it('現場補報：單淘汰開賽後補進首輪輪空位，未到的報名直接沿用，已打的場次不變，籤表滿了就不能補', async () => {
