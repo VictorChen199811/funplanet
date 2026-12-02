@@ -181,6 +181,30 @@ describe('名人堂', () => {
     await expect(access(file)).rejects.toThrow();
   });
 
+  it('戰隊類別沒有主照片：冠軍照片當代表照片，公開前必填，公開中不能移除', async () => {
+    const admin = await login();
+    const [gold, silver] = await db.insert(teams).values([{ name: '金隊' }, { name: '銀隊' }]).returning();
+    const placings = [{ placement: 1, teamId: gold!.id, people: [] }, { placement: 2, teamId: silver!.id, people: [] }];
+    const created = await admin.post(base).send(draft({ category: 'team', placings })).expect(201);
+    const id = created.body.id as number;
+    const publish = { ...draft({ category: 'team', placings }), published: true };
+
+    expect((await admin.put(`${base}/${id}/photo`).attach('image', landscape, 'a.jpg').expect(400)).body.error).toContain('冠亞季軍');
+    await admin.put(`${base}/${id}/placement-photos/2`).attach('image', landscape, 'b.jpg').expect(200);
+    expect((await admin.put(`${base}/${id}`).send(publish).expect(400)).body.error).toContain('冠軍照片');
+
+    const champ = await admin.put(`${base}/${id}/placement-photos/1`).attach('image', landscape, 'c.jpg').expect(200);
+    expect(champ.body.photoUrl).toBe(champ.body.placementPhotos['1']);
+    await admin.put(`${base}/${id}`).send(publish).expect(200);
+
+    const board = await request(app).get('/api/dojo/hall-of-fame?category=team').expect(200);
+    expect(board.body.entries[0].photoUrl).toBe(champ.body.placementPhotos['1']);
+    expect(board.body.entries[0].placements.map((item: { photoUrl: string | null }) => Boolean(item.photoUrl))).toEqual([true, true]);
+
+    expect((await admin.delete(`${base}/${id}/placement-photos/1`).expect(400)).body.error).toContain('冠軍照片');
+    await admin.delete(`${base}/${id}/placement-photos/2`).expect(200);
+  });
+
   it('個人與戰隊類別的名次檢查', async () => {
     const admin = await login();
     const [team] = await db.insert(teams).values({ name: '星河戰隊' }).returning();

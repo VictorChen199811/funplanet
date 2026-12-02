@@ -4,6 +4,7 @@ import { aggregateTeams } from '@funplanet/domain';
 import {
   BUILTIN_HALL_OF_FAME_FRAMES,
   DEFAULT_HALL_OF_FAME_FRAME_ID,
+  HALL_OF_FAME_PLACEMENT_LABELS,
   type HallOfFameBoard,
   type HallOfFameCard,
   type HallOfFameCategory,
@@ -190,6 +191,14 @@ function cardPlacements(row: EntryRow, placings: HallOfFamePlacing[]): HallOfFam
   });
 }
 
+/**
+ * 項目的代表照片：個人類別用主照片；戰隊類別沒有主照片，改用冠軍照片
+ * （舊資料若只有主照片則沿用）。
+ */
+function coverPath(row: Pick<EntryRow, 'category' | 'photoPath' | 'placementPhotos'>): string | null {
+  return row.category === 'team' ? (row.placementPhotos[1] ?? row.photoPath) : row.photoPath;
+}
+
 function toCard(row: EntryRow, placings: HallOfFamePlacing[], frames: HallOfFameFrameDefinition[]): HallOfFameCard {
   return {
     placements: cardPlacements(row, placings),
@@ -198,7 +207,7 @@ function toCard(row: EntryRow, placings: HallOfFamePlacing[], frames: HallOfFame
     kind: row.kind,
     title: row.title,
     achievedOn: row.achievedOn,
-    photoUrl: uploadUrl(row.photoPath),
+    photoUrl: uploadUrl(coverPath(row)),
     frameId: resolveFrameId(frames, row.frameId),
     champion: championOf(placings),
   };
@@ -325,9 +334,9 @@ async function assertReferences(ex: Executor, input: HallOfFameEntryInput) {
   }
 }
 
-function assertPublishable(published: boolean, photoPath: string | null, placings: { placement: number }[]) {
+function assertPublishable(published: boolean, category: HallOfFameCategory, cover: string | null, placings: { placement: number }[]) {
   if (!published) return;
-  if (!photoPath) throw badRequest('請先上傳照片再公開');
+  if (!cover) throw badRequest(category === 'team' ? '請先上傳冠軍照片再公開' : '請先上傳照片再公開');
   if (!placings.some((placing) => placing.placement === 1)) throw badRequest('請至少填寫冠軍再公開');
 }
 
@@ -358,7 +367,7 @@ export async function createHallOfFameEntry(staffId: number, input: HallOfFameEn
   return db.transaction(async (tx) => {
     await assertReferences(tx, input);
     const placings = await preparePlacings(tx, input);
-    assertPublishable(input.published, null, placings);
+    assertPublishable(input.published, input.category, null, placings);
     const [row] = await tx.insert(hallOfFameEntries).values(entryValues(input)).returning();
     await writePlacings(tx, row!.id, placings);
     await writeAudit(tx, {
@@ -375,7 +384,6 @@ export async function updateHallOfFameEntry(staffId: number, id: number, input: 
     if (!before) throw notFound('找不到這個名人堂項目');
     await assertReferences(tx, input);
     const placings = await preparePlacings(tx, input);
-    assertPublishable(input.published, before.photoPath, placings);
     // 獨照只保留仍有名次的部分；沒有名次的照片連同檔案一起移除
     const kept = new Set(placings.map((placing) => placing.placement));
     const placementPhotos: EntryRow['placementPhotos'] = {};
@@ -385,6 +393,7 @@ export async function updateHallOfFameEntry(staffId: number, id: number, input: 
       if (kept.has(Number(placement) as HallOfFamePlacement)) placementPhotos[Number(placement) as HallOfFamePlacement] = file;
       else dropped.push(file);
     }
+    assertPublishable(input.published, input.category, coverPath({ category: input.category, photoPath: before.photoPath, placementPhotos }), placings);
     const [after] = await tx
       .update(hallOfFameEntries)
       .set({ ...entryValues(input), placementPhotos, updatedAt: new Date() })
@@ -422,22 +431,29 @@ export async function setHallOfFamePhoto(staffId: number, id: number, placement:
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(hallOfFameEntries).where(eq(hallOfFameEntries.id, id)).for('update');
     if (!before) throw notFound('找不到這個名人堂項目');
+    const team = before.category === 'team';
     let old: string | null;
+    let photoPath = before.photoPath;
+    const placementPhotos = { ...before.placementPhotos };
     if (placement === null) {
-      if (!file && before.published) throw badRequest('公開中的項目不能移除照片，請先改為草稿');
+      // 戰隊類別沒有主照片，只能移除舊資料留下的主照片
+      if (file && team) throw badRequest('戰隊項目不用主照片，請上傳冠亞季軍照片');
       old = before.photoPath;
-      await tx.update(hallOfFameEntries).set({ photoPath: file, updatedAt: new Date() }).where(eq(hallOfFameEntries.id, id));
+      photoPath = file;
     } else {
       const [placing] = await tx.select({ id: hallOfFamePlacings.id }).from(hallOfFamePlacings)
         .where(and(eq(hallOfFamePlacings.entryId, id), eq(hallOfFamePlacings.placement, placement))).limit(1);
-      if (file && !placing) throw badRequest('請先填寫這個名次再上傳獨照');
+      if (file && !placing) throw badRequest(`請先填寫這個名次再上傳${team ? '照片' : '獨照'}`);
       old = before.placementPhotos[placement] ?? null;
-      const placementPhotos = { ...before.placementPhotos };
       if (file) placementPhotos[placement] = file;
       else delete placementPhotos[placement];
-      await tx.update(hallOfFameEntries).set({ placementPhotos, updatedAt: new Date() }).where(eq(hallOfFameEntries.id, id));
     }
-    const target = placement === null ? '照片' : `${placement === 1 ? '冠軍' : placement === 2 ? '亞軍' : '季軍'}獨照`;
+    if (before.published && !coverPath({ category: before.category, photoPath, placementPhotos })) {
+      throw badRequest(team ? '公開中的項目不能移除冠軍照片，請先改為草稿' : '公開中的項目不能移除照片，請先改為草稿');
+    }
+    await tx.update(hallOfFameEntries).set({ photoPath, placementPhotos, updatedAt: new Date() }).where(eq(hallOfFameEntries.id, id));
+    const label = placement === null ? '' : HALL_OF_FAME_PLACEMENT_LABELS[placement];
+    const target = placement === null ? '照片' : `${label}${team ? '照片' : '獨照'}`;
     await writeAudit(tx, {
       staffId, action: 'hall-of-fame.photo', entityType: 'hall-of-fame', entityId: String(id),
       summary: `${file ? '更換' : '移除'}名人堂${target}：${before.title}`, payload: { placement, before: old, after: file },
