@@ -14,7 +14,7 @@ function membersOf(e: StaffEventDetail) {
   return seen;
 }
 
-/** 只有管理員：指定兩位會員，開賽時排在單淘汰籤表的不同半區，最快只會在冠亞戰相遇 */
+/** 只有站長帳號 admin（其他管理員也不行）：指定兩位會員，開賽時排在單淘汰籤表的不同半區，最快只會在冠亞戰相遇 */
 export function FinalPair({ e }: { e: StaffEventDetail }) {
   const setting = useResource<FinalPairSetting>(`/staff/events/${e.id}/final-pair`);
   const [a, setA] = useState('');
@@ -41,7 +41,7 @@ export function FinalPair({ e }: { e: StaffEventDetail }) {
       <summary className="section-title">指定冠亞戰對手</summary>
       <div className="stack">
         <p className="field-hint">
-          選兩位有報名的會員，開賽產生賽程時會把他們排在籤表的不同半區，兩人都一路贏才會在冠亞戰相遇。只有管理員看得到這個設定。
+          選兩位有報名的會員，開賽產生賽程時會把他們排在籤表的不同半區，兩人都一路贏才會在冠亞戰相遇。只有站長帳號 admin 看得到這個設定，其他管理員也看不到。
           買命的人以第一條命為準；開賽時其中一人沒上場就不套用。
         </p>
         {setting.data.editable ? (

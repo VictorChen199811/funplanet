@@ -543,12 +543,12 @@ staffRouter.get(
   }),
 );
 
-/* ---------- 指定冠亞戰對手（只有管理員） ---------- */
+/* ---------- 指定冠亞戰對手（只有站長帳號 admin，其他管理員也不行） ---------- */
 
 staffRouter.get(
   '/events/:id/final-pair',
   handle(async (req, res) => {
-    requireStaff(req, 'admin');
+    requireOwner(req);
     res.json(await getFinalPair(idParam(req)));
   }),
 );
@@ -556,7 +556,7 @@ staffRouter.get(
 staffRouter.put(
   '/events/:id/final-pair',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'admin');
+    const staff = requireOwner(req);
     const body = parse(z.object({ userIds: z.tuple([z.number().int().positive(), z.number().int().positive()]).nullable() }), req.body);
     res.json(await setFinalPair(idParam(req), body.userIds, staff));
   }),

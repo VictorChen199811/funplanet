@@ -2449,10 +2449,12 @@ describe('四驅車分組晉級', () => {
 });
 
 describe('指定冠亞戰對手', () => {
-  it('只有管理員能指定；開賽時兩人排在不同半區，開賽後不能再改', async () => {
+  it('只有站長帳號 admin 能指定（其他管理員不行）；開賽時兩人排在不同半區，開賽後不能再改', async () => {
     const eventId = await openEvent(8, 3);
     const admin = await staff('admin');
     const ref = await staff('ref1');
+    await db.insert(staffAccounts).values({ username: 'manager', displayName: '管理員', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false });
+    const manager = await staff('manager');
     const ids = new Map<string, number>();
     for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
       const agent = await member(name);
@@ -2466,6 +2468,8 @@ describe('指定冠亞戰對手', () => {
 
     await ref.get(`/api/staff/events/${eventId}/final-pair`).expect(403);
     await ref.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: pair }).expect(403);
+    await manager.get(`/api/staff/events/${eventId}/final-pair`).expect(403);
+    await manager.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: pair }).expect(403);
     await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: [pair[0], outsiderId] }).expect(400);
     await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: [pair[0], pair[0]] }).expect(400);
     const saved = await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: pair }).expect(200);

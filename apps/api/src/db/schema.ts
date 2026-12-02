@@ -241,7 +241,7 @@ export const events = pgTable(
     registrationClosesAt: ts('registration_closes_at'),
     publicRoster: boolean('public_roster').notNull().default(true),
     rosterBuiltAt: ts('roster_built_at'),
-    /** 管理員指定的兩位會員（user id），開賽時分在單淘汰籤表的不同半區；只有管理員看得到 */
+    /** 站長帳號 admin 指定的兩位會員（user id），開賽時分在單淘汰籤表的不同半區；只有站長帳號 admin 看得到 */
     finalPair: jsonb('final_pair').$type<[number, number] | null>(),
     finalizedAt: ts('finalized_at'),
     /** 前台這場賽事頁最上方的圖片 */

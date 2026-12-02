@@ -1413,7 +1413,7 @@ export interface StaffEventEntry {
   squadId: number | null;
 }
 
-/** 管理員指定的兩位會員：開賽時分在單淘汰籤表的不同半區，最快只會在冠亞戰相遇 */
+/** 站長帳號 admin 指定的兩位會員：開賽時分在單淘汰籤表的不同半區，最快只會在冠亞戰相遇 */
 export interface FinalPairSetting {
   /** 指定的兩位會員 user id；未指定為 null */
   userIds: [number, number] | null;
