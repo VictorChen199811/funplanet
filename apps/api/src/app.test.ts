@@ -1657,6 +1657,46 @@ describe('選手戰隊', () => {
     await request(app).get(`/api/dojo/teams/${red!.id}`).expect(404);
   });
 
+  it('找戰隊列表列出啟用中的戰隊，附招募狀態、人數、隊長與本季名次', async () => {
+    const [red, blue, grey, gone] = await db
+      .insert(teams)
+      .values([
+        { name: '紅隊', description: '紅色旋風', recruitMessage: '歡迎新手', venueId: 'taipei' },
+        { name: '藍隊', memberLimit: 1 },
+        { name: '灰隊', recruiting: false },
+        { name: '解散隊', active: false },
+      ])
+      .returning();
+    const [season] = await db
+      .insert(seasons)
+      .values({ name: '找戰隊賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
+      .returning();
+    const a = await joinTeam(await member('甲'), red!.id);
+    await joinTeam(await member('乙'), red!.id);
+    await joinTeam(await member('丙'), blue!.id);
+    await db.update(teams).set({ captainUserId: a.body.id }).where(eq(teams.id, red!.id));
+    const admin = await staff('admin');
+    await admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId: a.body.id, delta: 3, reason: '補登', applyToTeam: true }).expect(201);
+
+    const list = await request(app).get('/api/dojo/team-directory').expect(200);
+    const byName = new Map(list.body.map((t: { name: string }) => [t.name, t]));
+    expect(byName.has('解散隊')).toBe(false);
+    expect(byName.get('紅隊')).toMatchObject({
+      id: red!.id,
+      venueId: 'taipei',
+      description: '紅色旋風',
+      recruit: { recruiting: true, message: '歡迎新手', memberLimit: null },
+      captainName: '甲',
+      memberCount: 2,
+      full: false,
+      rank: 1,
+      points: 3,
+    });
+    expect(byName.get('藍隊')).toMatchObject({ id: blue!.id, captainName: null, memberCount: 1, full: true, rank: null, points: 0 });
+    expect(byName.get('灰隊')).toMatchObject({ id: grey!.id, memberCount: 0, recruit: { recruiting: false } });
+    expect(gone!.active).toBe(false);
+  });
+
   it('戰隊停用後，等待中的申請一併取消', async () => {
     const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
     const player = await member('阿明');

@@ -4,23 +4,20 @@ import { Link } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FormDialog } from '../components/FormDialog';
+import { PassSectionHead } from '../components/PlayerPass';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, del, patch, post, put } from '../lib/api';
-import { useApp } from '../lib/app';
 import { formatDateTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { thumbnailUrl } from '../lib/thumbnail';
 import styles from './Account.module.css';
+import { TeamDirectory } from './TeamDirectory';
 
 /* ---------- 還沒有戰隊：申請加入 ---------- */
 
 export function TeamField({ member, onSaved }: { member: Member; onSaved: (m: Member) => void }) {
-  const { config } = useApp();
-  const [teamId, setTeamId] = useState('');
-  const apply = useAction(() => put<Member>('/members/me/team-request', { teamId: Number(teamId) }));
   const cancel = useAction(() => del<Member>('/members/me/team-request'));
   const request = member.teamRequest;
-  const choices = config.teams.filter((t) => t.recruiting && t.id !== request?.teamId);
 
   return (
     <div className={styles.teamPick}>
@@ -46,47 +43,15 @@ export function TeamField({ member, onSaved }: { member: Member; onSaved: (m: Me
           {cancel.error && <ErrorNote message={cancel.error} />}
         </div>
       )}
-      {choices.length === 0 ? (
-        !request && (
-          <div className="stack">
-            <p className="section-note">目前沒有開放招募的戰隊，可以先看看各隊的介紹，等開放後再申請。</p>
-            <Link to="/teams" className="btn btn-outline">
-              查看戰隊排名
-            </Link>
-          </div>
-        )
-      ) : (
-        <form
-          className={styles.inline}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const m = await apply.run();
-            if (m) {
-              setTeamId('');
-              onSaved(m);
-            }
-          }}
-        >
-          <label className="field">
-            <span className="field-label">{request ? '改申請其他戰隊' : '申請加入戰隊'}</span>
-            <span className="field-hint">
-              隊長或副隊長核准後就會加入，同時只能申請一支戰隊。先到<Link to="/teams">戰隊排名</Link>看看各隊的介紹與招募。
-            </span>
-            <select className="select" value={teamId} required disabled={apply.pending} onChange={(e) => setTeamId(e.target.value)}>
-              <option value="">請選擇</option>
-              {choices.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className="btn" disabled={!teamId || apply.pending}>
-            {apply.pending ? '送出中…' : '送出申請'}
-          </button>
-        </form>
-      )}
-      {apply.error && <ErrorNote message={apply.error} />}
+      <section aria-labelledby="team-find-title">
+        <div id="team-find-title">
+          <PassSectionHead as="h3" en="Find a Crew" zh={request ? '改申請其他戰隊' : '找戰隊'} />
+        </div>
+        <p className="section-note">
+          點進戰隊頁看看隊員與介紹，再按「申請加入」。隊長或副隊長核准後就會加入，同時只能申請一支戰隊。
+        </p>
+        <TeamDirectory member={member} />
+      </section>
       <CreateTeam member={member} onSaved={onSaved} />
     </div>
   );

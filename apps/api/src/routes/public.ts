@@ -11,7 +11,7 @@ import { decorationOrigins } from '../services/decorationOrigins.js';
 import { hallOfFameBoard, hallOfFameDetail } from '../services/hallOfFame.js';
 import { ichibanBoard } from '../services/ichiban.js';
 import { titleBoard } from '../services/titles.js';
-import { teamProfile } from '../services/teamGuild.js';
+import { teamDirectory, teamProfile } from '../services/teamGuild.js';
 
 const filterSchema = z.object({
   season: z.coerce.number().int().positive().optional(),
@@ -75,6 +75,14 @@ publicRouter.get(
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
     res.json(await teamRankings({ seasonId: await resolveSeason(q.season), venueId: q.venue, game: q.game }));
+  }),
+);
+
+/** 找戰隊：帳號頁挑選要申請的戰隊；路徑不放在 /teams 底下，免得和 /teams/:id 撞在一起 */
+publicRouter.get(
+  '/team-directory',
+  handle(async (_req, res) => {
+    res.json(await teamDirectory());
   }),
 );
 

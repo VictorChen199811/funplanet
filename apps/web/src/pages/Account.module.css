@@ -275,8 +275,8 @@
 
 .teamPick {
   display: grid;
-  gap: var(--space-3);
-  max-width: 30rem;
+  gap: var(--space-5);
+  max-width: 40rem;
 }
 
 /* 申請加入與自己建立之間用細線分開 */
@@ -324,17 +324,6 @@
   display: flex;
   gap: var(--space-4);
   font-size: var(--fs-xs);
-}
-
-.inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
-}
-
-.inline :global(.field) {
-  flex: 1 1 14rem;
 }
 
 .teamLogo {

@@ -323,6 +323,24 @@ export interface TeamProfile {
   members: TeamProfileMember[];
 }
 
+/** 找戰隊列表的一筆：帳號頁挑戰隊時用 */
+export interface TeamDirectoryEntry {
+  id: number;
+  name: string;
+  logoUrl: string | null;
+  venueId: string | null;
+  description: string;
+  recruit: TeamRecruit;
+  captainName: string | null;
+  memberCount: number;
+  /** 有人數上限而且已經額滿 */
+  full: boolean;
+  /** 本季戰隊排名；還沒有積分時為 null */
+  rank: number | null;
+  points: number;
+  createdAt: string;
+}
+
 export interface TeamMate {
   userId: number;
   name: string;

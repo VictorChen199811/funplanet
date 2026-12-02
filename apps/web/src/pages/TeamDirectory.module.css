@@ -1,0 +1,155 @@
+.directory {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* 搜尋欄佔滿一行，場館與排序並排；勾選放最後 */
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.search,
+.pausedToggle {
+  grid-column: 1 / -1;
+}
+
+.count {
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.cards {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+/* 整張卡片就是連到戰隊頁的連結；切角、內框線與滑過的淡底沿用選手證主題（--chamfer 等由 passTheme 提供） */
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel, var(--white));
+  color: var(--text);
+  text-decoration: none;
+  clip-path: var(--chamfer);
+  box-shadow: inset 0 0 0 1.5px var(--line-2, var(--line));
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.card:hover {
+  background: var(--accent-wash, var(--wash));
+  box-shadow: inset 0 0 0 1.5px var(--accent, var(--ink));
+}
+
+/* 切角會裁掉外框 outline，焦點框改畫在裡面 */
+.card:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent, var(--ink));
+}
+
+.card:hover .go {
+  transform: translateX(var(--space-1));
+}
+
+.body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.name {
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* 狀態標籤：小切角，和選手證上的徽章同一套 */
+.status {
+  position: relative;
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.8;
+  white-space: nowrap;
+  clip-path: var(--badge-cut);
+}
+
+/* 招募中、額滿與暫停都是外框標籤；招募中用紅色框線與字色 */
+.open,
+.full,
+.paused {
+  --ring: var(--line-2, var(--line));
+  color: var(--gray);
+}
+
+.open {
+  --ring: var(--recruit);
+  color: var(--recruit);
+}
+
+.open::before,
+.full::before,
+.paused::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ring);
+  clip-path: var(--badge-ring);
+  pointer-events: none;
+}
+
+/* 已申請：主色實底 */
+.requested {
+  background: var(--accent, var(--ink));
+  color: var(--on-accent, var(--white));
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--gray);
+  font-size: var(--fs-sm);
+}
+
+.message {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* 介紹只露出兩行，完整內容在戰隊頁 */
+.intro {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.go {
+  grid-column: 2;
+  justify-self: end;
+  color: var(--accent, var(--ink));
+  letter-spacing: 0.06em;
+  transition: transform 200ms ease;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}

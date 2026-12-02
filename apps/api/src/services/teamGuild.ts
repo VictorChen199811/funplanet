@@ -1,5 +1,5 @@
-import type { TeamAnnouncement, TeamProfile, TeamProfileMember, TeamRecruit } from '@funplanet/shared';
-import { and, count, desc, eq, ne } from 'drizzle-orm';
+import type { TeamAnnouncement, TeamDirectoryEntry, TeamProfile, TeamProfileMember, TeamRecruit } from '@funplanet/shared';
+import { and, count, desc, eq, isNotNull, ne } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { teamAnnouncements, teams, users } from '../db/schema.js';
 import { notFound } from '../http.js';
@@ -73,6 +73,40 @@ export async function teamProfile(teamId: number): Promise<TeamProfile> {
     points: row?.points ?? 0,
     members,
   };
+}
+
+/** 找戰隊列表：所有啟用中的戰隊，附招募狀態、人數、隊長與本季名次 */
+export async function teamDirectory(): Promise<TeamDirectoryEntry[]> {
+  const season = await currentSeason();
+  const [rows, people, ranking] = await Promise.all([
+    db.select().from(teams).where(eq(teams.active, true)),
+    db.select({ id: users.id, name: users.displayName, teamId: users.teamId }).from(users).where(isNotNull(users.teamId)),
+    season ? teamRankings({ seasonId: season.id }) : Promise.resolve([]),
+  ]);
+  const counts = new Map<number, number>();
+  const byId = new Map(people.map((p) => [p.id, p]));
+  for (const p of people) counts.set(p.teamId!, (counts.get(p.teamId!) ?? 0) + 1);
+  const ranked = new Map(ranking.map((r) => [r.teamId, r]));
+  return rows.map((team) => {
+    const members = counts.get(team.id) ?? 0;
+    const row = ranked.get(team.id);
+    // 隊長要還在這支隊上才算數，和公開戰隊頁一致
+    const captain = team.captainUserId === null ? undefined : byId.get(team.captainUserId);
+    return {
+      id: team.id,
+      name: team.name,
+      logoUrl: logoUrl(team.logoPath),
+      venueId: team.venueId,
+      description: team.description,
+      recruit: toRecruit(team),
+      captainName: captain?.teamId === team.id ? captain.name : null,
+      memberCount: members,
+      full: isFull(team, members),
+      rank: row?.rank ?? null,
+      points: row?.points ?? 0,
+      createdAt: team.createdAt.toISOString(),
+    };
+  });
 }
 
 export async function teamAnnouncementsOf(teamId: number): Promise<TeamAnnouncement[]> {
