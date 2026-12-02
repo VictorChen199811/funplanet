@@ -367,9 +367,296 @@ a.person:hover {
   color: var(--on-accent);
 }
 
+.badge[data-rank='1'] { --rank: var(--stellar); }
+.badge[data-rank='2'] { --rank: #c9d3de; }
+.badge[data-rank='3'] { --rank: #d9935f; }
+
 .badge[data-rank] {
   background: var(--rank);
   color: #0b1220;
+}
+
+/* ── 戰隊陣容卡 ─────────────────────────────────────────────
+   名次色漸層外框 + 緩慢流動的光澤；隊徽橫幅、核心成員大卡、其餘編號名單 */
+.squadPlacement {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.squad {
+  --medal: var(--stellar);
+  --medal-soft: #fff1c4;
+  --medal-glow: rgb(228 197 106 / 38%);
+  --cut: 18px;
+  position: relative;
+  padding: 1.5px;
+  clip-path: var(--chamfer);
+  background:
+    linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 75%) 45%, transparent 60%) -200% 0 / 250% 100% no-repeat,
+    linear-gradient(150deg, var(--medal-soft), var(--medal) 25%, rgb(232 241 255 / 10%) 55%, var(--medal) 100%);
+  animation: squadSheen 6s var(--ease) infinite;
+}
+
+.squad[data-placement='2'] {
+  --medal: #c9d3de;
+  --medal-soft: #ffffff;
+  --medal-glow: rgb(201 211 222 / 28%);
+}
+
+.squad[data-placement='3'] {
+  --medal: #d9935f;
+  --medal-soft: #ffd2ad;
+  --medal-glow: rgb(217 147 95 / 30%);
+}
+
+@keyframes squadSheen {
+  0%, 55% { background-position: -200% 0, 0 0; }
+  100% { background-position: 200% 0, 0 0; }
+}
+
+.squadFace {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  overflow: hidden;
+  clip-path: var(--chamfer);
+  background:
+    radial-gradient(120% 70% at 0% 0%, var(--medal-glow), transparent 60%),
+    repeating-linear-gradient(135deg, transparent 0 10px, rgb(255 255 255 / 2.5%) 10px 11px),
+    linear-gradient(170deg, #121d36, #070b16 70%);
+}
+
+/* 右上大大的名次數字浮水印 */
+.squadWatermark {
+  position: absolute;
+  top: -0.12em;
+  right: -0.04em;
+  font-size: 132px;
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgb(232 241 255 / 9%);
+  background: linear-gradient(180deg, var(--medal-glow), transparent 75%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
+  user-select: none;
+}
+
+.squadHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* 隊徽：切角框 + 名次色光暈 */
+.crest {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: conic-gradient(from 200deg, var(--medal), var(--medal-soft), var(--medal), rgb(232 241 255 / 20%), var(--medal));
+  filter: drop-shadow(0 0 18px var(--medal-glow));
+}
+
+.crest > * {
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  font-weight: 800;
+}
+
+.squadTitle {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.squadKicker {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--medal);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.squadKicker span:first-child {
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+.squadName {
+  margin: 0;
+  overflow: hidden;
+  font-size: clamp(24px, 6.4vw, 34px);
+  font-weight: 900;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--medal-soft);
+  background: linear-gradient(180deg, var(--medal-soft) 20%, var(--medal) 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 14px var(--medal-glow));
+}
+
+.squadName a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.squadMeta {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+/* 核心成員：隊長與貢獻前三 */
+.coreList {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: var(--space-2);
+}
+
+.core {
+  --ring: var(--line-2);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  height: 100%;
+  align-content: start;
+  padding: var(--space-4) 6px var(--space-3);
+  border: 1.5px solid color-mix(in srgb, var(--ring) 55%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ring) 16%, transparent), rgb(7 11 22 / 60%) 70%);
+  clip-path: var(--chamfer-sm);
+  color: var(--starlight);
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.2s var(--ease), border-color 0.2s;
+}
+
+.core[data-rank='1'] { --ring: var(--stellar); }
+.core[data-rank='2'] { --ring: #c9d3de; }
+.core[data-rank='3'] { --ring: #d9935f; }
+.core[data-captain] { --ring: var(--accent); }
+
+a.core:hover {
+  border-color: var(--ring);
+  transform: translateY(-3px);
+}
+
+.coreRing {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring), transparent 40%, var(--ring) 60%, transparent 90%, var(--ring));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--ring) 45%, transparent);
+}
+
+.coreRing > * {
+  border: 2px solid #070b16;
+  border-radius: 50%;
+}
+
+.coreRole {
+  margin-top: 2px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--ring);
+}
+
+.coreName {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 其餘隊員：編號名單 */
+.rosterList {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(140px, calc(50% - 3px)), 1fr));
+  gap: 6px;
+  padding-top: var(--space-3);
+  border-top: 1px dashed rgb(232 241 255 / 14%);
+}
+
+.roster {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 4px var(--space-2) 4px 6px;
+  background: rgb(232 241 255 / 4%);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--medal) 60%, transparent);
+  color: var(--starlight);
+  text-decoration: none;
+  transition: background 0.2s;
+}
+
+a.roster:hover {
+  background: var(--accent-wash);
+}
+
+.rosterNo {
+  flex: none;
+  width: 1.9em;
+  font-size: 10px;
+  color: var(--medal);
+  opacity: 0.8;
+}
+
+.rosterName {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 900px) {
+  .squadFace {
+    padding: var(--space-6) var(--space-5) var(--space-5);
+  }
+
+  .crest {
+    width: 96px;
+    height: 96px;
+  }
+
+  .coreList {
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  }
+
+  .squadWatermark {
+    font-size: 180px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .squad {
+    animation: none;
+  }
+
+  .core {
+    transition: none;
+  }
 }
 
 /* 紀錄：寬體英文標籤 + 內容 */

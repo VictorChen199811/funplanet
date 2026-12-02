@@ -20,6 +20,83 @@ import { NotFoundPage } from './NotFound';
 import styles from './HallOfFame.module.css';
 
 const PLACE_EN: Record<HallOfFamePlacement, string> = { 1: '1st', 2: '2nd', 3: '3rd' };
+const SQUAD_EN: Record<HallOfFamePlacement, string> = { 1: 'Champions', 2: 'Runners-up', 3: 'Third Place' };
+
+/** 核心成員：隊長排最前，接著貢獻度 1、2、3 名 */
+function coreOrder(person: HallOfFamePerson) {
+  return person.captain ? 0 : person.contributionRank ?? 9;
+}
+
+/** 核心成員大卡：大頭像、光環、角色標籤 */
+function CoreMember({ person }: { person: HallOfFamePerson }) {
+  const role = person.captain ? 'Captain' : `MVP ${person.contributionRank}`;
+  const label = person.captain ? '隊長' : `貢獻第 ${person.contributionRank} 名`;
+  const body = (
+    <>
+      <span className={styles.coreRing}><Avatar src={person.avatarUrl} name={person.name} size={52} /></span>
+      <span className={`${passWide} ${styles.coreRole}`} title={label}>{role}</span>
+      <span className={styles.coreName}>{person.name}</span>
+      {person.captain && person.contributionRank && (
+        <span className={styles.badge} data-rank={person.contributionRank}>貢獻第 {person.contributionRank} 名</span>
+      )}
+    </>
+  );
+  const marks = { 'data-captain': person.captain ? '' : undefined, 'data-rank': person.contributionRank ?? undefined };
+  return person.userId !== null
+    ? <Link className={styles.core} to={`/players/${person.userId}`} {...marks}>{body}</Link>
+    : <span className={styles.core} {...marks}>{body}</span>;
+}
+
+/** 其餘隊員：編號小籤條 */
+function RosterMember({ person, no }: { person: HallOfFamePerson; no: number }) {
+  const body = (
+    <>
+      <span className={`${passWide} ${styles.rosterNo}`} aria-hidden="true">{String(no).padStart(2, '0')}</span>
+      <Avatar src={person.avatarUrl} name={person.name} size={28} />
+      <span className={styles.rosterName}>{person.name}</span>
+    </>
+  );
+  return person.userId !== null
+    ? <Link className={styles.roster} to={`/players/${person.userId}`}>{body}</Link>
+    : <span className={styles.roster}>{body}</span>;
+}
+
+/** 戰隊陣容卡：隊徽橫幅、核心成員、其餘名單 */
+function TeamCard({ placement, placing }: { placement: HallOfFamePlacement; placing: HallOfFamePlacing }) {
+  const team = placing.team!;
+  const people = placing.people.slice(0, HALL_OF_FAME_TEAM_MAX_PEOPLE);
+  const core = people.filter((p) => p.captain || p.contributionRank).sort((a, b) => coreOrder(a) - coreOrder(b));
+  const rest = people.filter((p) => !core.includes(p));
+  const name = team.id !== null ? <Link to={`/teams/${team.id}`}>{team.name}</Link> : team.name;
+  return (
+    <article className={styles.squad} data-placement={placement}>
+      <div className={styles.squadFace}>
+        <span className={`${passWide} ${styles.squadWatermark}`} aria-hidden="true">{String(placement).padStart(2, '0')}</span>
+        <header className={styles.squadHead}>
+          <span className={styles.crest}><Avatar src={team.logoUrl} name={team.name} size={72} /></span>
+          <div className={styles.squadTitle}>
+            <p className={styles.squadKicker}>
+              <span className={passWide}>{PLACE_EN[placement]}</span>
+              <span>{HALL_OF_FAME_PLACEMENT_LABELS[placement]}</span>
+            </p>
+            <h3 className={styles.squadName}>{name}</h3>
+            <p className={`${passWide} ${styles.squadMeta}`}>{SQUAD_EN[placement]} · {people.length} Members</p>
+          </div>
+        </header>
+        {core.length > 0 && (
+          <ul className={styles.coreList}>
+            {core.map((person, i) => <li key={i}><CoreMember person={person} /></li>)}
+          </ul>
+        )}
+        {rest.length > 0 && (
+          <ul className={styles.rosterList}>
+            {rest.map((person, i) => <li key={i}><RosterMember person={person} no={core.length + i + 1} /></li>)}
+          </ul>
+        )}
+      </div>
+    </article>
+  );
+}
 
 /** 戰隊隊長與貢獻度前三名加上標籤，籤條外框也跟著變色 */
 function Person({ person }: { person: HallOfFamePerson }) {
@@ -38,6 +115,14 @@ function Person({ person }: { person: HallOfFamePerson }) {
 }
 
 function Placement({ placement, placings, photoUrl }: { placement: HallOfFamePlacement; placings: HallOfFamePlacing[]; photoUrl: string | undefined }) {
+  if (placings.every((placing) => placing.team)) {
+    return (
+      <li className={styles.squadPlacement}>
+        {photoUrl && <img className={styles.placementPhoto} src={photoUrl} alt={`${HALL_OF_FAME_PLACEMENT_LABELS[placement]}獨照`} width={1200} height={1200} />}
+        {placings.map((placing, index) => <TeamCard key={index} placement={placement} placing={placing} />)}
+      </li>
+    );
+  }
   return (
     <li className={styles.placement} data-placement={placement}>
       <p className={styles.place}>
