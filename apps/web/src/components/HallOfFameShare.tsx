@@ -105,8 +105,10 @@ export async function drawShareImage(entry: HallOfFameDetail, honoree: Honoree):
   const body = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
   const wide = `'Archivo Variable', ${body}`;
   await Promise.all([document.fonts.load(`900 64px 'Archivo Variable'`), document.fonts.load(`700 64px ${body}`)]).catch(() => {});
+  // 戰隊類別用選手所在名次的照片，亞季軍沒有照片時不借冠軍的
+  const photoUrl = entry.category === 'team' ? (entry.placementPhotos[honoree.placement] ?? (honoree.placement === 1 ? entry.photoUrl : null)) : entry.photoUrl;
   const [photo, frame, mark] = await Promise.all([
-    entry.photoUrl ? loadImage(entry.photoUrl) : Promise.resolve(null),
+    photoUrl ? loadImage(photoUrl) : Promise.resolve(null),
     loadImage(entry.frame.staticUrl).catch(() => null),
     loadMark(56),
   ]);
