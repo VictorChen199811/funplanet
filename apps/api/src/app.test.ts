@@ -2447,3 +2447,45 @@ describe('四驅車分組晉級', () => {
     expect((await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body.heats).toEqual([]);
   });
 });
+
+describe('指定冠亞戰對手', () => {
+  it('只有管理員能指定；開賽時兩人排在不同半區，開賽後不能再改', async () => {
+    const eventId = await openEvent(8, 3);
+    const admin = await staff('admin');
+    const ref = await staff('ref1');
+    const ids = new Map<string, number>();
+    for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
+      const agent = await member(name);
+      await agent.post(`/api/members/events/${eventId}/entries`).expect(201);
+      ids.set(name, (await agent.get('/api/members/me').expect(200)).body.id as number);
+    }
+    const outsider = await member('X');
+    const outsiderId = (await outsider.get('/api/members/me').expect(200)).body.id as number;
+    // 依報名順序排種子時，A（1 號）和 D（4 號）本來同在上半區
+    const pair = [ids.get('A')!, ids.get('D')!];
+
+    await ref.get(`/api/staff/events/${eventId}/final-pair`).expect(403);
+    await ref.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: pair }).expect(403);
+    await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: [pair[0], outsiderId] }).expect(400);
+    await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: [pair[0], pair[0]] }).expect(400);
+    const saved = await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: pair }).expect(200);
+    expect(saved.body).toEqual({ userIds: pair, supported: true, editable: true });
+    const [audit] = await db.select().from(auditLogs).where(eq(auditLogs.action, 'event.final-pair'));
+    expect(audit).toBeDefined();
+
+    // 一般賽事資料不會透露這個設定
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    expect(JSON.stringify(detail.body)).not.toContain('finalPair');
+
+    for (const entry of detail.body.entries as { id: number }[]) await admin.post(`/api/staff/entries/${entry.id}/check-in`).expect(200);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const halfOf = (name: string) => (board.matches as MatchView[]).find((m) => m.round === 1 && (m.player1?.name === name || m.player2?.name === name))!.slot < 2;
+    expect(halfOf('A')).not.toBe(halfOf('D'));
+
+    const after = await admin.get(`/api/staff/events/${eventId}/final-pair`).expect(200);
+    expect(after.body).toEqual({ userIds: pair, supported: true, editable: false });
+    await admin.put(`/api/staff/events/${eventId}/final-pair`).send({ userIds: null }).expect(400);
+  });
+});

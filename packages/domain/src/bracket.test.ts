@@ -369,3 +369,55 @@ describe('買命分半區', () => {
     expect([1, 2, 3, 4].every((r) => [...ranks.values()].includes(r))).toBe(true);
   });
 });
+
+describe('指定兩人只在冠亞戰相遇', () => {
+  /** 主籤表首輪每位選手在上半區（0）或下半區（1） */
+  const halfOf = (plan: PlannedMatch[], players: number) => {
+    const quarter = bracketSize(players) / 4;
+    const out = new Map<number, number>();
+    for (const m of plan) {
+      if (m.bracket !== 'main' || m.round !== 1) continue;
+      for (const p of [m.player1, m.player2]) if (p !== null) out.set(p, m.slot < quarter ? 0 : 1);
+    }
+    return out;
+  };
+
+  it('不論人數、抽籤結果與挑哪兩人，兩人都在不同半區，且每人恰好出現一次', () => {
+    for (let players = 3; players <= 20; players++) {
+      for (let seed = 1; seed <= 5; seed++) {
+        for (const [a, b] of [[1, 2], [1, players], [players - 1, players], [2, 3]] as const) {
+          const plan = singleEliminationPlan(ids(players), { seeding: 'random', depth: 4, rng: seededRng(seed), apart: [a, b] });
+          const half = halfOf(plan, players);
+          expect(half.size).toBe(players);
+          expect(half.get(a)).not.toBe(half.get(b));
+        }
+      }
+    }
+  });
+
+  it('依報名順序排種子時，已經分開的兩人不動籤表', () => {
+    const plain = singleEliminationPlan(ids(8), { seeding: 'registration', depth: 0 });
+    const apart = singleEliminationPlan(ids(8), { seeding: 'registration', depth: 0, apart: [1, 2] });
+    expect(apart).toEqual(plain);
+  });
+
+  it('能不改輪空就不改：被換走的人拿到和原本一樣的輪空與否', () => {
+    // 6 人：種子 1、2 輪空，3–6 首輪對打；指定 3、6（同在下半區對打）
+    const plan = singleEliminationPlan(ids(6), { seeding: 'registration', depth: 0, apart: [3, 6] });
+    const half = halfOf(plan, 6);
+    expect(half.get(3)).not.toBe(half.get(6));
+    const byes = plan.filter((m) => m.round === 1 && m.isBye).map((m) => m.player1).sort();
+    expect(byes).toEqual([1, 2]);
+  });
+
+  it('買命分半區時，兩人仍分在不同半區，首輪不會同一人自己對打', () => {
+    // 1、2 各買兩條命（5、6 是他們的第二條命）
+    const owners = new Map([[1, 1], [2, 2], [3, 3], [4, 4], [5, 1], [6, 2], [7, 7], [8, 8], [9, 9]]);
+    for (let seed = 1; seed <= 20; seed++) {
+      const plan = singleEliminationPlan(ids(9), { seeding: 'random', depth: 0, rng: seededRng(seed), owners, lifeHalves: true, apart: [1, 2] });
+      const half = halfOf(plan, 9);
+      expect(half.get(1)).not.toBe(half.get(2));
+      for (const m of plan.filter((x) => x.round === 1 && !x.isBye)) expect(owners.get(m.player1!)).not.toBe(owners.get(m.player2!));
+    }
+  });
+});

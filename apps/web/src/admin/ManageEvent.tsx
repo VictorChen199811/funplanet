@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AdminBoard } from './AdminBoard';
 import { EventDraw } from './EventDraw';
+import { FinalPair } from './FinalPair';
 import { Squads } from './Squads';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { api, del, post } from '../lib/api';
@@ -779,6 +780,8 @@ export function ManageEvent() {
           {(e.state === 'running' || e.state === 'finished') && <LiveBoard e={e} onFinished={res.setData} />}
 
           {e.format === 'team' && e.state !== 'cancelled' && <Squads e={e} onChange={res.setData} />}
+
+          {can('admin') && e.format === 'single_elimination' && e.state !== 'cancelled' && e.state !== 'finished' && <FinalPair e={e} />}
 
           {can('referee') && ['draft', 'registration', 'check_in'].includes(e.state) && (
             <section className="section">
