@@ -28,37 +28,34 @@
   list-style: none;
 }
 
-/* 整張卡片就是連到戰隊頁的連結 */
+/* 整張卡片就是連到戰隊頁的連結；切角、內框線與滑過的淡底沿用選手證主題（--chamfer 等由 passTheme 提供） */
 .card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: var(--space-2) var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--white);
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel, var(--white));
   color: var(--text);
   text-decoration: none;
-  transition: border-color 200ms ease, background 200ms ease;
+  clip-path: var(--chamfer);
+  box-shadow: inset 0 0 0 1.5px var(--line-2, var(--line));
+  transition: background-color 200ms ease, box-shadow 200ms ease;
 }
 
 .card:hover {
-  border-color: var(--ink);
+  background: var(--accent-wash, var(--wash));
+  box-shadow: inset 0 0 0 1.5px var(--accent, var(--ink));
 }
 
-.card:hover .name {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
+/* 切角會裁掉外框 outline，焦點框改畫在裡面 */
 .card:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent, var(--ink));
 }
 
-.card:active {
-  background: var(--wash);
+.card:hover .go {
+  transform: translateX(var(--space-1));
 }
 
 .body {
@@ -82,32 +79,33 @@
   overflow-wrap: anywhere;
 }
 
+/* 狀態標籤：小切角色塊，和選手證上的徽章同一套 */
 .status {
   padding: 0 var(--space-2);
-  border: 1px solid currentColor;
-  border-radius: var(--radius);
-  color: var(--gray);
   font-size: var(--fs-xs);
   font-weight: 600;
+  letter-spacing: 0.06em;
   line-height: 1.8;
   white-space: nowrap;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
 }
 
-/* 招募中用螢光黃實底；已申請用實底，額滿與暫停只留細框（和公開戰隊頁一致） */
+/* 招募中：螢光黃實底，在列表裡最先被看到 */
 .open {
-  border-color: var(--recruit);
   background: var(--recruit);
   color: var(--on-recruit);
 }
 
+/* 已申請：主色實底 */
 .requested {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--white);
+  background: var(--accent, var(--ink));
+  color: var(--on-accent, var(--white));
 }
 
+/* 額滿與暫停：只留內框線，退到背景 */
 .full,
 .paused {
+  box-shadow: inset 0 0 0 1px var(--line-2, var(--line));
   color: var(--gray);
 }
 
@@ -137,7 +135,9 @@
 .go {
   grid-column: 2;
   justify-self: end;
-  color: var(--ink);
+  color: var(--accent, var(--ink));
+  letter-spacing: 0.06em;
+  transition: transform 200ms ease;
   font-size: var(--fs-sm);
   font-weight: 600;
 }

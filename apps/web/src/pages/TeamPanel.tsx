@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FormDialog } from '../components/FormDialog';
+import { PassSectionHead } from '../components/PlayerPass';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, del, patch, post, put } from '../lib/api';
 import { formatDateTime } from '../lib/format';
@@ -43,9 +44,9 @@ export function TeamField({ member, onSaved }: { member: Member; onSaved: (m: Me
         </div>
       )}
       <section aria-labelledby="team-find-title">
-        <h3 id="team-find-title" className={styles.subhead}>
-          {request ? '改申請其他戰隊' : '找戰隊'}
-        </h3>
+        <div id="team-find-title">
+          <PassSectionHead as="h3" en="Find a Crew" zh={request ? '改申請其他戰隊' : '找戰隊'} />
+        </div>
         <p className="section-note">
           點進戰隊頁看看隊員與介紹，再按「申請加入」。隊長或副隊長核准後就會加入，同時只能申請一支戰隊。
         </p>
