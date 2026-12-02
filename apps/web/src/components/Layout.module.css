@@ -16,7 +16,6 @@
   --stellar: #e4c56a;
   /* 「招募中」螢光黃：比亮色主題柔一點，和離子藍、恆星金並排不刺眼 */
   --recruit: #e2f55c;
-  --on-recruit: #141a04;
   --paper: var(--void);
   --ink: var(--starlight);
   --text: #c5d2e6;

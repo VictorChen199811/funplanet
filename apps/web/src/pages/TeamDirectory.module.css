@@ -79,34 +79,46 @@
   overflow-wrap: anywhere;
 }
 
-/* 狀態標籤：小切角色塊，和選手證上的徽章同一套 */
+/* 狀態標籤：小切角，和選手證上的徽章同一套 */
 .status {
+  position: relative;
   padding: 0 var(--space-2);
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   line-height: 1.8;
   white-space: nowrap;
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  clip-path: var(--badge-cut);
 }
 
-/* 招募中：螢光黃實底，在列表裡最先被看到 */
+/* 招募中、額滿與暫停都是外框標籤；招募中用螢光黃框線與字色 */
+.open,
+.full,
+.paused {
+  --ring: var(--line-2, var(--line));
+  color: var(--gray);
+}
+
 .open {
-  background: var(--recruit);
-  color: var(--on-recruit);
+  --ring: var(--recruit);
+  color: var(--recruit);
+}
+
+.open::before,
+.full::before,
+.paused::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ring);
+  clip-path: var(--badge-ring);
+  pointer-events: none;
 }
 
 /* 已申請：主色實底 */
 .requested {
   background: var(--accent, var(--ink));
   color: var(--on-accent, var(--white));
-}
-
-/* 額滿與暫停：只留內框線，退到背景 */
-.full,
-.paused {
-  box-shadow: inset 0 0 0 1px var(--line-2, var(--line));
-  color: var(--gray);
 }
 
 .meta {

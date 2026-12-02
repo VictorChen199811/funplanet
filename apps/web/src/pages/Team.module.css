@@ -76,23 +76,32 @@
   font-size: var(--fs-md);
 }
 
-/* 狀態標籤：小切角色塊，和找戰隊卡片一致 */
+/* 狀態標籤：小切角外框，和找戰隊卡片一致；框線畫在 ::before，切角斜邊也有線 */
 .status {
+  --ring: var(--line-2, var(--line));
+  position: relative;
   padding: 0 var(--space-2);
-  box-shadow: inset 0 0 0 1px var(--line-2, var(--line));
   color: var(--gray);
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   line-height: 1.8;
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  clip-path: var(--badge-cut);
 }
 
-/* 招募中用螢光黃實底，暫停與額滿只留內框線 */
+.status::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ring);
+  clip-path: var(--badge-ring);
+  pointer-events: none;
+}
+
+/* 招募中用螢光黃框線與字色，暫停與額滿用一般框線 */
 .statusOpen {
-  box-shadow: none;
-  background: var(--recruit);
-  color: var(--on-recruit);
+  --ring: var(--recruit);
+  color: var(--recruit);
 }
 
 .recruitMessage {
