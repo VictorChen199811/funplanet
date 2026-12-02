@@ -4,6 +4,7 @@ export * from './swiss.js';
 export * from './roundRobin.js';
 export * from './heats.js';
 export * from './standings.js';
+export * from './tiebreak.js';
 export * from './scoring.js';
 export * from './placements.js';
 export * from './points.js';

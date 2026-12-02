@@ -622,6 +622,83 @@ describe('名次與決賽圈', () => {
     expect(ids(all.filter((m) => m.stage === 'playoff' && m.round === 1))).toContain(resting);
   });
 
+  /** 把可以打的場次打完，勝方由 pick 決定；比分都是 3:0 */
+  async function playWith(eventId: number, admin: Awaited<ReturnType<typeof staff>>, pick: (m: MatchView) => number, only?: MatchView['stage'] | ((m: MatchView) => boolean)) {
+    const wanted = (m: MatchView) => !only || (typeof only === 'function' ? only(m) : m.stage === only);
+    for (let guard = 0; guard < 100; guard++) {
+      const board = await admin.get(`/api/staff/events/${eventId}/board`).expect(200);
+      const ready = (board.body.matches as MatchView[]).find((m) => m.status === 'ready' && wanted(m));
+      if (!ready) return board.body;
+      await admin.post(`/api/staff/matches/${ready.id}/take`).expect(200);
+      await admin.post(`/api/staff/matches/${ready.id}/scores`).send({ entryId: pick(ready), finish: 'xtreme' }).expect(201);
+      await admin.post(`/api/staff/matches/${ready.id}/complete`).expect(200);
+    }
+    throw new Error('場次打不完');
+  }
+
+  /** 三角循環：種子小的贏下一位，最後一位贏種子最小的；比分一樣，所以三人完全同分 */
+  const cycleWinner = (ids: number[]) => (m: MatchView) => {
+    const a = m.player1!.entryId;
+    const b = m.player2!.entryId;
+    const [i, j] = [ids.indexOf(a), ids.indexOf(b)];
+    if (i === -1 || j === -1) return i === -1 ? b : a;
+    return (i + 1) % ids.length === j ? a : (j + 1) % ids.length === i ? b : Math.min(a, b);
+  };
+
+  it('循環賽完全同分：先打小循環，小循環又同分再打淘汰賽，打完才能結算，名次照加賽結果', async () => {
+    const { eventId, admin } = await startWith(['A', 'B', 'C'], { format: 'round_robin' }, {});
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    const ids = (detail.body.entries as { id: number }[]).map((e) => e.id).sort((x, y) => x - y);
+    const tied = await playWith(eventId, admin, cycleWinner(ids), 'main');
+    const roundRobin = (tied.matches as MatchView[]).filter((m) => m.stage === 'tiebreak');
+    expect(roundRobin).toHaveLength(3);
+    expect(roundRobin.every((m) => m.bracket === 't1-3:rr')).toBe(true);
+    for (const row of tied.standings as { wins: number }[]) expect(row.wins).toBe(1);
+
+    // 加賽沒打完不能結算，主賽程也不能再改
+    expect((await admin.post(`/api/staff/events/${eventId}/finish`)).status).toBe(400);
+    const mainMatch = (tied.matches as MatchView[]).find((m) => m.stage === 'main')!;
+    expect((await admin.post(`/api/staff/matches/${mainMatch.id}/reopen`)).status).toBe(403);
+
+    // 小循環又打成三角循環 → 三人再打淘汰賽：報名最早的輪空，另外兩人先打
+    const again = await playWith(eventId, admin, cycleWinner(ids), (m) => m.bracket === 't1-3:rr');
+    const elimination = (again.matches as MatchView[]).filter((m) => m.bracket.startsWith('t1-3:x1-3'));
+    expect(elimination.filter((m) => !m.isBye)).toHaveLength(2);
+    const rrMatch = roundRobin[0]!;
+    expect((await admin.post(`/api/staff/matches/${rrMatch.id}/reopen`)).status).toBe(403);
+
+    // 淘汰賽：報名最晚的全勝
+    const last = ids[2]!;
+    const done = await playWith(eventId, admin, (m) => (m.player1!.entryId === last || m.player2!.entryId === last ? last : Math.min(m.player1!.entryId, m.player2!.entryId)));
+    expect((done.standings as { entryId: number }[]).map((r) => r.entryId)).toEqual([last, ids[0], ids[1]]);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const final = await ranks(eventId);
+    expect([final.get(last), final.get(ids[0]!), final.get(ids[1]!)]).toEqual([1, 2, 3]);
+  });
+
+  it('循環賽同分卡在決賽圈晉級線：先打資格賽，打完才產生決賽圈', async () => {
+    const { eventId, admin } = await startWith(['A', 'B', 'C', 'D'], { format: 'round_robin' }, { playoffSize: 2 });
+    const detail = await admin.get(`/api/staff/events/${eventId}`).expect(200);
+    const ids = (detail.body.entries as { id: number }[]).map((e) => e.id).sort((x, y) => x - y);
+    // 前三人三角循環、都贏第四人 → 三人同分搶兩個決賽圈名額
+    const cycle = cycleWinner(ids.slice(0, 3));
+    const afterMain = await playWith(eventId, admin, cycle, 'main');
+    const matchesNow = afterMain.matches as MatchView[];
+    expect(matchesNow.some((m) => m.stage === 'playoff')).toBe(false);
+    expect(matchesNow.filter((m) => m.stage === 'tiebreak').every((m) => m.bracket === 'q1-3:rr')).toBe(true);
+
+    // 資格賽小循環：種子最小的全勝、第二小的勝一場，分出高下；打完後決賽圈才出現，晉級的是前兩名
+    const done = await playWith(eventId, admin, (m) => Math.min(m.player1!.entryId, m.player2!.entryId));
+    const playoff = (done.matches as MatchView[]).filter((m) => m.stage === 'playoff');
+    expect(playoff).toHaveLength(1);
+    const finalists = [playoff[0]!.player1!.entryId, playoff[0]!.player2!.entryId].sort((x, y) => x - y);
+    expect(finalists).toEqual([ids[0], ids[1]]);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const final = await ranks(eventId);
+    expect(final.get(ids[2]!)).toBe(3);
+    expect(final.get(ids[3]!)).toBe(4);
+  });
+
   it('買命：同一人可報名到上限，一次掃碼全部報到，首輪不打自己，每條命的積分都加總', async () => {
     const eventId = await openEvent(8, 3, {}, { maxEntries: 2 });
     const admin = await staff('admin');
