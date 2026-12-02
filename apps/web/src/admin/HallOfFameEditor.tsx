@@ -2,7 +2,7 @@ import {
   HALL_OF_FAME_KIND_LABELS,
   HALL_OF_FAME_KINDS,
   HALL_OF_FAME_PLACEMENT_LABELS,
-  HALL_OF_FAME_TEAM_MAX_PEOPLE,
+  HALL_OF_FAME_TEAM_HONOR_PEOPLE,
   type EventSummary,
   type HallOfFameCategory,
   type HallOfFameContributionRank,
@@ -209,11 +209,9 @@ function PlacingsEditor({ form, setRows, teams }: { form: Form; setRows: (rows: 
                       {!row.teamId && <input className="input" aria-label={`${label}隊名`} placeholder="隊名" maxLength={40} value={row.teamName} onChange={(event) => update(row.key, { teamName: event.target.value })} />}
                       <button className="btn-link" type="button" onClick={() => remove(row.key)}>移除這支戰隊</button>
                     </div>
-                    <p className="field-hint">隊員（選填）：{row.people.length} / {HALL_OF_FAME_TEAM_MAX_PEOPLE} 位，一位隊長加上貢獻度最高的七位。隊長與貢獻度前三名在前台有特殊標示。</p>
+                    <p className="field-hint">隊員（選填）：{row.people.length} 位，隊長排第一，其餘依貢獻度由高到低。前 {HALL_OF_FAME_TEAM_HONOR_PEOPLE} 位列為榮譽陣容，隊長與貢獻度前三名在前台有特殊標示。</p>
                     {row.people.length > 0 && <TeamMembers people={row.people} label={`${label}-${row.key}`} onChange={(people) => update(row.key, { people })} />}
-                    {row.people.length < HALL_OF_FAME_TEAM_MAX_PEOPLE
-                      ? <PersonPicker label={`${label}隊員`} onPick={(person) => update(row.key, { people: [...row.people, person] })} />
-                      : <p className="field-hint">已達 {HALL_OF_FAME_TEAM_MAX_PEOPLE} 位上限，要換人請先移除。</p>}
+                    <PersonPicker label={`${label}隊員`} onPick={(person) => update(row.key, { people: [...row.people, person] })} />
                   </div>
                 ))}
                 <div><button className="btn btn-outline btn-small" type="button" onClick={() => add({ placement, teamId: null, teamName: '', people: [] })}>新增{label}戰隊</button></div>

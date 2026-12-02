@@ -20,8 +20,8 @@ export const HALL_OF_FAME_KIND_LABELS: Record<HallOfFameKind, string> = {
 
 export type HallOfFamePlacement = 1 | 2 | 3;
 
-/** 戰隊名次最多列出的隊員數：一位隊長加上貢獻度最高的七位 */
-export const HALL_OF_FAME_TEAM_MAX_PEOPLE = 8;
+/** 戰隊的榮譽陣容人數：一位隊長加上貢獻度最高的七位。其餘隊員照樣收錄，前台另外列出 */
+export const HALL_OF_FAME_TEAM_HONOR_PEOPLE = 8;
 
 /** 戰隊隊員的貢獻度名次，前三名有特殊顯示 */
 export type HallOfFameContributionRank = 1 | 2 | 3;
@@ -81,6 +81,15 @@ export interface HallOfFamePlacing {
   people: HallOfFamePerson[];
 }
 
+/** 戰隊類別每個名次一頁：列表上每頁一張卡 */
+export interface HallOfFameCardPlacement {
+  placement: HallOfFamePlacement;
+  /** 同名次並列時以頓號分隔 */
+  teamName: string;
+  /** 該名次的獨照，沒有時為 null（前台改用項目照片） */
+  photoUrl: string | null;
+}
+
 /** 前台網格的一格 */
 export interface HallOfFameCard {
   id: number;
@@ -92,6 +101,8 @@ export interface HallOfFameCard {
   frameId: string;
   /** 冠軍名稱：戰隊類別為隊名，個人類別為選手名（同列冠軍以頓號分隔） */
   champion: string;
+  /** 戰隊類別：有填寫的名次（冠亞季軍各一頁）；個人類別為空陣列 */
+  placements: HallOfFameCardPlacement[];
 }
 
 export interface HallOfFameBoard {
