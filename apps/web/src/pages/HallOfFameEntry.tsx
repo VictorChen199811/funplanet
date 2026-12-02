@@ -204,9 +204,6 @@ export function HallOfFameEntryPage() {
   // 名次頁用該名次獨照；冠軍頁沒有獨照時沿用項目照片，亞季軍不借冠軍的照片
   const photoUrl = page ? (data.placementPhotos[page] ?? (page === 1 ? data.photoUrl : null)) : data.photoUrl;
   const headline = page ? pagePlacings.map((placing) => placing.team!.name).join('、') : data.champion;
-  const pageIndex = page ? pages.indexOf(page) : -1;
-  const next = pageIndex >= 0 ? pages[pageIndex + 1] : undefined;
-  const prev = pageIndex > 0 ? pages[pageIndex - 1] : undefined;
   const pageLink = (placement: HallOfFamePlacement) => `/hall-of-fame/${data.id}/${placement}`;
 
   return (
@@ -275,12 +272,6 @@ export function HallOfFameEntryPage() {
             </dl>
             {data.description && <p className={styles.story}>{data.description}</p>}
           </section>
-          {(prev || next) && (
-            <nav className="cluster" aria-label="切換名次">
-              {prev && <Link className="btn btn-outline" to={pageLink(prev)}>上一頁：{HALL_OF_FAME_PLACEMENT_LABELS[prev]}</Link>}
-              {next && <Link className="btn btn-outline" to={pageLink(next)}>下一頁：{HALL_OF_FAME_PLACEMENT_LABELS[next]}</Link>}
-            </nav>
-          )}
         </div>
       </div>
     </div>
