@@ -98,7 +98,7 @@
   pointer-events: none;
 }
 
-/* 招募中用螢光黃框線與字色，暫停與額滿用一般框線 */
+/* 招募中用紅色框線與字色，暫停與額滿用一般框線 */
 .statusOpen {
   --ring: var(--recruit);
   color: var(--recruit);

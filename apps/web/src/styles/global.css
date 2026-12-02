@@ -34,8 +34,8 @@
   --season-wash: #fcefe4;
   /* 灰底只用在表單與按下狀態，不另起色票 */
   --wash: #f4f4f4;
-  /* 「招募中」標籤的螢光黃外框與字色 */
-  --recruit: #e4ff1a;
+  /* 「招募中」標籤的紅色外框與字色；和 --live 分開，之後要換色只改這裡 */
+  --recruit: #d61f3c;
   /* 小切角標籤的 1px 外框：外圈切角多邊形接內圈，evenodd 挖空中間，斜角也畫得到線 */
   --badge-cut: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
   --badge-ring: polygon(
