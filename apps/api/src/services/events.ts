@@ -1,5 +1,5 @@
 import { normalizePointsRule, waitlistPosition } from '@funplanet/domain';
-import { DEFAULT_TEAM_SIZE, lifeName, MAX_EVENT_PHOTOS, seatCount, type EventDetail, type EventPhoto, type EventSquad, type EventSummary, type MySquad, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
+import { isTeamFormat, DEFAULT_TEAM_SIZE, lifeName, MAX_EVENT_PHOTOS, seatCount, type EventDetail, type EventPhoto, type EventSquad, type EventSummary, type MySquad, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
 import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, eventPhotos, events, heatLanes, heats, matches, teams, users } from '../db/schema.js';
@@ -39,7 +39,7 @@ function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; ch
     format: row.format,
     capacity: row.capacity,
     seats: eventSeats(row),
-    teamSize: row.format === 'team' ? row.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE : null,
+    teamSize: isTeamFormat(row.format) ? row.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE : null,
     entryFee: row.entryFee,
     participationPoints: row.participationPoints,
     attendancePoints: row.attendancePoints,
@@ -158,7 +158,7 @@ export async function getEventDetailBase(id: number, options: { includeDrafts?: 
   const event = await getEventRow(id);
   if (event.state === 'draft' && !options.includeDrafts) throw notFound('找不到這場賽事');
   const showRoster = event.publicRoster || options.includeDrafts;
-  const team = event.format === 'team';
+  const team = isTeamFormat(event.format);
   const [summary, rows, photos, participationDecoration, allSquads, codes] = await Promise.all([
     getEventSummary(id),
     eventEntries(id),
@@ -300,8 +300,8 @@ export async function getStaffEventDetail(id: number): Promise<StaffEventDetail>
   const row = await getEventRow(id);
   // 一般賽事依命數（買命每條命各算一人），與完賽結算選用積分級距的人數一致；團體賽維持依人數
   const playingRows = rows.filter(playing);
-  const participantCount = row.format === 'team' ? new Set(playingRows.map((r) => r.entry.userId)).size : playingRows.length;
-  const squads = row.format === 'team' ? await listSquads(id, db, { withCodes: true }) : [];
+  const participantCount = isTeamFormat(row.format) ? new Set(playingRows.map((r) => r.entry.userId)).size : playingRows.length;
+  const squads = isTeamFormat(row.format) ? await listSquads(id, db, { withCodes: true }) : [];
   return {
     ...detail,
     squads,

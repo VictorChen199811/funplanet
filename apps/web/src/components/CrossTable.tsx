@@ -20,9 +20,22 @@ function playersOf(matches: readonly MatchView[]): Player[] {
 
 /**
  * 循環賽對戰表：列與欄都是選手，格子是「列選手：欄選手」的比分。
- * 每對選手只打一場，所以對角線兩側是同一場、比分左右對調。
+ * 每對選手只打一場，所以對角線兩側是同一場、比分左右對調。團體循環賽（teams）的列與欄是隊伍。
  */
-export function CrossTable({ matches, game, matchHref, caption = '循環賽對戰表' }: { matches: readonly MatchView[]; game: Game; matchHref?: MatchHref; caption?: string }) {
+export function CrossTable({
+  matches,
+  game,
+  matchHref,
+  caption = '循環賽對戰表',
+  teams = false,
+}: {
+  matches: readonly MatchView[];
+  game: Game;
+  matchHref?: MatchHref;
+  caption?: string;
+  teams?: boolean;
+}) {
+  const unit = teams ? '隊伍' : '選手';
   const played = matches.filter((m) => !m.isBye && m.player1 && m.player2);
   const players = playersOf(played);
   if (players.length < 2) return null;
@@ -34,7 +47,7 @@ export function CrossTable({ matches, game, matchHref, caption = '循環賽對�
   }
 
   const cell = (row: Player, col: Player) => {
-    if (row.entryId === col.entryId) return <td key={col.entryId} className={styles.self} aria-label="同一位選手" />;
+    if (row.entryId === col.entryId) return <td key={col.entryId} className={styles.self} aria-label={teams ? '同一隊' : '同一位選手'} />;
     const m = byPair.get(`${row.entryId}:${col.entryId}`);
     if (!m) return <td key={col.entryId} className={styles.empty} />;
     const first = m.player1!.entryId === row.entryId;
@@ -64,7 +77,7 @@ export function CrossTable({ matches, game, matchHref, caption = '循環賽對�
           <tr>
             <th scope="col" className={styles.corner}>
               <span className={styles.cornerCol}>對手</span>
-              <span className={styles.cornerRow}>選手</span>
+              <span className={styles.cornerRow}>{unit}</span>
             </th>
             {players.map((p) => (
               <th key={p.entryId} scope="col" className={styles.colHead} title={p.name}>

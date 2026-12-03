@@ -45,7 +45,13 @@ async function staff(username: string) {
 }
 
 /** 開一場團體賽，報名並報到所有選手；回傳每位選手的報名 */
-async function teamEvent(names: string[], options: Partial<FormatOptions> = {}, clubId: number | null = null, teams = names.length) {
+async function teamEvent(
+  names: string[],
+  options: Partial<FormatOptions> = {},
+  clubId: number | null = null,
+  teams = names.length,
+  format: 'team' | 'team_round_robin' = 'team',
+) {
   const [season] = await db
     .insert(seasons)
     .values({ name: '團體賽季', startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000) })
@@ -59,7 +65,7 @@ async function teamEvent(names: string[], options: Partial<FormatOptions> = {}, 
       startsAt: new Date(),
       capacity: teams,
       state: 'registration',
-      format: 'team',
+      format,
       pointsRule: { bands: [{ maxParticipants: null, table: [5, 3] }] },
       formatOptions: {
         seeding: 'registration',
@@ -429,5 +435,111 @@ describe('團體賽', () => {
     const rankings = (await request(app).get(`/api/dojo/rankings?season=${seasonId}`).expect(200)).body as { name: string; points: number }[];
     expect(rankings.find((r) => r.name === 'A1')?.points ?? 0).toBe(total('紅隊'));
     expect(rankings.find((r) => r.name === 'B1')?.points ?? 0).toBe(total('藍隊'));
+  });
+  it('團體循環賽：每隊與其他隊各打一場，戰績表列隊名，隊員拿隊伍名次；可設決賽圈', async () => {
+    const names = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    const { eventId, admin, entryOf } = await teamEvent(names, {}, null, 3, 'team_round_robin');
+    await makeSquad(admin, eventId, '紅隊', [entryOf('A1'), entryOf('A2')]);
+    await makeSquad(admin, eventId, '藍隊', [entryOf('B1'), entryOf('B2')]);
+    await makeSquad(admin, eventId, '綠隊', [entryOf('C1'), entryOf('C2')]);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    const board = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    const matches = board.matches as MatchView[];
+    // 3 隊：每隊打 2 場，共 3 場、3 輪（每輪一隊休息）
+    expect(matches).toHaveLength(3);
+    expect(new Set(matches.map((m) => m.round)).size).toBe(3);
+    const pairs = matches.map((m) => [m.player1!.name, m.player2!.name].sort().join('-')).sort();
+    expect(pairs).toEqual([['紅隊', '藍隊'], ['紅隊', '綠隊'], ['藍隊', '綠隊']].map((p) => p.sort().join('-')).sort());
+
+    // 紅隊全勝、藍隊勝綠隊：用名字決定勝方
+    const strength: Record<string, number> = { 紅隊: 3, 藍隊: 2, 綠隊: 1 };
+    const win = async (m: MatchView) => {
+      const side = strength[m.player1!.name]! > strength[m.player2!.name]! ? m.player1! : m.player2!;
+      await admin.post(`/api/staff/matches/${m.id}/take`).expect(200);
+      const base = `/api/staff/matches/${m.id}/scores`;
+      await admin.post(base).send({ entryId: side.entryId, finish: 'xtreme', memberEntryId: side.members![0]!.entryId }).expect(201);
+      await admin.post(base).send({ entryId: side.entryId, finish: 'spin', memberEntryId: side.members![1]!.entryId }).expect(201);
+      await admin.post(`/api/staff/matches/${m.id}/complete`).expect(200);
+    };
+    for (const m of matches) await win(m);
+
+    const after = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body;
+    expect(after.standings.map((s: { name: string; teamName: string; wins: number }) => [s.name, s.teamName, s.wins])).toEqual([
+      ['紅隊', 'A1、A2', 2],
+      ['藍隊', 'B1、B2', 1],
+      ['綠隊', 'C1、C2', 0],
+    ]);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(Object.fromEntries(detail.entries.map((e) => [e.name, e.finalRank]))).toEqual({ A1: 1, A2: 1, B1: 2, B2: 2, C1: 3, C2: 3 });
+
+    // 取前 2 隊打決賽圈：循環賽打完後才產生，決賽結果決定冠亞軍
+    const playoff = await teamEvent(names.map((n) => `${n}x`), { playoffSize: 2 }, null, 3, 'team_round_robin');
+    await makeSquad(playoff.admin, playoff.eventId, '紅隊', [playoff.entryOf('A1x'), playoff.entryOf('A2x')]);
+    await makeSquad(playoff.admin, playoff.eventId, '藍隊', [playoff.entryOf('B1x'), playoff.entryOf('B2x')]);
+    await makeSquad(playoff.admin, playoff.eventId, '綠隊', [playoff.entryOf('C1x'), playoff.entryOf('C2x')]);
+    await playoff.admin.post(`/api/staff/events/${playoff.eventId}/start`).expect(200);
+    const groups = (await playoff.admin.get(`/api/staff/events/${playoff.eventId}/board`).expect(200)).body.matches as MatchView[];
+    for (const m of groups) await win(m);
+    const stage = (await playoff.admin.get(`/api/staff/events/${playoff.eventId}/board`).expect(200)).body.matches as MatchView[];
+    const final = stage.filter((m) => m.stage === 'playoff');
+    expect(final).toHaveLength(1);
+    expect([final[0]!.player1!.name, final[0]!.player2!.name]).toEqual(['紅隊', '藍隊']);
+    // 決賽藍隊爆冷
+    strength['藍隊'] = 4;
+    await win(final[0]!);
+    await playoff.admin.post(`/api/staff/events/${playoff.eventId}/finish`).expect(200);
+    const ranks = (await playoff.admin.get(`/api/staff/events/${playoff.eventId}`).expect(200)).body as StaffEventDetail;
+    expect(Object.fromEntries(ranks.entries.map((e) => [e.name, e.finalRank]))).toEqual({ A1x: 2, A2x: 2, B1x: 1, B2x: 1, C1x: 3, C2x: 3 });
+  });
+
+  it('團體循環賽：隊伍完全同分時和單人循環賽一樣打加賽，加賽打完才能結算', async () => {
+    const names = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    const { eventId, admin, entryOf } = await teamEvent(names, {}, null, 3, 'team_round_robin');
+    await makeSquad(admin, eventId, '紅隊', [entryOf('A1'), entryOf('A2')]);
+    await makeSquad(admin, eventId, '藍隊', [entryOf('B1'), entryOf('B2')]);
+    await makeSquad(admin, eventId, '綠隊', [entryOf('C1'), entryOf('C2')]);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    const play = async (m: MatchView, winner: string) => {
+      const side = m.player1!.name === winner ? m.player1! : m.player2!;
+      await admin.post(`/api/staff/matches/${m.id}/take`).expect(200);
+      const base = `/api/staff/matches/${m.id}/scores`;
+      await admin.post(base).send({ entryId: side.entryId, finish: 'xtreme', memberEntryId: side.members![0]!.entryId }).expect(201);
+      await admin.post(base).send({ entryId: side.entryId, finish: 'spin', memberEntryId: side.members![1]!.entryId }).expect(201);
+      await admin.post(`/api/staff/matches/${m.id}/complete`).expect(200);
+    };
+    const board = async () => (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body as { matches: MatchView[]; canFinish: boolean; standings: { name: string }[] };
+
+    // 紅勝藍、藍勝綠、綠勝紅，比分都一樣：三隊勝場、得失分、總得分完全相同
+    const cycle: Record<string, string> = { '紅隊-藍隊': '紅隊', '綠隊-藍隊': '藍隊', '紅隊-綠隊': '綠隊' };
+    const key = (m: MatchView) => [m.player1!.name, m.player2!.name].sort().join('-');
+    for (const m of (await board()).matches) await play(m, cycle[key(m)]!);
+
+    let state = await board();
+    const tiebreak = state.matches.filter((m) => m.stage === 'tiebreak');
+    expect(tiebreak.map(key).sort()).toEqual(['紅隊-綠隊', '紅隊-藍隊', '綠隊-藍隊']);
+    expect(tiebreak.every((m) => m.player1!.members?.length === 2 && m.player2!.members?.length === 2)).toBe(true);
+    expect(state.canFinish).toBe(false);
+    expect((await admin.post(`/api/staff/events/${eventId}/finish`)).status).toBe(400);
+
+    // 小循環分出高下：藍隊全勝、紅隊勝綠隊
+    const order = ['藍隊', '紅隊', '綠隊'];
+    for (const m of tiebreak) await play(m, order.find((n) => n === m.player1!.name || n === m.player2!.name)!);
+    state = await board();
+    expect(state.canFinish).toBe(true);
+    expect(state.standings.map((s) => s.name)).toEqual(order);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(Object.fromEntries(detail.entries.map((e) => [e.name, e.finalRank]))).toEqual({ A1: 2, A2: 2, B1: 1, B2: 1, C1: 3, C2: 3 });
+  });
+
+  it('團體循環賽不開放買命', async () => {
+    const { eventId, admin } = await teamEvent(['A1', 'A2'], {}, null, 2, 'team_round_robin');
+    const detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    const res = await admin.patch(`/api/staff/events/${eventId}`).send({ formatOptions: { ...detail.formatOptions, maxEntries: 2 } });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('買命');
   });
 });

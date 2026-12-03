@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, TEAM_NAME_MAX, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, isOwnerAccount, OWNER_USERNAME, type StaffMe, DASHBOARD_PERIODS, canViewDashboard } from '@funplanet/shared';
+import { isTeamFormat, AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, TEAM_NAME_MAX, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, isOwnerAccount, OWNER_USERNAME, type StaffMe, DASHBOARD_PERIODS, canViewDashboard } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
@@ -225,7 +225,7 @@ const formatOptionsSchema = z.object({
 });
 
 function assertTeamOptions(format: EventFormat, options: { teamSize?: number }) {
-  if (format === 'team' && options.teamSize === undefined) throw badRequest('請設定每隊人數');
+  if (isTeamFormat(format) && options.teamSize === undefined) throw badRequest('請設定每隊人數');
 }
 
 function assertHeatOptions(format: EventFormat, options: { heatSize?: number; heatAdvance?: number }) {

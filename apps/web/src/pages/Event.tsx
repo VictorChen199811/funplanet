@@ -1,4 +1,4 @@
-import { DECORATION_KIND_LABELS, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
+import { isTeamFormat, FORMAT_LABELS, DECORATION_KIND_LABELS, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -48,7 +48,7 @@ function formatRule(e: EventDetail): string {
     return `分組晉級，每組最多 ${size} 人、前 ${advance} 名晉級下一輪，直到剩一組決賽。決賽排出全部名次，其餘依止步輪次與組內名次排名，同名次並列。第 1 輪${o.seeding === 'random' ? '隨機分組' : '依報名順序分組'}。${cut}`;
   }
   const win = WIN_ONLY_GAMES.includes(e.game) ? '每場只記勝負' : `先得 ${o.pointsToWin} 分獲勝`;
-  if (e.format === 'team') {
+  if (isTeamFormat(e.format)) {
     const individual = o.teamIndividualPoints ?? true;
     const club = o.teamClubPoints ?? true;
     const points =
@@ -58,7 +58,11 @@ function formatRule(e: EventDetail): string {
       : '只記名次，不計積分。';
     const buyBack =
       o.maxEntries > 1 ? `開放買命：每隊最多報名 ${o.maxEntries} 次，隊伍滿員後由隊長整隊再報名，每位隊員各付一次報名費，組成新的一隊各占一個籤位。有隊伍再報名時，籤表分成上下半區：每隊第一次報名集中在上半區，再報名的隊伍在下半區；輪空先給再報名的隊伍，首輪不會抽到自己隊，每次報名的積分都會加總。` : '';
-    return `團體賽，每隊 ${o.teamSize ?? DEFAULT_TEAM_SIZE} 人，報名後在這頁自己建隊或用隊伍代碼加入，也可以請工作人員現場分隊；隊伍之間打單淘汰，${placingRule(e)}。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，隊伍先得 ${o.pointsToWin} 分獲勝；一輪打完都沒達到，重新排出場順序繼續比賽。${points}${buyBack}${cut}`;
+    const versus =
+      e.format === 'team_round_robin'
+        ? `每隊與其他隊各打一場，依勝場、淨勝分、總得分排名${o.playoffSize ? `，打完後取前 ${o.playoffSize} 隊進行單淘汰決賽圈，${placingRule(e)}` : ''}`
+        : `隊伍之間打單淘汰，${placingRule(e)}`;
+    return `${FORMAT_LABELS[e.format]}，每隊 ${o.teamSize ?? DEFAULT_TEAM_SIZE} 人，報名後在這頁自己建隊或用隊伍代碼加入，也可以請工作人員現場分隊；${versus}。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，隊伍先得 ${o.pointsToWin} 分獲勝；一輪打完都沒達到，重新排出場順序繼續比賽。${points}${buyBack}${cut}`;
   }
   if (e.format === 'single_elimination') {
     const buyBack =
@@ -198,14 +202,14 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
 
   if (mine.length > 0) {
     // 團體賽的買命由隊長在隊伍裡整隊再報名
-    const canBuy = open && mine.length < maxEntries && event.format !== 'team';
+    const canBuy = open && mine.length < maxEntries && !isTeamFormat(event.format);
     const beforeStart = event.state === 'registration' || event.state === 'check_in';
     return (
       <div className={styles.panel}>
         {mine.map((entry) => (
           <MyLife key={entry.id} event={event} mine={entry} numbered={mine.length > 1} onChange={onChange} />
         ))}
-        {event.format === 'team' && <SquadPanel event={event} registrationOpen={open} onChange={onChange} />}
+        {isTeamFormat(event.format) && <SquadPanel event={event} registrationOpen={open} onChange={onChange} />}
         {mine.length > 1 && beforeStart && mine.some((e) => !e.checkedIn) && (
           <p className="muted">
             比賽當天到櫃台出示 <Link to="/account">報到碼</Link>，每次報名各付一次報名費，掃一次就全部報到。
@@ -276,7 +280,7 @@ function EntryPanel({ event, onChange }: { event: EventDetail; onChange: (e: Eve
           : teamSize
             ? `名額 ${event.capacity} 隊（每隊 ${teamSize} 人），目前佔 ${teamsTaken(event.confirmed, teamSize)} 隊，還能報名 ${seats - event.confirmed} 人。`
             : `尚有 ${seats - event.confirmed} 個名額。`}
-        {maxEntries > 1 && (event.format === 'team' ? `這場開放買命，每隊最多報名 ${maxEntries} 次，由隊長整隊再報名。` : `這場開放買命，每人最多報名 ${maxEntries} 次。`)}
+        {maxEntries > 1 && (isTeamFormat(event.format) ? `這場開放買命，每隊最多報名 ${maxEntries} 次，由隊長整隊再報名。` : `這場開放買命，每人最多報名 ${maxEntries} 次。`)}
       </p>
       <button
         type="button"

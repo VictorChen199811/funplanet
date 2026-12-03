@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { seatStatusForNewEntry } from '@funplanet/domain';
-import { DEFAULT_TEAM_SIZE, lifeName, SQUAD_CODE_ALPHABET, SQUAD_CODE_LENGTH, type EventSquad } from '@funplanet/shared';
+import { isTeamFormat, DEFAULT_TEAM_SIZE, lifeName, SQUAD_CODE_ALPHABET, SQUAD_CODE_LENGTH, type EventSquad } from '@funplanet/shared';
 import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
 import { entries, events, eventSquads, users } from '../db/schema.js';
@@ -185,7 +185,7 @@ async function rebuySquadIn(tx: Tx, event: EventRow, squad: SquadRow): Promise<S
 
 async function lockForStaff(tx: Tx, eventId: number): Promise<EventRow> {
   const event = await lockEvent(tx, eventId);
-  if (event.format !== 'team') throw badRequest('這場不是團體賽');
+  if (!isTeamFormat(event.format)) throw badRequest('這場不是團體賽');
   if (event.rosterBuiltAt || event.state === 'finished' || event.state === 'cancelled') throw badRequest('已開賽，不能再調整隊伍');
   return event;
 }
@@ -249,7 +249,7 @@ interface MemberContext {
 
 async function lockForMember(tx: Tx, eventId: number, userId: number): Promise<MemberContext> {
   const event = await lockEvent(tx, eventId);
-  if (event.format !== 'team') throw badRequest('這場不是團體賽');
+  if (!isTeamFormat(event.format)) throw badRequest('這場不是團體賽');
   if (event.rosterBuiltAt || (event.state !== 'registration' && event.state !== 'check_in')) throw badRequest('賽事已開始，隊伍不能再更動');
   const [entry] = await tx
     .select()
