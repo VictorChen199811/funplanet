@@ -309,7 +309,7 @@ a.podiumCard:hover {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 60%, rgb(0 0 0 / 0.3));
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.12) 60%, rgb(0 0 0 / 0.07));
 }
 
 .teamPodium .onBar .effect::after {
