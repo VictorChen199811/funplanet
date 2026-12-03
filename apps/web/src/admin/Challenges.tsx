@@ -1,6 +1,7 @@
 import {
   CHALLENGE_ROLE_LABELS,
   CHALLENGE_ROLES,
+  CHALLENGE_TITLE_MAX,
   DECORATION_KIND_LABELS,
   KEEPER_UNDO_MINUTES,
   STAFF_ROLE_LABELS,
@@ -362,6 +363,7 @@ interface MileDraft {
   points: string;
   decoration: string;
   productId: string;
+  titleName: string;
 }
 
 const mileDraft = (m?: StaffChallengeMilestone): MileDraft => ({
@@ -369,6 +371,7 @@ const mileDraft = (m?: StaffChallengeMilestone): MileDraft => ({
   points: m && m.points > 0 ? String(m.points) : '',
   decoration: m?.decoration ? `${m.decoration.kind}:${m.decoration.id}` : '',
   productId: m?.product ? String(m.product.id) : '',
+  titleName: m?.titleName ?? '',
 });
 
 function milePayload(d: MileDraft, choices: DecorationChoice[]) {
@@ -379,6 +382,7 @@ function milePayload(d: MileDraft, choices: DecorationChoice[]) {
     points: d.points.trim() === '' ? 0 : Number(d.points),
     decoration: deco ? { kind: deco.kind, id: deco.id } : d.decoration ? { kind: kind as DecorationKind, id: rest.join(':') } : null,
     productId: d.productId ? Number(d.productId) : null,
+    titleName: d.titleName.trim() || null,
   };
 }
 
@@ -397,7 +401,8 @@ function MilestoneRow({
   const locked = Boolean(m && m.holders > 0);
   const base = `/staff/challenges/${challengeId}/milestones`;
   const save = useAction(async () =>
-    m ? patch<StaffChallenge>(`${base}/${m.id}`, milePayload(d, rewards.decorations)) : post<StaffChallenge>(base, milePayload(d, rewards.decorations)),
+    // 已經有人領過的里程碑只能改成就稱號
+    m ? patch<StaffChallenge>(`${base}/${m.id}`, locked ? { titleName: d.titleName.trim() || null } : milePayload(d, rewards.decorations)) : post<StaffChallenge>(base, milePayload(d, rewards.decorations)),
   );
   const toggle = useAction(() => patch<StaffChallenge>(`${base}/${m!.id}`, { disabled: !m!.disabled }));
   const remove = useAction(() => del<StaffChallenge>(`${base}/${m!.id}`));
@@ -437,13 +442,24 @@ function MilestoneRow({
           ))}
         </select>
       </td>
+      <td data-label="成就稱號">
+        <input
+          className="input"
+          aria-label="成就稱號"
+          value={d.titleName}
+          maxLength={CHALLENGE_TITLE_MAX}
+          placeholder="不給"
+          title={locked && m?.titleName ? '已經有人取得，只能改名，不能拿掉' : locked ? '加上後會補發給已經達標的選手' : undefined}
+          onChange={(e) => set({ titleName: e.target.value })}
+        />
+      </td>
       <td data-label="已發" className="num">
         {m ? m.holders : '—'}
         {m?.disabled && <div className="muted">已停用</div>}
       </td>
       <td>
         <div className="cluster">
-          {!locked && (dirty || !m) && (
+          {(dirty || !m) && (
             <button
               type="button"
               className="btn btn-small"
@@ -713,7 +729,7 @@ export function ChallengeSettings() {
             <ChallengeForm key={editing.id} editing={editing} onSaved={replace} onCancel={() => setSelected(null)} />
             <KeeperEditor challenge={editing} onSaved={replace} />
             <h3 className={styles.subTitle}>里程碑</h3>
-            <p className="section-note">勝場達到門檻時自動發放，每人每個里程碑只領一次。點數、裝飾、實體兌換券可以同時給，至少填一項。</p>
+            <p className="section-note">勝場達到門檻時自動發放，每人每個里程碑只領一次。點數、裝飾、實體兌換券、成就稱號可以同時給，至少填一項。成就稱號會列在選手稱號頁的「館主」分類，可以和其他成就稱號一樣配戴。</p>
             {rewards.error && <ErrorNote message={rewards.error} />}
             <div className="table-scroll">
               <table className={`table table-stack ${styles.mileTable}`}>
@@ -723,6 +739,7 @@ export function ChallengeSettings() {
                     <th>點數</th>
                     <th>裝飾</th>
                     <th>實體兌換券</th>
+                    <th>成就稱號</th>
                     <th>已發</th>
                     <th aria-label="操作" />
                   </tr>
@@ -735,7 +752,7 @@ export function ChallengeSettings() {
                 </tbody>
               </table>
             </div>
-            <p className="field-hint">已經有人領過的里程碑不能改門檻與獎勵，只能停用；新增的里程碑，已經超過門檻的選手會在下次登記勝場時補發。</p>
+            <p className="field-hint">已經有人領過的里程碑不能改門檻與獎勵，只能停用，或加上、改名成就稱號（加上時會補發給已經達標的選手，加上後不能拿掉）；新增的里程碑，已經超過門檻的選手會在下次登記勝場時補發。</p>
             <div className={styles.danger}>
               <button
                 type="button"

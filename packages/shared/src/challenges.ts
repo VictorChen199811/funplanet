@@ -10,9 +10,11 @@ export const CHALLENGE_ROLE_LABELS: Record<ChallengeRole, string> = {
   boss: '魔王',
 };
 
-/** 里程碑的獎勵：點數、裝飾、實體兌換券可以同時給，至少一項 */
+/** 里程碑的獎勵：點數、裝飾、實體兌換券、成就稱號可以同時給，至少一項 */
 export interface ChallengeReward {
   points: number;
+  /** 成就稱號的名稱；達標時取得「館主」類成就稱號，可以到稱號頁配戴 */
+  titleName: string | null;
   /** 裝飾目前的名稱與圖片；裝飾已停用時仍保留名稱，圖片為 null */
   decoration: { kind: DecorationKind; id: string; name: string; staticUrl: string | null } | null;
   /** 實體獎勵：發一張不用點數的兌換券 */
@@ -140,9 +142,14 @@ export interface ChallengeInput {
   showOnPlayer: boolean;
 }
 
+/** 成就稱號名稱的長度上限 */
+export const CHALLENGE_TITLE_MAX = 12;
+
 export interface ChallengeMilestoneInput {
   wins: number;
   points: number;
+  /** 空字串或 null 表示不發稱號；已經有人領過的里程碑也能加上或改名，但不能拿掉 */
+  titleName: string | null;
   decoration: { kind: DecorationKind; id: string } | null;
   productId: number | null;
 }
@@ -176,9 +183,10 @@ export interface ChallengeRecordResult {
   progress: ChallengeProgress;
 }
 
-/** 一句話描述一個里程碑的獎勵，例如「100 點、頭像框「館主認證」、兌換券「限定陀螺」」 */
+/** 一句話描述一個里程碑的獎勵，例如「成就稱號「館主剋星」、100 點、頭像框「館主認證」、兌換券「限定陀螺」」 */
 export function describeChallengeReward(r: ChallengeReward, kindLabels: Record<DecorationKind, string>): string {
   return [
+    ...(r.titleName ? [`成就稱號「${r.titleName}」`] : []),
     ...(r.points > 0 ? [`${r.points} 點`] : []),
     ...(r.decoration ? [`${kindLabels[r.decoration.kind]}「${r.decoration.name}」`] : []),
     ...(r.product ? [`兌換券「${r.product.name}」`] : []),

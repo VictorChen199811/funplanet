@@ -1,6 +1,7 @@
-import { rankChallengers, reachedMilestones } from '@funplanet/domain';
+import { challengeTitleId, rankChallengers, reachedMilestones } from '@funplanet/domain';
 import {
   CHALLENGE_ROLE_LABELS,
+  CHALLENGE_TITLE_MAX,
   DECORATION_KIND_LABELS,
   KEEPER_UNDO_MINUTES,
   describeChallengeReward,
@@ -26,7 +27,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
 import type { StaffUser } from '../auth/session.js';
-import { challengeAttempts, challengeKeepers, challengeMilestones, challengeRewards, challenges, oauthAccounts, products, redemptions, staffAccounts, teams, users } from '../db/schema.js';
+import { challengeAttempts, challengeKeepers, challengeMilestones, challengeRewards, challenges, oauthAccounts, products, redemptions, staffAccounts, teams, users, userTitles } from '../db/schema.js';
 import { badRequest, conflict, forbidden, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { logoUrl } from './config.js';
@@ -82,6 +83,7 @@ async function milestoneViews(ex: Executor, rows: MilestoneRow[]): Promise<Staff
         id: m.id,
         wins: m.wins,
         points: m.points,
+        titleName: m.titleName,
         decoration:
           m.decorationKind && m.decorationId
             ? { kind: m.decorationKind, id: m.decorationId, name: d?.name ?? m.decorationName ?? m.decorationId, staticUrl: d?.staticUrl ?? null }
@@ -461,11 +463,20 @@ export async function deleteChallenge(staffId: number, id: number) {
   });
 }
 
+/** 成就稱號名稱：去掉前後空白，空字串視為不發 */
+function cleanTitleName(name: string | null | undefined): string | null {
+  const t = name?.trim() ?? '';
+  if (!t) return null;
+  if ([...t].length > CHALLENGE_TITLE_MAX) throw badRequest(`成就稱號最多 ${CHALLENGE_TITLE_MAX} 個字`);
+  return t;
+}
+
 /** 檢查獎勵設定，回傳要寫進資料表的欄位 */
 async function rewardColumns(ex: Executor, input: ChallengeMilestoneInput) {
   if (!Number.isInteger(input.wins) || input.wins < 1) throw badRequest('勝場門檻至少 1');
   if (!Number.isInteger(input.points) || input.points < 0) throw badRequest('點數必須是 0 以上的整數');
-  if (input.points === 0 && !input.decoration && input.productId === null) throw badRequest('請至少設定一項獎勵：點數、裝飾或實體兌換券');
+  const titleName = cleanTitleName(input.titleName);
+  if (input.points === 0 && !input.decoration && input.productId === null && !titleName) throw badRequest('請至少設定一項獎勵：點數、裝飾、實體兌換券或成就稱號');
   let decorationName: string | null = null;
   if (input.decoration) {
     const d = await loadDecoration(ex, input.decoration.kind, input.decoration.id);
@@ -484,6 +495,7 @@ async function rewardColumns(ex: Executor, input: ChallengeMilestoneInput) {
     decorationId: input.decoration?.id ?? null,
     decorationName,
     productId: input.productId,
+    titleName,
   };
 }
 
@@ -536,27 +548,60 @@ async function lockMilestone(tx: Tx, challengeId: number, milestoneId: number) {
   return { c, m, holders: held?.n ?? 0 };
 }
 
-/** 已經有人領過的里程碑只能停用或重新啟用，不能改門檻和獎勵 */
+/** 補發成就稱號給已經領過這個里程碑的人，解鎖時間用當初領獎的時間；回傳這次新取得的人 */
+async function backfillMilestoneTitle(tx: Tx, milestoneId: number): Promise<number[]> {
+  const holders = await tx.select({ userId: challengeRewards.userId, at: challengeRewards.createdAt }).from(challengeRewards).where(eq(challengeRewards.milestoneId, milestoneId));
+  if (holders.length === 0) return [];
+  const inserted = await tx
+    .insert(userTitles)
+    .values(holders.map((h) => ({ userId: h.userId, titleId: challengeTitleId(milestoneId), unlockedAt: h.at })))
+    .onConflictDoNothing()
+    .returning({ userId: userTitles.userId });
+  return inserted.map((r) => r.userId);
+}
+
+/** 只改成就稱號：其他獎勵照留，不重新檢查裝飾是否仍啟用 */
+function titleOnly(m: MilestoneRow, titleName: string | null) {
+  if (!titleName && m.points === 0 && !m.decorationId && m.productId === null) throw badRequest('請至少設定一項獎勵：點數、裝飾、實體兌換券或成就稱號');
+  return { titleName };
+}
+
+/** 已經有人領過的里程碑只能停用、重新啟用，或加上、改名成就稱號；不能改門檻和其他獎勵，也不能拿掉稱號 */
 export async function updateMilestone(staffId: number, challengeId: number, milestoneId: number, input: Partial<ChallengeMilestoneInput> & { disabled?: boolean }) {
-  const { disabled, ...reward } = input;
-  return db
+  const { disabled, titleName: titleInput, ...reward } = input;
+  const { notices, ...rest } = await db
     .transaction(async (tx) => {
       const { c, m, holders } = await lockMilestone(tx, challengeId, milestoneId);
       const changesReward = Object.keys(reward).length > 0;
-      if (changesReward && holders > 0) throw badRequest(`已經有 ${holders} 人領過這個里程碑，不能修改門檻和獎勵，只能停用`);
+      if (changesReward && holders > 0) throw badRequest(`已經有 ${holders} 人領過這個里程碑，不能修改門檻和獎勵，只能停用或設定成就稱號`);
+      const titleName = titleInput !== undefined ? cleanTitleName(titleInput) : m.titleName;
+      if (holders > 0 && m.titleName && !titleName) throw badRequest(`已經有 ${holders} 人取得這個成就稱號，不能拿掉，只能改名`);
       const values = changesReward
         ? await rewardColumns(tx, {
             wins: reward.wins ?? m.wins,
             points: reward.points ?? m.points,
+            titleName,
             decoration: reward.decoration !== undefined ? reward.decoration : m.decorationKind && m.decorationId ? { kind: m.decorationKind, id: m.decorationId } : null,
             productId: reward.productId !== undefined ? reward.productId : m.productId,
           })
-        : {};
+        : titleInput !== undefined
+          ? titleOnly(m, titleName)
+          : {};
       const [row] = await tx
         .update(challengeMilestones)
         .set({ ...values, ...(disabled !== undefined ? { disabled } : {}), updatedAt: new Date() })
         .where(eq(challengeMilestones.id, m.id))
         .returning();
+      const titleAdded = !m.titleName && row!.titleName !== null;
+      const backfilled = titleAdded ? await backfillMilestoneTitle(tx, m.id) : [];
+      const notices: NotificationInput[] = backfilled.map((userId) => ({
+        userId,
+        title: '館主挑戰獎勵',
+        body: `你在${roleName(c)}累計 ${row!.wins} 勝，補發成就稱號「${row!.titleName}」。到稱號頁配戴，排名上你的名字旁就會出現。`,
+        eventId: null,
+        url: '/titles?category=challenge',
+      }));
+      await createNotifications(tx, notices);
       const toggled = disabled !== undefined && disabled !== m.disabled;
       await writeAudit(tx, {
         staffId,
@@ -565,15 +610,17 @@ export async function updateMilestone(staffId: number, challengeId: number, mile
         entityId: String(challengeId),
         summary: toggled
           ? `${roleName(c)}${row!.disabled ? '停用' : '重新啟用'} ${row!.wins} 勝的里程碑`
-          : `${roleName(c)}修改里程碑：${row!.wins} 勝得 ${await milestoneLabel(tx, row!)}`,
-        payload: { milestoneId: m.id, before: m, after: row! },
+          : `${roleName(c)}修改里程碑：${row!.wins} 勝得 ${await milestoneLabel(tx, row!)}${backfilled.length ? `，補發成就稱號給 ${backfilled.length} 人` : ''}`,
+        payload: { milestoneId: m.id, before: m, after: row!, titleBackfilled: backfilled },
       });
-      return row!;
+      return { row: row!, notices };
     })
     .catch((err) => {
       if (isUniqueViolation(err)) throw duplicateWins(input.wins ?? 0);
       throw err;
     });
+  await sendPush(notices);
+  return rest.row;
 }
 
 export async function deleteMilestone(staffId: number, challengeId: number, milestoneId: number) {
@@ -663,6 +710,7 @@ interface Granted {
   points: number;
   decoration: boolean;
   voucher: boolean;
+  title: boolean;
 }
 
 /** 發一個里程碑的獎勵；這個人已經領過時回傳 null */
@@ -704,12 +752,18 @@ async function grantMilestone(tx: Tx, staffId: number, c: ChallengeRow, userId: 
       redemptionId = r!.id;
     }
   }
+  let title = false;
+  if (m.titleName) {
+    const inserted = await tx.insert(userTitles).values({ userId, titleId: challengeTitleId(m.id), unlockedAt: new Date() }).onConflictDoNothing().returning();
+    title = inserted.length > 0;
+  }
   await tx.update(challengeRewards).set({ points, decorationGranted: decoration, redemptionId }).where(eq(challengeRewards.id, reward.id));
-  return { milestone: m, label, points, decoration, voucher: redemptionId !== null };
+  return { milestone: m, label, points, decoration, voucher: redemptionId !== null, title };
 }
 
 function rewardNotice(c: ChallengeRow, userId: number, g: Granted): NotificationInput {
   const where = [
+    ...(g.title ? ['成就稱號可以到「稱號」頁配戴'] : []),
     ...(g.points > 0 ? ['點數可以到點數商城兌換商品'] : []),
     ...(g.decoration ? ['裝飾可以到「稱號」頁套用'] : []),
     ...(g.voucher ? ['實體獎勵到「我的兌換券」出示領取碼領取'] : []),
@@ -769,7 +823,7 @@ export async function recordAttempt(staffId: number, input: { challengeId: numbe
         userId: user.id,
         won: input.won,
         note,
-        rewards: granted.map((g) => ({ milestoneId: g.milestone.id, wins: g.milestone.wins, points: g.points, decoration: g.decoration, voucher: g.voucher })),
+        rewards: granted.map((g) => ({ milestoneId: g.milestone.id, wins: g.milestone.wins, points: g.points, decoration: g.decoration, voucher: g.voucher, title: g.title })),
       },
     });
     const notices = granted.map((g) => rewardNotice(c, user.id, g));

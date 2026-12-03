@@ -331,6 +331,14 @@
   min-height: 32px;
 }
 
+.titleReward {
+  padding: 0 var(--space-2);
+  color: var(--title-deep);
+  background: var(--title-wash);
+  clip-path: var(--badge-cut);
+  font-weight: 600;
+}
+
 .rewardThumb {
   width: 28px;
   height: 28px;

@@ -177,7 +177,7 @@ function AppearancePreview({ title, member, equipped, replacing, busy, error, on
         </div>
         {appearance?.label && <p className={styles.appearanceLabel}>{appearance.label}</p>}
         <p className={styles.previewDesc}>{title.description}</p>
-        <p className={styles.previewHint}>{title.category === 'season' ? '賽季稱號是紀念稱號，只有稱號與暱稱特效，沒有頭像框。' : '稱號（含暱稱特效）與頭像框可以分開設定，都會顯示在個人頁與排名。'}</p>
+        <p className={styles.previewHint}>{title.category === 'season' ? '賽季稱號是紀念稱號，只有稱號與暱稱特效，沒有頭像框。' : title.category === 'challenge' ? '館主稱號在館主挑戰達到里程碑時取得，只有稱號與暱稱特效，沒有頭像框。' : '稱號（含暱稱特效）與頭像框可以分開設定，都會顯示在個人頁與排名。'}</p>
         {error && <ErrorNote message={error} />}
         <div className={styles.previewActions}>
           {!member ? <Link className="btn" to="/account?next=/titles">登入查看解鎖進度</Link> : !title.unlocked ? (

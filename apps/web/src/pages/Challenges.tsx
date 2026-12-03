@@ -47,6 +47,7 @@ function mileStates(milestones: ChallengeMilestone[], claimed: number[]): Map<nu
 
 function rewardText(m: ChallengeMilestone): string {
   return [
+    ...(m.titleName ? [`稱號「${m.titleName}」`] : []),
     ...(m.points > 0 ? [`${m.points} 點`] : []),
     ...(m.decoration ? [`${DECORATION_KIND_LABELS[m.decoration.kind]}「${m.decoration.name}」`] : []),
     ...(m.product ? [m.product.name] : []),
@@ -86,6 +87,11 @@ function RewardItem({ m }: { m: ChallengeMilestone }) {
         <span className={styles.reward}>
           {m.decoration.staticUrl && <img className={styles.rewardThumb} src={m.decoration.staticUrl} alt="" loading="lazy" />}
           {DECORATION_KIND_LABELS[m.decoration.kind]}「{m.decoration.name}」
+        </span>
+      )}
+      {m.titleName && (
+        <span className={`${styles.reward} ${styles.titleReward}`} data-title-category="challenge">
+          稱號「{m.titleName}」
         </span>
       )}
       {m.product && <span className={styles.reward}>🎁 {m.product.name}</span>}

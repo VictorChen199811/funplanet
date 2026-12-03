@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { CHALLENGE_ROLES } from '@funplanet/shared';
+import { CHALLENGE_ROLES, CHALLENGE_TITLE_MAX } from '@funplanet/shared';
 import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -80,6 +80,7 @@ const milestoneSchema = z.object({
     .nullable()
     .default(null),
   productId: z.number().int().positive().nullable().default(null),
+  titleName: z.string().trim().max(CHALLENGE_TITLE_MAX, `成就稱號最多 ${CHALLENGE_TITLE_MAX} 字`).nullable().default(null),
 });
 
 /* ---------- 挑戰設定：只有管理員 ---------- */

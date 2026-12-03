@@ -810,6 +810,8 @@ export const challengeMilestones = pgTable(
     /** 設定當下的裝飾名稱，裝飾之後刪除仍看得懂 */
     decorationName: text('decoration_name'),
     productId: integer('product_id').references(() => products.id),
+    /** 達標時發的成就稱號名稱；稱號 id 是 challenge-<里程碑 id>，解鎖紀錄寫在 user_titles */
+    titleName: text('title_name'),
     disabled: boolean('disabled').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -817,7 +819,7 @@ export const challengeMilestones = pgTable(
   (t) => [
     check('challenge_milestones_wins', sql`${t.wins} >= 1`),
     check('challenge_milestones_points', sql`${t.points} >= 0`),
-    check('challenge_milestones_something', sql`${t.points} > 0 OR ${t.decorationId} IS NOT NULL OR ${t.productId} IS NOT NULL`),
+    check('challenge_milestones_something', sql`${t.points} > 0 OR ${t.decorationId} IS NOT NULL OR ${t.productId} IS NOT NULL OR ${t.titleName} IS NOT NULL`),
     check('challenge_milestones_decoration_kind', sql`${t.decorationKind} IS NULL OR ${t.decorationKind} in ('avatarFrame', 'customTitle', 'rankingBar')`),
     uniqueIndex('challenge_milestones_wins_idx').on(t.challengeId, t.wins).where(sql`NOT ${t.disabled}`),
   ],

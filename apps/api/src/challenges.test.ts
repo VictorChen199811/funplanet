@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { auditLogs, challengeAttempts, customTitles, notifications, oauthAccounts, products, redemptions, staffAccounts, userCustomTitles, users } from './db/schema.js';
+import { auditLogs, challengeAttempts, customTitles, notifications, oauthAccounts, products, redemptions, staffAccounts, userCustomTitles, users, userTitles } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -20,7 +20,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate challenge_keepers, challenge_rewards, challenge_attempts, challenge_milestones, challenges, redemptions, products, point_ledger, user_custom_titles, custom_titles, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts restart identity cascade`,
+    sql`truncate user_titles, challenge_keepers, challenge_rewards, challenge_attempts, challenge_milestones, challenges, redemptions, products, point_ledger, user_custom_titles, custom_titles, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts restart identity cascade`,
   );
   await db.insert(staffAccounts).values([
     { username: 'admin', displayName: '站長', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
@@ -56,6 +56,17 @@ async function setup() {
   const last = await admin.post(`/api/staff/challenges/${id}/milestones`).send({ wins: 5, points: 100, productId: prize!.id }).expect(201);
   return { admin, id, prizeId: prize!.id, milestones: last.body.milestones as { id: number; wins: number }[] };
 }
+
+/** 用開發登入建立會員，回傳登入中的 agent 和會員 id */
+async function member(name: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/members/dev-login').send({ name }).expect(200);
+  await agent.patch('/api/members/me').send({ displayName: name }).expect(200);
+  const me = await agent.get('/api/members/me').expect(200);
+  return { agent, id: me.body.id as number };
+}
+
+const titlesOf = async (userId: number) => (await db.select({ id: userTitles.titleId }).from(userTitles).where(eq(userTitles.userId, userId))).map((r) => r.id);
 
 const record = (agent: request.Agent, id: number, userId: number, won: boolean) => agent.post(`/api/staff/challenges/${id}/attempts`).send({ userId, won });
 
@@ -307,5 +318,66 @@ describe('館主挑戰', () => {
       expect((await gym.get(path)).status, path).toBe(403);
     }
     await gym.patch(`/api/staff/challenges/${id}`).send({ name: '改名' }).expect(403);
+  });
+
+  it('里程碑附帶成就稱號：達標時取得「館主」類稱號，可以到稱號頁配戴', async () => {
+    const admin = await staff('admin');
+    const created = await admin.post('/api/staff/challenges').send({ role: 'gym', name: '阿傑' }).expect(201);
+    const id = created.body.id as number;
+    const saved = await admin.post(`/api/staff/challenges/${id}/milestones`).send({ wins: 2, titleName: '  阿傑剋星 ' }).expect(201);
+    const mile = saved.body.milestones[0];
+    expect(mile.titleName).toBe('阿傑剋星');
+    const titleId = `challenge-${mile.id}`;
+    const desk = await staff('desk');
+    const kid = await member('阿光');
+    await record(desk, id, kid.id, true).expect(201);
+    expect(await titlesOf(kid.id)).toEqual([]);
+    const won = await record(desk, id, kid.id, true).expect(201);
+    expect(won.body.attempt.rewards[0].label).toBe('成就稱號「阿傑剋星」');
+    expect(await titlesOf(kid.id)).toEqual([titleId]);
+    const [notice] = await db.select().from(notifications).where(eq(notifications.userId, kid.id));
+    expect(notice!.body).toContain('成就稱號可以到「稱號」頁配戴');
+
+    const board = await kid.agent.get('/api/dojo/titles').expect(200);
+    const view = board.body.titles.find((t: { id: string }) => t.id === titleId);
+    expect(view).toMatchObject({ name: '阿傑剋星', category: 'challenge', tier: 4, unlocked: true, holders: 1 });
+    expect(view.description).toContain('館主・阿傑');
+    const worn = await kid.agent.put('/api/members/me/title').send({ titleId }).expect(200);
+    expect(worn.body.title).toMatchObject({ id: titleId, name: '阿傑剋星', category: 'challenge' });
+
+    // 沒拿到的人看得到但還沒解鎖，也不能配戴
+    const other = await member('小美');
+    const locked = await other.agent.get('/api/dojo/titles').expect(200);
+    expect(locked.body.titles.find((t: { id: string }) => t.id === titleId).unlocked).toBe(false);
+    await other.agent.put('/api/members/me/title').send({ titleId }).expect(400);
+
+    // 只給稱號也算一項獎勵；太長的名稱不收
+    await admin.post(`/api/staff/challenges/${id}/milestones`).send({ wins: 4, titleName: '這個稱號名稱實在是太長太長了' }).expect(400);
+  });
+
+  it('已經有人領過的里程碑可以加上稱號並補發、可以改名，但不能拿掉', async () => {
+    const { admin, id } = await setup();
+    const desk = await staff('desk');
+    const kid = await person('阿光');
+    await record(desk, id, kid, true).expect(201);
+    const list = await admin.get('/api/staff/challenges').expect(200);
+    const first = list.body[0].milestones.find((m: { wins: number }) => m.wins === 1);
+
+    const added = await admin.patch(`/api/staff/challenges/${id}/milestones/${first.id}`).send({ titleName: '初勝' }).expect(200);
+    expect(added.body.milestones.find((m: { id: number }) => m.id === first.id)).toMatchObject({ titleName: '初勝', points: 20, holders: 1 });
+    expect(await titlesOf(kid)).toEqual([`challenge-${first.id}`]);
+    const notices = await db.select().from(notifications).where(eq(notifications.userId, kid));
+    expect(notices.some((n) => n.body.includes('補發成就稱號「初勝」'))).toBe(true);
+
+    await admin.patch(`/api/staff/challenges/${id}/milestones/${first.id}`).send({ titleName: '首勝紀念' }).expect(200);
+    await admin.patch(`/api/staff/challenges/${id}/milestones/${first.id}`).send({ titleName: null }).expect(400);
+    await admin.patch(`/api/staff/challenges/${id}/milestones/${first.id}`).send({ titleName: '首勝', points: 50 }).expect(400);
+
+    // 停用里程碑後，沒拿到的人看不到；拿到的人仍可配戴
+    await admin.patch(`/api/staff/challenges/${id}/milestones/${first.id}`).send({ disabled: true }).expect(200);
+    const anon = await request(app).get('/api/dojo/titles').expect(200);
+    expect(anon.body.titles.some((t: { id: string }) => t.id === `challenge-${first.id}`)).toBe(false);
+    const { resolveTitles } = await import('./services/titles.js');
+    expect((await resolveTitles([`challenge-${first.id}`])).get(`challenge-${first.id}`)?.name).toBe('首勝紀念');
   });
 });
