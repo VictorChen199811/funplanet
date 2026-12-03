@@ -172,7 +172,7 @@ export function Overview() {
               <input className="input" type="date" value={date} required onChange={(e) => e.target.value && go({ date: e.target.value })} />
             </label>
             {date !== dateKey() && (
-              <button type="button" className="btn-link" onClick={() => go({ date: dateKey() })}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => go({ date: dateKey() })}>
                 回到今天
               </button>
             )}
@@ -191,7 +191,7 @@ export function Overview() {
               </button>
             </div>
             {!thisWeek && (
-              <button type="button" className="btn-link" onClick={() => go({ date: dateKey() })}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => go({ date: dateKey() })}>
                 回到本週
               </button>
             )}
@@ -231,7 +231,18 @@ export function Overview() {
 
           <section className="section">
             {data.data && list.length === 0 ? (
-              <p className="muted">這天沒有賽事。</p>
+              <div className="stack">
+                <p className="muted">
+                  {can('staff')
+                    ? '這天還沒有排賽事。可以用上方的「建立賽事」新增，或「複製前一天」沿用前一天的賽程。'
+                    : '這天沒有排賽事。需要開賽的話，請找工作人員建立。'}
+                </p>
+                <div className="cluster">
+                  <button type="button" className="btn btn-outline" onClick={() => go({ view: 'week', date })}>
+                    看這一週的賽事
+                  </button>
+                </div>
+              </div>
             ) : (
               <ul>
                 {list.map((e) => (

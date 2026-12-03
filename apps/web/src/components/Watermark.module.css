@@ -9,6 +9,11 @@
   user-select: none;
 }
 
+/* 工作台以表格和表單為主，浮水印只會干擾閱讀 */
+:global(body:has([data-admin-shell])) .watermark {
+  display: none;
+}
+
 .mark {
   width: 100%;
   height: auto;

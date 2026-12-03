@@ -10,7 +10,7 @@ import { AppProvider } from './lib/app';
 import { applyHomeScreen } from './lib/homeScreen';
 import { useResource } from './lib/hooks';
 import { AccountPage } from './pages/Account';
-import { MissionsPage } from './pages/Missions';
+import { ChallengeLogPage, ChallengeRanksPage, ChallengesPage } from './pages/Challenges';
 import { DevelopersPage } from './pages/Developers';
 import { EventPage } from './pages/Event';
 import { HallOfFamePage } from './pages/HallOfFame';
@@ -88,7 +88,11 @@ export function App() {
             <Route path="events" element={<Navigate to="/" replace />} />
             <Route path="events/:id" element={<EventPage />} />
             <Route path="activities" element={<Navigate to="/" replace />} />
-            <Route path="missions" element={<MissionsPage />} />
+            {/* 任務收進點數商城的「任務」頁籤；舊書籤轉過去 */}
+            <Route path="missions" element={<Navigate to="/shop?tab=missions" replace />} />
+            <Route path="challenges" element={<ChallengesPage />} />
+            <Route path="challenges/:id" element={<ChallengeRanksPage />} />
+            <Route path="challenges/:id/me" element={<ChallengeLogPage />} />
             <Route path="rankings" element={<RankingsPage kind="players" />} />
             <Route path="hall-of-fame" element={<HallOfFamePage />} />
             <Route path="hall-of-fame/:id" element={<HallOfFameEntryPage />} />

@@ -34,7 +34,7 @@ export function RankZeroSetting({ seasonId }: { seasonId: number }) {
           }} />
       </label>
       <button type="button" className="btn btn-outline btn-small" disabled={!search.trim()} onClick={() => setQuery(search.trim())}>搜尋</button>
-      {setting.data?.player && <button type="button" className="btn-link" disabled={save.pending} onClick={() => void save.run(null)}>取消特別展示</button>}
+      {setting.data?.player && <button type="button" className="btn btn-outline btn-small" disabled={save.pending} onClick={() => void save.run(null)}>取消特別展示</button>}
     </div>
     {query && results.loading && <Loading />}
     {query && results.error && <ErrorNote message={results.error} onRetry={results.reload} />}
@@ -42,7 +42,7 @@ export function RankZeroSetting({ seasonId }: { seasonId: number }) {
       <p className="field-hint">{results.data.length ? '最多顯示 40 位，按下指定後立即儲存。' : '找不到符合的玩家。'}</p>
       <ul>{results.data.map((player) => <li key={player.id} className="cluster">
         <span>{player.displayName}（{player.memberNo}）</span>
-        <button type="button" className="btn-link" disabled={save.pending || !setting.data || player.id === setting.data.player?.id}
+        <button type="button" className="btn btn-outline btn-small" disabled={save.pending || !setting.data || player.id === setting.data.player?.id}
           onClick={() => void save.run(player)}>{player.id === setting.data?.player?.id ? '目前展示選手' : '指定為展示選手'}</button>
       </li>)}</ul>
     </>}

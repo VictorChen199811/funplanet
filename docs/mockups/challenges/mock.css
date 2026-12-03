@@ -1,0 +1,114 @@
+/* 館主挑戰畫面草圖用：只用 global.css 的 token */
+[data-cosmos] {
+  --void:#070b16; --hull:rgb(10 16 32 / 78%); --ion:#7ad7f0; --starlight:#e8f1ff; --dust:#9aabc4; --stellar:#e4c56a;
+  --paper:var(--void); --ink:var(--starlight); --text:#c5d2e6; --white:#0c1426; --night-line:rgb(122 215 240 / 28%);
+  --gray:var(--dust); --line:rgb(122 215 240 / 18%); --wash:rgb(122 215 240 / 8%);
+  --gold:var(--stellar); --gold-deep:#f0d48a; --gold-wash:rgb(228 197 106 / 16%);
+  --battle-deep:#d2b8ff; --battle-wash:rgb(210 184 255 / 16%);
+  background: radial-gradient(ellipse 72% 42% at 100% -8%, rgb(48 78 160 / 42%), transparent 58%), #070b16;
+  color: var(--text); min-height:100dvh; display:flex; flex-direction:column; color-scheme:dark;
+}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--night-line);background:var(--hull);color:var(--starlight);font-weight:600;letter-spacing:.08em;min-height:52px}
+.bottom{position:sticky;bottom:0;margin-top:auto;display:grid;grid-template-columns:repeat(5,1fr);height:var(--nav-height);border-top:1px solid var(--night-line);background:rgb(8 12 24 / 92%)}
+.bottom span{display:flex;align-items:center;justify-content:center;font-size:var(--fs-xs);color:var(--dust)}
+.bottom span[aria-current]{color:var(--ion);font-weight:600}
+.crumb{font-size:var(--fs-sm);margin-bottom:var(--space-3)}
+.crumb a{color:var(--ion)}
+
+/* 挑戰卡片 */
+.card{border:1px solid var(--line);border-left:4px solid var(--ion,var(--ink));background:var(--white);padding:var(--space-5)}
+.card + .card{margin-top:var(--space-4)}
+.head{display:flex;gap:var(--space-4);align-items:center}
+.boss{flex:none;width:64px;height:64px;border:1px solid var(--line);border-radius:var(--radius);display:grid;place-items:center;font-size:var(--fs-xl);font-weight:600;color:var(--ink);background:var(--wash)}
+.boss.lg{width:96px;height:96px;font-size:var(--fs-2xl)}
+.boss.dragon{color:var(--battle-deep);background:var(--battle-wash)}
+.name{font-size:var(--fs-lg);font-weight:600;color:var(--ink);line-height:1.3}
+.meta{font-size:var(--fs-xs);color:var(--gray)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin-top:var(--space-4);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats div{padding:var(--space-3) 0;text-align:center}
+.stats div + div{border-left:1px solid var(--line)}
+.stats strong{display:block;font-size:var(--fs-xl);font-weight:600;color:var(--ink);line-height:1.2}
+.stats .win strong{color:var(--gold-deep)}
+.stats span{font-size:var(--fs-xs);color:var(--gray)}
+
+/* 進度條：里程碑標在條上 */
+.track{position:relative;margin:var(--space-6) 12px var(--space-6);height:8px;background:var(--wash);border:1px solid var(--line)}
+.fill{position:absolute;inset:-1px auto -1px -1px;background:var(--gold)}
+.tick{position:absolute;top:50%;transform:translate(-50%,-50%);width:20px;height:20px;border:2px solid var(--line);background:var(--white);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--ink);transform-origin:center;rotate:45deg}
+.tick b{rotate:-45deg}
+.tick.done{border-color:var(--gold);background:var(--gold);color:#12182a}
+.tick.next{border-color:var(--gold)}
+.ticklabel{position:absolute;top:18px;transform:translateX(-50%);font-size:var(--fs-xs);color:var(--gray);white-space:nowrap}
+.ticklabel.done{color:var(--gold-deep)}
+.zero{position:absolute;top:18px;left:0;font-size:var(--fs-xs);color:var(--gray)}
+
+.nextup{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-3) var(--space-4);background:var(--gold-wash);border-left:3px solid var(--gold);font-size:var(--fs-sm);color:var(--ink)}
+.nextup strong{color:var(--gold-deep)}
+
+.miles{margin-top:var(--space-4)}
+.miles li{display:grid;grid-template-columns:52px 1fr auto;gap:var(--space-3);align-items:center;padding:var(--space-3) 0;border-top:1px solid var(--line)}
+.miles .at{font-weight:600;color:var(--ink);font-size:var(--fs-sm)}
+.miles .at small{display:block;font-weight:400;font-size:var(--fs-xs);color:var(--gray)}
+.rewards{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.rw{display:inline-flex;align-items:center;gap:var(--space-1);padding:2px var(--space-2);border:1px solid var(--line);font-size:var(--fs-xs);color:var(--text);border-radius:var(--radius);background:var(--paper)}
+.rw img{width:20px;height:20px;object-fit:cover;border-radius:50%}
+.rw i{font-style:normal;font-weight:600;color:var(--ink)}
+.state{font-size:var(--fs-xs);white-space:nowrap;color:var(--gray)}
+.state.ok{color:var(--gold-deep);font-weight:600}
+.state.near{color:var(--ink);font-weight:600}
+.locked .rewards{opacity:.75}
+.foot{margin-top:var(--space-4)}
+
+/* 挑戰榜 */
+.rank{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.rank td{padding:var(--space-3) var(--space-2) var(--space-3) 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.rank th{padding:var(--space-2) var(--space-2) var(--space-2) 0;border-bottom:1px solid var(--ink);text-align:left;font-size:var(--fs-xs);color:var(--gray);font-weight:600}
+.rank .r{width:28px;font-weight:600;color:var(--ink)}
+.rank .r1{color:var(--gold-deep)}
+.who{display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.av{flex:none;width:32px;height:32px;border-radius:50%;background:var(--wash);border:1px solid var(--line);display:grid;place-items:center;font-size:var(--fs-xs);color:var(--ink)}
+.who b{color:var(--ink);font-weight:600}
+.who small{display:block;font-size:var(--fs-xs);color:var(--gray);line-height:1.3}
+.me td{background:var(--wash)}
+.mini{display:block;width:72px;height:4px;background:var(--wash);margin-top:4px;position:relative}
+.mini i{position:absolute;inset:0 auto 0 0;background:var(--gold)}
+.right{text-align:right}
+
+/* 選手頁小區塊 */
+.prow{display:grid;grid-template-columns:40px 1fr auto;gap:var(--space-3);align-items:center;padding:var(--space-3) 0;border-top:1px solid var(--line)}
+.prow .boss{width:40px;height:40px;font-size:var(--fs-md)}
+
+/* 後台（亮色） */
+.adminbar{display:flex;gap:var(--space-5);align-items:center;padding:0 var(--space-5);height:56px;background:var(--night);color:#fff;font-size:var(--fs-sm)}
+.adminbar b{letter-spacing:.08em;margin-right:var(--space-4)}
+.adminbar span{opacity:.7}
+.adminbar span[aria-current]{opacity:1;font-weight:600;border-bottom:2px solid #fff;padding-bottom:4px}
+.cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--space-6);align-items:start}
+.panel{border:1px solid var(--line);background:var(--white);padding:var(--space-5)}
+.chips{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-bottom:var(--space-5)}
+.chip{min-height:36px;padding:0 var(--space-3);border:1px solid var(--line);background:var(--white);font:inherit;font-size:var(--fs-sm);border-radius:var(--radius)}
+.chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--white);font-weight:600}
+.search{display:flex;gap:var(--space-2)}
+.search .input{flex:1}
+.person{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);padding-bottom:var(--space-3);border-bottom:1px solid var(--ink)}
+.person b{font-size:var(--fs-lg);color:var(--ink)}
+.bigbtns{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);margin-top:var(--space-4)}
+.bigbtns .btn{min-height:64px;font-size:var(--fs-md)}
+.adm .track{margin:var(--space-5) 12px var(--space-6)}
+.adm .tick{background:var(--white)}
+.adm .tick.done{color:var(--ink)}
+.callout{margin-top:var(--space-4);padding:var(--space-3) var(--space-4);border-left:3px solid var(--gold);background:var(--gold-wash);font-size:var(--fs-sm);color:var(--ink)}
+.callout strong{color:var(--gold-deep)}
+.win-tag{font-weight:600;color:var(--gold-deep)}
+.lose-tag{color:var(--gray)}
+.field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4)}
+.mtable td{vertical-align:top}
+.mtable .input,.mtable .select{min-height:36px;padding:0 var(--space-2);font-size:var(--fs-sm)}
+.annot{position:relative;margin:var(--space-5) 0 0;padding:var(--space-3) var(--space-4);border:1px dashed var(--gray);font-size:var(--fs-xs);color:var(--gray);background:transparent}
+.annot b{color:var(--ink)}
+/* 截圖用：底部導覽不黏住，避免整頁截圖蓋到內容 */
+.bottom{position:relative}
+.zero{display:none}
+.miles li{grid-template-columns:52px 1fr}
+.miles .body{display:flex;flex-direction:column;gap:var(--space-1)}
+.adm .track{margin-bottom:var(--space-7)}

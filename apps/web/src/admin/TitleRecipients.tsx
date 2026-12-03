@@ -52,7 +52,7 @@ export function TitleRecipients({ title }: { title: CustomTitleConfig }) {
     {recipients.data?.length === 0 && <p className="muted">尚未發送給任何會員。</p>}
     <ul className={styles.recipients}>{recipients.data?.map((person) => <li key={person.userId} className={styles.actions}>
       <span>{person.displayName}（{person.memberNo}）</span>
-      <button type="button" className="btn-link" disabled={change.pending} aria-label={`收回 ${person.displayName} 的稱號`} onClick={() => void change.run({ id: person.userId, displayName: person.displayName }, true)}>收回</button>
+      <button type="button" className="btn btn-outline btn-small" disabled={change.pending} aria-label={`收回 ${person.displayName} 的稱號`} onClick={() => void change.run({ id: person.userId, displayName: person.displayName }, true)}>收回</button>
     </li>)}</ul>
   </section>;
 }

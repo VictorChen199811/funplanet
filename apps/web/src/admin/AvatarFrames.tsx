@@ -8,6 +8,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './AvatarFrames.module.css';
+import { useConfirm } from '../components/ConfirmDialog';
 
 function useFileUrl(file: File | null) {
   const [url, setUrl] = useState<string | null>(null);
@@ -48,6 +49,7 @@ function CreateFrame({ onCreated }: { onCreated: (frame: AvatarFrameConfig) => v
   </form>;
 }
 function Editor({ frame, onUpdate, onDelete }: { frame: AvatarFrameConfig; onUpdate: (frame: AvatarFrameConfig, message: string) => void; onDelete: () => void }) {
+  const { confirm, dialog } = useConfirm();
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
   const preview = imageUrl ? { ...frame, staticUrl: imageUrl, animatedUrl: null } : frame;
@@ -55,7 +57,7 @@ function Editor({ frame, onUpdate, onDelete }: { frame: AvatarFrameConfig; onUpd
   const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'reset' | 'name') => {
     const base = `/staff/avatar-frames/${frame.id}`;
     if (kind === 'delete') {
-      if (!window.confirm('確定要刪除此頭像框嗎？刪除後無法復原，已發送給會員的此頭像框及配戴設定也會一併移除。')) return;
+      if (!(await confirm({ title: '刪除頭像框', confirmLabel: '刪除這個頭像框', body: `「${frame.name}」刪除後無法復原，已發給會員的這個頭像框和配戴設定會一併移除。只想暫時不給用的話，請改用「停用」。` }))) return;
       await del(base);
       onDelete();
       return;
@@ -94,11 +96,12 @@ function Editor({ frame, onUpdate, onDelete }: { frame: AvatarFrameConfig; onUpd
         <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
         <button className="btn" type="button" onClick={() => void action.run('toggle')}>{frame.enabled ? '停用頭像框' : '啟用頭像框'}</button>
         {frame.kind === 'custom' && <button className="btn btn-outline" type="button" onClick={() => void action.run('delete')}>刪除頭像框</button>}
-        {frame.kind !== 'custom' && <button className="btn-link" type="button" disabled={!frame.custom} onClick={() => void action.run('reset')}>還原內建圖片</button>}
+        {frame.kind !== 'custom' && <button className="btn btn-outline btn-small" type="button" disabled={!frame.custom} onClick={() => void action.run('reset')}>還原內建圖片</button>}
       </div>
     </fieldset>
     <p className="field-hint">{frame.kind === 'custom' ? '停用後暫時無法配戴，已發送資格仍保留。' : frame.kind === 'team' ? '停用後改用可用的稱號框，戰隊資格與配戴偏好保留。' : '停用後隱藏此框，稱號文字與暱稱特效保留。'}{frame.kind !== 'custom' && '還原圖片不會改變啟用狀態。'}</p>
     {action.error && <ErrorNote message={action.error} />}
+    {dialog}
   </form>;
 }
 export function AvatarFrames() {

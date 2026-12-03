@@ -62,66 +62,121 @@
   height: auto;
 }
 
+/* ---------- 導覽：上層分組、下層頁面 ---------- */
+
 .nav {
+  order: 3;
+  /* 滿出左右內距貼齊螢幕邊；min-width: 0 讓下層可以自己橫向捲動，不把整頁撐寬 */
+  flex-basis: calc(100% + 2 * var(--space-4));
+  min-width: 0;
+  margin-inline: calc(var(--space-4) * -1);
+}
+
+.navGroups {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.navGroup {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--gray);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 200ms ease, border-color 200ms ease;
+}
+
+.navGroup:hover {
+  color: var(--ink);
+}
+
+.navGroup[aria-current='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.navItems {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  order: 3;
-  flex-basis: 100%;
-  margin-inline: calc(var(--space-4) * -1);
-  padding-inline: var(--space-4);
 }
 
-.nav::-webkit-scrollbar {
+.navItems::-webkit-scrollbar {
   display: none;
 }
 
-.navGroup {
-  display: flex;
+/* 還有項目藏在邊緣時淡出，提示可以滑動 */
+.navItems[data-more-end] {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
+}
+
+.navItems[data-more-start] {
+  mask-image: linear-gradient(to left, #000 calc(100% - var(--space-8)), transparent);
+}
+
+.navItems[data-more-start][data-more-end] {
+  mask-image: linear-gradient(to right, transparent, #000 var(--space-8), #000 calc(100% - var(--space-8)), transparent);
+}
+
+.navLink {
   flex: none;
-  gap: var(--space-4);
-}
-
-/* 組與組之間一條短分隔線 */
-.navGroup + .navGroup {
-  position: relative;
-  padding-left: var(--space-4);
-}
-
-.navGroup + .navGroup::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 1px;
-  height: 1em;
-  background: var(--line);
-  transform: translateY(-50%);
-}
-
-.navLink,
-.navActive {
-  padding: var(--space-2) 0;
-  color: var(--gray);
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: var(--fs-sm);
   text-decoration: none;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
 }
 
-.navActive {
+.navLink:hover {
+  background: var(--wash);
+}
+
+.navLink[aria-current='page'] {
+  border-color: var(--ink);
   color: var(--ink);
   font-weight: 600;
-  border-bottom-color: var(--ink);
 }
 
 .user {
   margin-left: auto;
   display: flex;
+  align-items: center;
   gap: var(--space-3);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
+}
+
+.userName {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userName:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
 }
 
 .main {
@@ -129,11 +184,6 @@
 }
 
 @media (min-width: 640px) {
-  .user {
-    gap: var(--space-4);
-    font-size: var(--fs-sm);
-  }
-
   .main {
     padding-bottom: var(--space-8);
   }
@@ -151,13 +201,28 @@
     flex: none;
   }
 
+  .user {
+    order: 1;
+  }
+
   .nav {
     order: 0;
     flex: 1 1 auto;
     min-width: 0;
     margin-inline: 0;
+  }
+
+  .navGroups {
+    gap: var(--space-6);
     padding-inline: 0;
-    gap: var(--space-5);
+  }
+
+  .navGroup {
+    flex: none;
+  }
+
+  .navItems {
+    padding-inline: 0;
   }
 
   /* 工作台在桌面用滿版。表單欄數固定，避免 auto-fit 在寬螢幕拆成一排細欄，把賽制、積分這類整段設定擠進一格 */
@@ -209,11 +274,11 @@
   .main :global(fieldset.form-grid) > :global(p),
   .main :global(fieldset.form-grid) > :global(.field-hint),
   .main :global(fieldset.form-grid) > :global(.check),
-  .main :global(fieldset.form-grid) > :global(.btn-link) {
+  .main :global(fieldset.form-grid) > :global(.btn-small) {
     flex: 1 0 100%;
   }
 
-  .main :global(fieldset.form-grid) > :global(.btn-link) {
+  .main :global(fieldset.form-grid) > :global(.btn-small) {
     flex: 0 0 auto;
   }
 
@@ -245,7 +310,7 @@
   .main :global(fieldset.form-grid) > :global(.field-hint),
   .main :global(fieldset.form-grid) > :global(.check),
   .main :global(fieldset.form-grid) > :global(p),
-  .main :global(fieldset.form-grid) > :global(.btn-link) {
+  .main :global(fieldset.form-grid) > :global(.btn-small) {
     grid-column: 1 / -1;
     justify-self: start;
   }
@@ -268,9 +333,8 @@
   height: 44px;
 }
 
-.toolbar > :global(.btn-link) {
-  display: inline-flex;
-  align-items: center;
+/* 列內用的小按鈕放進工具列時拉到 44px，和欄位底部對齊 */
+.toolbar > :global(.btn-small) {
   min-height: 44px;
 }
 
@@ -328,8 +392,16 @@
 .rowActions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  gap: var(--space-2);
   justify-content: flex-start;
+}
+
+/* 桌面寬度時一列的操作排成一行，不會有的列兩行、有的列一行 */
+@media (min-width: 900px) {
+  .rowActions {
+    flex-wrap: nowrap;
+  }
 }
 
 .pager {
@@ -439,7 +511,7 @@
 /* 賽事表單分成幾段，每段各自排版；段內固定兩欄，不跟著工作台的四欄設定 */
 .eventForm {
   display: grid;
-  gap: var(--space-6, 32px);
+  gap: var(--space-6, var(--space-6));
 }
 
 .eventForm :global(.field) {
@@ -632,7 +704,7 @@
 
 .metricOption {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 
@@ -732,7 +804,7 @@
   max-width: 240px;
   max-height: 100px;
   object-fit: contain;
-  margin-top: var(--space-2, 8px);
+  margin-top: var(--space-2, var(--space-2));
 }
 
 /* ---------- 賽事管理頁 ---------- */
@@ -764,7 +836,7 @@
 
 .upcomingDayTitle {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--gray);
 }
 
@@ -817,7 +889,7 @@
   background: var(--wash);
   color: var(--gray);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ---------- 複製前一天的賽事 ---------- */

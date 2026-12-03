@@ -86,7 +86,7 @@ export function SiteNoticeSettings() {
             {notice.data?.imageUrl && (
               <button
                 type="button"
-                className="btn-link"
+                className="btn btn-outline btn-small"
                 disabled={remove.pending}
                 onClick={async () => {
                   const next = await remove.run();

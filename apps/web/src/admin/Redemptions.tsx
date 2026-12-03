@@ -18,7 +18,7 @@ export function CancelButton({ redemption, onDone }: { redemption: StaffRedempti
   const cancel = useAction(() => post<StaffRedemption>(`/staff/redemptions/${redemption.id}/cancel`, { reason }));
   if (!open) {
     return (
-      <button type="button" className="btn-link" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-outline btn-small" onClick={() => setOpen(true)}>
         {redemption.issued ? '作廢' : '取消並退點'}
       </button>
     );
@@ -35,7 +35,7 @@ export function CancelButton({ redemption, onDone }: { redemption: StaffRedempti
       <button type="submit" className="btn btn-outline btn-small" disabled={cancel.pending || !reason.trim()}>
         確定取消
       </button>
-      <button type="button" className="btn-link" onClick={() => setOpen(false)}>
+      <button type="button" className="btn btn-outline btn-small" onClick={() => setOpen(false)}>
         不要
       </button>
       {cancel.error && <ErrorNote message={cancel.error} />}

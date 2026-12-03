@@ -321,7 +321,7 @@ export function SeasonPoints() {
 
   return (
     <div className="page-wide">
-      <h1 className="page-title">積分</h1>
+      <h1 className="page-title">賽季積分</h1>
       <p className="page-lede">賽事結束會依人數檔自動給分。個人積分可以補發、扣回或更正；戰隊積分可以另外加減，不會改到選手自己的分數。</p>
 
       {(seasons.data?.length ?? 0) > 1 && (
@@ -488,12 +488,12 @@ export function SeasonPoints() {
                               <button type="button" className="btn btn-outline btn-small" disabled={claw.pending} onClick={() => void claw.run(r)}>
                                 確定扣回 {r.points} 分
                               </button>
-                              <button type="button" className="btn-link" disabled={claw.pending} onClick={() => setClawEvent(null)}>
+                              <button type="button" className="btn btn-outline btn-small" disabled={claw.pending} onClick={() => setClawEvent(null)}>
                                 取消
                               </button>
                             </span>
                           ) : (
-                            <button type="button" className="btn-link" onClick={() => setClawEvent(r.eventId)}>
+                            <button type="button" className="btn btn-outline btn-small" onClick={() => setClawEvent(r.eventId)}>
                               扣回
                             </button>
                           ))}

@@ -6,6 +6,7 @@ import { Loading } from '../components/marks';
 import { errorMessage, post } from '../lib/api';
 import { useApp } from '../lib/app';
 import styles from './ShopClaim.module.css';
+import { PassHero, passLead, passTheme } from '../components/PlayerPass';
 
 /** 用手機相機掃到網址、但還沒登入時，先記住代碼，登入後回到這頁繼續領 */
 const PENDING_KEY = 'fp-pending-claim';
@@ -62,9 +63,9 @@ export function ShopClaimPage() {
   if (!member) {
     const next = `/shop/claim${linked ? `?c=${encodeURIComponent(linked)}` : ''}`;
     return (
-      <div className="page">
-        <h1 className="page-title">領取任務點數</h1>
-        <p className="page-lede">要先登入，點數才能記到你的帳號。</p>
+      <div className={`page ${passTheme}`} data-m1="">
+        <PassHero eyebrow="FUNPLANET · 任務" word="Mission" punch="Claim." title="領取任務點數" />
+        <p className={passLead}>要先登入，點數才能記到你的帳號。</p>
         <Link to={`/account?next=${encodeURIComponent(next)}`} className="btn">
           登入後領取
         </Link>
@@ -73,12 +74,12 @@ export function ShopClaimPage() {
   }
 
   return (
-    <div className="page">
-      <p className="muted">
-        <Link to="/missions">回到任務</Link>
+    <div className={`page ${passTheme}`} data-m1="">
+      <p className={`muted ${styles.back}`}>
+        <Link to="/shop?tab=missions">回到任務</Link>
       </p>
-      <h1 className="page-title">領取任務點數</h1>
-      <p className="page-lede">掃描店內張貼的任務 QR code。每個任務每人只能領一次。</p>
+      <PassHero eyebrow="FUNPLANET · 任務" word="Mission" punch="Claim." title="領取任務點數" />
+      <p className={passLead}>掃描店內張貼的任務 QR code。每個任務每人只能領一次。</p>
 
       <div className={styles.result} aria-live="assertive">
         {busy && !outcome && <p className="muted">正在確認…</p>}

@@ -1,0 +1,226 @@
+/* 工作台：館主挑戰（亮色後台） */
+
+.layout {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-5);
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--ink);
+}
+
+.panelHead h2 {
+  font-size: var(--fs-lg);
+}
+
+.gold {
+  color: var(--gold-deep);
+  font-weight: 600;
+}
+
+/* 里程碑進度條：菱形標記門檻，已領的填滿 */
+.track {
+  position: relative;
+  height: 6px;
+  margin: var(--space-3) var(--space-4) var(--space-6);
+  background: var(--wash);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--gold);
+}
+
+.mark {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  translate: -50% -50%;
+  rotate: 45deg;
+  border: 2px solid var(--gold);
+  background: var(--white);
+}
+
+.mark[data-done] {
+  background: var(--gold);
+}
+
+.markLabel {
+  position: absolute;
+  top: var(--space-4);
+  translate: -50% 0;
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.bigButtons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.bigButtons :global(.btn) {
+  min-height: 56px;
+  font-size: var(--fs-md);
+}
+
+/* 這一勝會發出什麼：左側金線的提示 */
+.hint {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--gold);
+  background: var(--gold-wash);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+
+.hint strong {
+  color: var(--gold-deep);
+}
+
+.nameButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.settings {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-5);
+}
+
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.challengeList {
+  display: grid;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.challengeItem {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 200ms ease;
+}
+
+.challengeItem > span:first-child {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.challengeItem > span:last-child {
+  white-space: nowrap;
+}
+
+.challengeItem strong {
+  color: var(--ink);
+}
+
+.challengeItem:hover,
+.challengeItem[aria-current] {
+  background: var(--wash);
+}
+
+.subTitle {
+  margin-top: var(--space-6);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.mileTable th {
+  white-space: nowrap;
+}
+
+.mileTable td:nth-child(-n + 2) :global(.input) {
+  width: 6em;
+}
+
+.mileTable :global(.select) {
+  min-width: 8em;
+}
+
+.mileTable tr[data-disabled] td {
+  color: var(--gray);
+}
+
+.preview {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.danger {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .settings {
+    grid-template-columns: 18rem minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* 館主帳號：一行一個帳號，移除按鈕靠右 */
+.keeperList {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keeperList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}

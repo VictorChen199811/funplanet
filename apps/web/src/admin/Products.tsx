@@ -132,7 +132,7 @@ function ProductForm({
               {choices.map((c) => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? '（已停用）' : ''}</option>)}
             </select>
             {!decorations.loading && !decorations.error && !choices.some((c) => c.enabled) && (
-              <span className="field-hint">目前沒有可兌換的裝飾，請先到「外觀」新增或啟用自訂頭像框、稱號或排名條，再<button type="button" className="btn-link" onClick={() => void decorations.reload()}>重新載入</button>。</span>
+              <span className="field-hint">目前沒有可兌換的裝飾，請先到「裝飾」新增或啟用自訂頭像框、稱號或排名條，再<button type="button" className="btn-link" onClick={() => void decorations.reload()}>重新載入</button>。</span>
             )}
             <span className="field-hint">商品圖直接使用所選裝飾，無須另外上傳。</span>
             {selectedDecoration?.staticUrl && <img src={selectedDecoration.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
@@ -216,7 +216,7 @@ function ProductForm({
         <button type="submit" className="btn" disabled={save.pending || !decorationReady}>
           {editing ? '儲存' : '新增商品'}
         </button>
-        <button type="button" className="btn-link" onClick={onCancel}>
+        <button type="button" className="btn btn-outline btn-small" onClick={onCancel}>
           取消
         </button>
       </div>
@@ -413,18 +413,18 @@ export function Products() {
                   <td data-label="狀態">{statusLabel(p)}</td>
                   <td>
                     <div className={styles.rowActions}>
-                      <button type="button" className="btn-link" onClick={() => setEditing(p)}>
+                      <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(p)}>
                         編輯
                       </button>
                       {!p.voucherOnly && !p.active && p.categoryId === null && (
-                        <button type="button" className="btn-link" onClick={() => setEditing(p)}>
+                        <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(p)}>
                           設定分類後上架
                         </button>
                       )}
                       {!p.voucherOnly && (p.active || p.categoryId !== null) && (
                         <button
                           type="button"
-                          className={p.active ? 'btn-link btn-link-danger' : 'btn-link'}
+                          className={p.active ? 'btn btn-outline btn-small btn-danger' : 'btn btn-outline btn-small'}
                           disabled={toggle.pending}
                           onClick={async () => {
                             const next = await toggle.run(p);

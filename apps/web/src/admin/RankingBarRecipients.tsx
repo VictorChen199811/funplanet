@@ -59,7 +59,7 @@ export function RankingBarRecipients({ bar }: { bar: RankingBarConfig }) {
       <ul className={styles.recipients}>{recipients.data?.map((person) => (
         <li key={person.userId} className={styles.actions}>
           <span>{person.displayName}（{person.memberNo}）</span>
-          <button className="btn-link" type="button" disabled={change.pending} aria-label={`收回 ${person.displayName} 的排名條`} onClick={() => void change.run({ id: person.userId, displayName: person.displayName }, true)}>收回</button>
+          <button className="btn btn-outline btn-small" type="button" disabled={change.pending} aria-label={`收回 ${person.displayName} 的排名條`} onClick={() => void change.run({ id: person.userId, displayName: person.displayName }, true)}>收回</button>
         </li>
       ))}</ul>
     </section>

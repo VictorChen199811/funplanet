@@ -2,77 +2,51 @@
   max-width: var(--page-wide);
 }
 
+/* 標題區：選手證主題的寬體大標，星球在右上角當背景，不擋字 */
 .banner {
   position: relative;
-  color: var(--starlight, var(--white));
-}
-
-.bannerInner.bannerInner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  min-height: 168px;
-  padding-top: var(--space-5);
-  padding-bottom: var(--space-5);
-  border: 1px solid rgb(122 215 240 / 28%);
-  background:
-    linear-gradient(115deg, rgb(10 18 38 / 78%), rgb(8 14 28 / 42%) 62%, rgb(8 14 28 / 18%));
-}
-
-.bannerInner::before,
-.bannerInner::after {
-  content: '';
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--ion, #7ad7f0);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.bannerInner::before {
-  top: 0;
-  left: 0;
-  border-right: 0;
-  border-bottom: 0;
-}
-
-.bannerInner::after {
-  right: 0;
-  bottom: 0;
-  border-left: 0;
-  border-top: 0;
-}
-
-.seasonCopy {
   display: grid;
   justify-items: start;
-  gap: var(--space-2);
-  min-width: 0;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
 }
 
-.seasonCopy[data-orbit] {
-  padding-right: 140px;
+/* 星球縮在右上角，在大標後面 */
+.planet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 160px;
+  height: 150px;
+  opacity: 0.85;
+  pointer-events: none;
 }
 
-.title {
-  color: var(--starlight, var(--white));
-  font-size: 1.75rem;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0.04em;
+@media (min-width: 640px) {
+  .planet {
+    width: 300px;
+    height: 240px;
+  }
 }
 
-.seasonName {
-  color: var(--starlight, var(--white));
-  font-size: 1.15rem;
-  font-weight: 600;
-  line-height: 1.35;
+.banner > :global(header) {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 0;
 }
 
 .banner .lede {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: var(--muted);
+}
+
+.banner :global(a) {
+  color: var(--accent);
+}
+
+.lede {
   margin: 0;
   color: var(--night-muted, rgb(255 255 255 / 72%));
 }
@@ -166,29 +140,17 @@
 
 .dayTitle {
   font-size: var(--fs-sm);
-  font-weight: 700;
-  color: var(--ion, var(--ink));
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.08em;
 }
 
 .past {
   margin-top: var(--space-8);
 }
 
-/* 現在、即將開始、已結束三個區段用同一級標題，日期是下一層 */
-.groupTitle {
-  margin-bottom: var(--space-2);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--ink);
-}
-
 .upcoming {
   margin-top: var(--space-5);
-}
-
-.pastTitle {
-  color: var(--dust, var(--gray));
 }
 
 .empty {
@@ -199,24 +161,52 @@
 }
 
 @media (min-width: 640px) {
-  .bannerInner.bannerInner {
-    min-height: 220px;
-  }
-
-  .seasonCopy[data-orbit] {
-    padding-right: 272px;
-  }
-
-  .title {
-    font-size: 2.5rem;
-  }
-
-  .seasonName {
-    font-size: var(--fs-xl);
-  }
-
   .lede {
     font-size: var(--fs-md);
+  }
+}
+
+/* 狀態列是遊戲列底下的第二層篩選：矮一點、字小一點，選中時只換外框與字色，不用實心底，
+   一眼看得出遊戲是主要分類、狀態是細分 */
+.statusTabs.statusTabs :global(.tab.tab) {
+  min-height: 36px;
+  font-size: var(--fs-xs);
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--muted);
+}
+
+.statusTabs.statusTabs :global(.tab.tab:hover) {
+  border-color: var(--accent);
+  color: var(--starlight);
+}
+
+.statusTabs.statusTabs :global(.tab.tab[aria-selected='true']) {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+/* 手機：遊戲與狀態兩排頁籤都平均撐滿一列，每個選項都看得到，不用左右滑；左右緣和頁面內容對齊 */
+@media (max-width: 899px) {
+  .filterBar > :global(.tabs.tabs) {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--space-2);
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+  }
+
+  .filterBar > :global(.tabs.tabs) :global(.tab) {
+    padding-inline: var(--space-1);
+    white-space: nowrap;
+  }
+
+  /* 狀態列貼近遊戲列，看得出是同一組篩選的第二層 */
+  .filterBar > .statusTabs.statusTabs {
+    margin-top: calc(-1 * var(--space-2));
   }
 }
 

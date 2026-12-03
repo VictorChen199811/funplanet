@@ -20,6 +20,7 @@ import rankStyles from './Rankings.module.css';
 import { SquadPanel } from './SquadPanel';
 import { imageFallback, largeCoverUrl } from '../lib/thumbnail';
 import styles from './Event.module.css';
+import { PassSectionHead, passTheme, passWide } from '../components/PlayerPass';
 
 function registrationOpen(e: EventDetail): boolean {
   if (e.state !== 'registration') return false;
@@ -446,7 +447,7 @@ export function EventPage() {
 
   if (event.status === 404) return <NotFoundPage />;
   if (!event.data) {
-    return <div className="page">{event.error ? <ErrorNote message={event.error} onRetry={event.reload} /> : <Loading />}</div>;
+    return <div className={`page ${passTheme}`}>{event.error ? <ErrorNote message={event.error} onRetry={event.reload} /> : <Loading />}</div>;
   }
   const e = event.data;
   const confirmed = e.roster.filter((r) => r.status === 'confirmed');
@@ -458,7 +459,7 @@ export function EventPage() {
     e.state === 'finished' ? [...confirmed].filter((r) => r.finalRank && r.finalRank <= shownPlaces).sort((a, b) => a.finalRank! - b.finalRank!) : [];
 
   return (
-    <div className="page-wide">
+    <div className={`page-wide ${passTheme}`} data-m1="">
       <Link to="/" className={styles.back}>
         所有賽事
       </Link>
@@ -476,6 +477,7 @@ export function EventPage() {
             ) : null}
           </span>
         </p>
+        <p className={`${passWide} ${styles.eyebrow}`}>Event · {GAME_LABELS[e.game]}</p>
         <h1 className={styles.title}>{e.name}</h1>
         <div className={styles.facts}>
           <StatusMark state={e.state} />
@@ -521,9 +523,7 @@ export function EventPage() {
       {live && (
         <section className={`section ${styles.board}`} aria-labelledby="board-title">
           <div className={styles.boardHead}>
-            <h2 id="board-title" className="section-title">
-              即時賽程
-            </h2>
+            <PassSectionHead id="board-title" en="Live" zh="即時賽程" />
             <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>
           </div>
           {board.data ? (
@@ -538,7 +538,7 @@ export function EventPage() {
 
       {ranked.length > 0 && (
         <section className="section">
-          <h2 className="section-title">名次</h2>
+          <PassSectionHead en="Results" zh="名次" />
           <ol className={rankStyles.ladder}>
             {ranked.map((r) => (
               <Rung
@@ -561,23 +561,23 @@ export function EventPage() {
 
       {e.state === 'finished' && (
         <details className={`section ${styles.board}`}>
-          <summary className="section-title">賽程結果</summary>
+          <summary className={`section-title ${styles.summary}`}>
+            <span className={passWide}>Bracket</span> 賽程結果
+          </summary>
           {board.data ? <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
         </details>
       )}
 
       {e.prizes.length > 0 && (
         <section className="section" aria-labelledby="prizes-title">
-          <h2 id="prizes-title" className="section-title">
-            獎項
-          </h2>
+          <PassSectionHead id="prizes-title" en="Prizes" zh="獎項" />
           <PrizeList prizes={e.prizes} />
         </section>
       )}
 
       <div className={styles.columns}>
         <section className="section">
-          <h2 className="section-title">賽制</h2>
+          <PassSectionHead en="Format" zh="賽制" />
           <p>{formatRule(e)}</p>
           {e.description && (
             <>
@@ -589,7 +589,7 @@ export function EventPage() {
 
         {e.publicRoster && e.state !== 'finished' && (
           <section className="section">
-            <h2 className="section-title">報名名單</h2>
+            <PassSectionHead en="Entries" zh="報名名單" />
             {e.squads.length > 0 && (
               <>
                 <h3 className={styles.subTitle}>隊伍 {e.squads.length} 隊</h3>

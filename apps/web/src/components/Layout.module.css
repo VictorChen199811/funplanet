@@ -14,6 +14,24 @@
   --starlight: #e8f1ff;
   --dust: #9aabc4;
   --stellar: #e4c56a;
+  /* 星雲紫：選手證第 4–10 名、館主挑戰的魔王；和離子藍、金銀銅都分得開 */
+  --nebula: #b39dff;
+  --nebula-soft: #e2d9ff;
+  /* 底部導覽各項的代表色，和離子藍、恆星金、星雲紫同一個亮度：極光綠給排名（我的用星雲紫） */
+  --aurora: #7ee8b4;
+  --aurora-soft: #d3f8e6;
+  /* 底部導覽「館主挑戰」專用的紅：平常就亮著吸引注意。和直播中的 --live 是不同的 token，之後要調整只改這裡 */
+  --ember: #ff4d6a;
+  --ember-soft: #ffd6de;
+  --stellar-soft: #f6e7b8;
+  /* 離子藍的淺色，切角外框漸層的亮端 */
+  --ion-soft: #b7f3ff;
+  /* 選手證卡面：深藍到近黑的漸層，以及頭像區的底板與底部光暈 */
+  --pass-face: linear-gradient(170deg, #121d36, #070b16 60%);
+  --pass-plate: #0c1426;
+  --pass-plate-glow: rgb(48 78 160 / 38%);
+  /* 疊在圖片上的小標籤底色 */
+  --pass-scrim: rgb(4 8 18 / 78%);
   /* 「招募中」紅：深色底上調亮，字和框線都要看得清楚 */
   --recruit: #ff5c7a;
   --paper: var(--void);
@@ -502,6 +520,156 @@
   border-radius: 0;
   background: var(--gold);
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+/* ---------- 手機底部導覽：選手證風格 ----------
+   上緣一道離子藍光束；每項是寬體英文小標＋中文；所在頁是切角離子藍面板；館主挑戰用星雲紫 */
+.bottom {
+  --cut-sm: 8px;
+  --chamfer-sm: polygon(var(--cut-sm) 0, 100% 0, 100% calc(100% - var(--cut-sm)), calc(100% - var(--cut-sm)) 100%, 0 100%, 0 var(--cut-sm));
+  --wide-font: 'Archivo Variable', var(--font);
+
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom));
+  border-top: 0;
+  background: linear-gradient(180deg, rgb(12 20 38 / 94%), rgb(6 10 20 / 96%));
+}
+
+/* 上緣光束：中間亮、兩端淡出 */
+.bottom::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ion) 70%, transparent) 30%, var(--ion-soft) 50%, color-mix(in srgb, var(--ion) 70%, transparent) 70%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ion) 50%, transparent);
+  pointer-events: none;
+}
+
+.bottom .link,
+.bottom .active {
+  --item: var(--ion);
+  --item-soft: var(--ion-soft);
+
+  position: relative;
+  gap: 2px;
+  min-height: 48px;
+  clip-path: var(--chamfer-sm);
+  transition: color 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.bottom .link::before,
+.bottom .active::before {
+  display: none;
+}
+
+.navEn {
+  font-family: var(--wide-font);
+  font-stretch: 125%;
+  font-variation-settings: 'wdth' 125;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--starlight) 38%, transparent);
+  transition: color 200ms ease;
+}
+
+.bottom .link:hover .navEn {
+  color: var(--item);
+}
+
+/* 所在頁：導覽列裡唯一有面板與外框的項目。上緣一條 3px 同色亮線、中英文都換成該項顏色，
+   分不太出顏色的人也能靠形狀認出目前在哪一頁 */
+.bottom .active {
+  background:
+    linear-gradient(var(--item), var(--item)) top / 100% 3px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--item) 22%, transparent), color-mix(in srgb, var(--item) 6%, transparent));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--item) 75%, transparent);
+  color: var(--item);
+  font-weight: 600;
+}
+
+.bottom .active .navEn {
+  color: var(--item);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--item) 60%, transparent);
+}
+
+/* 每一項有自己的代表色，只有選到（所在頁）時才顯示：面板、外框、上緣亮線與文字都換成該色。
+   唯一例外是「館主挑戰」：平常英文小標和中文就是紅色（--ember），讓它在導覽列上一直被看見；但不加底或框，框只留給所在頁 */
+.bottom [data-tone='ion'] { --item: var(--ion); --item-soft: var(--ion-soft); }
+.bottom [data-tone='stellar'] { --item: var(--stellar); --item-soft: var(--stellar-soft); }
+.bottom [data-tone='ember'] { --item: var(--ember); --item-soft: var(--ember-soft); }
+.bottom [data-tone='aurora'] { --item: var(--aurora); --item-soft: var(--aurora-soft); }
+.bottom [data-tone='nebula'] { --item: var(--nebula); --item-soft: var(--nebula-soft); }
+
+.bottom .link[data-tone='ember'],
+.bottom .link[data-tone='ember'] .navEn {
+  color: var(--ember);
+}
+
+/* 呼吸燈：沒選到時，紅色文字的光暈慢慢亮起再淡去，一次 5 秒；最亮時的光暈比原本降低 20%；只動光暈，不動位置與大小。
+   全域的 prefers-reduced-motion 會把動畫停掉 */
+/* 只動整個連結：光暈會繼承到英文小標，不要兩層各自淡入淡出 */
+.bottom .link[data-tone='ember'] {
+  animation: emberBreathe 5s ease-in-out infinite;
+}
+
+@keyframes emberBreathe {
+  0%,
+  100% {
+    text-shadow: 0 0 0 transparent;
+    opacity: 0.78;
+  }
+
+  50% {
+    text-shadow:
+      0 0 6px color-mix(in srgb, var(--ember) 72%, transparent),
+      0 0 14px color-mix(in srgb, var(--ember) 44%, transparent);
+    opacity: 1;
+  }
+}
+
+.bottom .link[data-tone]:hover .navEn {
+  color: var(--item);
+}
+
+/* 點數商城懸浮鈕：和選手證按鈕一樣的切角金牌，不做膠囊 */
+.shopFab {
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  box-shadow: none;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 55%)) drop-shadow(0 2px 10px color-mix(in srgb, var(--gold) 35%, transparent));
+  letter-spacing: 0.04em;
+}
+
+.shopFab:hover {
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 55%)) drop-shadow(0 2px 14px color-mix(in srgb, var(--gold) 55%, transparent)) brightness(1.06);
+}
+
+/* 左右分割：左半金底寫「點數商城」，右半是斜切邊的深色面板放點數，取代原本的細直線 */
+.shopFab:has(.shopPoints) {
+  padding-right: 0;
+}
+
+.shopFab .shopPoints {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-1);
+  padding: 0 var(--space-4) 0 var(--space-5);
+  border-left: 0;
+  /* 深金棕底，和金色左半同一個色系，不會融進夜空背景 */
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 34%, var(--void)), color-mix(in srgb, var(--gold) 18%, var(--void)));
+  color: var(--stellar);
+  clip-path: polygon(var(--space-3) 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.shopFab .shopPoints .num {
+  font-size: var(--fs-md);
 }
 
 @media (min-width: 900px) {

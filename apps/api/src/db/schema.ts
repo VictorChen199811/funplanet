@@ -17,6 +17,7 @@ import type {
   MissionConfig,
   MissionKind,
   BenefitFilter,
+  ChallengeRole,
   DecorationKind,
   PointSource,
   RankingBanners,
@@ -179,11 +180,17 @@ export const staffAccounts = pgTable('staff_accounts', {
   username: text('username').notNull().unique(),
   displayName: text('display_name').notNull(),
   passwordHash: text('password_hash').notNull(),
+  /** false：從會員設為工作人員、只能用 Google 登入，passwordHash 是沒人知道的隨機值；重設密碼後變成 true */
+  passwordSet: boolean('password_set').notNull().default(true),
   role: text('role').$type<StaffRole>().notNull(),
   mustChangePassword: boolean('must_change_password').notNull().default(true),
   active: boolean('active').notNull().default(true),
   /** 裁判能不能幫選手報到；工作人員以上一律可以，不看這個欄位 */
   canCheckIn: boolean('can_check_in').notNull().default(false),
+  /** 綁定的 Google 帳號（OpenID sub）；綁定後可以用 Google 登入後台，同一個 Google 帳號只能綁一個工作人員帳號 */
+  googleSub: text('google_sub').unique(),
+  /** 綁定時的 Google 信箱，只用來顯示綁的是哪個帳號 */
+  googleEmail: text('google_email'),
   /** 刪除後保留資料列，讓操作紀錄與賽事紀錄仍對得上；刪除的帳號不會出現在帳號列表 */
   deletedAt: ts('deleted_at'),
   createdAt: createdAt(),
@@ -761,6 +768,126 @@ export const benefitGrants = pgTable(
     check('benefit_grants_something', sql`${t.points} > 0 OR ${t.decorationId} IS NOT NULL`),
     check('benefit_grants_decoration_kind', sql`${t.decorationKind} IS NULL OR ${t.decorationKind} in ('avatarFrame', 'customTitle', 'rankingBar')`),
   ],
+);
+
+/** 館主挑戰：勝場從 challenge_attempts 即時計算，不另存計數 */
+export const challenges = pgTable(
+  'challenges',
+  {
+    id: serial('id').primaryKey(),
+    role: text('role').$type<ChallengeRole>().notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    imagePath: text('image_path'),
+    startsAt: ts('starts_at'),
+    endsAt: ts('ends_at'),
+    active: boolean('active').notNull().default(true),
+    /** 選手簡介頁是否顯示這個挑戰的成績 */
+    showOnPlayer: boolean('show_on_player').notNull().default(true),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    /** 刪除後保留資料列，讓已發的獎勵紀錄仍對得上 */
+    deletedAt: ts('deleted_at'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('challenges_role', sql`${t.role} in ('gym', 'boss')`)],
+);
+
+/** 里程碑：已經有人領過的不能改門檻和獎勵，只能停用 */
+export const challengeMilestones = pgTable(
+  'challenge_milestones',
+  {
+    id: serial('id').primaryKey(),
+    challengeId: integer('challenge_id')
+      .notNull()
+      .references(() => challenges.id),
+    wins: integer('wins').notNull(),
+    points: integer('points').notNull().default(0),
+    decorationKind: text('decoration_kind').$type<DecorationKind>(),
+    decorationId: text('decoration_id'),
+    /** 設定當下的裝飾名稱，裝飾之後刪除仍看得懂 */
+    decorationName: text('decoration_name'),
+    productId: integer('product_id').references(() => products.id),
+    disabled: boolean('disabled').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('challenge_milestones_wins', sql`${t.wins} >= 1`),
+    check('challenge_milestones_points', sql`${t.points} >= 0`),
+    check('challenge_milestones_something', sql`${t.points} > 0 OR ${t.decorationId} IS NOT NULL OR ${t.productId} IS NOT NULL`),
+    check('challenge_milestones_decoration_kind', sql`${t.decorationKind} IS NULL OR ${t.decorationKind} in ('avatarFrame', 'customTitle', 'rankingBar')`),
+    uniqueIndex('challenge_milestones_wins_idx').on(t.challengeId, t.wins).where(sql`NOT ${t.disabled}`),
+  ],
+);
+
+/** 每一次挑戰；刪除只做標記，已發的獎勵不收回 */
+export const challengeAttempts = pgTable(
+  'challenge_attempts',
+  {
+    id: serial('id').primaryKey(),
+    challengeId: integer('challenge_id')
+      .notNull()
+      .references(() => challenges.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    won: boolean('won').notNull(),
+    note: text('note').notNull().default(''),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+    deletedAt: ts('deleted_at'),
+    deletedByStaffId: integer('deleted_by_staff_id').references(() => staffAccounts.id),
+  },
+  (t) => [index('challenge_attempts_challenge_user_idx').on(t.challengeId, t.userId), index('challenge_attempts_user_idx').on(t.userId)],
+);
+
+/** 已發出的里程碑獎勵：每人每個里程碑只發一次；點數入帳 ref_key 是 challenge:<milestoneId>:user:<userId> */
+export const challengeRewards = pgTable(
+  'challenge_rewards',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    challengeId: integer('challenge_id')
+      .notNull()
+      .references(() => challenges.id),
+    milestoneId: integer('milestone_id')
+      .notNull()
+      .references(() => challengeMilestones.id),
+    /** 觸發發獎的那一筆勝場 */
+    attemptId: integer('attempt_id').references(() => challengeAttempts.id),
+    points: integer('points').notNull().default(0),
+    decorationGranted: boolean('decoration_granted').notNull().default(false),
+    redemptionId: integer('redemption_id').references(() => redemptions.id),
+    /** 發出當下的一句話描述 */
+    label: text('label').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('challenge_rewards_user_milestone_idx').on(t.userId, t.milestoneId), index('challenge_rewards_milestone_idx').on(t.milestoneId)],
+);
+
+/** 館主帳號：被指定的裁判也可以登記這個挑戰的勝負，但只能刪除自己剛登記的紀錄 */
+export const challengeKeepers = pgTable(
+  'challenge_keepers',
+  {
+    challengeId: integer('challenge_id')
+      .notNull()
+      .references(() => challenges.id),
+    staffId: integer('staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ name: 'challenge_keepers_pk', columns: [t.challengeId, t.staffId] }), index('challenge_keepers_staff_idx').on(t.staffId)],
 );
 
 export const notifications = pgTable(

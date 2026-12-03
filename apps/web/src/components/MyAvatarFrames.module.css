@@ -1,4 +1,0 @@
-.list { margin-top: 16px; }
-.row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.name { flex: 1; min-width: 6rem; }
-.name small { display: block; color: var(--gray); }

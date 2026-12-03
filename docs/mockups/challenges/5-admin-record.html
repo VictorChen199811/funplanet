@@ -1,0 +1,51 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../../../apps/web/src/styles/global.css"><link rel="stylesheet" href="mock.css"><title>館主挑戰 後台草圖</title></head>
+<body class="adm"><div class="adminbar"><b>FUNPLANET 工作台</b><span>總覽</span><span>賽事</span><span>會員</span><span>排行榜</span><span aria-current="page">館主挑戰</span><span>商城</span><span>任務</span></div>
+<main class="page-wide" style="max-width:1100px">
+  <h1 class="page-title">館主挑戰</h1>
+  <nav class="tabs"><span class="tab" aria-current="page">登記勝負</span><span class="tab">挑戰設定</span></nav>
+  <div class="chips"><button class="chip" aria-pressed="true">館主・阿傑</button><button class="chip" aria-pressed="false">魔王・黑曜龍</button></div>
+  <div class="cols">
+    <div>
+      <div class="field"><label class="field-label">找選手</label>
+        <div class="search"><input class="input" value="阿光"><button class="btn btn-outline" type="button">掃報到碼</button></div>
+        <p class="field-hint">輸入名稱、會員編號，或掃選手的報到碼。</p></div>
+
+      <div class="panel" style="margin-top:var(--space-4)">
+        <div class="person"><div><b>阿光</b> <span class="muted num">M00123 · 極光隊</span></div><span class="muted num">挑戰榜第 4 名</span></div>
+        <div class="stats num" style="border-top:0">
+          <div class="win"><strong>7</strong><span>勝</span></div><div><strong>5</strong><span>敗</span></div><div><strong>12</strong><span>挑戰</span></div><div><strong>58%</strong><span>勝率</span></div>
+        </div>
+        <div class="track"><div class="fill" style="width:35%"></div><span class="zero num">0</span>
+          <span class="tick done" style="left:5%"><b>✓</b></span><span class="ticklabel num" style="left:5%">1</span>
+          <span class="tick done" style="left:15%"><b>✓</b></span><span class="ticklabel num" style="left:15%">3</span>
+          <span class="tick next" style="left:50%"><b></b></span><span class="ticklabel num" style="left:50%">10</span>
+          <span class="tick" style="left:100%"><b></b></span><span class="ticklabel num" style="left:100%">20</span></div>
+        <div class="field"><label class="field-label">備註（選填）</label><input class="input" placeholder="例如：用了新的陀螺"></div>
+        <div class="bigbtns"><button class="btn" type="button">登記勝場</button><button class="btn btn-outline" type="button">登記敗場</button></div>
+        <p class="callout">再勝 3 場達到 <strong>10 勝</strong>，會自動發出：頭像框「館主認證」、100 點。</p>
+      </div>
+      <div class="annot"><b>如果這一勝剛好達標</b>，提示改成「這一勝會達到 10 勝，送出後立刻發出：……」，按下後跳出一行成功訊息：「已登記阿光第 10 勝，已發出 頭像框「館主認證」、100 點」。</div>
+    </div>
+
+    <div>
+      <h2 class="section-title">阿光的紀錄</h2>
+      <table class="table num">
+        <thead><tr><th>時間</th><th>結果</th><th>登記人</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>12/01 19:42</td><td><span class="win-tag">勝</span></td><td>staff</td><td><button class="btn btn-outline btn-small">刪除</button></td></tr>
+          <tr><td>12/01 19:30</td><td>敗</td><td>staff</td><td><button class="btn btn-outline btn-small">刪除</button></td></tr>
+          <tr><td>11/24 20:05</td><td><span class="win-tag">勝</span></td><td>admin</td><td><button class="btn btn-outline btn-small">刪除</button></td></tr>
+          <tr><td>11/17 18:51</td><td><span class="win-tag">勝</span> · 發出「道館新星」</td><td>staff</td><td><button class="btn btn-outline btn-small">刪除</button></td></tr>
+        </tbody>
+      </table>
+      <p class="field-hint" style="margin-top:var(--space-2)">刪除記錯的紀錄不會收回已發出的獎勵；之後再達到同一門檻也不會重發。</p>
+
+      <h2 class="section-title" style="margin-top:var(--space-6)">剛剛登記的</h2>
+      <table class="table num"><tbody>
+        <tr><td>19:42</td><td>阿光</td><td><span class="win-tag">勝</span></td></tr>
+        <tr><td>19:35</td><td>小霸王</td><td><span class="win-tag">勝</span> · 達到 20 勝</td></tr>
+        <tr><td>19:30</td><td>阿光</td><td>敗</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</main></body></html>

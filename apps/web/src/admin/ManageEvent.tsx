@@ -76,7 +76,7 @@ function StateActions({ e, onChange }: { e: StaffEventDetail; onChange: (d: Staf
           </button>
         )}
         {can('staff') && e.state === 'registration' && (
-          <button type="button" className="btn-link" disabled={act.pending} onClick={() => to('draft')}>
+          <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => to('draft')}>
             改回未公開
           </button>
         )}
@@ -92,12 +92,12 @@ function StateActions({ e, onChange }: { e: StaffEventDetail; onChange: (d: Staf
               <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => to('cancelled')}>
                 確定取消賽事
               </button>
-              <button type="button" className="btn-link" onClick={() => setConfirmCancel(false)}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmCancel(false)}>
                 保留賽事
               </button>
             </>
           ) : (
-            <button type="button" className="btn-link" onClick={() => setConfirmCancel(true)}>
+            <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmCancel(true)}>
               取消賽事
             </button>
           ))}
@@ -154,7 +154,7 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
           <div className={styles.rowActions}>
             {canCheckIn &&
               (entry.checkedInAt ? (
-                <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('undo-check-in')}>
+                <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => run('undo-check-in')}>
                   取消報到
                 </button>
               ) : (
@@ -163,7 +163,7 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
                 </button>
               ))}
             {can('referee') && beforeStart && entry.status === 'confirmed' && (
-              <button type="button" className="btn-link" disabled={act.pending} onClick={() => run('reserve', { reserved: !entry.reserved })}>
+              <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => run('reserve', { reserved: !entry.reserved })}>
                 {entry.reserved ? '取消保留' : '保留席位'}
               </button>
             )}
@@ -173,7 +173,7 @@ function EntryRow({ entry, e, onChange }: { entry: StaffEventEntry; e: StaffEven
                   確定取消報名
                 </button>
               ) : (
-                <button type="button" className="btn-link" onClick={() => setConfirm(true)}>
+                <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirm(true)}>
                   取消報名
                 </button>
               ))}
@@ -237,7 +237,7 @@ function AddPlayer({ e, onChange, late = false }: { e: StaffEventDetail; onChang
               ) : (
                 <button
                   type="button"
-                  className="btn-link"
+                  className="btn btn-outline btn-small"
                   disabled={add.pending}
                   onClick={async () => {
                     const d = await add.run(p.id);
@@ -261,6 +261,31 @@ function AddPlayer({ e, onChange, late = false }: { e: StaffEventDetail; onChang
       )}
       {add.error && <ErrorNote message={add.error} />}
     </div>
+  );
+}
+
+
+/** 結算按鈕不能按時說明原因：還有幾場沒打完、幾場正在打 */
+function FinishBlocked({ id, board }: { id: string; board: EventBoard }) {
+  const games = [...board.matches.filter((m) => !m.isBye), ...board.heats];
+  const left = games.filter((g) => g.status !== 'done');
+  const live = left.filter((g) => g.status === 'live').length;
+  return (
+    <p id={id} className="field-hint">
+      {left.length > 0 ? (
+        <>
+          還有 <strong className="num">{left.length}</strong> 場沒打完
+          {live > 0 && (
+            <>
+              （<span className="num">{live}</span> 場進行中）
+            </>
+          )}
+          。全部完賽後才能結算名次。
+        </>
+      ) : (
+        '最後一場的結果還在更新，幾秒後再試一次。'
+      )}
+    </p>
   );
 }
 
@@ -321,19 +346,27 @@ function LiveBoard({ e, onFinished }: { e: StaffEventDetail; onFinished: (d: Sta
     <section className="section">
       <h2 className="section-title">賽程</h2>
       {running && board.data && (
-        <div className="cluster" style={{ marginBottom: 'var(--space-4)' }}>
-          <button
-            type="button"
-            className="btn"
-            disabled={!board.data.canFinish || finish.pending}
-            onClick={async () => {
-              const d = await finish.run();
-              if (d) onFinished(d);
-            }}
-          >
-            結算名次並結束賽事
-          </button>
-          {!board.data.canFinish && <span className="muted">所有場次完賽後才能結束。</span>}
+        <div className="stack" style={{ marginBottom: 'var(--space-4)' }}>
+          <div className="cluster">
+            <button
+              type="button"
+              className="btn"
+              aria-describedby={board.data.canFinish ? undefined : 'finish-blocked'}
+              disabled={!board.data.canFinish || finish.pending}
+              onClick={async () => {
+                const d = await finish.run();
+                if (d) onFinished(d);
+              }}
+            >
+              {finish.pending ? '結算中…' : '結算名次並結束賽事'}
+            </button>
+            {!board.data.canFinish && (
+              <Link className="btn btn-outline" to="/admin/referee">
+                前往判分
+              </Link>
+            )}
+          </div>
+          {!board.data.canFinish && <FinishBlocked id="finish-blocked" board={board.data} />}
         </div>
       )}
       {finish.error && <ErrorNote message={finish.error} />}
@@ -388,7 +421,7 @@ function ReplacePlayer({ e, status, onChange }: { e: StaffEventDetail; status: R
     }
   };
   const swapButton = (userId: number, name: string) => (
-    <button type="button" className="btn-link" disabled={!out || replace.pending} onClick={() => run(userId, name)}>
+    <button type="button" className="btn btn-outline btn-small" disabled={!out || replace.pending} onClick={() => run(userId, name)}>
       {out ? `換上，取代 ${out.name}` : '換上'}
     </button>
   );
@@ -403,7 +436,7 @@ function ReplacePlayer({ e, status, onChange }: { e: StaffEventDetail; status: R
           </button>
         )}
         {open && (
-          <button type="button" className="btn-link" onClick={() => setOpen(false)}>
+          <button type="button" className="btn btn-outline btn-small" onClick={() => setOpen(false)}>
             收起
           </button>
         )}
@@ -508,7 +541,7 @@ function LateEntry({ e, status, onChange }: { e: StaffEventDetail; status: LateE
           </button>
         )}
         {open && (
-          <button type="button" className="btn-link" onClick={() => setOpen(false)}>
+          <button type="button" className="btn btn-outline btn-small" onClick={() => setOpen(false)}>
             收起
           </button>
         )}
@@ -578,7 +611,7 @@ function EventCover({ e, onChange }: { e: StaffEventDetail; onChange: (d: StaffE
           {e.coverUrl && (
             <button
               type="button"
-              className="btn-link"
+              className="btn btn-outline btn-small"
               disabled={remove.pending}
               onClick={async () => {
                 const next = await remove.run();
@@ -630,7 +663,7 @@ function EventPhotos({ e, canEdit, onChange }: { e: StaffEventDetail; canEdit: b
                     <>
                       <button
                         type="button"
-                        className="btn-link"
+                        className="btn btn-outline btn-small"
                         disabled={remove.pending}
                         onClick={async () => {
                           const next = await remove.run(photo.id);
@@ -642,12 +675,12 @@ function EventPhotos({ e, canEdit, onChange }: { e: StaffEventDetail; canEdit: b
                       >
                         確定移除
                       </button>
-                      <button type="button" className="btn-link" onClick={() => setPendingRemove(null)}>
+                      <button type="button" className="btn btn-outline btn-small" onClick={() => setPendingRemove(null)}>
                         取消
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="btn-link" onClick={() => setPendingRemove(photo.id)}>
+                    <button type="button" className="btn btn-outline btn-small" onClick={() => setPendingRemove(photo.id)}>
                       移除
                     </button>
                   ))}
@@ -756,16 +789,24 @@ export function ManageEvent() {
         </span>
       </p>
       <div className="cluster" style={{ marginTop: 'var(--space-3)' }}>
-        {staff && <Link to={`/admin/events/${e.id}/edit`}>{e.state === 'finished' || e.state === 'cancelled' ? '查看設定' : '編輯賽事'}</Link>}
-        {e.state !== 'draft' && <Link to={`/events/${e.id}`}>選手看到的頁面</Link>}
         {canCheckIn && (e.state === 'registration' || e.state === 'check_in') && (
           <Link className="btn" to={`/admin/events/${e.id}/scan`}>
             掃碼報到
           </Link>
         )}
+        {staff && (
+          <Link className="btn btn-outline" to={`/admin/events/${e.id}/edit`}>
+            {e.state === 'finished' || e.state === 'cancelled' ? '查看設定' : '編輯賽事'}
+          </Link>
+        )}
+        {e.state !== 'draft' && (
+          <Link className="btn btn-outline" to={`/events/${e.id}`}>
+            看選手端頁面
+          </Link>
+        )}
         {staff && e.state !== 'draft' && e.state !== 'cancelled' && (
-          <button type="button" className="btn-link" disabled={exportRoster.pending} onClick={() => exportRoster.run()}>
-            匯出參賽名單
+          <button type="button" className="btn btn-outline" disabled={exportRoster.pending} onClick={() => exportRoster.run()}>
+            {exportRoster.pending ? '匯出中…' : '匯出參賽名單'}
           </button>
         )}
       </div>

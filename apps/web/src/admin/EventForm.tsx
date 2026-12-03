@@ -304,7 +304,7 @@ export function EventForm() {
                 {shownCover && (
                   <button
                     type="button"
-                    className="btn-link"
+                    className="btn btn-outline btn-small"
                     disabled={save.pending}
                     onClick={() => {
                       setCoverFile(null);
@@ -658,7 +658,7 @@ export function EventForm() {
                     </label>
                     <button
                       type="button"
-                      className="btn-link"
+                      className="btn btn-outline btn-small"
                       onClick={() => set('prizes', form.prizes.filter((_, i) => i !== index))}
                     >
                       刪除
@@ -667,7 +667,7 @@ export function EventForm() {
                 ))}
               </ul>
               {form.prizes.length < 20 && (
-                <button type="button" className="btn-link" onClick={() => set('prizes', [...form.prizes, emptyPrize()])}>
+                <button type="button" className="btn btn-outline btn-small" onClick={() => set('prizes', [...form.prizes, emptyPrize()])}>
                   加一個獎項
                 </button>
               )}
@@ -729,7 +729,7 @@ export function EventForm() {
                 <div className={styles.pointsHeading}>
                   <strong>{formatLocked ? `本場 ${participantCount} 人` : <>{i === 0 ? '1' : Number.isFinite(maxes[i - 1]) ? maxes[i - 1]! + 1 : '—'}{band.max === null ? ' 人以上' : `–${band.max} 人`}</>}</strong>
                   {!formatLocked && form.bands.length > 1 && (
-                    <button type="button" className="btn-link" aria-label={`刪除第 ${i + 1} 個人數級距`}
+                    <button type="button" className="btn btn-outline btn-small" aria-label={`刪除第 ${i + 1} 個人數級距`}
                       onClick={() => {
                         const rest = form.bands.filter((_, j) => j !== i);
                         // 只剩一組時不設人數上限，免得人數超過就沒有名次積分
@@ -764,9 +764,9 @@ export function EventForm() {
                 </div>
                 {bandErrors[i] && <p className="field-hint" role="alert">{bandErrors[i]}</p>}
                 <div className={styles.pointsActions}>
-                  {band.table.length < 16 && <button type="button" className="btn-link"
+                  {band.table.length < 16 && <button type="button" className="btn btn-outline btn-small"
                     onClick={() => updateBand(i, { table: [...band.table, '0'] })}>新增{prizePlace(band.table.length)}積分</button>}
-                  {band.table.length > 1 && <button type="button" className="btn-link"
+                  {band.table.length > 1 && <button type="button" className="btn btn-outline btn-small"
                     onClick={() => updateBand(i, { table: band.table.slice(0, -1) })}>移除{prizePlace(band.table.length - 1)}</button>}
                 </div>
               </div>

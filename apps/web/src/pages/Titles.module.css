@@ -1,68 +1,36 @@
-.plate {
-  display: grid;
-  gap: var(--space-2);
-  margin-bottom: var(--space-6);
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--ink);
-  border-bottom: 1px solid var(--ink);
-}
 
-.plateName {
-  display: flex;
-  flex-wrap: wrap;
+
+/* 「我的裝飾」入口：放在大標右上角的小連結，和排名頁的名人堂入口同一種處理 */
+.decorLink {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  column-gap: var(--space-3);
-  font-size: var(--fs-xl);
+  gap: var(--space-1);
+  min-height: 44px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  line-height: 1.25;
-  color: var(--ink);
-  overflow-wrap: anywhere;
+  letter-spacing: 0.04em;
+  text-decoration: none;
 }
 
-.plateHero {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
+.decorLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
 }
 
-.plateHero .plateName {
-  min-width: 0;
-  row-gap: var(--space-2);
+.decorArrow {
+  width: 7px;
+  height: 7px;
+  margin-left: var(--space-1);
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 200ms ease;
 }
 
-.plateTitle,
-.plateEmpty {
-  font-size: var(--fs-md);
-}
-
-/* 裝飾稱號自成一行，排在名字和成就稱號下面 */
-.plateDecoration {
-  display: flex;
-  flex-basis: 100%;
-  min-width: 0;
-  font-size: var(--fs-md);
-  line-height: 1;
-}
-
-.plateEmpty {
-  color: var(--gray);
-  font-weight: 400;
-}
-
-.plateMeta {
-  max-width: 34em;
-  font-size: var(--fs-sm);
-}
-
-.plateHint {
-  max-width: 34em;
-  color: var(--gray);
-  font-size: var(--fs-sm);
-}
-
-.plate .actions {
-  margin-top: 0;
+.decorLink:hover .decorArrow {
+  transform: translateX(2px) rotate(45deg);
 }
 
 .guest {
@@ -74,11 +42,24 @@
   font-weight: 400;
 }
 
+/* 稱號列表的篩選：自己一個區段，和上面的「我的裝飾」拉開；
+   取得狀態、分類、等級三排之間留一樣的距離，不擠在一起 */
+.filters {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+/* 重複 class 提高優先順序，蓋過全域 .tabs 的下邊距，三排間距才會一致 */
+.filters.filters > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
 .status {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
+  gap: var(--space-5);
 }
 
 .statusOption {
@@ -102,14 +83,16 @@
   margin-top: 0;
 }
 
-.categories :global(.tab[aria-selected='true']) {
-  color: var(--title-deep);
-  border-bottom-color: var(--title-star);
+/* 選中的分類用該分類的星色當實底（選手證主題的頁籤），不用一般頁籤的離子藍 */
+.categories.categories :global(.tab.tab[aria-selected='true']) {
+  border-color: var(--title-star);
+  background: var(--title-star);
+  color: var(--on-accent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--title-star) 35%, transparent);
 }
 
-:global([data-cosmos]) .categories :global(.tab[aria-selected='true']) {
-  color: var(--title-deep);
-  border-bottom-color: var(--title-star);
+.categories :global(.tab[aria-selected='true']).category::before {
+  background: currentColor;
 }
 
 .category::before {
@@ -122,24 +105,21 @@
   vertical-align: 0.05em;
 }
 
-.categories:has(+ .tiers) {
-  margin-bottom: var(--space-3);
-}
-
 /* 等級導航：六格等寬，手機一排放得下；選到的格子用該等級徽章的樣子 */
 .tiers {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-2);
   max-width: 34rem;
-  margin-bottom: var(--space-5);
 }
 
+/* 和分類頁籤同樣的小切角，三排看起來是同一套 */
 .tier {
   min-height: 44px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 0;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
   background: none;
   color: var(--gray);
   font: inherit;
@@ -185,86 +165,6 @@
   .tier[aria-checked='true'] {
     border: 2px solid Highlight;
   }
-}
-
-.bars {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.barsLabel {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-.barsHint {
-  color: var(--gray);
-  font-size: var(--fs-sm);
-}
-
-.barChoices {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.barPreview,
-.barPreviewOn {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: min(100%, var(--name-bar-width));
-  aspect-ratio: var(--name-bar-ratio);
-  /* 和排行榜一列同樣的最小高度，手機上預覽與排行榜同尺寸 */
-  min-height: 124px;
-  padding: var(--space-3) var(--space-4);
-  overflow: hidden;
-  border: 1px solid var(--line);
-  background: #080e1c;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.barPreviewOn {
-  border-color: var(--ion, var(--ink));
-  box-shadow: inset 0 0 0 1px var(--ion, var(--ink));
-}
-
-.barEffect {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
-.barEffect img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  /* 和排行榜相同：鋪滿整個姓名條，置中裁切 */
-  object-fit: cover;
-  object-position: center;
-}
-
-.barPreview > :not(.barEffect),
-.barPreviewOn > :not(.barEffect) {
-  position: relative;
-  z-index: 1;
-}
-
-.barPreview .plateName,
-.barPreviewOn .plateName {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-md);
-}
-
-.barState {
-  flex: none;
-  font-size: var(--fs-sm);
-  font-weight: 600;
 }
 
 .groups {
@@ -522,17 +422,6 @@
 }
 
 @media (min-width: 640px) {
-  .plate {
-    padding: var(--space-5) 0;
-  }
-
-  .plateName {
-    font-size: var(--fs-2xl);
-  }
-
-  .plateTitle {
-    font-size: var(--fs-lg);
-  }
 
   .worn {
     margin: 0 calc(var(--space-4) * -1);

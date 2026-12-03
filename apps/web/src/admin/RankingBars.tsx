@@ -8,6 +8,7 @@ import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import frameStyles from './AvatarFrames.module.css';
 import styles from './RankingBars.module.css';
+import { useConfirm } from '../components/ConfirmDialog';
 
 function useFileUrl(file: File | null) {
   const [url, setUrl] = useState<string | null>(null);
@@ -69,6 +70,7 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
 }
 
 function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: (bar: RankingBarConfig, message: string) => void; onDelete: () => void }) {
+  const { confirm, dialog } = useConfirm();
   const [name, setName] = useState(bar.name);
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
@@ -76,7 +78,7 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
   const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'name') => {
     const base = `/staff/ranking-bars/${bar.id}`;
     if (kind === 'delete') {
-      if (!window.confirm('確定要刪除此排名條嗎？刪除後無法復原，已發送給會員的此排名條及配戴設定也會一併移除。')) return;
+      if (!(await confirm({ title: '刪除排名條', confirmLabel: '刪除這個排名條', body: `「${bar.name}」刪除後無法復原，已發給會員的這個排名條和配戴設定會一併移除。只想暫時不給用的話，請改用「停用」。` }))) return;
       await del(base);
       onDelete();
       return;
@@ -118,6 +120,7 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
       </fieldset>
       <p className="field-hint">停用後暫時無法配戴，已發送資格仍保留。已配戴者的排名列會暫時恢復原本樣子。</p>
       {action.error && <ErrorNote message={action.error} />}
+      {dialog}
     </form>
   );
 }
@@ -155,7 +158,7 @@ function TeamBarEditor({ bar, onUpdate }: { bar: TeamRankingBarConfig; onUpdate:
         <div className={frameStyles.actions}>
           <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
           <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用姓名條' : '啟用姓名條'}</button>
-          <button className="btn-link" type="button" disabled={!bar.custom} onClick={() => void action.run('reset')}>還原內建圖片</button>
+          <button className="btn btn-outline btn-small" type="button" disabled={!bar.custom} onClick={() => void action.run('reset')}>還原內建圖片</button>
         </div>
       </fieldset>
       <p className="field-hint">停用後戰隊排行第 {bar.rank} 名改回一般樣式。還原圖片不會改變啟用狀態。</p>

@@ -8,6 +8,7 @@ import { formatDateTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import shop from './Shop.module.css';
 import styles from './Vouchers.module.css';
+import { PassHero, PassSectionHead, passLead, passTheme } from '../components/PlayerPass';
 
 function origin(r: Redemption) {
   return r.issued ? '工作人員發送' : `${r.cost.toLocaleString('zh-TW')} 點兌換`;
@@ -75,8 +76,8 @@ export function VouchersPage() {
   if (memberLoading) return <Loading label="正在載入" />;
   if (!member) {
     return (
-      <div className="page">
-        <h1 className="page-title">我的兌換券</h1>
+      <div className={`page ${passTheme}`} data-m1="">
+        <PassHero eyebrow="FUNPLANET · 兌換券" word="My" punch="Ticket." title="我的兌換券" />
         <p>
           <Link to="/account?next=/vouchers">登入</Link>後可以查看在商城兌換、或工作人員發送給你的兌換券。
         </p>
@@ -89,18 +90,20 @@ export function VouchersPage() {
   const past = all.filter((r) => r.status !== 'pending');
 
   return (
-    <div className="page">
-      <h1 className="page-title">我的兌換券</h1>
-      <p className="page-lede">在點數商城兌換的實體商品，以及工作人員發送給你的兌換券，都放在這裡。到櫃台出示領取碼即可領取。</p>
+    <div className={`page ${passTheme}`} data-m1="">
+      <PassHero eyebrow="FUNPLANET · 兌換券" word="My" punch="Ticket." title="我的兌換券" />
+      <p className={passLead}>在點數商城兌換的實體商品，以及工作人員發送給你的兌換券，都放在這裡。到櫃台出示領取碼即可領取。</p>
 
       {list.loading && !list.data && <Loading label="正在載入兌換券" />}
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
 
       {list.data && (
         <section className="section" aria-labelledby="vouchers-pending">
-          <h2 id="vouchers-pending" className="section-title">
-            待領取{pending.length > 0 && <span className="num">　{pending.length}</span>}
-          </h2>
+          <PassSectionHead
+            id="vouchers-pending"
+            en="Ready"
+            zh={<>待領取{pending.length > 0 && <span className="num">　{pending.length}</span>}</>}
+          />
           {pending.length === 0 ? (
             <p className="muted">
               目前沒有待領取的兌換券。<Link to="/shop">去點數商城看看</Link>
@@ -125,9 +128,7 @@ export function VouchersPage() {
 
       {past.length > 0 && (
         <section className="section" aria-labelledby="vouchers-history">
-          <h2 id="vouchers-history" className="section-title">
-            已使用與已取消
-          </h2>
+          <PassSectionHead id="vouchers-history" en="History" zh="已使用與已取消" />
           <ol className={shop.ledger}>
             {past.map((r) => (
               <li key={r.id} className={shop.ledgerRow}>

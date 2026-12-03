@@ -1,0 +1,54 @@
+.caret {
+  width: 0;
+  height: 0;
+  border-inline: 4px solid transparent;
+  border-top: 4px solid currentColor;
+}
+
+.menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 10rem;
+  display: grid;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--wash);
+}
+
+.item:disabled {
+  color: var(--gray);
+  cursor: not-allowed;
+}
+
+.danger {
+  color: var(--live);
+  font-weight: 600;
+}
+
+.sep {
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}

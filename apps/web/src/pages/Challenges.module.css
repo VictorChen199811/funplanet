@@ -1,0 +1,544 @@
+/* 館主挑戰：沿用選手證主題（passTheme）的變數：--accent、--chamfer、--wide-font、--panel；魔王用星雲紫 --nebula */
+
+.wide {
+  font-family: var(--wide-font);
+  font-stretch: 125%;
+  font-variation-settings: 'wdth' 125;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+
+.lead {
+  max-width: 34em;
+  margin-bottom: var(--space-6);
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-6);
+}
+
+/* 館主卡：和選手證同一套切角漸層外框 */
+.card {
+  padding: 1.5px;
+  clip-path: var(--chamfer);
+  background: linear-gradient(160deg, var(--accent-soft), color-mix(in srgb, var(--starlight) 22%, transparent) 30%, var(--accent) 70%, var(--accent-soft));
+}
+
+.card[data-tone='boss'],
+.bossRow[data-tone='boss'] {
+  /* 魔王用星雲紫，和館主的離子藍分開 */
+  --accent: var(--nebula);
+  --accent-soft: var(--nebula-soft);
+}
+
+.portrait img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.face {
+  clip-path: var(--chamfer);
+  background: var(--pass-face);
+  padding-bottom: var(--space-4);
+}
+
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.bar b {
+  color: var(--accent);
+}
+
+.top {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: 0 var(--space-3);
+  align-items: stretch;
+}
+
+/* 館主頭像區：選手證的點陣底 */
+.portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--ion) 22%, transparent) 1px, transparent 1.4px) 0 0 / 7px 7px,
+    linear-gradient(color-mix(in srgb, var(--ion) 8%, transparent), var(--pass-plate-glow)),
+    var(--pass-plate);
+  font-size: 52px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.portrait[data-large] {
+  width: 140px;
+}
+
+.tag {
+  position: absolute;
+  left: var(--space-1);
+  top: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: 10px;
+  background: var(--pass-scrim);
+  color: var(--starlight);
+}
+
+.ident {
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.role {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.24em;
+  color: var(--muted);
+}
+
+.name {
+  font-size: clamp(26px, 8vw, 36px);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.period {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
+/* 勝、敗、挑戰、勝率：選手證底部 BEST / EVENT 同樣的標籤 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: var(--space-4) var(--space-4) 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.stat {
+  min-width: 0;
+}
+
+.lbl {
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.res {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--starlight);
+}
+
+.resGold {
+  color: var(--stellar);
+}
+
+/* 進度條：切角菱形標記里程碑 */
+.track {
+  position: relative;
+  height: 6px;
+  margin: var(--space-6) var(--space-6) var(--space-7);
+  background: color-mix(in srgb, var(--starlight) 10%, transparent);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--accent), var(--stellar));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--stellar) 45%, transparent);
+}
+
+.mark {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  translate: -50% -50%;
+  rotate: 45deg;
+  border: 2px solid color-mix(in srgb, var(--starlight) 30%, transparent);
+  background: var(--pass-plate);
+}
+
+.mark[data-state='done'] {
+  border-color: var(--stellar);
+  background: var(--stellar);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--stellar) 60%, transparent);
+}
+
+.mark[data-state='next'] {
+  border-color: var(--stellar);
+}
+
+.markLabel {
+  position: absolute;
+  top: 16px;
+  translate: -50% 0;
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.markLabel[data-state='done'] {
+  color: var(--stellar);
+}
+
+/* 下一個獎勵：切角面板、左側金線 */
+.next {
+  margin: 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--stellar) 10%, transparent);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 3px 0 0 var(--stellar);
+  font-size: var(--fs-sm);
+  color: var(--starlight);
+}
+
+.next strong {
+  color: var(--stellar);
+}
+
+.nextLbl {
+  display: block;
+  font-size: 10px;
+  color: var(--stellar);
+}
+
+/* 全部獎勵：預設收合，點一下展開門檻清單 */
+.allMiles {
+  margin: var(--space-4) var(--space-4) 0;
+}
+
+.allMiles > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--starlight);
+  list-style: none;
+  cursor: pointer;
+}
+
+.allMiles > summary::-webkit-details-marker {
+  display: none;
+}
+
+.allMiles > summary > span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* 右側箭頭：收合時朝下，展開時朝上 */
+.allMiles > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  margin-right: var(--space-1);
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 200ms ease;
+}
+
+.allMiles[open] > summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.allMiles .miles {
+  margin: var(--space-2) 0 0;
+}
+
+/* 里程碑：選手頁「配戴中」同樣的切角列 */
+.miles {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) var(--space-4) 0;
+}
+
+.mile {
+  display: grid;
+  grid-template-columns: 4.2em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--panel);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.mile[data-state='done'] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stellar) 45%, transparent);
+}
+
+.mile[data-state='next'] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.mileAt {
+  font-size: var(--fs-md);
+  line-height: 1;
+  color: var(--starlight);
+}
+
+.mileAt small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.mile[data-state='done'] .mileAt {
+  color: var(--stellar);
+}
+
+.rewards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--starlight);
+}
+
+.reward {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.rewardThumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.pts {
+  color: var(--stellar);
+}
+
+.state {
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.state[data-state='done'] {
+  color: var(--stellar);
+  font-weight: 600;
+}
+
+.state[data-state='next'] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.cardActions {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-4) var(--space-4) 0;
+}
+
+.cardActions > * {
+  flex: 1;
+}
+
+.note {
+  margin: var(--space-3) var(--space-4) 0;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
+/* 挑戰榜：你的名次 */
+.mine {
+  margin-top: var(--space-5);
+}
+
+.mineTitle {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--starlight);
+}
+
+.subLine {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+/* 我的紀錄：和戰績一樣的切角數字卡 */
+.recordCard {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--hull);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.recordStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+
+.recordStats dt {
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.recordStats dd {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rows {
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'result when'
+    'gift gift';
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.result {
+  grid-area: result;
+  color: var(--ink);
+}
+
+.win {
+  font-weight: 600;
+  color: var(--stellar);
+}
+
+.lose {
+  color: var(--gray);
+}
+
+.when {
+  grid-area: when;
+  justify-self: end;
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.gift {
+  grid-area: gift;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--stellar);
+}
+
+/* 選手簡介頁的小區塊 */
+.bossRows {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.bossRow {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--panel);
+  clip-path: var(--chamfer-sm);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+
+.bossRow .portrait {
+  font-size: 22px;
+}
+
+.bossName {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--starlight);
+}
+
+.mini {
+  position: relative;
+  display: block;
+  height: 4px;
+  margin-top: var(--space-2);
+  background: color-mix(in srgb, var(--starlight) 10%, transparent);
+}
+
+.mini i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--accent), var(--stellar));
+}
+
+.bossWins {
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
+.bossWins b {
+  display: block;
+  font-size: var(--fs-lg);
+  line-height: 1.2;
+  color: var(--stellar);
+}
+
+@media (min-width: 900px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.empty {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  padding: var(--space-6) var(--space-4);
+  background: var(--panel);
+  clip-path: var(--chamfer);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+}

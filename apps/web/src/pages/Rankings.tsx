@@ -14,6 +14,7 @@ import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './Rankings.module.css';
+import { PassHero, PassSectionHead, passTheme } from '../components/PlayerPass';
 
 export function Rung({
   rank,
@@ -420,15 +421,20 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
         }));
 
   return (
-    <div className="page">
-      <div className={styles.titleRow}>
-        <h1 className="page-title">排名</h1>
-        <Link to="/hall-of-fame" className={styles.hofLink}>
-          <span className={styles.hofStar} aria-hidden="true" />
-          <span className={styles.hofText}>名人堂</span>
-          <span className={styles.hofArrow} aria-hidden="true" />
-        </Link>
-      </div>
+    <div className={`page ${passTheme}`} data-m1="">
+      <PassHero
+        eyebrow="FUNPLANET · 排名"
+        word={kind === 'teams' ? 'Team' : 'Season'}
+        punch="Rank."
+        label="排名"
+        aside={
+          <Link to="/hall-of-fame" className={styles.hofLink}>
+            <span className={styles.hofStar} aria-hidden="true" />
+            <span className={styles.hofText}>名人堂</span>
+            <span className={styles.hofArrow} aria-hidden="true" />
+          </Link>
+        }
+      />
       <nav className="tabs" aria-label="排名類型">
         {tabs.map((tab) => (
           <Link key={tab.key} to={tab.to} className="tab" aria-current={tab.current ? 'page' : undefined}>
@@ -485,17 +491,6 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
             )}
           </div>
 
-          <p className={styles.note}>
-            {board === 'ichiban'
-              ? list
-                ? `${ichibanData?.note ?? ''}資料由店內工作人員登記，每個賽季重新計算。`
-                : '這個賽季沒有開放一番賞榜單。'
-              : board
-              ? CLAW_NOTE
-              : kind === 'players'
-              ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
-              : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分，也可以進戰隊頁申請加入。'}
-          </p>
         </div>
       </div>
 
@@ -508,16 +503,10 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
         </p>
       )}
       {res.data && count === 0 && <p className={styles.empty}>這個範圍內還沒有人{board === 'ichiban' ? '上' : '取得'}{emptyLabel}。</p>}
-      {kind === 'players' && !board && featured && (
-        <section className={styles.featured} aria-labelledby="featured-player-title">
-          <h2 id="featured-player-title" className={styles.featuredTitle}>特別展示</h2>
-          <p className={styles.featuredNote}>本賽季指定展示選手，同時列於排行榜最前方的第 0 名；保留實際積分，不參與個人正式排名與個人晉級資格。</p>
-          <PlayerLadder rows={[featured]} mineId={member?.id} className={`${styles.ladder} ${styles.featuredLadder}`} />
-        </section>
-      )}
       {kind === 'players' && !board && shownPlayers && shownPlayers.length > 0 && (
         <section aria-labelledby="official-ranking-title" className={styles.officialRanking}>
-          <h2 id="official-ranking-title" className="section-title">排行榜</h2>
+          <PassSectionHead id="official-ranking-title" en="Ranking" zh="排行榜" />
+          {featured && <p className={styles.featuredNote}>最上方沒有名次的是本季特別展示選手：保留實際積分，不參與個人正式排名與晉級資格。</p>}
           <PlayerLadder rows={shownPlayers} mineId={member?.id} />
         </section>
       )}
@@ -528,16 +517,28 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       )}
       {board === 'claw' && boardRows.data && boardRows.data.length > 0 && (
         <section aria-labelledby="board-ranking-title" className={styles.officialRanking}>
-          <h2 id="board-ranking-title" className="section-title">{STAFF_BOARD_LABELS.claw}</h2>
+          <PassSectionHead id="board-ranking-title" en="Ranking" zh={STAFF_BOARD_LABELS.claw} />
           <BoardLadder rows={boardRows.data} mineId={member?.id} />
         </section>
       )}
       {list && ichibanData && ichibanData.rows.length > 0 && (
         <section aria-labelledby="board-ranking-title" className={styles.officialRanking}>
-          <h2 id="board-ranking-title" className="section-title">{ICHIBAN_LIST_LABELS[list]}</h2>
+          <PassSectionHead id="board-ranking-title" en="Ranking" zh={ICHIBAN_LIST_LABELS[list]} />
           <BoardLadder rows={ichibanData.rows} mineId={member?.id} unit={ichibanData.unit} />
         </section>
       )}
+      {/* 計分方式放在排行榜下方當註腳，不擋在排行榜前面 */}
+      <p className={styles.note}>
+        {board === 'ichiban'
+          ? list
+            ? `${ichibanData?.note ?? ''}資料由店內工作人員登記，每個賽季重新計算。`
+            : '這個賽季沒有開放一番賞榜單。'
+          : board
+          ? CLAW_NOTE
+          : kind === 'players'
+          ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
+          : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分，也可以進戰隊頁申請加入。'}
+      </p>
     </div>
   );
 }

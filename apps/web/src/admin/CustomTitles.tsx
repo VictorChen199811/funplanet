@@ -9,6 +9,7 @@ import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import frameStyles from './AvatarFrames.module.css';
 import styles from './CustomTitles.module.css';
+import { useConfirm } from '../components/ConfirmDialog';
 
 function Preview({ staticUrl, animatedUrl }: { staticUrl: string | null; animatedUrl: string | null }) {
   return <div className={styles.preview}>
@@ -44,12 +45,13 @@ function CreateTitle({ onCreated }: { onCreated: (title: CustomTitleConfig) => v
 }
 
 function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpdate: (title: CustomTitleConfig, message: string) => void; onDelete: () => void }) {
+  const { confirm, dialog } = useConfirm();
   const [name, setName] = useState(title.name);
   const [image, setImage] = useState<TitleImageSelection | null>(null);
   const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'name') => {
     const base = `/staff/custom-titles/${title.id}`;
     if (kind === 'delete') {
-      if (!window.confirm('確定要刪除此稱號嗎？刪除後無法復原，已發送給會員的此稱號及配戴設定也會一併移除。')) return;
+      if (!(await confirm({ title: '刪除稱號', confirmLabel: '刪除這個稱號', body: `「${title.name}」刪除後無法復原，已發給會員的這個稱號和配戴設定會一併移除。只想暫時不給用的話，請改用「停用」。` }))) return;
       await del(base);
       onDelete();
       return;
@@ -85,6 +87,7 @@ function Editor({ title, onUpdate, onDelete }: { title: CustomTitleConfig; onUpd
     </fieldset>
     <p className="field-hint">停用後暫時無法配戴，已發送資格仍保留。已配戴者會暫時不顯示這個稱號。</p>
     {action.error && <ErrorNote message={action.error} />}
+    {dialog}
   </form>;
 }
 

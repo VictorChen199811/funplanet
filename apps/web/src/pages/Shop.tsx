@@ -15,8 +15,9 @@ import { post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDateTime, formatPoints } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
-import { MissionList } from '../components/MissionList';
+import { MissionsPanel } from './Missions';
 import styles from './Shop.module.css';
+import { PassHero, PassSectionHead, passLead, passTheme } from '../components/PlayerPass';
 
 const isDecoration = (product: ShopProductView) => Boolean(product.avatarFrameId || product.customTitleId || product.rankingBarId);
 
@@ -159,7 +160,7 @@ function Ledger() {
   if (ledger.error) return <ErrorNote message={ledger.error} onRetry={ledger.reload} />;
   const data = ledger.data;
   const rows = data?.items ?? [];
-  if (!data || rows.length === 0) return <p className="muted">還沒有點數紀錄。完成下方任務就能拿到點數。</p>;
+  if (!data || rows.length === 0) return <p className="muted">還沒有點數紀錄。到「任務」頁籤看看怎麼賺點數。</p>;
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
   const from = (data.page - 1) * data.pageSize + 1;
   const to = from + rows.length - 1;
@@ -229,6 +230,10 @@ export function ShopPage() {
     document.getElementById(`product-${linked.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [linked?.id, category?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const signedIn = Boolean(member && data?.signedIn);
+  // 任務收在商城的「任務」頁籤；/missions 舊網址也會轉到這裡
+  const asked = params.get('tab');
+  const tab = asked === 'missions' || asked === 'history' ? asked : 'products';
+  const openMissions = data?.missions.filter((m) => !m.completed).length ?? 0;
 
   const refresh = async () => {
     await Promise.all([shop.reload(), reloadMember()]);
@@ -249,9 +254,9 @@ export function ShopPage() {
   const past = data?.redemptions.filter((r) => r.status !== 'pending') ?? [];
 
   return (
-    <div className="page">
-      <h1 className="page-title">點數商城</h1>
-      <p className="page-lede">參加比賽、完成任務就能累積點數，兌換實體商品或個人裝飾。點數和賽季排名積分分開計算。</p>
+    <div className={`page ${passTheme}`} data-m1="">
+      <PassHero eyebrow="FUNPLANET · 點數商城" word="Point" punch="Shop." label="點數商城" />
+      <p className={passLead}>參加比賽、完成任務累積點數，兌換實體商品或個人裝飾。</p>
 
       {(shop.loading || memberLoading) && !data && <Loading label="正在載入商城" />}
       {shop.error && <ErrorNote message={shop.error} onRetry={shop.reload} />}
@@ -266,7 +271,7 @@ export function ShopPage() {
               </p>
               <div className={styles.walletActions}>
                 <Link to="/shop/claim" className="btn">
-                  掃描 QR code 領點數
+                  掃碼領點數
                 </Link>
                 <Link to="/vouchers" className="btn btn-outline">
                   我的兌換券
@@ -280,11 +285,27 @@ export function ShopPage() {
             </>
           ) : (
             <p>
-              <Link to="/account?next=/shop">登入</Link>後可以查看自己的點數、兌換商品與掃描任務 QR code。
+              <Link to={`/account?next=${encodeURIComponent(tab === 'products' ? '/shop' : `/shop?tab=${tab}`)}`}>登入</Link>後可以查看自己的點數、兌換商品與掃描任務 QR code。
             </p>
           )}
         </section>
       )}
+
+      <nav className={`tabs ${styles.shopTabs}`} aria-label="點數商城">
+        <Link to="/shop" className="tab" aria-current={tab === 'products' ? 'page' : undefined}>
+          商品
+        </Link>
+        <Link to="/shop?tab=missions" className="tab" aria-current={tab === 'missions' ? 'page' : undefined}>
+          任務{openMissions > 0 && <span className="num">（{openMissions}）</span>}
+        </Link>
+        {signedIn && (
+          <Link to="/shop?tab=history" className="tab" aria-current={tab === 'history' ? 'page' : undefined}>
+            明細
+          </Link>
+        )}
+      </nav>
+
+      {tab === 'missions' && data && <MissionsPanel missions={data.missions} />}
 
       {notice && (
         <p className="notice" role="status">
@@ -293,11 +314,9 @@ export function ShopPage() {
       )}
       {redeem.error && <ErrorNote message={redeem.error} />}
 
-      {data && (
-        <section className="section" aria-labelledby="shop-products">
-          <h2 id="shop-products" className="section-title">
-            可兌換商品
-          </h2>
+      {tab === 'products' && data && (
+        <section className={`section ${styles.productsSection}`} aria-label="可兌換商品">
+          {/* 上方「商品」頁籤已經說明這一區，不再重複一個大標題 */}
           {data.categories.length > 0 && (
             <div className={styles.productFilter}>
               <label className="field">
@@ -335,29 +354,22 @@ export function ShopPage() {
         </section>
       )}
 
-      {data && data.missions.some((m) => !m.completed) && (
-        <section className="section" aria-labelledby="shop-missions">
-          <h2 id="shop-missions" className="section-title">
-            賺點數
-          </h2>
-          <MissionList missions={data.missions.filter((m) => !m.completed)} />
-        </section>
+      {tab === 'history' && data && !signedIn && (
+        <p>
+          <Link to="/account?next=%2Fshop%3Ftab%3Dhistory">登入</Link>後可以查看點數明細與兌換紀錄。
+        </p>
       )}
 
-      {signedIn && (
-        <section className="section" aria-labelledby="shop-ledger">
-          <h2 id="shop-ledger" className="section-title">
-            點數明細
-          </h2>
+      {tab === 'history' && signedIn && (
+        <section className={`section ${styles.productsSection}`} aria-labelledby="shop-ledger">
+          <PassSectionHead id="shop-ledger" en="Points" zh="點數明細" />
           <Ledger key={ledgerKey} />
         </section>
       )}
 
-      {past.length > 0 && (
+      {tab === 'history' && signedIn && past.length > 0 && (
         <section className="section" aria-labelledby="shop-history">
-          <h2 id="shop-history" className="section-title">
-            兌換紀錄
-          </h2>
+          <PassSectionHead id="shop-history" en="History" zh="兌換紀錄" />
           <ol className={styles.ledger}>
             {past.map((r) => (
               <li key={r.id} className={styles.ledgerRow}>

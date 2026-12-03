@@ -55,3 +55,7 @@
 .manual :global(.field) {
   flex: 1 1 16rem;
 }
+
+.back {
+  margin-bottom: var(--space-4);
+}

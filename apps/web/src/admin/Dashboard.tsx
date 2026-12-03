@@ -44,7 +44,7 @@ function TodoGroup({ title, to, children }: { title: string; to?: string; childr
       <div className={styles.todoHead}>
         <span className={styles.todoTitle}>{title}</span>
         {to && (
-          <Link to={to} className="btn-link">
+          <Link to={to} className="btn btn-outline btn-small">
             前往處理
           </Link>
         )}
@@ -154,7 +154,7 @@ function Spenders({ spenders }: { spenders: DashboardData['points']['spenders'] 
         ))}
       </ol>
       {spenders.length > SPENDERS_SHOWN && (
-        <button type="button" className={`btn-link ${styles.more}`} aria-expanded={all} aria-controls="dash-spenders" onClick={() => setAll(!all)}>
+        <button type="button" className={`btn btn-outline btn-small ${styles.more}`} aria-expanded={all} aria-controls="dash-spenders" onClick={() => setAll(!all)}>
           {all ? '收合' : `顯示全部 ${num(spenders.length)} 人`}
         </button>
       )}

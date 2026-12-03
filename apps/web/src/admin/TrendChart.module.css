@@ -44,14 +44,14 @@
 
 .line {
   fill: none;
-  stroke: #2f55cc;
+  stroke: var(--chart);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .dot {
-  fill: #2f55cc;
+  fill: var(--chart);
   stroke: var(--paper);
   stroke-width: 2;
 }

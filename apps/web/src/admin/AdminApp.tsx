@@ -4,13 +4,14 @@ import { AvatarFrames } from './AvatarFrames';
 import { CustomTitles } from './CustomTitles';
 import type { StaffMe, StaffRole } from '@funplanet/shared';
 import { DASHBOARD_USERNAME, STAFF_ROLE_LABELS, canViewDashboard } from '@funplanet/shared';
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Link, NavLink, Navigate, Route, Routes } from 'react-router';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { HallOfFameAdmin, HallOfFameAppearance, HallOfFameList } from './HallOfFame';
 import { HallOfFameEditDialog } from './HallOfFameEditor';
 import { Mark } from '../components/Logo';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
+import { useApp } from '../lib/app';
 import { useAction, useResource } from '../lib/hooks';
 import { Accounts } from './Accounts';
 import { Dashboard } from './Dashboard';
@@ -25,6 +26,7 @@ import { Overview } from './Overview';
 import { IssuedVouchers } from './IssuedVouchers';
 import { PointLedger } from './PointLedger';
 import { Benefits } from './Benefits';
+import { ChallengeRecord, ChallengesAdmin, ChallengeSettings } from './Challenges';
 import { ProductCategories } from './ProductCategories';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
@@ -41,7 +43,25 @@ import { StaffViewBanner } from './StaffViewBanner';
 import { Teams } from './Teams';
 import styles from './admin.module.css';
 
+/** Google 登入沒有完成時，回呼帶回 ?google= 的原因 */
+const GOOGLE_LOGIN_ERRORS: Record<string, string> = {
+  failed: 'Google 登入沒有完成，請再試一次。',
+  unlinked: '這個 Google 帳號還沒有綁定工作人員帳號。請先用帳號密碼登入，到個人頁綁定 Google。',
+  password: '這個帳號的密碼已被重設，請先用初始密碼登入並設定新密碼。',
+  disabled: '尚未設定 Google 登入。',
+};
+
+const GOOGLE_LINK_RESULTS: Record<string, { text: string; error?: boolean }> = {
+  linked: { text: 'Google 帳號已綁定，下次可以直接用 Google 登入。' },
+  taken: { text: '這個 Google 帳號已經綁定其他工作人員帳號，請先在那個帳號解除綁定。', error: true },
+  failed: { text: 'Google 綁定沒有完成，請再試一次。', error: true },
+  disabled: { text: '尚未設定 Google 登入。', error: true },
+};
+
 function Login({ onDone }: { onDone: (me: StaffMe) => void }) {
+  const { config } = useApp();
+  const [params] = useSearchParams();
+  const googleError = GOOGLE_LOGIN_ERRORS[params.get('google') ?? ''];
   const [form, setForm] = useState({ username: '', password: '' });
   const login = useAction(() => post<StaffMe>('/staff/auth/login', form));
   const submit = async (e: FormEvent) => {
@@ -53,6 +73,15 @@ function Login({ onDone }: { onDone: (me: StaffMe) => void }) {
     <div className={styles.gate}>
       <Mark className={styles.gateMark} />
       <h1 className={styles.gateTitle}>工作人員登入</h1>
+      {googleError && <p className="notice notice-error">{googleError}</p>}
+      {config.googleEnabled && (
+        <>
+          <a className="btn btn-outline" href="/api/staff/auth/google">
+            使用 Google 登入
+          </a>
+          <p className={styles.gateNote}>Google 帳號要先在個人頁綁定才能登入；第一次請用帳號密碼。</p>
+        </>
+      )}
       <form className="form-grid" onSubmit={submit}>
         <label className="field">
           <span className="field-label">帳號</span>
@@ -154,6 +183,51 @@ function ChangePassword({ forced, onDone }: { forced: boolean; onDone: (me: Staf
   );
 }
 
+function GoogleLink() {
+  const { me, setMe } = useStaff();
+  const { config } = useApp();
+  const [params, setParams] = useSearchParams();
+  const result = GOOGLE_LINK_RESULTS[params.get('google') ?? ''];
+  const unlink = useAction(() => post<StaffMe>('/staff/auth/google/unlink'));
+  if (!config.googleEnabled && !me.googleEmail) return null;
+  const clearResult = () => setParams({}, { replace: true });
+  return (
+    <section className="section">
+      <h2 className="section-title">Google 登入</h2>
+      {result && <p className={result.error ? 'notice notice-error' : 'notice'}>{result.text}</p>}
+      {me.googleEmail && !me.hasPassword ? (
+        <p>已綁定 {me.googleEmail}。這個帳號只用 Google 登入，不能解除綁定；需要密碼請找管理員重設。</p>
+      ) : me.googleEmail ? (
+        <>
+          <p>已綁定 {me.googleEmail}，可以在登入頁用 Google 登入。</p>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={unlink.pending}
+            onClick={async () => {
+              const m = await unlink.run();
+              if (m) {
+                clearResult();
+                setMe(m);
+              }
+            }}
+          >
+            解除綁定
+          </button>
+          {unlink.error && <ErrorNote message={unlink.error} />}
+        </>
+      ) : (
+        <>
+          <p>綁定後可以用 Google 登入後台，不用每次輸入密碼。帳號密碼仍可以照常使用。</p>
+          <a className="btn btn-outline" href="/api/staff/auth/google?mode=link">
+            綁定 Google 帳號
+          </a>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Profile() {
   const { me, setMe } = useStaff();
   const [done, setDone] = useState(false);
@@ -166,101 +240,188 @@ function Profile() {
       {me.viewAs ? (
         <p className="notice">目前是{me.viewAs.ownerName}以這個帳號的身分唯讀檢視，不能更改密碼。</p>
       ) : (
-        <section className="section">
-          <h2 className="section-title">更改密碼</h2>
-          {done && <p className="notice">密碼已更新，其他裝置上的登入已登出。</p>}
-          <ChangePassword
-            forced={false}
-            onDone={(m) => {
-              setMe(m);
-              setDone(true);
-            }}
-          />
-        </section>
+        <>
+          <GoogleLink />
+          {me.hasPassword && (
+            <section className="section">
+              <h2 className="section-title">更改密碼</h2>
+              {done && <p className="notice">密碼已更新，其他裝置上的登入已登出。</p>}
+              <ChangePassword
+                forced={false}
+                onDone={(m) => {
+                  setMe(m);
+                  setDone(true);
+                }}
+              />
+            </section>
+          )}
+        </>
       )}
     </div>
   );
 }
 
-/** owner：只有站長本人的 admin 帳號看得到，不是所有管理員 */
-type NavItem = { to: string; label: string; role: StaffRole; end?: boolean; owner?: boolean };
+/** owner：只有站長本人的 admin 帳號看得到，不是所有管理員；keeper：被指定為館主的帳號也看得到 */
+type NavItem = { to: string; label: string; role: StaffRole; end?: boolean; owner?: boolean; keeper?: boolean };
 
-/** 導覽依用途分組，組與組之間有分隔線，十幾個項目才好找；每項仍是一次點擊 */
+/**
+ * 導覽分兩層：上層是用途分組，下層是目前分組裡的頁面。
+ * 十幾個項目攤成一列在手機上會被切掉，分組後每層最多六項，一眼看得完。
+ */
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  // 比賽當天在現場做的事
   {
     label: '賽事',
     items: [
-      { to: '/admin', label: '賽事', role: 'referee', end: true },
+      { to: '/admin', label: '今日賽事', role: 'referee', end: true },
       { to: '/admin/referee', label: '判分', role: 'referee' },
-      { to: '/admin/dashboard', label: '儀表板', role: 'admin', owner: true },
+      { to: '/admin/challenges', label: '館主挑戰', role: 'staff', keeper: true },
     ],
   },
+  // 選手本人與他們的戰隊
   {
     label: '會員',
     items: [
-      { to: '/admin/members', label: '會員', role: 'staff' },
+      { to: '/admin/members', label: '會員清單', role: 'staff' },
       { to: '/admin/teams', label: '戰隊', role: 'staff' },
-      { to: '/admin/accounts', label: '帳號', role: 'admin' },
     ],
   },
+  // 比賽成績累積出來的東西：積分、名次、榮譽，以及配戴在選手身上的裝飾
   {
-    label: '積分與商城',
+    label: '排名榮譽',
     items: [
+      { to: '/admin/points', label: '賽季積分', role: 'admin' },
       { to: '/admin/boards', label: '排行榜', role: 'staff' },
       { to: '/admin/hall-of-fame', label: '名人堂', role: 'admin' },
-      { to: '/admin/points', label: '積分', role: 'admin' },
+      { to: '/admin/appearance', label: '裝飾', role: 'admin' },
+    ],
+  },
+  // 點數怎麼來（任務）、怎麼花（商城）
+  {
+    label: '點數商城',
+    items: [
       { to: '/admin/shop', label: '商城', role: 'staff' },
       { to: '/admin/missions', label: '任務', role: 'staff' },
     ],
   },
+  // 營運總覽與後台本身的管理
   {
     label: '系統',
     items: [
-      { to: '/admin/appearance', label: '外觀', role: 'admin' },
+      { to: '/admin/dashboard', label: '儀表板', role: 'admin', owner: true },
+      { to: '/admin/accounts', label: '工作人員', role: 'admin' },
       { to: '/admin/settings', label: '設定', role: 'admin' },
       { to: '/admin/audit', label: '稽核', role: 'admin' },
     ],
   },
 ];
 
+/** 目前網址屬於哪個分組：找前綴最長的項目；賽事細節頁（events、matches、heats）和個人頁歸在第一組 */
+function activeGroupIndex(groups: { items: NavItem[] }[], pathname: string) {
+  let best = { index: 0, length: 0 };
+  groups.forEach((group, index) => {
+    for (const item of group.items) {
+      if (item.end) continue;
+      const hit = pathname === item.to || pathname.startsWith(`${item.to}/`);
+      if (hit && item.to.length > best.length) best = { index, length: item.to.length };
+    }
+  });
+  return best.index;
+}
+
+/** 橫向可捲動的列：還有內容藏在右邊（或左邊）時標記出來，讓 CSS 加漸層提示 */
+function useOverflowHint<T extends HTMLElement>(key: unknown) {
+  const ref = useRef<T>(null);
+  const [hint, setHint] = useState({ start: false, end: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const start = el.scrollLeft > 1;
+      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setHint((h) => (h.start === start && h.end === end ? h : { start, end }));
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+    };
+  }, [key]);
+  return { ref, start: hint.start, end: hint.end };
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const { me, setMe, can } = useStaff();
-  const visible = (n: NavItem) => can(n.role) && (!n.owner || canViewDashboard(me));
+  const { pathname } = useLocation();
+  const visible = (n: NavItem) => (can(n.role) || (n.keeper === true && me.keeperChallengeIds.length > 0)) && (!n.owner || canViewDashboard(me));
   const logout = useAction(() => post('/staff/auth/logout'));
+  const groups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) })).filter((group) => group.items.length > 0);
+  const current = activeGroupIndex(groups, pathname);
+  // 只有一組（例如裁判）時不需要分組那一層，直接列出頁面
+  const showGroups = groups.length > 1;
+  const sub = useOverflowHint<HTMLDivElement>(current);
+  // 手機上子項目可能比螢幕寬：換頁後把目前頁面捲進可見範圍，不會停在被裁掉的位置
+  useEffect(() => {
+    const row = sub.ref.current;
+    const active = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !active) return;
+    const pad = 32;
+    if (active.offsetLeft - pad < row.scrollLeft) row.scrollLeft = active.offsetLeft - pad;
+    else if (active.offsetLeft + active.offsetWidth + pad > row.scrollLeft + row.clientWidth)
+      row.scrollLeft = active.offsetLeft + active.offsetWidth + pad - row.clientWidth;
+  }, [pathname, sub.ref]);
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-admin-shell="">
       <header className={styles.bar}>
         <StaffViewBanner />
         <Link to="/admin" className={styles.brand}>
           <Mark className={styles.mark} />
           <span>工作台</span>
         </Link>
-        <nav className={styles.nav} aria-label="工作人員導覽">
-          {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) }))
-            .filter((group) => group.items.length > 0)
-            .map((group) => (
-              <div key={group.label} role="group" aria-label={group.label} className={styles.navGroup}>
-                {group.items.map((n) => (
-                  <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? styles.navActive : styles.navLink)}>
-                    {n.label}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
-        </nav>
         <div className={styles.user}>
-          <Link to="/admin/me">{me.displayName}</Link>
+          <Link to="/admin/me" className={styles.userName}>
+            {me.displayName}
+          </Link>
           <button
             type="button"
-            className="btn-link"
+            className="btn btn-outline btn-small"
+            disabled={logout.pending}
             onClick={async () => {
               await logout.run();
               setMe(null);
             }}
           >
-            登出
+            {logout.pending ? '登出中…' : '登出'}
           </button>
         </div>
+        <nav className={styles.nav} aria-label="工作人員導覽">
+          {showGroups && (
+            <div className={styles.navGroups}>
+              {groups.map((group, i) => (
+                <Link key={group.label} to={group.items[0]!.to} className={styles.navGroup} aria-current={i === current ? 'true' : undefined}>
+                  {group.label}
+                </Link>
+              ))}
+            </div>
+          )}
+          <div
+            ref={sub.ref}
+            className={styles.navItems}
+            data-more-start={sub.start || undefined}
+            data-more-end={sub.end || undefined}
+            aria-label={showGroups ? groups[current]?.label : undefined}
+            role={showGroups ? 'group' : undefined}
+          >
+            {groups[current]?.items.map((n) => (
+              <NavLink key={n.to} to={n.to} end={n.end} className={styles.navLink}>
+                {n.label}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
       </header>
       <main className={styles.main}>{children}</main>
     </div>
@@ -274,6 +435,33 @@ function Guard({ role, children }: { role: StaffRole; children: ReactNode }) {
       <div className="page">
         <h1 className="page-title">沒有權限</h1>
         <p>這個頁面需要{STAFF_ROLE_LABELS[role]}以上的權限。</p>
+      </div>
+    );
+  }
+  return children;
+}
+
+/** 館主帳號只開放館主挑戰的登記勝負與個人頁；其他網址一律導回館主挑戰 */
+function KeeperRoutes() {
+  return (
+    <Routes>
+      <Route path="me" element={<Profile />} />
+      <Route path="challenges" element={<ChallengeGuard><ChallengesAdmin /></ChallengeGuard>}>
+        <Route index element={<ChallengeRecord />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/admin/challenges" replace />} />
+    </Routes>
+  );
+}
+
+/** 館主挑戰：工作人員以上，或被指定為館主的帳號 */
+function ChallengeGuard({ children }: { children: ReactNode }) {
+  const { me, can } = useStaff();
+  if (!can('staff') && me.keeperChallengeIds.length === 0) {
+    return (
+      <div className="page">
+        <h1 className="page-title">沒有權限</h1>
+        <p>這個帳號沒有被指定為任何挑戰的館主，請洽管理員。</p>
       </div>
     );
   }
@@ -323,6 +511,9 @@ export default function AdminApp() {
       }}
     >
       <Shell>
+        {me.role === 'keeper' ? (
+          <KeeperRoutes />
+        ) : (
         <Routes>
           <Route index element={<Overview />} />
           <Route path="me" element={<Profile />} />
@@ -381,9 +572,14 @@ export default function AdminApp() {
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />
           <Route path="ledger" element={<Navigate to="/admin/shop/ledger" replace />} />
           <Route path="missions" element={<Guard role="staff"><Missions /></Guard>} />
+          <Route path="challenges" element={<ChallengeGuard><ChallengesAdmin /></ChallengeGuard>}>
+            <Route index element={<ChallengeRecord />} />
+            <Route path="settings" element={<Guard role="admin"><ChallengeSettings /></Guard>} />
+          </Route>
           <Route path="audit" element={<Guard role="admin"><AuditReport /></Guard>} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
+        )}
       </Shell>
     </StaffContext.Provider>
   );

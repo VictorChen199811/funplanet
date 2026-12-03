@@ -104,17 +104,17 @@ export function HeatScore() {
           </button>
         )}
         {recording && order.length > 0 && (
-          <button type="button" className="btn-link" disabled={act.pending} onClick={() => setOrder([])}>
+          <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => setOrder([])}>
             全部重排
           </button>
         )}
         {recording && (
-          <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<HeatDetail>(`${base}/release`))}>
+          <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => act.run(() => post<HeatDetail>(`${base}/release`))}>
             暫時離開
           </button>
         )}
         {!done && !mine && me.role === 'admin' && h.lockedByName && (
-          <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<HeatDetail>(`${base}/release`))}>
+          <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => act.run(() => post<HeatDetail>(`${base}/release`))}>
             解除 {h.lockedByName} 的記錄
           </button>
         )}
@@ -145,7 +145,7 @@ export function HeatScore() {
           >
             {finish.pending ? '結算中…' : '結算名次並結束賽事'}
           </button>
-          <button type="button" className="btn-link" disabled={finish.pending} onClick={() => setOfferFinish(false)}>
+          <button type="button" className="btn btn-outline btn-small" disabled={finish.pending} onClick={() => setOfferFinish(false)}>
             先不要，稍後再結束
           </button>
         </div>

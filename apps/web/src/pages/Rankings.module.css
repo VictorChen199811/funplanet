@@ -205,10 +205,12 @@ a.podiumCard:hover {
   color: var(--gray);
 }
 
+/* 計分方式：排行榜下方的註腳 */
 .note {
-  margin-top: var(--space-4);
+  margin-top: var(--space-6);
   max-width: 34em;
   font-size: var(--fs-sm);
+  color: var(--dust, var(--gray));
 }
 
 .empty {
@@ -624,29 +626,11 @@ a.podiumCard:hover {
 }
 
 /* Special display is separated from competitive podium styling. */
-.featured {
-  margin-top: var(--space-5);
-  padding: var(--space-4);
-  border: 1px solid #668daf;
-  border-left: 4px solid #668daf;
-  background: color-mix(in srgb, #668daf 10%, var(--white));
-}
-
-.featuredTitle {
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--ink);
-}
-
+/* 排行榜最上方第 0 名（特別展示）的一行說明 */
 .featuredNote {
-  margin-top: var(--space-2);
-  font-size: var(--fs-sm);
   max-width: 40em;
-}
-
-/* 與下方排行榜同一種列，只是包在特別展示框裡 */
-.featuredLadder {
-  margin-top: var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--dust, var(--gray));
 }
 
 .officialRanking {
@@ -666,8 +650,7 @@ a.podiumCard:hover {
   }
 
   /* 整欄等比例放大：頭像、文字、姓名條一起放大，每列維持手機的 380×124（約 3:1） */
-  .officialRanking .ladder,
-  .featured .ladder {
+  .officialRanking .ladder {
     zoom: var(--ladder-zoom, 1.2);
   }
 
@@ -749,36 +732,18 @@ a.podiumCard:hover {
 
 /* 越寬的螢幕，排行榜整欄放得越大 */
 @media (min-width: 1280px) {
-  .officialRanking,
-  .featured {
+  .officialRanking {
     --ladder-zoom: 1.4;
   }
 }
 
 @media (min-width: 1680px) {
-  .officialRanking,
-  .featured {
+  .officialRanking {
     --ladder-zoom: 1.6;
   }
 }
 
-/* 頁首：「排名」標題與右上角的名人堂入口 */
-.titleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
-}
-
-.titleRow :global(.page-title) {
-  margin-bottom: 0;
-}
-
-/*
- * 名人堂入口：沿用排名頁本身的語彙（文字、無框），只用恆星金標示。
- * 名人堂頁內才換成登入證風格，入口不把兩種語彙帶進排名頁。
- */
+/* 名人堂入口：放在大標右上角，只用恆星金標示，不加框 */
 .hofLink {
   display: inline-flex;
   flex: none;

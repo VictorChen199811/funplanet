@@ -58,7 +58,7 @@ function SquadCard({
             <button type="submit" className="btn btn-small" disabled={act.pending}>
               儲存
             </button>
-            <button type="button" className="btn-link" onClick={() => setRenaming(false)}>
+            <button type="button" className="btn btn-outline btn-small" onClick={() => setRenaming(false)}>
               取消
             </button>
           </form>
@@ -88,7 +88,7 @@ function SquadCard({
               {editable && (
                 <button
                   type="button"
-                  className="btn-link"
+                  className="btn btn-outline btn-small"
                   disabled={act.pending}
                   onClick={() => run(() => put(`/staff/events/${e.id}/entries/${m.entryId}/squad`, { squadId: null }))}
                 >
@@ -108,7 +108,7 @@ function SquadCard({
           ) : (
             <>
               <span className="muted">全隊已報到</span>
-              <button type="button" className="btn-link" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/undo-check-in`))}>
+              <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/undo-check-in`))}>
                 取消整隊報到
               </button>
             </>
@@ -117,14 +117,14 @@ function SquadCard({
       )}
       {canRebuy && (
         <div className="cluster">
-          <button type="button" className="btn-link" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/rebuy`))}>
+          <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => run(() => post(`/staff/events/${e.id}/squads/${squad.id}/rebuy`))}>
             整隊再報名（買命 {times}/{e.formatOptions.maxEntries}）
           </button>
         </div>
       )}
       {editable && !renaming && (
         <div className="cluster">
-          <button type="button" className="btn-link" onClick={() => setRenaming(true)}>
+          <button type="button" className="btn btn-outline btn-small" onClick={() => setRenaming(true)}>
             改名
           </button>
           {confirmDelete ? (
@@ -132,12 +132,12 @@ function SquadCard({
               <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => run(() => del(`/staff/events/${e.id}/squads/${squad.id}`))}>
                 確定刪除
               </button>
-              <button type="button" className="btn-link" onClick={() => setConfirmDelete(false)}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmDelete(false)}>
                 保留
               </button>
             </>
           ) : (
-            <button type="button" className="btn-link" onClick={() => setConfirmDelete(true)}>
+            <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmDelete(true)}>
               刪除隊伍
             </button>
           )}

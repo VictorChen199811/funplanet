@@ -1,7 +1,8 @@
-import { isOwnerAccount } from '@funplanet/shared';
+import { isOwnerAccount, STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from '@funplanet/shared';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
+import { RowMenu } from '../components/RowMenu';
 import { patch, post } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
@@ -21,6 +22,8 @@ interface MemberRow {
   viceCaptain: boolean;
   pointBalance: number;
   provider: 'google' | 'dev' | null;
+  /** 綁定這位會員 Google 的工作人員帳號 */
+  staffUsername: string | null;
   profileComplete: boolean;
   createdAt: string;
 }
@@ -35,8 +38,82 @@ interface MemberList {
 
 const PROVIDER_LABEL: Record<string, string> = { google: 'Google', dev: '測試登入' };
 
-function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; teams: StaffTeam[]; canAdjust: boolean; canView: boolean; onSaved: () => void }) {
+/** 把會員設為工作人員：建立只用 Google 登入的工作人員帳號 */
+function MakeStaff({ m, onDone, onCancel }: { m: MemberRow; onDone: () => void; onCancel: () => void }) {
+  const [form, setForm] = useState<{ username: string; displayName: string; role: StaffRole }>({ username: '', displayName: m.displayName.slice(0, 24), role: 'referee' });
+  const create = useAction(async () => {
+    await post(`/staff/members/${m.id}/staff-account`, form);
+    return true;
+  });
+  return (
+    <form
+      className="form-grid"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await create.run()) onDone();
+      }}
+    >
+      <p className="field-hint">會建立一個工作人員帳號，綁定 {m.email ?? '這位會員'} 的 Google。對方用同一個 Google 就能登入後台，不需要密碼。</p>
+      <label className="field">
+        <span className="field-label">帳號</span>
+        <input
+          className="input"
+          value={form.username}
+          required
+          minLength={3}
+          maxLength={30}
+          pattern="[a-z0-9._\-]+"
+          title="小寫英數、點、底線與連字號"
+          autoCapitalize="none"
+          onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">顯示名稱</span>
+        <input className="input" value={form.displayName} required maxLength={24} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
+      </label>
+      <label className="field">
+        <span className="field-label">權限</span>
+        <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as StaffRole })}>
+          {STAFF_ROLES.map((r) => (
+            <option key={r} value={r}>
+              {STAFF_ROLE_LABELS[r]}
+            </option>
+          ))}
+        </select>
+        {form.role === 'keeper' && <span className="field-hint">館主只能登記被指定的館主挑戰；建立後到「館主挑戰 → 挑戰設定」指定負責的挑戰。</span>}
+      </label>
+      <div className={styles.rowActions}>
+        <button type="submit" className="btn btn-small" disabled={create.pending}>
+          {create.pending ? '建立中…' : '建立工作人員帳號'}
+        </button>
+        <button type="button" className="btn btn-outline btn-small" onClick={onCancel}>
+          取消
+        </button>
+      </div>
+      {create.error && <ErrorNote message={create.error} />}
+    </form>
+  );
+}
+
+function MemberLine({
+  m,
+  teams,
+  canAdjust,
+  canView,
+  canMakeStaff,
+  onSaved,
+}: {
+  m: MemberRow;
+  teams: StaffTeam[];
+  canAdjust: boolean;
+  canView: boolean;
+  canMakeStaff: boolean;
+  onSaved: () => void;
+}) {
+  const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [makingStaff, setMakingStaff] = useState(false);
   const [name, setName] = useState(m.displayName);
   const [teamId, setTeamId] = useState<number | null>(m.teamId);
   const save = useAction(async () => {
@@ -114,81 +191,98 @@ function MemberLine({ m, teams, canAdjust, canView, onSaved }: { m: MemberRow; t
       <td className="num" data-label="點數">
         {m.pointBalance.toLocaleString('zh-TW')}
       </td>
-      <td data-label="登入">{m.provider ? PROVIDER_LABEL[m.provider] ?? m.provider : '—'}</td>
+      <td data-label="登入">
+        {m.provider ? PROVIDER_LABEL[m.provider] ?? m.provider : '—'}
+        {m.staffUsername && <div className="muted">工作人員：{m.staffUsername}</div>}
+      </td>
       <td className="num muted" data-label="加入">
         {formatDate(m.createdAt)}
       </td>
       <td>
-        <div className={styles.rowActions}>
-          {editing ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-small"
-                disabled={save.pending || !name.trim()}
-                onClick={async () => {
-                  if (await save.run()) {
+        {makingStaff ? (
+          <MakeStaff
+            m={m}
+            onCancel={() => setMakingStaff(false)}
+            onDone={() => {
+              setMakingStaff(false);
+              onSaved();
+            }}
+          />
+        ) : (
+          <div className={styles.rowActions}>
+            {editing ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={save.pending || !name.trim()}
+                  onClick={async () => {
+                    if (await save.run()) {
+                      setEditing(false);
+                      onSaved();
+                    }
+                  }}
+                >
+                  {save.pending ? '儲存中…' : '儲存變更'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-small"
+                  onClick={() => {
+                    setName(m.displayName);
+                    setTeamId(m.teamId);
                     setEditing(false);
-                    onSaved();
-                  }
-                }}
-              >
-                {save.pending ? '儲存中…' : '儲存變更'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline btn-small"
-                onClick={() => {
-                  setName(m.displayName);
-                  setTeamId(m.teamId);
-                  setEditing(false);
-                }}
-              >
-                取消
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(true)}>
-                編輯選手
-              </button>
-              {canAdjust && (
-                <Link to={`/admin/points?${new URLSearchParams({ player: String(m.id), name: m.displayName })}`} className="btn btn-outline btn-small">
-                  調整積分
-                </Link>
-              )}
-              {canView && (
-                <button type="button" className="btn btn-outline btn-small" aria-label={`以 ${m.displayName} 的角度檢視前台`} disabled={view.pending} onClick={() => view.run()}>
-                  檢視前台
-                </button>
-              )}
-              {m.teamId && !isCaptain && (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-small"
-                  disabled={captain.pending}
-                  onClick={async () => {
-                    if (await captain.run()) onSaved();
                   }}
                 >
-                  {captain.pending ? '設定中…' : '設為隊長'}
+                  取消
                 </button>
-              )}
-              {m.teamId && !isCaptain && (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-small"
-                  disabled={vice.pending}
-                  onClick={async () => {
-                    if (await vice.run()) onSaved();
-                  }}
-                >
-                  {vice.pending ? '更新中…' : m.viceCaptain ? '取消副隊長' : '設為副隊長'}
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn btn-outline btn-small" aria-label={`編輯 ${m.displayName} 的名稱與戰隊`} onClick={() => setEditing(true)}>
+                  編輯
                 </button>
-              )}
-            </>
-          )}
-        </div>
+                <RowMenu
+                  label={`${m.displayName} 的更多操作`}
+                  items={[
+                    canAdjust && {
+                      label: '調整積分',
+                      onSelect: () => navigate(`/admin/points?${new URLSearchParams({ player: String(m.id), name: m.displayName })}`),
+                    },
+                    canView && {
+                      label: '檢視前台',
+                      hint: `以 ${m.displayName} 的角度唯讀檢視前台`,
+                      disabled: view.pending,
+                      onSelect: () => void view.run(),
+                    },
+                    m.teamId != null &&
+                      !isCaptain && {
+                        label: '設為隊長',
+                        disabled: captain.pending,
+                        onSelect: async () => {
+                          if (await captain.run()) onSaved();
+                        },
+                      },
+                    m.teamId != null &&
+                      !isCaptain && {
+                        label: m.viceCaptain ? '取消副隊長' : '設為副隊長',
+                        disabled: vice.pending,
+                        onSelect: async () => {
+                          if (await vice.run()) onSaved();
+                        },
+                      },
+                    canMakeStaff &&
+                      m.provider === 'google' &&
+                      !m.staffUsername && {
+                        label: '設為工作人員…',
+                        onSelect: () => setMakingStaff(true),
+                      },
+                  ]}
+                />
+              </>
+            )}
+          </div>
+        )}
         {(save.error || captain.error || vice.error || view.error) && <p className="field-hint">{save.error ?? captain.error ?? vice.error ?? view.error}</p>}
       </td>
     </tr>
@@ -266,6 +360,7 @@ export function Members() {
                   teams={teams.data ?? []}
                   canAdjust={can('admin')}
                   canView={isOwnerAccount(me)}
+                  canMakeStaff={can('admin')}
                   onSaved={() => {
                     void list.reload();
                     void teams.reload();

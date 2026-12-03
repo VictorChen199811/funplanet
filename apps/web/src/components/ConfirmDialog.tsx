@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { FormDialog } from './FormDialog';
 import { ErrorNote } from './marks';
 
@@ -43,4 +43,43 @@ export function ConfirmDialog({
       </div>
     </FormDialog>
   );
+}
+
+type ConfirmRequest = { title: string; body: ReactNode; confirmLabel: string };
+
+/**
+ * 取代 window.confirm：`if (!(await confirm({...}))) return;`，並把 dialog 放進元件的 JSX。
+ * 對話框和全站一致，按鈕寫出結果，不會出現瀏覽器原生的「確定／取消」。
+ */
+export function useConfirm() {
+  const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const confirm = useCallback(
+    (next: ConfirmRequest) =>
+      new Promise<boolean>((resolve) => {
+        resolver.current?.(false);
+        resolver.current = resolve;
+        setRequest(next);
+      }),
+    [],
+  );
+  const settle = (ok: boolean) => {
+    resolver.current?.(ok);
+    resolver.current = null;
+    setRequest(null);
+  };
+  const dialog = (
+    <ConfirmDialog
+      open={request !== null}
+      title={request?.title ?? ''}
+      confirmLabel={request?.confirmLabel ?? ''}
+      pendingLabel=""
+      pending={false}
+      onConfirm={() => settle(true)}
+      onClose={() => settle(false)}
+    >
+      {request?.body}
+    </ConfirmDialog>
+  );
+  return { confirm, dialog };
 }

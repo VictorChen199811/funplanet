@@ -203,17 +203,17 @@ export function RecordActions({
         >
           確定刪除
         </button>
-        <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
+        <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirming(false)}>
           取消
         </button>
       </span>
     );
   return (
     <span className={styles.recordActions}>
-      <button type="button" className="btn-link" aria-label={`編輯 ${label}`} onClick={onEdit}>
+      <button type="button" className="btn btn-outline btn-small" aria-label={`編輯 ${label}`} onClick={onEdit}>
         編輯
       </button>
-      <button type="button" className="btn-link" aria-label={`刪除 ${label}`} onClick={() => setConfirming(true)}>
+      <button type="button" className="btn btn-outline btn-small" aria-label={`刪除 ${label}`} onClick={() => setConfirming(true)}>
         刪除
       </button>
     </span>
@@ -395,7 +395,7 @@ export function StaffBoards({ board }: { board: StaffBoard }) {
                   {!editing && pointAmount > 0 && pointsValid ? `並發 ${pointAmount} 點` : ''}
                 </button>
                 {editing && (
-                  <button type="button" className="btn-link" onClick={resetForm}>
+                  <button type="button" className="btn btn-outline btn-small" onClick={resetForm}>
                     取消修改
                   </button>
                 )}

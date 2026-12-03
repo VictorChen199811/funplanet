@@ -306,7 +306,7 @@ export function IchibanDraws() {
                   {!editing && pointAmount > 0 && pointsValid ? `並發 ${pointAmount} 點` : ''}
                 </button>
                 {editing && (
-                  <button type="button" className="btn-link" onClick={resetForm}>
+                  <button type="button" className="btn btn-outline btn-small" onClick={resetForm}>
                     取消修改
                   </button>
                 )}
@@ -519,14 +519,14 @@ export function IchibanSettingsPage() {
                 />
               </label>
               <div className={styles.gradeActions}>
-                <button type="button" className="btn-link" disabled={i === 0} aria-label={`${g.label} 上移`} onClick={() => {
+                <button type="button" className="btn btn-outline btn-small" disabled={i === 0} aria-label={`${g.label} 上移`} onClick={() => {
                   const next = [...draft.grades];
                   [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
                   set({ grades: next });
                 }}>
                   上移
                 </button>
-                <button type="button" className="btn-link" aria-label={`移除 ${g.label}`} onClick={() => set({ grades: draft.grades.filter((_, j) => j !== i) })}>
+                <button type="button" className="btn btn-outline btn-small" aria-label={`移除 ${g.label}`} onClick={() => set({ grades: draft.grades.filter((_, j) => j !== i) })}>
                   移除
                 </button>
               </div>
@@ -597,7 +597,7 @@ export function IchibanSettingsPage() {
           儲存設定
         </button>
         {dirty && (
-          <button type="button" className="btn-link" onClick={() => remote.data && setDraft(remote.data)}>
+          <button type="button" className="btn btn-outline btn-small" onClick={() => remote.data && setDraft(remote.data)}>
             還原
           </button>
         )}

@@ -156,12 +156,12 @@ export function EventDraw({ e }: { e: StaffEventDetail }) {
                 >
                   確定清除
                 </button>
-                <button type="button" className="btn-link" onClick={() => setConfirmClear(false)}>
+                <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmClear(false)}>
                   保留
                 </button>
               </>
             ) : (
-              <button type="button" className="btn-link" onClick={() => setConfirmClear(true)}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmClear(true)}>
                 清除抽獎結果
               </button>
             )}
