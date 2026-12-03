@@ -2,7 +2,7 @@ import type { AvatarFrameConfig } from './avatarFrames.js';
 export * from './avatarFrames.js';
 export * from './hallOfFame.js';
 export * from './decorationOrigins.js';
-export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team'] as const;
+export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team', 'team_round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
 /** 賽事的遊戲種類；各遊戲有各自的賽季排行榜 */
@@ -17,7 +17,7 @@ export const GAME_LABELS: Record<Game, string> = {
 
 /** 各遊戲可用的賽制；第一個是預設值 */
 export const GAME_FORMATS: Record<Game, readonly EventFormat[]> = {
-  beyblade: ['single_elimination', 'swiss', 'round_robin', 'team'],
+  beyblade: ['single_elimination', 'swiss', 'round_robin', 'team', 'team_round_robin'],
   mini4wd: ['heats'],
   coin: ['single_elimination'],
 };
@@ -27,6 +27,16 @@ export const PLAYABLE_GAMES: readonly Game[] = GAMES;
 
 /** 每場只記勝負、不計得分的遊戲 */
 export const WIN_ONLY_GAMES: readonly Game[] = ['coin'];
+
+/** 以隊伍為單位對戰的賽制：團體賽（隊伍單淘汰）與團體循環賽 */
+export function isTeamFormat(format: EventFormat): boolean {
+  return format === 'team' || format === 'team_round_robin';
+}
+
+/** 每位選手（或隊伍）與其他人各打一場的賽制 */
+export function isRoundRobinFormat(format: EventFormat): boolean {
+  return format === 'round_robin' || format === 'team_round_robin';
+}
 
 /** 用籤表打單淘汰的賽制；團體賽是隊伍之間的單淘汰 */
 export function isEliminationFormat(format: EventFormat): boolean {
@@ -52,7 +62,7 @@ export const MAX_TEAM_SIZE = 8;
  * 所以能收的人數是隊伍數乘上每隊人數；其他賽制的 capacity 就是人數。
  */
 export function seatCount(format: EventFormat, capacity: number, teamSize: number | undefined): number {
-  return format === 'team' ? capacity * (teamSize ?? DEFAULT_TEAM_SIZE) : capacity;
+  return isTeamFormat(format) ? capacity * (teamSize ?? DEFAULT_TEAM_SIZE) : capacity;
 }
 
 /** 團體賽的一支隊伍，只屬於這場賽事；選手可以自己建隊、用代碼加入，工作人員也可以現場分隊 */
@@ -190,6 +200,7 @@ export const FORMAT_LABELS: Record<EventFormat, string> = {
   swiss: '瑞士制',
   round_robin: '循環賽',
   team: '團體賽',
+  team_round_robin: '團體循環賽',
 };
 
 export const STATE_LABELS: Record<EventState, string> = {

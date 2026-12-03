@@ -45,6 +45,7 @@ import {
   type MatchView,
   type ReplacementStatus,
   type StandingRow,
+  isTeamFormat,
 } from '@funplanet/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
@@ -128,6 +129,16 @@ function eliminationInserts(eventId: number, stage: MatchStage, planned: Planned
   );
 }
 
+/** 循環賽（個人或團體）：一次排好每一輪，每輪場次從 0 編號 */
+function roundRobinInserts(eventId: number, participants: readonly number[]): NewMatch[] {
+  const perRound = new Map<number, number>();
+  return roundRobinPlan(participants).map((p) => {
+    const slot = perRound.get(p.round) ?? 0;
+    perRound.set(p.round, slot + 1);
+    return newMatch(eventId, { round: p.round, slot, player1EntryId: p.player1, player2EntryId: p.player2 });
+  });
+}
+
 const BEFORE_START: EventRow['state'][] = ['registration', 'check_in'];
 
 /** 上場名單裡有人（或有隊）不只一條命 */
@@ -153,14 +164,18 @@ export async function startEvent(eventId: number) {
     let inserts: NewMatch[] = [];
     if (event.format === 'heats') {
       await createHeats(tx, event, plan.participants);
-    } else if (event.format === 'team') {
+    } else if (isTeamFormat(event.format)) {
       const { anchors, owners } = await lockSquadsForStart(tx, event, plan.participants);
-      if (hasRepeatLife(anchors, owners)) opts.lifeHalves = true;
-      inserts = eliminationInserts(
-        eventId,
-        'main',
-        singleEliminationPlan(anchors, { seeding: opts.seeding, depth: classificationDepth(opts), owners, lifeHalves: opts.lifeHalves }),
-      );
+      if (event.format === 'team_round_robin') {
+        inserts = roundRobinInserts(eventId, anchors);
+      } else {
+        if (hasRepeatLife(anchors, owners)) opts.lifeHalves = true;
+        inserts = eliminationInserts(
+          eventId,
+          'main',
+          singleEliminationPlan(anchors, { seeding: opts.seeding, depth: classificationDepth(opts), owners, lifeHalves: opts.lifeHalves }),
+        );
+      }
     } else if (event.format === 'single_elimination') {
       const owners = new Map(rows.map((r) => [r.id, r.userId] as const));
       if (hasRepeatLife(plan.participants, owners)) opts.lifeHalves = true;
@@ -176,12 +191,7 @@ export async function startEvent(eventId: number) {
           : newMatch(eventId, { round: 1, slot, player1EntryId: p.player1, player2EntryId: p.player2 }),
       );
     } else {
-      const perRound = new Map<number, number>();
-      inserts = roundRobinPlan(plan.participants).map((p) => {
-        const slot = perRound.get(p.round) ?? 0;
-        perRound.set(p.round, slot + 1);
-        return newMatch(eventId, { round: p.round, slot, player1EntryId: p.player1, player2EntryId: p.player2 });
-      });
+      inserts = roundRobinInserts(eventId, plan.participants);
     }
     if (inserts.length) await tx.insert(matches).values(inserts);
     await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date(), formatOptions: opts }).where(eq(events.id, eventId));
@@ -365,7 +375,7 @@ async function toViews(event: EventRow, rows: MatchRow[]): Promise<MatchView[]> 
   const [individual, referees, squads] = await Promise.all([
     playerViews(rows.flatMap((m) => [m.player1EntryId, m.player2EntryId])),
     staffNames(rows.flatMap((m) => [m.lockedByStaffId, m.judgedByStaffId])),
-    event.format === 'team' ? squadsByAnchor(event.id) : Promise.resolve(new Map<number, SquadSide>()),
+    isTeamFormat(event.format) ? squadsByAnchor(event.id) : Promise.resolve(new Map<number, SquadSide>()),
   ]);
   const player = (id: number | null) => {
     const squad = id === null ? undefined : squads.get(id);
@@ -398,10 +408,12 @@ export async function getBoard(eventId: number): Promise<EventBoard> {
   if (!isEliminationFormat(event.format) && rows.length) {
     const table = computeStandings(participantIds(rows), inStage(rows, 'main').map(toResult), { useBuchholz: event.format === 'swiss' });
     const people = new Map((await entriesByIds(table.map((s) => s.entryId))).map((p) => [p.id, p] as const));
+    // 團體循環賽的參賽者是隊伍代表，戰績表顯示隊名與隊員，和場次卡一致
+    const squads = isTeamFormat(event.format) ? await squadsByAnchor(eventId) : new Map<number, SquadSide>();
     standings = table.map((s) => ({
       entryId: s.entryId,
-      name: people.get(s.entryId)?.name ?? '',
-      teamName: people.get(s.entryId)?.teamName ?? null,
+      name: squads.get(s.entryId)?.name ?? people.get(s.entryId)?.name ?? '',
+      teamName: squads.has(s.entryId) ? squads.get(s.entryId)!.members.map((m) => m.name).join('、') : (people.get(s.entryId)?.teamName ?? null),
       wins: s.wins,
       losses: s.losses,
       pointDiff: s.pointsFor - s.pointsAgainst,
@@ -510,7 +522,7 @@ export async function takeMatch(matchId: number, staff: StaffUser) {
       .set({ lockedByStaffId: staff.id, lockedAt: new Date(), status: 'live', updatedAt: new Date() })
       .where(eq(matches.id, matchId));
     if (!starting) return [];
-    if (event.format === 'team') return squadStartNotices(tx, event, m);
+    if (isTeamFormat(event.format)) return squadStartNotices(tx, event, m);
     const rows = await tx
       .select({ id: entries.id, userId: entries.userId, name: users.displayName })
       .from(entries)
@@ -588,7 +600,7 @@ export async function addScore(matchId: number, staff: StaffUser, entryId: numbe
     if (m.winnerEntryId !== null) throw badRequest('這場已完賽');
     if (entryId !== m.player1EntryId && entryId !== m.player2EntryId) throw badRequest('得分選手不在這場');
     let member: number | null = null;
-    if (event.format === 'team') {
+    if (isTeamFormat(event.format)) {
       if (memberEntryId === null) throw badRequest('請選擇得分的隊員');
       const squad = (await squadsByAnchor(event.id, tx)).get(entryId);
       if (!squad?.members.some((p) => p.entryId === memberEntryId)) throw badRequest('得分的隊員不在這一隊');
@@ -792,7 +804,7 @@ export async function finishEvent(eventId: number) {
       heats: heatResults(heatRows),
     });
     const rule = normalizePointsRule(event.pointsRule);
-    if (event.format === 'team') return finishTeamEvent(tx, event, participants, placements, rule);
+    if (isTeamFormat(event.format)) return finishTeamEvent(tx, event, participants, placements, rule);
     const owners = new Map(
       (await tx.select({ id: entries.id, userId: entries.userId }).from(entries).where(inArray(entries.id, participants))).map(
         (r) => [r.id, r.userId] as const,
@@ -990,7 +1002,7 @@ function scheduleSlots(rows: MatchRow[], heatRows: LoadedHeats): Map<number, Sch
   return map;
 }
 
-const replaceable = (event: EventRow) => event.state === 'running' && event.format !== 'team';
+const replaceable = (event: EventRow) => event.state === 'running' && !isTeamFormat(event.format);
 
 /** 工作台顯示：哪些選手還能換下、哪些有報名但不在賽程裡的人可以換上 */
 export async function replacementStatus(eventId: number): Promise<ReplacementStatus | null> {
@@ -1027,7 +1039,7 @@ export async function replaceEntry(eventId: number, outgoingEntryId: number, use
   const pushes = await db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (event.state !== 'running') throw badRequest('只有進行中的賽事可以替換選手');
-    if (event.format === 'team') throw badRequest('團體賽請在隊伍裡調整隊員');
+    if (isTeamFormat(event.format)) throw badRequest('團體賽請在隊伍裡調整隊員');
     const [user] = await tx.select().from(users).where(eq(users.id, userId));
     if (!user) throw notFound('找不到這位選手');
 

@@ -1,5 +1,5 @@
 import type { EventResult } from '@funplanet/domain';
-import type { Game } from '@funplanet/shared';
+import { isTeamFormat, type Game } from '@funplanet/shared';
 import { and, eq, gt, isNotNull, or, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, events, seasonPointAdjustments, teamPointAdjustments } from '../db/schema.js';
@@ -13,7 +13,7 @@ export interface RankingFilter {
 
 /** 團體賽可以分別關掉個人積分與戰隊積分；其他賽制兩者都計 */
 function teamEventScope(event: typeof events.$inferSelect, teamId: number | null): Pick<EventResult, 'teamId' | 'kind'> {
-  if (event.format !== 'team') return { teamId, kind: 'event' };
+  if (!isTeamFormat(event.format)) return { teamId, kind: 'event' };
   const individual = event.formatOptions.teamIndividualPoints ?? true;
   const club = event.formatOptions.teamClubPoints ?? true;
   return { teamId: club ? teamId : null, kind: individual ? 'event' : 'club' };

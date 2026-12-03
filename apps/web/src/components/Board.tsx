@@ -1,5 +1,5 @@
 import { MatchIdentity } from './MatchIdentity';
-import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
+import { bracketLabel, isEliminationFormat, isTeamFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { motionImage } from '../lib/thumbnail';
@@ -558,7 +558,7 @@ export function Standings({ board }: { board: EventBoard }) {
         <thead>
           <tr>
             <th scope="col">名次</th>
-            <th scope="col">選手</th>
+            <th scope="col">{isTeamFormat(board.format) ? '隊伍' : '選手'}</th>
             <th scope="col">勝</th>
             <th scope="col">敗</th>
             <th scope="col">得失分</th>

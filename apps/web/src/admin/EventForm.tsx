@@ -1,4 +1,4 @@
-import { allowsBuyBack, type AvatarFrameConfig, type CustomTitleConfig, type RankingBarConfig, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, FORMAT_LABELS, isEliminationFormat, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, heatLayout, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
+import { isTeamFormat, allowsBuyBack, type AvatarFrameConfig, type CustomTitleConfig, type RankingBarConfig, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, FORMAT_LABELS, isEliminationFormat, MAX_TEAM_SIZE, MIN_TEAM_SIZE, GAME_FORMATS, GAME_LABELS, GAMES, heatLayout, prizePlace, type Game, type EventFormat, type EventPrize, type FormatOptions, type StaffEventDetail } from '@funplanet/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
@@ -329,9 +329,9 @@ export function EventForm() {
           <div className={`form-grid ${styles.sectionGrid}`}>
             <div className="cluster">
               <label className="field">
-                <span className="field-label">{form.format === 'team' ? '名額（隊）' : '名額'}</span>
+                <span className="field-label">{isTeamFormat(form.format) ? '名額（隊）' : '名額'}</span>
                 <span className="field-hint">
-                  {form.format === 'team' &&
+                  {isTeamFormat(form.format) &&
                     `團體賽以隊伍計，每隊 ${form.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE} 人，共可收 ${form.capacity * (form.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE)} 人報名。`}
                   減少名額時，超出的正取會依報名順序轉為候補。
                 </span>
@@ -475,7 +475,7 @@ export function EventForm() {
                       ...form,
                       format,
                       formatOptions:
-                        format === 'team'
+                        isTeamFormat(format)
                           ? {
                               ...options,
                               teamSize: options.teamSize ?? DEFAULT_TEAM_SIZE,
@@ -495,7 +495,7 @@ export function EventForm() {
               </label>
               )}
               {form.game === 'beyblade' && <label className="field">
-                <span className="field-label">{form.format === 'team' ? '隊伍先得幾分獲勝' : '先得幾分獲勝'}</span>
+                <span className="field-label">{isTeamFormat(form.format) ? '隊伍先得幾分獲勝' : '先得幾分獲勝'}</span>
                 <input
                   className="input num"
                   type="number"
@@ -551,10 +551,11 @@ export function EventForm() {
                 </label>
               )}
             </div>
-            {form.format === 'team' && (
+            {isTeamFormat(form.format) && (
               <>
                 <p className="field-hint">
-                  選手報名後可以在賽事頁自己建隊、用隊伍代碼加入，工作人員也可以在賽事管理頁建立隊伍與分配隊員；隊伍之間打單淘汰。每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，
+                  選手報名後可以在賽事頁自己建隊、用隊伍代碼加入，工作人員也可以在賽事管理頁建立隊伍與分配隊員；
+                  {form.format === 'team_round_robin' ? '每隊與其他隊各打一場，依勝場、淨勝分、總得分排名。' : '隊伍之間打單淘汰。'}每位隊員使用一顆陀螺，兩隊依出場順序一對一各打一局，得分累加到隊伍，
                   先達到目標分數的隊伍獲勝；一輪打完都沒達到，就重新排出場順序繼續打。
                 </p>
                 <div className="cluster">
@@ -596,13 +597,13 @@ export function EventForm() {
                   <span className="field-label">首輪配對</span>
                   <select className="select" value={form.formatOptions.seeding} onChange={(e) => setOpt('seeding', e.target.value as FormatOptions['seeding'])}>
                     <option value="random">隨機</option>
-                    <option value="registration">{form.format === 'team' ? '依隊伍建立順序' : '依報名順序'}</option>
+                    <option value="registration">{isTeamFormat(form.format) ? '依隊伍建立順序' : '依報名順序'}</option>
                   </select>
                 </label>
                 {allowsBuyBack(form.format) && <label className="field">
-                  <span className="field-label">{form.format === 'team' ? '買命：每隊最多報名幾次' : '買命：每人最多報名幾次'}</span>
+                  <span className="field-label">{isTeamFormat(form.format) ? '買命：每隊最多報名幾次' : '買命：每人最多報名幾次'}</span>
                   <span className="field-hint">
-                    {form.format === 'team'
+                    {isTeamFormat(form.format)
                       ? '1 表示不開放。2 以上時隊伍滿員後，隊長可以在賽事頁整隊再報名一次（工作台也可以），每位隊員各多一筆報名、各付一次報名費，組成新的一隊各占一個籤位；首輪不會抽到自己隊，每次報名的積分都會加總。'
                       : '1 表示不開放。2 以上時同一人可以重複報名，每次報名各占一個籤位、各付一次報名費；首輪不會抽到自己，每條命的積分都會加總。'}
                   </span>

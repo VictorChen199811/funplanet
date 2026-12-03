@@ -1,5 +1,5 @@
 import { seatStatusForNewEntry, waitlistPromotions } from '@funplanet/domain';
-import { DEFAULT_TEAM_SIZE, lifeName, type CheckInResult } from '@funplanet/shared';
+import { isTeamFormat, DEFAULT_TEAM_SIZE, lifeName, type CheckInResult } from '@funplanet/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, type Tx } from '../db/client.js';
 import { entries, events, eventSquads, users } from '../db/schema.js';
@@ -56,7 +56,7 @@ export async function register(eventId: number, userId: number) {
 
     const rows = await tx.select().from(entries).where(eq(entries.eventId, eventId));
     // 團體賽的買命由隊長整隊再報名，選手自己只能報名一次
-    const team = event.format === 'team';
+    const team = isTeamFormat(event.format);
     const life = await claimLife(tx, event, rows, userId, team ? 1 : event.formatOptions.maxEntries);
     if (life === null) {
       if (team && event.formatOptions.maxEntries > 1) throw conflict('你已經報名這場賽事；要再報名一次，請隊長在隊伍裡整隊再報名');
@@ -180,7 +180,7 @@ export async function checkInByEntry(entryId: number, staffId: number): Promise<
 
 async function squadEntries(tx: Tx, eventId: number, squadId: number): Promise<EntryRow[]> {
   const event = await lockEvent(tx, eventId);
-  if (event.format !== 'team') throw badRequest('這場不是團體賽');
+  if (!isTeamFormat(event.format)) throw badRequest('這場不是團體賽');
   if (!BEFORE_START.includes(event.state)) throw badRequest('這場賽事目前不開放報到');
   const [squad] = await tx.select({ id: eventSquads.id }).from(eventSquads).where(and(eq(eventSquads.id, squadId), eq(eventSquads.eventId, eventId)));
   if (!squad) throw notFound('找不到這支隊伍');
@@ -230,7 +230,7 @@ export async function assertSeatsFit(ex: Pick<Tx, 'select'>, eventId: number, ne
   const confirmed = rows.filter((r) => r.status === 'confirmed').length;
   const seats = eventSeats(next);
   if (seats >= confirmed) return;
-  if (next.format === 'team') {
+  if (isTeamFormat(next.format)) {
     const size = next.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE;
     throw badRequest(`目前已有 ${confirmed} 位正取，每隊 ${size} 人至少要 ${Math.ceil(confirmed / size)} 隊名額`);
   }
