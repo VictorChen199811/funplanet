@@ -36,6 +36,7 @@ import {
 } from '../services/entries.js';
 import { assertEventDecoration } from '../services/eventDecorations.js';
 import { dashboard } from '../services/dashboard.js';
+import { getFinalPair, setFinalPair } from '../services/finalPair.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addLateEntry,
@@ -539,6 +540,25 @@ staffRouter.get(
     requireStaff(req);
     const id = idParam(req);
     res.json({ ...(await getBoard(id)), canFinish: await canFinish(id), lateEntry: await lateEntryStatus(id), replacement: await replacementStatus(id) });
+  }),
+);
+
+/* ---------- 指定冠亞戰對手（只有站長帳號 admin，其他管理員也不行） ---------- */
+
+staffRouter.get(
+  '/events/:id/final-pair',
+  handle(async (req, res) => {
+    requireOwner(req);
+    res.json(await getFinalPair(idParam(req)));
+  }),
+);
+
+staffRouter.put(
+  '/events/:id/final-pair',
+  handle(async (req, res) => {
+    requireOwner(req);
+    const body = parse(z.object({ userIds: z.tuple([z.number().int().positive(), z.number().int().positive()]).nullable() }), req.body);
+    res.json(await setFinalPair(idParam(req), body.userIds));
   }),
 );
 
@@ -1070,14 +1090,7 @@ staffRouter.post(
     const id = idParam(req);
     const [user] = await db.select().from(users).where(eq(users.id, id));
     if (!user) throw notFound('找不到這位會員');
-    // 先留下紀錄再開始檢視，紀錄寫不進去就不能檢視
-    await writeAudit(db, {
-      staffId: staff.id,
-      action: 'member.view-as.start',
-      entityType: 'user',
-      entityId: String(id),
-      summary: `${user.displayName}（${user.memberNo}）`,
-    });
+    // 站長專屬功能不留稽核紀錄
     const expiresAt = await startView(res, staff.id, id);
     res.status(201).json({ expiresAt: expiresAt.toISOString() });
   }),
@@ -1089,15 +1102,7 @@ staffRouter.post(
   handle(async (req, res) => {
     clearViewCookie(res);
     if (req.viewAs) {
-      const { staff, user } = req.viewAs;
-      await endViews(staff.id);
-      await writeAudit(db, {
-        staffId: staff.id,
-        action: 'member.view-as.end',
-        entityType: 'user',
-        entityId: String(user.id),
-        summary: `${user.displayName}（${user.memberNo}）`,
-      });
+      await endViews(req.viewAs.staff.id);
     }
     res.json({ ok: true });
   }),
@@ -1365,14 +1370,7 @@ staffRouter.post(
     if (!target) throw notFound('找不到這個帳號');
     if (target.id === owner.id || isOwnerAccount(target)) throw badRequest('不能檢視自己的帳號');
     if (!canBeViewed(target)) throw badRequest('只能檢視啟用中、已設定密碼的帳號');
-    // 先留下紀錄再開始檢視，紀錄寫不進去就不能檢視
-    await writeAudit(db, {
-      staffId: owner.id,
-      action: 'staff.view-as.start',
-      entityType: 'staff',
-      entityId: String(id),
-      summary: `${target.displayName}（${target.username}）`,
-    });
+    // 站長專屬功能不留稽核紀錄
     const expiresAt = await startStaffView(res, owner.id, id);
     res.status(201).json({ expiresAt: expiresAt.toISOString() });
   }),
@@ -1384,15 +1382,7 @@ staffRouter.post(
   handle(async (req, res) => {
     clearStaffViewCookie(res);
     if (req.staffView) {
-      const { owner, target } = req.staffView;
-      await endStaffViews(owner.id);
-      await writeAudit(db, {
-        staffId: owner.id,
-        action: 'staff.view-as.end',
-        entityType: 'staff',
-        entityId: String(target.id),
-        summary: `${target.displayName}（${target.username}）`,
-      });
+      await endStaffViews(req.staffView.owner.id);
     }
     res.json({ ok: true });
   }),

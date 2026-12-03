@@ -2,6 +2,7 @@ import { isEliminationFormat, type EventFormat } from '@funplanet/shared';
 import { classificationDepth, eliminationEntrants, eliminationLayout, eliminationPlacements, type MatchResult } from './bracket.js';
 import { heatPlacements, type HeatResult } from './heats.js';
 import { computeStandings, type PlayedMatch } from './standings.js';
+import { applyTiebreaks } from './tiebreak.js';
 
 export interface PlacementOptions {
   thirdPlaceMatch: boolean;
@@ -18,6 +19,8 @@ export interface PlacementInput {
   participants: readonly number[];
   main: readonly (MatchResult & PlayedMatch)[];
   playoff: readonly MatchResult[];
+  /** 循環賽同分加賽 */
+  tiebreak?: readonly (MatchResult & PlayedMatch)[];
   /** 分組晉級的各組結果 */
   heats?: readonly HeatResult[];
 }
@@ -35,7 +38,8 @@ export function finalPlacements(input: PlacementInput): Map<number, number> {
   } else if (isEliminationFormat(input.format)) {
     ranks = eliminationPlacements(eliminationLayout(input.participants.length, depth, input.options.lifeHalves), input.main);
   } else {
-    const standings = computeStandings(input.participants, input.main, { useBuchholz: input.format === 'swiss' });
+    const table = computeStandings(input.participants, input.main, { useBuchholz: input.format === 'swiss' });
+    const standings = input.tiebreak?.length ? applyTiebreaks(table, input.tiebreak) : table;
     const qualified = eliminationEntrants(input.playoff);
     if (qualified.length >= 2) {
       ranks = eliminationPlacements(eliminationLayout(qualified.length, depth), input.playoff);

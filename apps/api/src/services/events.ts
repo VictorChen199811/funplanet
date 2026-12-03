@@ -297,8 +297,10 @@ export async function getStaffEventDetail(id: number): Promise<StaffEventDetail>
   const playingSquads = new Set(rows.filter((row) => participantEntries.has(row.entry.id) && row.entry.squadId !== null).map((row) => row.entry.squadId));
   const playing = (row: (typeof rows)[number]) =>
     participantEntries.has(row.entry.id) || (row.entry.status === 'confirmed' && playingSquads.has(row.entry.squadId));
-  const participantCount = new Set(rows.filter(playing).map((row) => row.entry.userId)).size;
   const row = await getEventRow(id);
+  // 一般賽事依命數（買命每條命各算一人），與完賽結算選用積分級距的人數一致；團體賽維持依人數
+  const playingRows = rows.filter(playing);
+  const participantCount = isTeamFormat(row.format) ? new Set(playingRows.map((r) => r.entry.userId)).size : playingRows.length;
   const squads = isTeamFormat(row.format) ? await listSquads(id, db, { withCodes: true }) : [];
   return {
     ...detail,

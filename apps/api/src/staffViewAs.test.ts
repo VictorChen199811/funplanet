@@ -71,10 +71,8 @@ describe('以其他工作人員身分檢視後台', () => {
     expect(back.id).toBe(ownerId);
     expect(back.viewAs).toBeUndefined();
     await agent.get('/api/staff/accounts').expect(200);
-    expect((await db.select().from(auditLogs)).map((r) => [r.action, r.entityId, r.staffId])).toEqual([
-      ['staff.view-as.start', String(deskId), ownerId],
-      ['staff.view-as.end', String(deskId), ownerId],
-    ]);
+    // 站長專屬功能不留稽核紀錄
+    expect(await db.select().from(auditLogs)).toEqual([]);
   });
 
   it('後台所有寫入路由都被擋下，帳號資料不變', async () => {

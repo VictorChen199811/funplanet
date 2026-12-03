@@ -448,14 +448,131 @@ export function lifeName(name: string, life: number): string {
   return life > 1 ? `${name} #${life}` : name;
 }
 
-/** main 為賽事本身的賽程；playoff 為瑞士制／循環賽之後的決賽圈 */
-export const MATCH_STAGES = ['main', 'playoff'] as const;
+/**
+ * main 為賽事本身的賽程；playoff 為瑞士制／循環賽之後的決賽圈；
+ * tiebreak 為循環賽勝場、得失分、總得分都相同時的加賽（冠軍賽、資格賽、名次決定戰）
+ */
+export const MATCH_STAGES = ['main', 'playoff', 'tiebreak'] as const;
 export type MatchStage = (typeof MATCH_STAGES)[number];
 
 /** 主籤表為 main；排位賽以名次區間命名，例如季軍賽 p3-4、5–8 名排位賽 p5-8 */
-export type MatchBracket = 'main' | `p${number}-${number}`;
+export type PlacementBracket = 'main' | `p${number}-${number}`;
 
-export function placementBracket(lo: number, hi: number): MatchBracket {
+/**
+ * 循環賽加賽：每組完全同分的選手先打小循環（:rr）；小循環後仍完全同分的人，再打小淘汰賽（:x，含組內排位賽 :p）。
+ * q 為卡在決賽圈晉級線上的資格賽，t 為其他名次；名次區間都用全場名次。
+ * 例：t1-3:rr 冠軍賽小循環；t1-3:x1-3 小循環後三人仍同分的淘汰賽；t3-6:x3-6:p5-6 第 5 名決定戰。
+ */
+type TiebreakGroupCode = `${'q' | 't'}${number}-${number}`;
+export type TiebreakBracket =
+  | `${TiebreakGroupCode}:rr`
+  | `${TiebreakGroupCode}:x${number}-${number}`
+  | `${TiebreakGroupCode}:x${number}-${number}:p${number}-${number}`;
+
+export type MatchBracket = PlacementBracket | TiebreakBracket;
+
+export interface TiebreakGroupInfo {
+  /** qualify：決賽圈晉級線上的資格賽；place：其他名次（含冠軍） */
+  kind: 'qualify' | 'place';
+  lo: number;
+  hi: number;
+}
+
+/** 小循環，或小循環後仍同分的第 lo–hi 名淘汰賽（inner 為組內籤表：main 或以全場名次命名的排位賽） */
+export type TiebreakPhase = { type: 'roundRobin' } | { type: 'elimination'; lo: number; hi: number; inner: PlacementBracket };
+
+export interface TiebreakBracketInfo extends TiebreakGroupInfo {
+  phase: TiebreakPhase;
+}
+
+const groupCode = (group: TiebreakGroupInfo): TiebreakGroupCode => `${group.kind === 'qualify' ? 'q' : 't'}${group.lo}-${group.hi}`;
+
+export function tiebreakRoundRobinBracket(group: TiebreakGroupInfo): TiebreakBracket {
+  return `${groupCode(group)}:rr`;
+}
+
+export function tiebreakEliminationBracket(group: TiebreakGroupInfo, lo: number, hi: number, inner: PlacementBracket = 'main'): TiebreakBracket {
+  const phase = `${groupCode(group)}:x${lo}-${hi}` as const;
+  return inner === 'main' ? phase : `${phase}:${inner}`;
+}
+
+export function parseTiebreakBracket(bracket: string): TiebreakBracketInfo | null {
+  const m = /^([qt])(\d+)-(\d+):(?:(rr)|x(\d+)-(\d+)(?::(p\d+-\d+))?)$/.exec(bracket);
+  if (!m) return null;
+  const phase: TiebreakPhase = m[4]
+    ? { type: 'roundRobin' }
+    : { type: 'elimination', lo: Number(m[5]), hi: Number(m[6]), inner: (m[7] ?? 'main') as PlacementBracket };
+  return { kind: m[1] === 'q' ? 'qualify' : 'place', lo: Number(m[2]), hi: Number(m[3]), phase };
+}
+
+/** 加賽組的分組鍵：同一組的小循環與淘汰賽共用 */
+export function tiebreakGroupKey(bracket: string): string | null {
+  const info = parseTiebreakBracket(bracket);
+  return info ? groupCode(info) : null;
+}
+
+/** 加賽階段的分組鍵：小循環一個；每段再同分的淘汰賽（含其排位賽）各一個 */
+export function tiebreakPhaseKey(bracket: string): string | null {
+  const info = parseTiebreakBracket(bracket);
+  if (!info) return null;
+  return info.phase.type === 'roundRobin' ? `${groupCode(info)}:rr` : `${groupCode(info)}:x${info.phase.lo}-${info.phase.hi}`;
+}
+
+/** 加賽組的名稱：冠軍賽、資格賽、第 N 名決定戰、第 N–M 名加賽 */
+export function tiebreakTitle(group: TiebreakGroupInfo): string {
+  if (group.kind === 'qualify') return `資格賽（第 ${group.lo}–${group.hi} 名同分）`;
+  if (group.lo === 1) return '冠軍賽';
+  if (group.hi === group.lo + 1) return `第 ${group.lo} 名決定戰`;
+  return `第 ${group.lo}–${group.hi} 名加賽`;
+}
+
+/** 小循環後仍同分的淘汰賽名稱 */
+export function tiebreakEliminationTitle(group: TiebreakGroupInfo, lo: number, hi: number): string {
+  if (group.kind === 'qualify') return `資格賽 再同分加賽（第 ${lo}–${hi} 名）`;
+  return `${tiebreakTitle({ kind: 'place', lo, hi })}（小循環再同分）`;
+}
+
+export interface TiebreakSection<M> {
+  key: string;
+  title: string;
+  /** 小循環場次 */
+  roundRobin: M[];
+  /** 小循環後仍同分的淘汰賽；bracket 換成組內籤表，可直接用一般淘汰賽籤表畫出來 */
+  eliminations: { key: string; title: string; crown: string; matches: (Omit<M, 'bracket'> & { bracket: PlacementBracket })[] }[];
+}
+
+/** 賽程顯示用：把加賽依組、依階段分開 */
+export function tiebreakSections<M extends { stage: MatchStage; bracket: string }>(matches: readonly M[]): TiebreakSection<M>[] {
+  const sections = new Map<string, TiebreakSection<M> & { lo: number }>();
+  for (const m of matches) {
+    if (m.stage !== 'tiebreak') continue;
+    const info = parseTiebreakBracket(m.bracket);
+    const key = tiebreakGroupKey(m.bracket);
+    if (!info || !key) continue;
+    let section = sections.get(key);
+    if (!section) {
+      section = { key, title: tiebreakTitle(info), lo: info.lo, roundRobin: [], eliminations: [] };
+      sections.set(key, section);
+    }
+    const phase = info.phase;
+    if (phase.type === 'roundRobin') {
+      section.roundRobin.push(m);
+      continue;
+    }
+    const phaseKey = tiebreakPhaseKey(m.bracket)!;
+    let elimination = section.eliminations.find((e) => e.key === phaseKey);
+    if (!elimination) {
+      // 淘汰賽決賽勝方拿到這段最前面的名次；只有真正的冠軍才標「冠軍」
+      const crown = info.kind === 'place' && phase.lo === 1 ? '冠軍' : `第 ${phase.lo} 名`;
+      elimination = { key: phaseKey, title: tiebreakEliminationTitle(info, phase.lo, phase.hi), crown, matches: [] };
+      section.eliminations.push(elimination);
+    }
+    elimination.matches.push({ ...m, bracket: phase.inner });
+  }
+  return [...sections.values()].sort((a, b) => a.lo - b.lo).map(({ lo: _lo, ...section }) => section);
+}
+
+export function placementBracket(lo: number, hi: number): PlacementBracket {
   return `p${lo}-${hi}`;
 }
 
@@ -472,7 +589,21 @@ export function bracketLabel(bracket: string): string | null {
   return `${range.lo}–${range.hi} 名排位賽`;
 }
 
+function tiebreakMatchLabel(info: TiebreakBracketInfo, round: number): string {
+  const phase = info.phase;
+  if (phase.type === 'roundRobin') {
+    const title = tiebreakTitle(info);
+    return info.hi - info.lo + 1 > 2 ? `${title} 小循環 第 ${round} 輪` : title;
+  }
+  const range = placementRange(phase.inner);
+  if (range) return range.hi === range.lo + 1 ? `加賽 第 ${range.lo} 名決定戰` : `加賽 ${range.lo}–${range.hi} 名排位賽`;
+  const title = tiebreakEliminationTitle(info, phase.lo, phase.hi);
+  return phase.hi - phase.lo + 1 > 2 ? `${title} 第 ${round} 輪` : title;
+}
+
 export function matchLabel(m: { stage: MatchStage; bracket: string; round: number }): string {
+  const tiebreak = m.stage === 'tiebreak' ? parseTiebreakBracket(m.bracket) : null;
+  if (tiebreak) return tiebreakMatchLabel(tiebreak, m.round);
   const label = bracketLabel(m.bracket) ?? `第 ${m.round} 輪`;
   return m.stage === 'playoff' ? `決賽圈 ${label}` : label;
 }
@@ -1293,8 +1424,18 @@ export interface StaffEventEntry {
   squadId: number | null;
 }
 
+/** 站長帳號 admin 指定的兩位會員：開賽時分在單淘汰籤表的不同半區，最快只會在冠亞戰相遇 */
+export interface FinalPairSetting {
+  /** 指定的兩位會員 user id；未指定為 null */
+  userIds: [number, number] | null;
+  /** 這場的賽制能不能指定（目前只有單淘汰） */
+  supported: boolean;
+  /** 開賽前才能更改 */
+  editable: boolean;
+}
+
 export interface StaffEventDetail extends EventDetail {
-  /** 已排入賽程的實際人數，同一人的多次報名只計一次 */
+  /** 已排入賽程的人數，結算時依此選用積分級距：一般賽事依命數（買命每條命各算一人），團體賽同一人只計一次 */
   participantCount: number;
   pointsRule: { bands: { maxParticipants: number | null; table: number[] }[] };
   /** 參賽裝飾的原始設定；裝飾停用時 participationDecoration 為 null，這裡仍保留 id */

@@ -1,6 +1,7 @@
-import { bracketLabel, isEliminationFormat, placementRange, WIN_ONLY_GAMES, type EventBoard, type HeatView, type MatchView } from '@funplanet/shared';
+import { bracketLabel, isEliminationFormat, placementRange, tiebreakSections, WIN_ONLY_GAMES, type EventBoard, type HeatView, type MatchView } from '@funplanet/shared';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { CrossTable } from '../components/CrossTable';
 import { roundLabel } from '../components/Board';
 import styles from './AdminBoard.module.css';
 
@@ -207,6 +208,7 @@ export function AdminBoard({ board, matchHref, heatHref }: { board: EventBoard; 
   const main = board.matches.filter((m) => m.stage === 'main');
   if (isEliminationFormat(board.format)) return <Bracket matches={main} winOnly={winOnly} matchHref={matchHref} />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
+  const tiebreaks = tiebreakSections(board.matches);
   return (
     <div className={styles.board}>
       {playoff.length > 0 && (
@@ -215,6 +217,20 @@ export function AdminBoard({ board, matchHref, heatHref }: { board: EventBoard; 
           <Bracket matches={playoff} winOnly={winOnly} matchHref={matchHref} />
         </section>
       )}
+      {tiebreaks.map((t) => (
+        <section key={t.key} className={styles.board}>
+          <h3 className={styles.stageTitle}>同分加賽：{t.title}</h3>
+          {t.roundRobin.length > 1 && <CrossTable matches={t.roundRobin} game={board.game} matchHref={matchHref} caption="小循環對戰表" />}
+          <Rounds matches={t.roundRobin} winOnly={winOnly} matchHref={matchHref} />
+          {t.eliminations.map((e) => (
+            <section key={e.key} className={styles.board}>
+              <h4 className={styles.stageTitle}>{e.title}</h4>
+              <Bracket matches={e.matches} winOnly={winOnly} matchHref={matchHref} />
+            </section>
+          ))}
+        </section>
+      ))}
+      {board.format === 'round_robin' && <CrossTable matches={main} game={board.game} matchHref={matchHref} />}
       <Rounds matches={main} winOnly={winOnly} matchHref={matchHref} />
     </div>
   );

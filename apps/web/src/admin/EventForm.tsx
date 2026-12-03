@@ -721,7 +721,7 @@ export function EventForm() {
           <fieldset id="event-points" tabIndex={-1} className={styles.pointsEditor}>
             <legend className="visually-hidden">積分規則</legend>
             <p className="field-hint">{formatLocked
-              ? `本場已開賽，共 ${participantCount} 位選手（重複報名只計一次）。以下為本場適用的名次積分，可在完賽結算前調整。`
+              ? `本場已開賽，共 ${participantCount} 位選手（買命每條命各算一人）。以下為本場適用的名次積分，可在完賽結算前調整。`
               : '依實際完賽人數選用級距。每個名次分開填寫，0 表示不給分；未列出的名次不給分。'}</p>
             {formatLocked && activeBandIndex === -1 && <p className="notice">目前人數沒有對應的積分級距，本場各名次積分為 0。</p>}
             {form.bands.map((band, i) => (!formatLocked || i === activeBandIndex) && (

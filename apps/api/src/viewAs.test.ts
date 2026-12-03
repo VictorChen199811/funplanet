@@ -60,10 +60,8 @@ describe('以會員角度檢視前台', () => {
     const back = (await agent.get('/api/members/me').expect(200)).body as Member;
     expect(back.id).toBe(ownId);
     expect(back.viewAs).toBeUndefined();
-    expect((await db.select().from(auditLogs)).map((r) => [r.action, r.entityId])).toEqual([
-      ['member.view-as.start', String(targetId)],
-      ['member.view-as.end', String(targetId)],
-    ]);
+    // 站長專屬功能不留稽核紀錄
+    expect(await db.select().from(auditLogs)).toEqual([]);
   });
 
   it('會員端所有寫入路由都被擋下，會員資料不變', async () => {
