@@ -1,4 +1,6 @@
 import {
+  challengeTitle,
+  challengeTitleMilestoneId,
   evaluateTitles,
   findTitle,
   isSeasonTitleId,
@@ -11,34 +13,69 @@ import {
   type TitleEventRecord,
   type TitleStats,
 } from '@funplanet/domain';
-import type { EarnedTitleRef, TitleBoard, UploadedTitleRef } from '@funplanet/shared';
-import { and, count, countDistinct, desc, eq, inArray, isNotNull, lte, max, or, sql } from 'drizzle-orm';
+import { CHALLENGE_ROLE_LABELS, type EarnedTitleRef, type TitleBoard, type UploadedTitleRef } from '@funplanet/shared';
+import { and, asc, count, countDistinct, desc, eq, inArray, isNotNull, lte, max, or, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { entries, events, heats, matches, scores, seasonPointAdjustments, seasons, teams, users, userTitles } from '../db/schema.js';
+import { challengeMilestones, challenges, entries, events, heats, matches, scores, seasonPointAdjustments, seasons, teams, users, userTitles } from '../db/schema.js';
 import { badRequest } from '../http.js';
 import { getAvatarFrame } from './avatarFrames.js';
 import { equipGrantedTitle, wornCustomTitleRefs } from './customTitles.js';
 import type { NotificationInput } from './notify.js';
 
-/** 全部稱號：固定的成就稱號，加上已開始賽季的紀念稱號（新的賽季排前面） */
-export async function titleCatalog(ex: Executor = db): Promise<TitleDef[]> {
+/**
+ * 館主挑戰稱號：里程碑設了稱號名稱就有，一律四級。
+ * all 為 false 時只列出還拿得到的：挑戰沒刪除、里程碑沒停用。
+ */
+async function challengeTitles(ex: Executor, filter: { milestoneIds?: number[]; all: boolean }): Promise<TitleDef[]> {
+  if (filter.milestoneIds?.length === 0) return [];
+  const conds = [isNotNull(challengeMilestones.titleName)];
+  if (filter.milestoneIds) conds.push(inArray(challengeMilestones.id, filter.milestoneIds));
   const rows = await ex
-    .select({ id: seasons.id, name: seasons.name, titleShortName: seasons.titleShortName })
-    .from(seasons)
-    .where(lte(seasons.startsAt, new Date()))
-    .orderBy(desc(seasons.startsAt), desc(seasons.id));
-  return [...TITLES, ...rows.flatMap(seasonTitles)];
+    .select({
+      id: challengeMilestones.id,
+      titleName: challengeMilestones.titleName,
+      wins: challengeMilestones.wins,
+      disabled: challengeMilestones.disabled,
+      role: challenges.role,
+      name: challenges.name,
+      deletedAt: challenges.deletedAt,
+    })
+    .from(challengeMilestones)
+    .innerJoin(challenges, eq(challengeMilestones.challengeId, challenges.id))
+    .where(and(...conds))
+    .orderBy(asc(challenges.id), asc(challengeMilestones.wins), asc(challengeMilestones.id));
+  return rows
+    .filter((r) => filter.all || (!r.disabled && !r.deletedAt))
+    .map((r) => challengeTitle({ milestoneId: r.id, titleName: r.titleName!, wins: r.wins, challengeLabel: `${CHALLENGE_ROLE_LABELS[r.role]}・${r.name}` }));
+}
+
+/** 全部稱號：固定的成就稱號，加上已開始賽季的紀念稱號（新的賽季排前面）與還拿得到的館主挑戰稱號 */
+export async function titleCatalog(ex: Executor = db): Promise<TitleDef[]> {
+  const [rows, challenge] = await Promise.all([
+    ex
+      .select({ id: seasons.id, name: seasons.name, titleShortName: seasons.titleShortName })
+      .from(seasons)
+      .where(lte(seasons.startsAt, new Date()))
+      .orderBy(desc(seasons.startsAt), desc(seasons.id)),
+    challengeTitles(ex, { all: false }),
+  ]);
+  return [...TITLES, ...rows.flatMap(seasonTitles), ...challenge];
 }
 
 /** 依 id 找稱號定義，包含賽季紀念稱號；找不到的不放進結果 */
 export async function resolveTitles(ids: Iterable<string>, ex: Executor = db): Promise<Map<string, TitleDef>> {
   const found = new Map<string, TitleDef>();
   const seasonIds = new Set<number>();
+  const milestoneIds = new Set<number>();
   for (const id of ids) {
     const def = findTitle(id);
+    const milestoneId = challengeTitleMilestoneId(id);
     if (def) found.set(id, def);
     else if (isSeasonTitleId(id)) seasonIds.add(Number(id.split('-')[1]));
+    else if (milestoneId !== null) milestoneIds.add(milestoneId);
   }
+  // 已經取得的館主稱號，挑戰停用或刪除後仍可配戴
+  for (const def of await challengeTitles(ex, { milestoneIds: [...milestoneIds], all: true })) found.set(def.id, def);
   if (seasonIds.size > 0) {
     const rows = await ex.select({ id: seasons.id, name: seasons.name, titleShortName: seasons.titleShortName }).from(seasons).where(inArray(seasons.id, [...seasonIds]));
     for (const def of rows.flatMap(seasonTitles)) found.set(def.id, def);
@@ -223,6 +260,10 @@ export async function titleBoard(userId: number | null): Promise<TitleBoard> {
     userId ? equippedTitles([userId]).then((e) => e.get(userId)?.title) : undefined,
   ]);
   const byId = new Map(progress?.map((p) => [p.id, p] as const));
+  // 已經取得、但挑戰後來停用或刪除的館主稱號，目錄不列，持有人仍要看得到才能配戴
+  const listed = new Set(catalog.map((def) => def.id));
+  const kept = [...(held?.keys() ?? [])].filter((id) => !listed.has(id) && challengeTitleMilestoneId(id) !== null);
+  if (kept.length > 0) catalog.push(...(await resolveTitles(kept)).values());
   return {
     minParticipants: MIN_VALID_PARTICIPANTS,
     signedIn: userId !== null,

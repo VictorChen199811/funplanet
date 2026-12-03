@@ -1,4 +1,8 @@
 .studio {
+  /* 和排名頁排行榜同一組放大倍率（Rankings.module.css 的 --ladder-zoom）：桌機 1.2、1280 起 1.4、1680 起 1.6，
+     預覽那一列才會和排名頁上看到的一樣大 */
+  --ladder-zoom: 1;
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
@@ -250,8 +254,13 @@
 }
 
 @media (min-width: 900px) {
+  .studio {
+    --ladder-zoom: 1.2;
+  }
+
   .preview {
     width: min(100%, var(--name-bar-width));
+    zoom: var(--ladder-zoom);
   }
 
   .preview > li {
@@ -267,8 +276,9 @@
 
 /* 側邊欄占掉一部分寬度，兩欄要夠寬才排得下 */
 @media (min-width: 1120px) {
+  /* 左欄跟著放大後的預覽變寬，預覽不會被擠小 */
   .studio {
-    grid-template-columns: var(--name-bar-width) minmax(0, 1fr);
+    grid-template-columns: calc(var(--name-bar-width) * var(--ladder-zoom)) minmax(0, 1fr);
     gap: var(--space-6);
   }
 
@@ -294,6 +304,18 @@
 
   .slot {
     padding: var(--space-2) var(--space-3);
+  }
+}
+
+@media (min-width: 1280px) {
+  .studio {
+    --ladder-zoom: 1.4;
+  }
+}
+
+@media (min-width: 1680px) {
+  .studio {
+    --ladder-zoom: 1.6;
   }
 }
 

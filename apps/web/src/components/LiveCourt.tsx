@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { formatTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './LiveCourt.module.css';
+import { PassSectionHead } from './PlayerPass';
 
 const MAX_BOUTS = 3;
 
@@ -136,7 +137,7 @@ export function LiveStage({ events }: { events: EventSummary[] }) {
   if (events.length === 0) return null;
   return (
     <section className={styles.stage} aria-label="現在">
-      <h2 className={styles.title}>現在</h2>
+      <PassSectionHead en="Live" zh="現在" />
       <div className={styles.band}>
         {events.map((event) => (
           <Peek key={event.id} event={event} />

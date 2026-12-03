@@ -231,16 +231,16 @@ export function MatchScore() {
             確認 {pickedPlayer.name} 獲勝
           </button>
         )}
-        <button type="button" className="btn-link" onClick={() => setSwapped(!swapped)}>
+        <button type="button" className="btn btn-outline btn-small" onClick={() => setSwapped(!swapped)}>
           左右對調
         </button>
         {mine && !done && !confirmCancel && (
-          <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
+          <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
             {winOnly ? '暫時離開' : '暫時離開，保留比分'}
           </button>
         )}
         {!done && !mine && me.role === 'admin' && m.lockedByName && !confirmCancel && (
-          <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
+          <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => act.run(() => post<MatchDetail>(`${base}/release`, { clearScores: false }))}>
             解除 {m.lockedByName} 的判分
           </button>
         )}
@@ -269,12 +269,12 @@ export function MatchScore() {
               >
                 確定取消判分
               </button>
-              <button type="button" className="btn-link" onClick={() => setConfirmCancel(false)}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmCancel(false)}>
                 {done ? '保留結果' : '繼續判分'}
               </button>
             </>
           ) : (
-            <button type="button" className="btn-link" disabled={act.pending} onClick={() => setConfirmCancel(true)}>
+            <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => setConfirmCancel(true)}>
               取消判分
             </button>
           ))}
@@ -299,7 +299,7 @@ export function MatchScore() {
           >
             {finish.pending ? '結算中…' : '結算名次並結束賽事'}
           </button>
-          <button type="button" className="btn-link" disabled={finish.pending} onClick={() => setOfferFinish(false)}>
+          <button type="button" className="btn btn-outline btn-small" disabled={finish.pending} onClick={() => setOfferFinish(false)}>
             先不要，稍後再結束
           </button>
         </div>
@@ -335,12 +335,12 @@ export function MatchScore() {
                       >
                         確定刪除
                       </button>
-                      <button type="button" className="btn-link" onClick={() => setConfirmDelete(null)}>
+                      <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmDelete(null)}>
                         保留
                       </button>
                     </span>
                   ) : (
-                    <button type="button" className="btn-link" disabled={act.pending} onClick={() => setConfirmDelete(s.id)}>
+                    <button type="button" className="btn btn-outline btn-small" disabled={act.pending} onClick={() => setConfirmDelete(s.id)}>
                       刪除
                     </button>
                   ))}

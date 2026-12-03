@@ -2,6 +2,7 @@ import type { AvatarFrameConfig } from './avatarFrames.js';
 export * from './avatarFrames.js';
 export * from './hallOfFame.js';
 export * from './decorationOrigins.js';
+export * from './challenges.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team', 'team_round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
@@ -219,20 +220,25 @@ export const ENTRY_STATUS_LABELS: Record<EntryStatus, string> = {
   no_show: '未到',
 };
 
-export const STAFF_ROLES = ['admin', 'staff', 'referee'] as const;
+/** keeper（館主）：只能登記被指定的館主挑戰，看不到賽事、判分與會員資料 */
+export const STAFF_ROLES = ['admin', 'staff', 'referee', 'keeper'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   admin: '管理員',
   staff: '工作人員',
   referee: '裁判',
+  keeper: '館主',
 };
 
 /** 最高權限只給這個帳號；其他帳號即使角色是管理員也沒有 */
 export const OWNER_USERNAME = 'admin';
 
 /** 工作人員以上都能幫選手報到；裁判要管理員開放才可以 */
-export const canCheckInPlayers = (a: { role: StaffRole; canCheckIn: boolean }) => a.role !== 'referee' || a.canCheckIn;
+export const canCheckInPlayers = (a: { role: StaffRole; canCheckIn: boolean }) => isFullStaff(a) || (a.role === 'referee' && a.canCheckIn);
+
+/** 工作人員以上：看得到會員完整資料、可以登記所有館主挑戰 */
+export const isFullStaff = (a: { role: StaffRole }) => a.role === 'admin' || a.role === 'staff';
 
 export const isOwnerAccount = (a: { username: string; role: StaffRole }) => a.username === OWNER_USERNAME && a.role === 'admin';
 
@@ -1054,7 +1060,7 @@ export interface Activity {
   team: { slots: number; qualified: TeamRanking[] };
 }
 
-export const TITLE_CATEGORIES = ['team', 'attendance', 'placing', 'battle', 'night', 'season'] as const;
+export const TITLE_CATEGORIES = ['team', 'attendance', 'placing', 'battle', 'night', 'season', 'challenge'] as const;
 export type TitleCategory = (typeof TITLE_CATEGORIES)[number];
 
 export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
@@ -1064,6 +1070,7 @@ export const TITLE_CATEGORY_LABELS: Record<TitleCategory, string> = {
   battle: '對戰',
   night: '夜貓子',
   season: '賽季',
+  challenge: '館主',
 };
 
 /** 稀有度，1 最常見、5 最難取得；決定稱號在畫面上的份量。5 是各類別的頂點，只給極少數稱號 */
@@ -1296,6 +1303,12 @@ export interface StaffMe {
   /** 裁判是否被開放幫選手報到；用 canCheckInPlayers 判斷 */
   canCheckIn: boolean;
   mustChangePassword: boolean;
+  /** 綁定的 Google 信箱；沒有綁定時為 null */
+  googleEmail: string | null;
+  /** false：只能用 Google 登入，沒有密碼可以更改 */
+  hasPassword: boolean;
+  /** 被指定為館主的挑戰；裁判只能登記這些挑戰的勝負 */
+  keeperChallengeIds: number[];
   /** 只有站長以其他身分檢視後台時才有；此時其餘欄位都是被檢視的帳號 */
   viewAs?: StaffViewAsInfo;
 }
@@ -1708,7 +1721,7 @@ export interface IssueVoucherInput {
   note: string;
 }
 
-export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
@@ -1718,6 +1731,7 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   refund: '退點',
   adjust: '手動調整',
   benefit: '福利',
+  challenge: '館主挑戰',
 };
 
 /* ---------- 福利：一次發點數或裝飾給一群會員 ---------- */
@@ -1852,7 +1866,7 @@ export interface ApiError {
 /* ---------- 稽核紀錄 ---------- */
 
 /** 稽核報表的分類；每類對應一組 audit_logs.action */
-export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'member', 'account'] as const;
+export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'challenge', 'member', 'account'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
 export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
@@ -1864,6 +1878,7 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
   product: '商品',
   redemption: '兌換',
   appearance: '外觀',
+  challenge: '館主挑戰',
   member: '會員',
   account: '工作人員帳號',
 };
@@ -1925,6 +1940,15 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'hall-of-fame.delete': '刪除名人堂',
   'hall-of-fame-frame.update': '修改名人堂外框',
   'hall-of-fame-background.update': '修改名人堂背景',
+  'challenge.create': '新增館主挑戰',
+  'challenge.update': '修改館主挑戰',
+  'challenge.delete': '刪除館主挑戰',
+  'challenge.milestone.create': '新增挑戰里程碑',
+  'challenge.milestone.update': '修改挑戰里程碑',
+  'challenge.milestone.delete': '刪除挑戰里程碑',
+  'challenge.keepers.update': '指定館主帳號',
+  'challenge.attempt.record': '登記挑戰勝負',
+  'challenge.attempt.delete': '刪除挑戰紀錄',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */
@@ -1938,6 +1962,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('mission.')) return 'mission';
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
+  if (action.startsWith('challenge.')) return 'challenge';
   if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.') || action.startsWith('team-ranking-bar.') || action.startsWith('hall-of-fame')) return 'appearance';
   return null;
 }

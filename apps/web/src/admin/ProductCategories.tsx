@@ -5,6 +5,7 @@ import { ErrorNote, Loading } from '../components/marks';
 import { del, patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
+import { useConfirm } from '../components/ConfirmDialog';
 
 interface Draft {
   name: string;
@@ -49,7 +50,7 @@ function CategoryForm({ editing, onSaved, onCancel }: { editing: StaffProductCat
         <button type="submit" className="btn" disabled={save.pending}>
           {editing ? '儲存' : '新增分類'}
         </button>
-        <button type="button" className="btn-link" onClick={onCancel}>
+        <button type="button" className="btn btn-outline btn-small" onClick={onCancel}>
           取消
         </button>
       </div>
@@ -59,6 +60,7 @@ function CategoryForm({ editing, onSaved, onCancel }: { editing: StaffProductCat
 }
 
 export function ProductCategories() {
+  const { confirm, dialog } = useConfirm();
   const list = useResource<StaffProductCategory[]>('/staff/product-categories');
   const [editing, setEditing] = useState<StaffProductCategory | 'new' | null>(null);
   const toggle = useAction((c: StaffProductCategory) => patch<StaffProductCategory>(`/staff/product-categories/${c.id}`, { enabled: !c.enabled }));
@@ -135,15 +137,15 @@ export function ProductCategories() {
                   <td data-label="狀態">{c.enabled ? '啟用' : '已停用'}</td>
                   <td>
                     <div className={styles.rowActions}>
-                      <button type="button" className="btn-link" onClick={() => setEditing(c)}>
+                      <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(c)}>
                         編輯
                       </button>
                       <button
                         type="button"
-                        className={c.enabled ? 'btn-link btn-link-danger' : 'btn-link'}
+                        className={c.enabled ? 'btn btn-outline btn-small btn-danger' : 'btn btn-outline btn-small'}
                         disabled={toggle.pending}
                         onClick={async () => {
-                          if (c.enabled && c.listed > 0 && !window.confirm(`停用後，「${c.name}」裡上架中的 ${c.listed} 個商品不會出現在商城。確定要停用嗎？`)) return;
+                          if (c.enabled && c.listed > 0 && !(await confirm({ title: '停用分類', confirmLabel: '停用這個分類', body: `停用後，「${c.name}」裡上架中的 ${c.listed} 個商品不會出現在商城。之後重新啟用就會恢復。` }))) return;
                           const next = await toggle.run(c);
                           if (next) replace(next);
                         }}
@@ -152,11 +154,11 @@ export function ProductCategories() {
                       </button>
                       <button
                         type="button"
-                        className="btn-link btn-link-danger"
+                        className="btn btn-outline btn-small btn-danger"
                         disabled={remove.pending || c.products > 0}
                         title={c.products > 0 ? '還有商品使用這個分類，不能刪除' : undefined}
                         onClick={async () => {
-                          if (!window.confirm(`確定要刪除分類「${c.name}」嗎？`)) return;
+                          if (!(await confirm({ title: '刪除分類', confirmLabel: '刪除這個分類', body: `「${c.name}」刪除後無法復原。` }))) return;
                           if (await remove.run(c)) list.setData(rows.filter((r) => r.id !== c.id));
                         }}
                       >
@@ -170,6 +172,7 @@ export function ProductCategories() {
           </table>
         </div>
       )}
+      {dialog}
     </>
   );
 }

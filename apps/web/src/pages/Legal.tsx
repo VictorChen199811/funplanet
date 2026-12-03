@@ -1,4 +1,5 @@
 import styles from './Legal.module.css';
+import { PassHero, passLead, passTheme } from '../components/PlayerPass';
 
 function WriteMochi({ children }: { children: string }) {
   return <a href="mailto:lujiang.scout@gmail.com">{children}</a>;
@@ -6,9 +7,9 @@ function WriteMochi({ children }: { children: string }) {
 
 export function PrivacyPage() {
   return (
-    <div className="page">
-      <h1 className="page-title">隱私權</h1>
-      <p className="page-lede">這裡說明這個網站會留下哪些資料，以及這些資料出現在哪裡。</p>
+    <div className={`page ${passTheme}`} data-m1="">
+      <PassHero eyebrow="FUNPLANET · 隱私權" word="Privacy" punch="Data." title="隱私權" />
+      <p className={passLead}>這裡說明這個網站會留下哪些資料，以及這些資料出現在哪裡。</p>
 
       <div className={styles.prose}>
         <section className="section">
@@ -42,9 +43,9 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <div className="page">
-      <h1 className="page-title">使用條款</h1>
-      <p className="page-lede">這個網站給 FUNPLANET的選手報名、看賽程與積分。</p>
+    <div className={`page ${passTheme}`} data-m1="">
+      <PassHero eyebrow="FUNPLANET · 使用條款" word="Terms of" punch="Use." title="使用條款" />
+      <p className={passLead}>這個網站給 FUNPLANET的選手報名、看賽程與積分。</p>
 
       <div className={styles.prose}>
         <section className="section">

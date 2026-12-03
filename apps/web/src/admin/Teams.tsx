@@ -61,18 +61,18 @@ function TeamRow({ t, canRename, onSaved }: { t: StaffTeam; canRename: boolean; 
               <button type="button" className="btn btn-small" disabled={save.pending || !form.name.trim()} onClick={() => run(form)}>
                 儲存
               </button>
-              <button type="button" className="btn-link" onClick={() => setEditing(false)}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(false)}>
                 不儲存
               </button>
             </>
           ) : (
             <>
               {canRename && (
-                <button type="button" className="btn-link" onClick={() => setEditing(true)}>
+                <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(true)}>
                   編輯
                 </button>
               )}
-              <button type="button" className={t.active ? 'btn-link btn-link-danger' : 'btn-link'} disabled={save.pending} onClick={() => run({ active: !t.active })}>
+              <button type="button" className={t.active ? 'btn btn-outline btn-small btn-danger' : 'btn btn-outline btn-small'} disabled={save.pending} onClick={() => run({ active: !t.active })}>
                 {t.active ? '停用' : '重新啟用'}
               </button>
             </>

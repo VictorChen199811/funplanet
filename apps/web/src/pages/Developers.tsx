@@ -1,8 +1,9 @@
 import styles from './Developers.module.css';
+import { passTheme } from '../components/PlayerPass';
 
 export function DevelopersPage() {
   return (
-    <div className="page">
+    <div className={`page ${passTheme}`} data-m1="">
       <h1 className="visually-hidden">開發者</h1>
       <img className={styles.portrait} src="/mochi.jpg" alt="麻糬" width={214} height={250} />
       <p className={styles.name}>麻糬</p>

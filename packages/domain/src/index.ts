@@ -12,3 +12,4 @@ export * from './titles.js';
 export * from './missions.js';
 export * from './benefits.js';
 export * from './rng.js';
+export * from './challenges.js';

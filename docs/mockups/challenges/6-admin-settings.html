@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../../../apps/web/src/styles/global.css"><link rel="stylesheet" href="mock.css"><title>館主挑戰 後台草圖</title></head>
+<body class="adm"><div class="adminbar"><b>FUNPLANET 工作台</b><span>總覽</span><span>賽事</span><span>會員</span><span>排行榜</span><span aria-current="page">館主挑戰</span><span>商城</span><span>任務</span></div>
+<main class="page-wide" style="max-width:1100px">
+  <h1 class="page-title">館主挑戰</h1>
+  <nav class="tabs"><span class="tab">登記勝負</span><span class="tab" aria-current="page">挑戰設定</span></nav>
+  <div class="cols" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr)">
+    <div>
+      <div class="cluster" style="justify-content:space-between;margin-bottom:var(--space-3)"><h2 class="section-title" style="margin:0">挑戰</h2><button class="btn btn-outline btn-small">新增挑戰</button></div>
+      <table class="table num">
+        <tbody>
+          <tr style="background:var(--wash)"><td><b>館主・阿傑</b><br><span class="muted">143 人挑戰 · 4 個里程碑</span></td><td>啟用</td></tr>
+          <tr><td><b>魔王・黑曜龍</b><br><span class="muted">到 2027/1/31 · 2 個里程碑</span></td><td>啟用</td></tr>
+          <tr><td><b>魔王・試作機</b><br><span class="muted">已結束</span></td><td class="muted">停用</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h2 class="section-title">編輯「館主・阿傑」</h2>
+      <div class="field-row">
+        <div class="field"><label class="field-label">名稱</label><input class="input" value="館主・阿傑"></div>
+        <div class="field"><label class="field-label">圖片</label><input class="input" value="boss-ajie.webp" readonly></div>
+      </div>
+      <div class="field" style="margin-top:var(--space-4)"><label class="field-label">說明</label><textarea class="textarea" rows="2">FUNPLANET 館主，擅長攻擊型。用 3 分制單局決勝，贏了請工作人員登記。</textarea></div>
+      <div class="field-row" style="margin-top:var(--space-4)">
+        <div class="field"><label class="field-label">開始</label><input class="input" placeholder="不限"></div>
+        <div class="field"><label class="field-label">結束</label><input class="input" placeholder="不限"></div>
+      </div>
+      <div class="cluster" style="margin-top:var(--space-3)"><label class="check"><input type="checkbox" checked> 啟用（可以登記）</label><label class="check"><input type="checkbox" checked> 顯示在選手頁</label></div>
+
+      <h3 style="margin-top:var(--space-6);font-size:var(--fs-md)">里程碑</h3>
+      <p class="field-hint">勝場達到門檻時自動發放，每人每個里程碑只領一次。點數、裝飾、實體兌換券可以同時給，至少填一項。</p>
+      <table class="table mtable num" style="margin-top:var(--space-3)">
+        <thead><tr><th style="width:80px">勝場</th><th style="width:90px">點數</th><th>裝飾</th><th>實體兌換券</th><th style="width:70px">已發</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><input class="input" value="1"></td><td><input class="input" value="20"></td><td><select class="select"><option>不給</option></select></td><td><select class="select"><option>不給</option></select></td><td>98</td><td><button class="btn btn-outline btn-small">移除</button></td></tr>
+          <tr><td><input class="input" value="3"></td><td><input class="input" value=""></td><td><select class="select"><option>稱號｜道館新星</option></select></td><td><select class="select"><option>不給</option></select></td><td>52</td><td><button class="btn btn-outline btn-small">移除</button></td></tr>
+          <tr><td><input class="input" value="10"></td><td><input class="input" value="100"></td><td><select class="select"><option>頭像框｜館主認證</option></select></td><td><select class="select"><option>不給</option></select></td><td>11</td><td><button class="btn btn-outline btn-small">移除</button></td></tr>
+          <tr><td><input class="input" value="20"></td><td><input class="input" value="300"></td><td><select class="select"><option>不給</option></select></td><td><select class="select"><option>限定金屬陀螺（庫存 8）</option></select></td><td>1</td><td><button class="btn btn-outline btn-small">移除</button></td></tr>
+        </tbody>
+      </table>
+      <div class="cluster" style="margin-top:var(--space-3)"><button class="btn btn-outline btn-small">新增里程碑</button></div>
+      <p class="field-hint" style="margin-top:var(--space-3)">已經有人領過的里程碑不能改門檻與獎勵，只能停用；新增的里程碑，已經超過門檻的選手會在下次登記勝場時補發。</p>
+      <div class="cluster" style="margin-top:var(--space-5)"><button class="btn">儲存變更</button><button class="btn btn-outline">取消</button></div>
+    </div>
+  </div>
+</main></body></html>

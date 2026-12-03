@@ -12,6 +12,7 @@ import { hallOfFameBoard, hallOfFameDetail } from '../services/hallOfFame.js';
 import { ichibanBoard } from '../services/ichiban.js';
 import { titleBoard } from '../services/titles.js';
 import { teamDirectory, teamProfile } from '../services/teamGuild.js';
+import { challengeLadder, listChallenges, playerChallenges } from '../services/challenges.js';
 
 const filterSchema = z.object({
   season: z.coerce.number().int().positive().optional(),
@@ -59,6 +60,29 @@ publicRouter.get(
   '/players/:id',
   handle(async (req, res) => {
     res.json(await playerProfile(idParam(req)));
+  }),
+);
+
+/* 館主挑戰：進度公開；登入時列表會附上自己的進度 */
+publicRouter.get(
+  '/challenges',
+  handle(async (req, res) => {
+    res.set('cache-control', 'private, no-cache');
+    res.json(await listChallenges(req.member?.id ?? null));
+  }),
+);
+
+publicRouter.get(
+  '/challenges/:id/ladder',
+  handle(async (req, res) => {
+    res.json(await challengeLadder(idParam(req)));
+  }),
+);
+
+publicRouter.get(
+  '/players/:id/challenges',
+  handle(async (req, res) => {
+    res.json(await playerChallenges(idParam(req)));
   }),
 );
 

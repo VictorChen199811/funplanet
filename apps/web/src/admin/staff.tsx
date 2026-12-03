@@ -1,7 +1,7 @@
 import { canCheckInPlayers, type StaffMe, type StaffRole } from '@funplanet/shared';
 import { createContext, useContext } from 'react';
 
-const RANK: Record<StaffRole, number> = { referee: 0, staff: 1, admin: 2 };
+const RANK: Record<StaffRole, number> = { keeper: -1, referee: 0, staff: 1, admin: 2 };
 
 export const atLeast = (me: StaffMe, role: StaffRole) => RANK[me.role] >= RANK[role];
 

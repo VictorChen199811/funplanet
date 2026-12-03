@@ -18,7 +18,7 @@
 }
 
 .todoTitle {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .todoNote {
@@ -129,7 +129,7 @@
 
 .statValue {
   font-size: var(--fs-xl);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -171,7 +171,7 @@
 }
 
 .rankedCount {
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 

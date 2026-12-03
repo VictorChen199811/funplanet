@@ -18,6 +18,8 @@ const BATTLE = { color: '#d2b8ff', ink: '#71419b' };
 const NIGHT = { color: '#f77ee8', ink: '#8e1a7e' };
 /** 賽季紀念稱號每季都有新的 id，共用同一組暱稱配色，沒有頭像框 */
 const SEASON: TitleAppearance = { color: '#ffa66e', ink: '#a8460c', label: '', assetBase: '' };
+/** 館主挑戰稱號由管理員替里程碑取名，id 跟著里程碑走，共用 ember 紅，沒有頭像框 */
+const CHALLENGE: TitleAppearance = { color: '#ff4d6a', ink: '#b3123a', label: '', assetBase: '' };
 
 /** Each stable title ID has its own generated transparent animation assets. */
 export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
@@ -187,7 +189,8 @@ export const TITLE_APPEARANCES: Readonly<Record<string, TitleAppearance>> = {
 export function titleAppearance(title?: TitleRef | null) {
   if (!title) return undefined;
   if (Object.hasOwn(TITLE_APPEARANCES, title.id)) return TITLE_APPEARANCES[title.id];
-  return 'category' in title && title.category === 'season' ? SEASON : undefined;
+  if (!('category' in title)) return undefined;
+  return title.category === 'season' ? SEASON : title.category === 'challenge' ? CHALLENGE : undefined;
 }
 
 export function appearanceStyle(appearance: { color: string; ink: string }): CSSProperties {

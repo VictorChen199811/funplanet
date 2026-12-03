@@ -1,3 +1,5 @@
+// 底部導覽的寬體英文小標和選手證共用同一套字
+import '@fontsource-variable/archivo/wdth.css';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useApp } from '../lib/app';
 import { useScrollMemory } from '../lib/scrollMemory';
@@ -9,15 +11,17 @@ import { Mark } from './Logo';
 import styles from './Layout.module.css';
 import { SignupPrompt } from './SignupPrompt';
 
-const NAV = [
-  { to: '/', label: '賽事', end: true, also: ['/events'] },
-  { to: '/titles', label: '稱號', end: false },
-  { to: '/rankings', label: '排名', end: false, also: ['/teams'] },
-  { to: '/missions', label: '任務', end: false, also: ['/shop/claim'] },
-  { to: '/account', label: '我的', end: false, also: ['/vouchers'] },
+/** 底部導覽和桌機側欄共用；sideLabel 是側欄空間夠時的完整名稱。任務收在點數商城裡 */
+/** en：底部導覽上方的寬體英文小標；tone：底部導覽這一項的代表色 */
+const NAV: { to: string; label: string; en: string; tone: string; sideLabel?: string; end: boolean; also?: string[] }[] = [
+  { to: '/', label: '賽事', en: 'Event', tone: 'ion', end: true, also: ['/events'] },
+  { to: '/titles', label: '稱號', en: 'Title', tone: 'stellar', end: false },
+  { to: '/challenges', label: '挑戰', en: 'Boss', tone: 'ember', sideLabel: '館主挑戰', end: false },
+  { to: '/rankings', label: '排名', en: 'Rank', tone: 'aurora', end: false, also: ['/teams'] },
+  { to: '/account', label: '我的', en: 'Me', tone: 'nebula', end: false, also: ['/vouchers'] },
 ];
 
-const FOOTER = [
+const FOOTER: { to: string; label: string; sideLabel?: string; end: boolean; also?: string[] }[] = [
   ...NAV,
   { to: '/developers', label: '開發者', end: false },
 ];
@@ -66,16 +70,27 @@ export function Layout() {
 
   useScrollMemory();
 
-  const items = NAV.map((item) => (
-    <NavLink
-      key={item.to}
-      to={item.to}
-      end={item.end}
-      className={({ isActive }) => (isActive || item.also?.some((p) => pathname.startsWith(p)) ? styles.active : styles.link)}
-    >
-      {item.label}
-    </NavLink>
-  ));
+  const navItems = (variant: 'side' | 'bottom') =>
+    NAV.map((item) => (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        end={item.end}
+        data-tone={variant === 'bottom' ? item.tone : undefined}
+        className={({ isActive }) => (isActive || item.also?.some((p) => pathname.startsWith(p)) ? styles.active : styles.link)}
+      >
+        {variant === 'side' ? (
+          (item.sideLabel ?? item.label)
+        ) : (
+          <>
+            <span className={styles.navEn} aria-hidden="true">
+              {item.en}
+            </span>
+            {item.label}
+          </>
+        )}
+      </NavLink>
+    ));
 
   return (
     <div className={styles.shell} data-cosmos="">
@@ -94,7 +109,7 @@ export function Layout() {
           </Link>
           <nav className={styles.nav} aria-label="主要導覽">
             <ShopTab variant="side" />
-            {items}
+            {navItems('side')}
           </nav>
           <p className={styles.who}>{member ? <Link to="/account">{accountName ? `${accountName} 正在操作：${member.displayName}` : `已登入：${member.displayName}`}</Link> : <Link to="/account">登入或加入</Link>}</p>
         </header>
@@ -107,7 +122,7 @@ export function Layout() {
           </div>
         </main>
         <nav className={styles.bottom} aria-label="主要導覽">
-          {items}
+          {navItems('bottom')}
           {/* 掛在導覽列上，捲到頁尾導覽列被推上去時才會一起移動，不會蓋住導覽列 */}
           <ShopTab variant="float" />
         </nav>
@@ -123,7 +138,7 @@ export function Layout() {
               end={item.end}
               className={({ isActive }) => (isActive || item.also?.some((p) => pathname.startsWith(p)) ? styles.footerHere : styles.footerLink)}
             >
-              {item.label}
+              {item.sideLabel ?? item.label}
             </NavLink>
           ))}
         </nav>

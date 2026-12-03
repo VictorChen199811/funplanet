@@ -46,7 +46,7 @@ export function FormDialog({
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
-        <button type="button" className="btn-link" onClick={() => onCloseRef.current()}>
+        <button type="button" className="btn btn-outline btn-small" onClick={() => onCloseRef.current()}>
           關閉
         </button>
       </div>

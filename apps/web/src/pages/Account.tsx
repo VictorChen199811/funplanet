@@ -72,7 +72,7 @@ function SignIn() {
 
   return (
     <div className={`page ${passTheme} ${styles.m1}`} data-m1="">
-      <Hero eyebrow="FUNPLANET · 選手中心" word="Get Your" punch="Pass." title="我的" />
+      <Hero eyebrow="FUNPLANET · 選手中心" word="Get Your" punch="Pass." label="我的" />
       <p className={passLead}>登入後可以報名賽事、取得報到碼、查看自己的戰績，候補轉正取時也會通知你。</p>
       {params.get('login') === 'failed' && <p className="notice notice-error">Google 登入沒有完成，請再試一次。</p>}
       <div className={styles.signIn}>
@@ -293,24 +293,27 @@ export function AccountPage() {
   if (memberLoading && !member) return <div className="page"><Loading /></div>;
   if (!member) return <SignIn />;
 
-  const signOut = member.viewAs ? null : (
-    <button
-      type="button"
-      className={`btn-link ${styles.signOut}`}
-      disabled={logout.pending}
-      onClick={async () => {
-        await logout.run();
-        setMember(null);
-      }}
-    >
-      登出
-    </button>
-  );
+  // 工作人員代為操作時不能登出選手；variant 決定是標題列的小連結還是資料頁底部的按鈕
+  const signOutButton = (className: string) =>
+    member.viewAs ? null : (
+      <button
+        type="button"
+        className={className}
+        disabled={logout.pending}
+        onClick={async () => {
+          await logout.run();
+          setMember(null);
+        }}
+      >
+        {logout.pending ? '登出中…' : '登出'}
+      </button>
+    );
+  const signOut = signOutButton(`btn-link ${styles.signOut}`);
 
   if (!member.profileComplete) {
     return (
       <div className={`page ${passTheme} ${styles.m1}`} data-m1="">
-        <Hero eyebrow="STEP 01 · 選手資料" word="Who's" punch="Spinning?" title="填寫選手資料" aside={signOut} />
+        <Hero eyebrow="STEP 01 · 選手資料" word="Ready to" punch="Spin?" title="填寫選手資料" aside={signOut} />
         <p className={passLead}>報名前需要一個選手名稱，之後可以隨時修改。</p>
         {member.signupReward > 0 && (
           <p className={styles.signupReward}>
@@ -369,7 +372,8 @@ export function AccountPage() {
 
   return (
     <div className={`page ${passTheme} ${styles.m1}`} data-m1="">
-      <Hero eyebrow="FUNPLANET · 選手中心" word="My Player" punch="Pass." title="我的" aside={signOut} />
+      {/* 登出很少用，又放在每個頁籤最上面容易誤按，改到「資料」頁籤底部 */}
+      <Hero eyebrow="FUNPLANET · 選手中心" word="My Player" punch="Pass." label="我的" />
       <ProfileSwitcher />
       <div className={`tabs ${styles.tabs}`} role="tablist" aria-label="個人功能" onKeyDown={onTabKeyDown}>
         {TABS.map((item, index) => {
@@ -463,6 +467,12 @@ export function AccountPage() {
           <div className={styles.stack}>
             <AvatarField member={member} onSaved={setMember} />
             <ProfileForm member={member} onSaved={setMember} />
+            {!member.viewAs && (
+              <section className={styles.signOutSection} aria-label="帳號">
+                <p className={styles.signOutHint}>在這台裝置登出；下次需要重新用 Google 登入。</p>
+                {signOutButton('btn btn-outline')}
+              </section>
+            )}
           </div>
         </div>
       )}

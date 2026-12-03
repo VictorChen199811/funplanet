@@ -1,31 +1,31 @@
 .list { border-top: 1px solid var(--line); }
 .item { border-bottom: 1px solid var(--line); }
-.row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 0; border: 0; color: var(--text); background: transparent; text-align: left; cursor: pointer; font: inherit; }
+.row { display: flex; align-items: center; gap: var(--space-4); width: 100%; padding: var(--space-4) 0; border: 0; color: var(--text); background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .row:hover { background: var(--wash); }
 .name { flex: 1; font-weight: 600; }
 .name small, .status small { display: block; color: var(--gray); font-size: var(--fs-xs); font-weight: 400; }
 .status { font-size: var(--fs-sm); }
 .preview { display: inline-flex; position: relative; flex-shrink: 0; align-items: center; justify-content: center; }
 .face { display: grid; place-items: center; width: 60%; height: 60%; background: var(--paper); border-radius: 50%; color: var(--team-deep); font-weight: 600; }
-.editor { padding: 16px 24px 24px; display: grid; gap: 16px; background: var(--wash); }
-.previews { display: flex; flex-wrap: wrap; gap: 32px; }
+.editor { padding: var(--space-4) var(--space-5) var(--space-5); display: grid; gap: var(--space-4); background: var(--wash); }
+.previews { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .previews figure { text-align: center; font-size: var(--fs-xs); }
-.fields { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 16px; }
+.fields { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--space-4); }
 .fields input { max-width: 100%; }
-.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); }
 @media (max-width: 480px) {
-  .row { gap: 8px; font-size: var(--fs-sm); }
-  .editor { padding: 16px 12px; }
-  .previews { gap: 16px; }
+  .row { gap: var(--space-2); font-size: var(--fs-sm); }
+  .editor { padding: var(--space-4) var(--space-3); }
+  .previews { gap: var(--space-4); }
 }
 
 .recipients { max-height: 24rem; overflow-y: auto; }
-.recipients li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.recipients li { padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
 .recipients small { display: block; }
 
-.promptGuide { margin: 24px 0; border-block: 1px solid var(--line); }
-.promptGuide summary { padding: 16px 0; font-weight: 600; cursor: pointer; }
-.promptBody { display: grid; gap: 16px; padding: 0 0 24px; max-width: 48rem; }
+.promptGuide { margin: var(--space-5) 0; border-block: 1px solid var(--line); }
+.promptGuide summary { padding: var(--space-4) 0; font-weight: 600; cursor: pointer; }
+.promptBody { display: grid; gap: var(--space-4); padding: 0 0 var(--space-5); max-width: 48rem; }
 .promptText { width: 100%; resize: vertical; min-height: 16rem; line-height: 1.7; }
 
 /* 桌面：名稱和狀態、編輯不要隔一整個寬螢幕；列表限寬，展開的編輯區也跟著 */

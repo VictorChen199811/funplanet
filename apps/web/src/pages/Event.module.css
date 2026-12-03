@@ -20,10 +20,33 @@
 }
 
 .head {
+  position: relative;
   display: grid;
   gap: var(--space-3);
   padding-bottom: var(--space-5);
-  border-bottom: 1px solid var(--ink);
+}
+
+/* 選手證主題的離子藍光束，取代黑色分隔線 */
+.head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+}
+
+.eyebrow {
+  margin-bottom: calc(-1 * var(--space-2));
+  font-size: var(--fs-xs);
+  color: var(--accent);
+  letter-spacing: 0.08em;
+}
+
+.summary > span {
+  margin-right: var(--space-2);
+  color: var(--accent);
 }
 
 .now {
@@ -127,6 +150,7 @@
 
 .title {
   font-size: var(--fs-lg);
+  color: var(--starlight);
 }
 
 .facts {

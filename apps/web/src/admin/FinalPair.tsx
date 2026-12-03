@@ -69,7 +69,7 @@ export function FinalPair({ e }: { e: StaffEventDetail }) {
                 儲存
               </button>
               {saved && (
-                <button type="button" className="btn-link" disabled={save.pending} onClick={() => run(null)}>
+                <button type="button" className="btn btn-outline btn-small" disabled={save.pending} onClick={() => run(null)}>
                   取消指定
                 </button>
               )}

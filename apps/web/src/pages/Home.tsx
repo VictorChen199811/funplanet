@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router';
 import { PlanetScene } from '../components/PlanetScene';
+import { PassHero, PassSectionHead, passTheme } from '../components/PlayerPass';
 import { EventRow } from '../components/EventRow';
 import { GameTabs } from '../components/GameTabs';
 import { SeasonSelect } from '../components/SeasonSelect';
@@ -138,27 +139,30 @@ export function HomePage() {
   const empty = running.length === 0 && upcoming.length === 0 && past.length === 0;
 
   return (
-    <div className={styles.home}>
-      <section className={styles.banner}>
-        <div className={`page ${styles.bannerInner}`}>
-          {season && <PlanetScene />}
-          <div className={styles.seasonCopy} data-orbit={season ? '' : undefined}>
-            <h1 className={styles.title}>賽事</h1>
-            {season && <h2 className={styles.seasonName}>{season.name}</h2>}
-            {season && <p className={styles.lede}>{isCurrent ? '進行中。' : Date.parse(season.startsAt) > Date.now() ? '尚未開始。' : '已結束。'}</p>}
-            {member ? (
-              <button type="button" className={`btn btn-small ${styles.passButton}`} onClick={() => setPassOpen(true)}>
-                我的報到碼
-              </button>
-            ) : (
-              !memberLoading && (
-                <p className={styles.lede}>
-                  登入後即可報名；比賽當天到現場出示報到碼。 <Link to="/account">登入或加入</Link>
-                </p>
-              )
-            )}
+    <div className={`${styles.home} ${passTheme}`} data-m1="">
+      <section className={`page ${styles.banner}`}>
+        {season && (
+          <div className={styles.planet}>
+            <PlanetScene />
           </div>
-        </div>
+        )}
+        <PassHero
+          eyebrow={season ? `FUNPLANET · ${season.name} · ${isCurrent ? '進行中' : Date.parse(season.startsAt) > Date.now() ? '尚未開始' : '已結束'}` : 'FUNPLANET · 賽事'}
+          word="Season"
+          punch="Event."
+          label="賽事"
+        />
+        {member ? (
+          <button type="button" className={`btn ${styles.passButton}`} onClick={() => setPassOpen(true)}>
+            我的報到碼
+          </button>
+        ) : (
+          !memberLoading && (
+            <p className={styles.lede}>
+              登入後即可報名；比賽當天到現場出示報到碼。 <Link to="/account">登入或加入</Link>
+            </p>
+          )
+        )}
       </section>
       {member && passOpen && <CheckInPass member={member} onClose={() => setPassOpen(false)} />}
 
@@ -169,7 +173,7 @@ export function HomePage() {
         {/* 桌面：遊戲與狀態兩組頁籤合成一列，左右各一組 */}
         <div className={styles.filterBar}>
           <GameTabs value={game} onChange={setGame} includeAll />
-          <div className="tabs" role="tablist" aria-label="依狀態篩選">
+          <div className={`tabs ${styles.statusTabs}`} role="tablist" aria-label="依狀態篩選">
             {FILTERS.map((f) => (
               <button key={f.id} type="button" role="tab" className="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
                 {f.label}
@@ -196,7 +200,7 @@ export function HomePage() {
 
         {upcoming.length > 0 && (
           <section className={styles.upcoming}>
-            <h2 className={styles.groupTitle}>即將開始</h2>
+            <PassSectionHead en="Upcoming" zh="即將開始" />
             {upcoming.map(([day, list]) => (
               <div key={day} className={styles.day}>
                 <h3 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h3>
@@ -212,7 +216,7 @@ export function HomePage() {
 
         {past.length > 0 && (
           <section className={styles.past}>
-            <h2 className={`${styles.groupTitle} ${styles.pastTitle}`}>已結束</h2>
+            <PassSectionHead en="Results" zh="已結束" />
             {past.map(([day, list]) => (
               <div key={day} className={styles.day}>
                 <h3 className={styles.dayTitle}>{formatDay(list[0]!.startsAt)}</h3>

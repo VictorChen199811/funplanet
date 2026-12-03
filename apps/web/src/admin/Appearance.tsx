@@ -10,8 +10,8 @@ const TABS = [
 export function Appearance() {
   return (
     <div className="page">
-      <h1 className="page-title">外觀</h1>
-      <nav className="tabs" aria-label="外觀">
+      <h1 className="page-title">裝飾</h1>
+      <nav className="tabs" aria-label="裝飾">
         {TABS.map((tab) => (
           <NavLink key={tab.to} to={tab.to} className="tab" end>
             {tab.label}

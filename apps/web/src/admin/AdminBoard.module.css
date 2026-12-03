@@ -13,7 +13,7 @@
 
 .stageTitle {
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: 600;
   margin: 0;
 }
 
@@ -118,7 +118,7 @@ a.cardLive:hover {
 }
 
 .lineWon {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .name {

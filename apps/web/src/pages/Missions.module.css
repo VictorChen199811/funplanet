@@ -1,32 +1,6 @@
-.wallet {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-  padding: var(--space-5);
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--ion, var(--ink));
-  background: var(--white);
-}
-
-.balance { min-width: 0; }
-.balanceLabel { font-size: var(--fs-sm); font-weight: 600; }
-.balanceAmount {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: var(--space-2) 0;
-  color: var(--ink);
-}
-.balanceAmount strong { font-size: var(--fs-2xl); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
-.hint { font-size: var(--fs-sm); color: var(--text); max-width: 28em; }
-.signedOut { font-size: var(--fs-lg); margin: var(--space-2) 0; }
-.actions { display: grid; gap: var(--space-2); }
-.sectionHeading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-4); }
-.sectionHeading h2 { font-size: var(--fs-lg); }
-.sectionHeading span { font-size: var(--fs-sm); }
+.sectionHeading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-4); }
+.sectionHeading > h2 { margin-bottom: 0; }
+.sectionHeading > span { font-size: var(--fs-sm); }
 
 /* 任務分類：一排四格，和商城的商品分類同樣的樣子 */
 .filters {
@@ -35,9 +9,8 @@
   gap: 4px;
   margin-top: var(--space-6);
   padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
+  background: var(--panel);
+  clip-path: var(--chamfer-sm);
 }
 
 /* 一律文字在上、數量在下，不依寬度換行，四格看起來一致 */
@@ -49,9 +22,9 @@
   gap: 2px;
   min-height: 48px;
   padding: var(--space-2) 4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
+  border: 0;
   background: transparent;
+  clip-path: var(--chamfer-sm);
   color: var(--text);
   font: inherit;
   font-size: var(--fs-sm);
@@ -59,11 +32,11 @@
   touch-action: manipulation;
 }
 
-.filter:hover { background: var(--wash); }
+.filter:hover { background: var(--accent-wash); }
+/* 選中的分類和選手證頁籤一樣：離子藍實底 */
 .filter[aria-pressed='true'] {
-  border-color: var(--ion, var(--ink));
-  background: var(--wash);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 .filter:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

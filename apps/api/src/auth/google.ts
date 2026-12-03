@@ -6,11 +6,13 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 
 export const redirectUri = () => `${env.publicUrl}/api/members/google/callback`;
+/** 後台登入與綁定用的回呼；要另外加進 Google Cloud Console 的授權重新導向 URI */
+export const staffRedirectUri = () => `${env.publicUrl}/api/staff/auth/google/callback`;
 
-export function authorizationUrl(state: string): string {
+export function authorizationUrl(state: string, redirect = redirectUri()): string {
   const params = new URLSearchParams({
     client_id: env.googleClientId,
-    redirect_uri: redirectUri(),
+    redirect_uri: redirect,
     response_type: 'code',
     scope: 'openid email profile',
     state,
@@ -26,7 +28,7 @@ export interface GoogleProfile {
   picture: string | null;
 }
 
-export async function exchangeCode(code: string): Promise<GoogleProfile> {
+export async function exchangeCode(code: string, redirect = redirectUri()): Promise<GoogleProfile> {
   const tokenRes = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -34,7 +36,7 @@ export async function exchangeCode(code: string): Promise<GoogleProfile> {
       code,
       client_id: env.googleClientId,
       client_secret: env.googleClientSecret,
-      redirect_uri: redirectUri(),
+      redirect_uri: redirect,
       grant_type: 'authorization_code',
     }),
   });

@@ -235,7 +235,8 @@ export function requireMember(req: Request): MemberUser {
   return req.member;
 }
 
-const ROLE_RANK: Record<StaffRole, number> = { referee: 1, staff: 2, admin: 3 };
+// 館主最低：預設的 requireStaff(req) 是裁判以上，所以館主只進得了明確開放給 'keeper' 的端點
+const ROLE_RANK: Record<StaffRole, number> = { keeper: 0, referee: 1, staff: 2, admin: 3 };
 
 export function requireStaff(req: Request, minimum: StaffRole = 'referee'): StaffUser {
   const staff = req.staff;

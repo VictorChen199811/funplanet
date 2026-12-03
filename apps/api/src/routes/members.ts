@@ -27,6 +27,7 @@ import { findOrCreateMember, teamRoster, toMember } from '../services/members.js
 import { claimQrMission, grantSignupMissions, memberLedger, memberRedemption, memberVouchers, redeem, shopOverview, signupNotices } from '../services/rewards.js';
 import { createNotifications, sendPush } from '../services/notify.js';
 import { setTeamFrame } from '../services/teamFrames.js';
+import { challengeLog, listChallenges } from '../services/challenges.js';
 import { equipTitle, equipTitleFrame } from '../services/titles.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
@@ -568,6 +569,23 @@ membersRouter.post(
     const member = requireMember(req);
     const body = parse(z.object({ productId: z.number().int().positive() }), req.body);
     res.status(201).json(await redeem(member.id, body.productId));
+  }),
+);
+
+/* 館主挑戰：自己的進度與逐筆紀錄 */
+membersRouter.get(
+  '/me/challenges',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    res.set('cache-control', 'private, no-store').json(await listChallenges(member.id));
+  }),
+);
+
+membersRouter.get(
+  '/me/challenges/:id',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    res.set('cache-control', 'private, no-store').json(await challengeLog(idParam(req), member.id));
   }),
 );
 

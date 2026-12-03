@@ -15,6 +15,7 @@ import { useResource } from '../lib/hooks';
 import { previousPathname } from '../lib/scrollMemory';
 import { NotFoundPage } from './NotFound';
 import { PlayerRecordTabs } from './PlayerRecords';
+import { PlayerChallengesSection } from './Challenges';
 import styles from './Player.module.css';
 
 /** 選手卡的照片區直接鋪滿整張頭像圖，不加頭像框；沒有頭像或載入失敗時退回首字頭像 */
@@ -225,6 +226,7 @@ export function PlayerPage() {
           </section>
         </div>
       </div>
+      <PlayerChallengesSection userId={p.id} className={styles.records} />
       <section className={styles.records}>
         <PassSectionHead en="Records" zh="戰績" />
         {/* 舊版 API 沒有戰績欄位時當作沒有紀錄，頁面不會壞 */}

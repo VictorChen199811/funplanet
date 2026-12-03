@@ -196,7 +196,7 @@ function MissionForm({ editing, onSaved, onCancel }: { editing: StaffMission | n
         <button type="submit" className="btn" disabled={save.pending}>
           {editing ? '儲存' : '新增任務'}
         </button>
-        <button type="button" className="btn-link" onClick={onCancel}>
+        <button type="button" className="btn btn-outline btn-small" onClick={onCancel}>
           取消
         </button>
       </div>
@@ -445,7 +445,7 @@ function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () =
               >
                 確定作廢
               </button>
-              <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
+              <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirming(false)}>
                 取消
               </button>
             </>
@@ -454,7 +454,7 @@ function CodesPanel({ mission, onClose }: { mission: StaffMission; onClose: () =
               作廢未使用的 QR code
             </button>
           )}
-          <button type="button" className="btn-link" onClick={onClose}>
+          <button type="button" className="btn btn-outline btn-small" onClick={onClose}>
             關閉
           </button>
         </div>
@@ -503,7 +503,7 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
                 >
                   確定重新產生
                 </button>
-                <button type="button" className="btn-link" onClick={() => setConfirming(false)}>
+                <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirming(false)}>
                   取消
                 </button>
               </>
@@ -512,7 +512,7 @@ function QrPanel({ mission, onClose }: { mission: StaffMission; onClose: () => v
                 重新產生 QR code
               </button>
             )}
-            <button type="button" className="btn-link" onClick={onClose}>
+            <button type="button" className="btn btn-outline btn-small" onClick={onClose}>
               關閉
             </button>
           </div>
@@ -644,18 +644,18 @@ export function Missions() {
                   <td>
                     <div className={styles.rowActions}>
                       {(m.kind === 'qr_scan' || m.kind === 'qr_single_use') && (
-                        <button type="button" className="btn-link" onClick={() => setShowing(m)}>
+                        <button type="button" className="btn btn-outline btn-small" onClick={() => setShowing(m)}>
                           QR code
                         </button>
                       )}
                       {canEdit && (
                         <>
-                          <button type="button" className="btn-link" onClick={() => setEditing(m)}>
+                          <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(m)}>
                             編輯
                           </button>
                           <button
                             type="button"
-                            className={m.active ? 'btn-link btn-link-danger' : 'btn-link'}
+                            className={m.active ? 'btn btn-outline btn-small btn-danger' : 'btn btn-outline btn-small'}
                             disabled={toggle.pending}
                             onClick={async () => {
                               const next = await toggle.run(m);
@@ -671,7 +671,7 @@ export function Missions() {
                               </span>
                               <button
                                 type="button"
-                                className="btn-link btn-link-danger"
+                                className="btn btn-outline btn-small btn-danger"
                                 disabled={remove.pending}
                                 onClick={async () => {
                                   const gone = await remove.run(m);
@@ -683,14 +683,14 @@ export function Missions() {
                               >
                                 確定刪除
                               </button>
-                              <button type="button" className="btn-link" disabled={remove.pending} onClick={() => setDeleting(null)}>
+                              <button type="button" className="btn btn-outline btn-small" disabled={remove.pending} onClick={() => setDeleting(null)}>
                                 取消
                               </button>
                             </span>
                           ) : (
                             <button
                               type="button"
-                              className="btn-link btn-link-danger"
+                              className="btn btn-outline btn-small btn-danger"
                               aria-label={`刪除「${m.title}」`}
                               onClick={() => {
                                 remove.setError(null);

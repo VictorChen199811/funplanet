@@ -7,8 +7,9 @@ export const passTheme = styles.theme;
 export const passWide = styles.wide;
 export const passLead = styles.lead;
 
-/** label 是標題給螢幕閱讀器的名稱；畫面上的 title 是標語時，用 label 保留頁面名稱 */
-export function PassHero({ eyebrow, word, punch, title, label = title, aside }: { eyebrow: string; word: string; punch: string; title: string; label?: string; aside?: ReactNode }) {
+/** label 是標題給螢幕閱讀器的名稱；畫面上的 title 是標語時，用 label 保留頁面名稱。
+    不需要中文小標的頁面只給 label、不給 title */
+export function PassHero({ eyebrow, word, punch, title, label = title, aside }: { eyebrow: string; word: string; punch: string; aside?: ReactNode } & ({ title: string; label?: string } | { title?: undefined; label: string })) {
   return (
     <header className={styles.hero}>
       <div className={styles.heroTop}>
@@ -23,16 +24,18 @@ export function PassHero({ eyebrow, word, punch, title, label = title, aside }: 
           {punch}
         </span>
       </h1>
-      <p className={styles.heroTitle} aria-hidden="true">
-        {title}
-      </p>
+      {title && (
+        <p className={styles.heroTitle} aria-hidden="true">
+          {title}
+        </p>
+      )}
     </header>
   );
 }
 
-export function PassSectionHead({ en, zh, as: Tag = 'h2' }: { en: string; zh: string; as?: 'h2' | 'h3' }) {
+export function PassSectionHead({ en, zh, id, as: Tag = 'h2' }: { en: string; zh: ReactNode; id?: string; as?: 'h2' | 'h3' }) {
   return (
-    <Tag className={styles.sectionHead}>
+    <Tag id={id} className={styles.sectionHead}>
       <span className={`${styles.wide} ${styles.sectionEn}`} aria-hidden="true">
         {en}
       </span>

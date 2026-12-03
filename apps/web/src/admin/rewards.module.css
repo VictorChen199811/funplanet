@@ -21,8 +21,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
   justify-content: flex-end;
+}
+
+@media (min-width: 900px) {
+  .rowActions {
+    flex-wrap: nowrap;
+  }
 }
 
 .off td {
@@ -51,11 +57,10 @@
   border: 1px solid var(--ink);
   background: var(--white);
   color: var(--ink);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
 }
 
 .qrDialog::backdrop {
-  background: rgb(0 0 0 / 0.6);
+  background: var(--scrim);
 }
 
 .qrDialog .qr {
@@ -84,7 +89,7 @@
 .codeStats dd {
   margin: 0;
   font-size: var(--fs-lg);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .productCell {
@@ -125,7 +130,7 @@
 }
 
 .viewer::backdrop {
-  background: rgb(0 0 0 / 0.72);
+  background: var(--scrim);
 }
 
 .viewerImage {

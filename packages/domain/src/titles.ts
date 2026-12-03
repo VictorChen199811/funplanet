@@ -22,7 +22,9 @@ export type TitleRule =
   /** 在指定賽季完成的有效賽事場數 */
   | { kind: 'seasonEvents'; seasonId: number; count: number }
   /** 賽季結束時的個人或戰隊名次；賽季結束後一次發放，不從成績判定 */
-  | { kind: 'seasonRank'; seasonId: number; scope: SeasonRankScope; rank: 1 | 2 | 3 };
+  | { kind: 'seasonRank'; seasonId: number; scope: SeasonRankScope; rank: 1 | 2 | 3 }
+  /** 館主挑戰里程碑附帶的稱號；工作人員登記勝場達標時發放，不從成績判定 */
+  | { kind: 'challengeMilestone'; milestoneId: number; wins: number };
 
 export type SeasonRankScope = 'player' | 'team';
 
@@ -143,6 +145,41 @@ export function seasonTitles(season: { id: number; name: string; titleShortName?
   return [...levels, ...places('player'), ...places('team')];
 }
 
+/** 館主挑戰稱號：管理員替里程碑取名，達標時發放；只有稱號與暱稱特效，沒有頭像框 */
+export function challengeTitleId(milestoneId: number): string {
+  return `challenge-${milestoneId}`;
+}
+
+const CHALLENGE_TITLE_ID = /^challenge-(\d+)$/;
+
+/** 館主挑戰稱號 id 對應的里程碑；不是館主挑戰稱號時回傳 null */
+export function challengeTitleMilestoneId(id: string): number | null {
+  const m = CHALLENGE_TITLE_ID.exec(id);
+  return m ? Number(m[1]) : null;
+}
+
+export interface ChallengeTitleSource {
+  milestoneId: number;
+  titleName: string;
+  wins: number;
+  /** 例如「館主・星海道館」 */
+  challengeLabel: string;
+}
+
+/** 館主稱號一律是四級稀有度 */
+export const CHALLENGE_TITLE_TIER: TitleTier = 4;
+
+export function challengeTitle(src: ChallengeTitleSource): TitleDef {
+  return {
+    id: challengeTitleId(src.milestoneId),
+    name: src.titleName,
+    category: 'challenge',
+    tier: CHALLENGE_TITLE_TIER,
+    description: `在館主挑戰「${src.challengeLabel}」累計 ${src.wins} 勝。`,
+    rule: { kind: 'challengeMilestone', milestoneId: src.milestoneId, wins: src.wins },
+  };
+}
+
 export function titleRef(def: TitleDef): EarnedTitleRef {
   return { id: def.id, name: def.name, category: def.category, tier: def.tier };
 }
@@ -183,7 +220,7 @@ export interface TitleProgress {
 }
 
 export function titleTarget(rule: TitleRule): number {
-  return rule.kind === 'captain' || rule.kind === 'seasonRank' ? 1 : rule.count;
+  return rule.kind === 'captain' || rule.kind === 'seasonRank' || rule.kind === 'challengeMilestone' ? 1 : rule.count;
 }
 
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -284,6 +321,7 @@ function evaluate(rule: TitleRule, stats: TitleStats, valid: TitleEventRecord[])
     case 'captain':
       return { peak: stats.captain ? 1 : 0, unlockedAt: null, unlocked: stats.captain };
     case 'seasonRank':
+    case 'challengeMilestone':
       return { peak: 0, unlockedAt: null, unlocked: false };
     case 'eventsPlayed':
       result = counted(() => 1);

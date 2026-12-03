@@ -1,6 +1,8 @@
 import { canViewDashboard, isOwnerAccount, STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from '@funplanet/shared';
 import { useState } from 'react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorNote, Loading } from '../components/marks';
+import { RowMenu } from '../components/RowMenu';
 import { del, patch, post } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { useStaff } from './staff';
@@ -16,6 +18,10 @@ interface Account {
   canCheckIn: boolean;
   active: boolean;
   mustChangePassword: boolean;
+  /** 綁定的 Google 信箱 */
+  googleEmail: string | null;
+  /** false：只能用 Google 登入 */
+  hasPassword: boolean;
 }
 
 interface Issued {
@@ -41,7 +47,7 @@ export function Accounts() {
   const [form, setForm] = useState<{ username: string; displayName: string; role: StaffRole }>({ username: '', displayName: '', role: 'referee' });
   const [editingName, setEditingName] = useState<{ id: number; value: string } | null>(null);
   const [editingUsername, setEditingUsername] = useState<{ id: number; value: string } | null>(null);
-  const [deleting, setDeleting] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<Account | null>(null);
   const [nameNotice, setNameNotice] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   // 下拉選單換權限不直接生效，按「儲存」才送出，避免捲動或誤觸時改到別人的權限
@@ -49,6 +55,7 @@ export function Accounts() {
   const create = useAction(() => post<Issued>('/staff/accounts', form));
   const update = useAction((id: number, body: Partial<Account>) => patch<Account>(`/staff/accounts/${id}`, body));
   const reset = useAction((id: number) => post<Issued>(`/staff/accounts/${id}/reset-password`));
+  const unlinkGoogle = useAction((id: number) => post<Account>(`/staff/accounts/${id}/unlink-google`));
   // 站長本人可以用其他帳號的身分唯讀檢視後台
   const canViewAs = canViewDashboard(me) && !me.viewAs;
   const viewAs = useAction(async (a: Account) => {
@@ -77,7 +84,7 @@ export function Accounts() {
           </p>
           <p className={styles.secret}>{issued.initialPassword}</p>
           <p className="field-hint">只會顯示這一次。請當面或私訊交給對方，第一次登入時會要求改成自己的密碼。</p>
-          <button type="button" className="btn-link" onClick={() => setIssued(null)}>
+          <button type="button" className="btn btn-outline btn-small" onClick={() => setIssued(null)}>
             我已交給對方
           </button>
         </div>
@@ -122,7 +129,7 @@ export function Accounts() {
         </button>
       </form>
       {create.error && <ErrorNote message={create.error} />}
-      {(update.error || reset.error || remove.error || viewAs.error) && <ErrorNote message={(update.error ?? reset.error ?? remove.error ?? viewAs.error)!} />}
+      {(update.error || reset.error || viewAs.error || unlinkGoogle.error) && <ErrorNote message={(update.error ?? reset.error ?? viewAs.error ?? unlinkGoogle.error)!} />}
 
       {nameNotice && <p className="notice" role="status">{nameNotice}</p>}
       {list.loading && !list.data && <Loading />}
@@ -183,12 +190,12 @@ export function Accounts() {
                             />
                           </label>
                           <div className={accountStyles.nameActions}>
-                            <button type="submit" className="btn-link" disabled={update.pending || !editingUsername.value.trim()}>
-                              儲存
+                            <button type="submit" className="btn btn-small" disabled={update.pending || !editingUsername.value.trim()}>
+                              {update.pending ? '儲存中…' : '儲存'}
                             </button>
                             <button
                               type="button"
-                              className="btn-link"
+                              className="btn btn-outline btn-small"
                               disabled={update.pending}
                               onClick={() => {
                                 setEditingUsername(null);
@@ -204,7 +211,7 @@ export function Accounts() {
                           <span className={`num ${accountStyles.nameText}`}>{a.username}</span>
                           {!isOwnerAccount(a) && <button
                             type="button"
-                            className="btn-link"
+                            className="btn btn-outline btn-small"
                             aria-label={`變更 ${a.displayName} 的帳號`}
                             disabled={update.pending || editingUsername !== null || editingName !== null}
                             onClick={() => {
@@ -238,14 +245,14 @@ export function Accounts() {
                               onChange={(event) => setEditingName({ id: a.id, value: event.target.value })} />
                           </label>
                           <div className={accountStyles.nameActions}>
-                            <button type="submit" className="btn-link" disabled={update.pending || !editingName.value.trim()}>儲存</button>
-                            <button type="button" className="btn-link" disabled={update.pending} onClick={() => { setEditingName(null); update.setError(null); }}>取消</button>
+                            <button type="submit" className="btn btn-small" disabled={update.pending || !editingName.value.trim()}>{update.pending ? '儲存中…' : '儲存'}</button>
+                            <button type="button" className="btn btn-outline btn-small" disabled={update.pending} onClick={() => { setEditingName(null); update.setError(null); }}>取消</button>
                           </div>
                         </form>
                       ) : (
                         <div className={accountStyles.nameActions}>
                           <span className={accountStyles.nameText}>{a.displayName}</span>
-                          {(self || !isOwnerAccount(a)) && <button type="button" className="btn-link" aria-label={`編輯 ${a.username} 的名稱`}
+                          {(self || !isOwnerAccount(a)) && <button type="button" className="btn btn-outline btn-small" aria-label={`編輯 ${a.username} 的名稱`}
                             disabled={update.pending || editingName !== null || editingUsername !== null}
                             onClick={() => { setEditingName({ id: a.id, value: a.displayName }); setNameNotice(null); update.setError(null); }}>
                             編輯
@@ -278,40 +285,33 @@ export function Accounts() {
                           </span>
                           <button
                             type="button"
-                            className="btn-link"
+                            className="btn btn-small"
                             disabled={update.pending}
                             onClick={async () => {
                               await apply(a.id, { role: roleDraft.role });
                               setRoleDraft(null);
                             }}
                           >
-                            儲存
+                            {update.pending ? '儲存中…' : '儲存權限'}
                           </button>
-                          <button type="button" className="btn-link" disabled={update.pending} onClick={() => setRoleDraft(null)}>
+                          <button type="button" className="btn btn-outline btn-small" disabled={update.pending} onClick={() => setRoleDraft(null)}>
                             取消
                           </button>
                         </div>
                       )}
                     </td>
-                    <td data-label="狀態">{!a.active ? '已停用' : a.mustChangePassword ? '尚未設定密碼' : '使用中'}</td>
+                    <td data-label="狀態">
+                      {!a.active ? '已停用' : a.mustChangePassword ? '尚未設定密碼' : '使用中'}
+                      {a.googleEmail && <div className="muted">Google：{a.googleEmail}</div>}
+                      {!a.hasPassword && <div className="muted">只用 Google 登入</div>}
+                    </td>
                     <td>
                       {!self && !isOwnerAccount(a) && (
                         <div className={styles.rowActions}>
-                          {canViewAs && a.active && !a.mustChangePassword && (
-                            <button
-                              type="button"
-                              className="btn-link"
-                              aria-label={`以 ${a.displayName} 的身分檢視後台`}
-                              title="唯讀檢視 30 分鐘，不能變更任何資料"
-                              disabled={viewAs.pending}
-                              onClick={() => viewAs.run(a)}
-                            >
-                              以此身分檢視
-                            </button>
-                          )}
                           <button
                             type="button"
-                            className="btn-link"
+                            className="btn btn-outline btn-small"
+                            aria-label={`重設 ${a.displayName} 的密碼`}
                             disabled={reset.pending}
                             onClick={async () => {
                               const res = await reset.run(a.id);
@@ -321,48 +321,44 @@ export function Accounts() {
                               }
                             }}
                           >
-                            重設密碼
+                            {reset.pending ? '重設中…' : '重設密碼'}
                           </button>
-                          <button type="button" className={a.active ? 'btn-link btn-link-danger' : 'btn-link'} disabled={update.pending} onClick={() => apply(a.id, { active: !a.active })}>
-                            {a.active ? '停用' : '重新啟用'}
-                          </button>
-                          {deleting === a.id ? (
-                            <span className={accountStyles.roleConfirm}>
-                              <span>刪除後無法登入也不能復原，過去的判分與報到紀錄仍會顯示「{a.displayName}」。</span>
-                              <button
-                                type="button"
-                                className="btn-link btn-link-danger"
-                                disabled={remove.pending}
-                                onClick={async () => {
-                                  const gone = await remove.run(a);
-                                  if (!gone) return;
-                                  list.setData(list.data!.filter((account) => account.id !== gone.id));
-                                  setIssued((previous) => (previous?.account.id === gone.id ? null : previous));
-                                  setDeleting(null);
-                                  setNameNotice(`已刪除「${gone.displayName}」（${gone.username}）的帳號。`);
-                                }}
-                              >
-                                確定刪除
-                              </button>
-                              <button type="button" className="btn-link" disabled={remove.pending} onClick={() => setDeleting(null)}>
-                                取消
-                              </button>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn-link btn-link-danger"
-                              aria-label={`刪除 ${a.displayName} 的帳號`}
-                              disabled={remove.pending}
-                              onClick={() => {
-                                remove.setError(null);
-                                setNameNotice(null);
-                                setDeleting(a.id);
-                              }}
-                            >
-                              刪除
-                            </button>
-                          )}
+                          <RowMenu
+                            label={`${a.displayName} 的更多操作`}
+                            items={[
+                              canViewAs &&
+                                a.active &&
+                                !a.mustChangePassword && {
+                                  label: '以此身分檢視',
+                                  hint: '唯讀檢視 30 分鐘，不能變更任何資料',
+                                  disabled: viewAs.pending,
+                                  onSelect: () => void viewAs.run(a),
+                                },
+                              a.googleEmail &&
+                                a.hasPassword && {
+                                  label: '解除 Google 綁定',
+                                  hint: '解除後這個帳號不能再用 Google 登入，已登入的裝置也會登出',
+                                  disabled: unlinkGoogle.pending,
+                                  onSelect: async () => {
+                                    const updated = await unlinkGoogle.run(a.id);
+                                    if (updated) list.setData(list.data!.map((x) => (x.id === updated.id ? updated : x)));
+                                  },
+                                },
+                              a.active
+                                ? { label: '停用帳號', danger: true, disabled: update.pending, onSelect: () => void apply(a.id, { active: false }) }
+                                : { label: '重新啟用帳號', disabled: update.pending, onSelect: () => void apply(a.id, { active: true }) },
+                              {
+                                label: '刪除帳號…',
+                                danger: true,
+                                disabled: remove.pending,
+                                onSelect: () => {
+                                  remove.setError(null);
+                                  setNameNotice(null);
+                                  setDeleting(a);
+                                },
+                              },
+                            ]}
+                          />
                         </div>
                       )}
                     </td>
@@ -373,6 +369,26 @@ export function Accounts() {
           </table>
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title="刪除工作人員帳號"
+        confirmLabel={deleting ? `刪除「${deleting.displayName}」` : '刪除帳號'}
+        pendingLabel="刪除中…"
+        pending={remove.pending}
+        error={remove.error}
+        onClose={() => setDeleting(null)}
+        onConfirm={async () => {
+          const gone = await remove.run(deleting!);
+          if (!gone) return;
+          list.setData(list.data!.filter((account) => account.id !== gone.id));
+          setIssued((previous) => (previous?.account.id === gone.id ? null : previous));
+          setDeleting(null);
+          setNameNotice(`已刪除「${gone.displayName}」（${gone.username}）的帳號。`);
+        }}
+      >
+        {deleting && `「${deleting.displayName}」（${deleting.username}）刪除後無法登入，也不能復原。過去的判分與報到紀錄仍會顯示這個名字。如果只是暫時不讓這個帳號登入，請改用「停用帳號」。`}
+      </ConfirmDialog>
     </div>
   );
 }

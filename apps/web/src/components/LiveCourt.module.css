@@ -4,13 +4,6 @@
 }
 
 /* 和首頁「即將開始」「已結束」同一級 */
-.title {
-  margin-bottom: var(--space-2);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  color: var(--ink);
-}
-
 .band {
   color: var(--ink);
 }

@@ -2,16 +2,16 @@
   position: relative;
   display: grid;
   grid-template-columns: 1.5rem 44px minmax(0, 1fr) auto;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
   width: min(100%, var(--name-bar-width));
   aspect-ratio: var(--name-bar-ratio);
   /* 和排行榜一列同樣的最小高度，手機上預覽與排行榜同尺寸 */
   min-height: 124px;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   overflow: hidden;
-  background: #080e1c;
-  color: #e8f1ff;
+  background: var(--bar-bg);
+  color: var(--bar-text);
 }
 
 .previewImage {
@@ -38,12 +38,12 @@
   height: 44px;
   place-items: center;
   border-radius: 50%;
-  background: #1c2740;
+  background: var(--bar-face);
 }
 
 .preview small {
   display: block;
-  color: #9aabc4;
+  color: var(--bar-muted);
   font-size: var(--fs-xs);
   font-weight: 400;
 }
@@ -54,7 +54,7 @@
   aspect-ratio: var(--name-bar-ratio);
   height: auto;
   object-fit: cover;
-  background: #080e1c;
+  background: var(--bar-bg);
 }
 
 .status {

@@ -2,16 +2,17 @@ import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { normalizePointsRule } from '@funplanet/domain';
-import { isTeamFormat, AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, TEAM_NAME_MAX, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, isOwnerAccount, OWNER_USERNAME, type StaffMe, DASHBOARD_PERIODS, canViewDashboard } from '@funplanet/shared';
+import { isTeamFormat, AUDIT_CATEGORIES, EVENT_FORMATS, FINISH_TYPES, MAX_TEAM_SIZE, MIN_TEAM_SIZE, TEAM_NAME_MAX, GAME_FORMATS, GAME_LABELS, GAMES, FORMAT_LABELS, RANKING_SLOT_KEYS, MANUAL_BOARDS, ICHIBAN_AFRICA_METRICS, ICHIBAN_EURO_METRICS, ICHIBAN_WHALE_METRICS, allowsBuyBack, type EventFormat, type RankingBanners, type Game, STAFF_ROLES, STATE_LABELS, isOwnerAccount, OWNER_USERNAME, type StaffMe, DASHBOARD_PERIODS, canViewDashboard, isFullStaff } from '@funplanet/shared';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { hashPassword, initialPassword, randomToken, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
+import { hashPassword, initialPassword, randomToken, safeEqual, verifyCheckInCode, verifyPassword } from '../auth/crypto.js';
+import { authorizationUrl, exchangeCode, staffRedirectUri } from '../auth/google.js';
 import { canBeViewed, clearStaffViewCookie, clearViewCookie, endSession, endStaffSessions, endStaffViews, endViews, requireCheckIn, requireOwner, requireStaff, startSession, startStaffView, startView, type StaffUser } from '../auth/session.js';
 import { db } from '../db/client.js';
 import { entries, events, matches, oauthAccounts, seasons, siteNotice, staffAccounts, teamJoinRequests, teams, users, venues } from '../db/schema.js';
-import { env } from '../env.js';
+import { env, googleEnabled } from '../env.js';
 import { getHeatDetail, releaseHeat, reopenHeat, submitHeat, takeHeat } from '../services/heats.js';
 import { adjustSeasonPoints, adjustTeamPoints, playerSeasonLedger, seasonPointAudit, teamSeasonLedger } from '../services/points.js';
 import { adjustBoardPoints, boardLedger, deleteBoardAdjustment, recentBoardAdjustments, updateBoardAdjustment } from '../services/staffBoards.js';
@@ -36,6 +37,7 @@ import {
 } from '../services/entries.js';
 import { assertEventDecoration } from '../services/eventDecorations.js';
 import { dashboard } from '../services/dashboard.js';
+import { keeperChallengeIds } from '../services/challenges.js';
 import { getFinalPair, setFinalPair } from '../services/finalPair.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
@@ -107,15 +109,20 @@ staffViewGuard.use((req, res, next) => {
   next();
 });
 
-const toStaffMe = (s: StaffUser, req?: Request): StaffMe => ({
+const staffMe = (s: StaffUser, keepers: number[], req?: Request): StaffMe => ({
   id: s.id,
   username: s.username,
   displayName: s.displayName,
   role: s.role,
   canCheckIn: s.canCheckIn,
   mustChangePassword: s.mustChangePassword,
+  googleEmail: s.googleSub ? s.googleEmail : null,
+  hasPassword: s.passwordSet,
+  keeperChallengeIds: keepers,
   ...(req?.staffView ? { viewAs: { ownerName: req.staffView.owner.displayName, expiresAt: req.staffView.expiresAt.toISOString() } } : {}),
 });
+
+const toStaffMe = async (s: StaffUser, req?: Request): Promise<StaffMe> => staffMe(s, await keeperChallengeIds(s.id), req);
 
 const TAIPEI_OFFSET = '+08:00';
 
@@ -149,7 +156,7 @@ staffRouter.post(
       throw new HttpError(429, '登入失敗次數過多，請 15 分鐘後再試');
     }
     const [account] = await db.select().from(staffAccounts).where(eq(staffAccounts.username, body.username));
-    const ok = account?.active ? await verifyPassword(body.password, account.passwordHash) : false;
+    const ok = account?.active && account.passwordSet ? await verifyPassword(body.password, account.passwordHash) : false;
     if (!ok || !account) {
       const next = { count: (record && record.until > Date.now() ? record.count : 0) + 1, until: Date.now() + LOCKOUT_MS };
       loginFailures.set(key, next);
@@ -158,7 +165,7 @@ staffRouter.post(
     loginFailures.delete(key);
     clearStaffViewCookie(res);
     await startSession(res, 'staff', account.id);
-    res.json(toStaffMe(account));
+    res.json(await toStaffMe(account));
   }),
 );
 
@@ -181,7 +188,7 @@ staffRouter.get(
   '/me',
   handle(async (req, res) => {
     if (!req.staff) throw unauthorized('請先登入工作人員帳號');
-    res.json(toStaffMe(req.staff, req));
+    res.json(await toStaffMe(req.staff, req));
   }),
 );
 
@@ -194,6 +201,7 @@ staffRouter.post(
       z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8, '新密碼至少 8 個字元').max(200) }),
       req.body,
     );
+    if (!staff.passwordSet) throw badRequest('這個帳號只用 Google 登入，沒有密碼。需要密碼請找管理員重設');
     if (!(await verifyPassword(body.currentPassword, staff.passwordHash))) throw badRequest('目前密碼不正確');
     if (body.currentPassword === body.newPassword) throw badRequest('新密碼不可與目前密碼相同');
     const [updated] = await db
@@ -203,7 +211,94 @@ staffRouter.post(
       .returning();
     await endStaffSessions(staff.id);
     await startSession(res, 'staff', staff.id);
-    res.json(toStaffMe(updated!));
+    res.json(await toStaffMe(updated!));
+  }),
+);
+
+/* ---------- Google 登入與綁定 ---------- */
+
+const STAFF_OAUTH_COOKIE = 'fp_staff_oauth';
+type GoogleMode = 'login' | 'link';
+
+/** 回呼結果帶在網址上給前端顯示；登入失敗回登入頁，綁定結果回個人頁 */
+const googleResult = (mode: GoogleMode, result: string) => (mode === 'link' ? `/admin/me?google=${result}` : `/admin?google=${result}`);
+
+/** mode=login 用 Google 登入後台；mode=link 把目前登入的帳號綁定 Google */
+staffRouter.get(
+  '/auth/google',
+  handle(async (req, res) => {
+    const mode: GoogleMode = req.query.mode === 'link' ? 'link' : 'login';
+    if (!googleEnabled()) {
+      res.redirect(googleResult(mode, 'disabled'));
+      return;
+    }
+    // 這是整頁跳轉，失敗時導回頁面顯示訊息，不回 JSON 錯誤
+    if (mode === 'link' && (!req.staff || req.staffView || req.staff.mustChangePassword)) {
+      res.redirect(googleResult(mode, 'failed'));
+      return;
+    }
+    const state = randomToken(16);
+    res.cookie(STAFF_OAUTH_COOKIE, `${mode}:${state}`, { httpOnly: true, sameSite: 'lax', secure: env.isProduction, maxAge: 10 * 60 * 1000, path: '/' });
+    res.redirect(authorizationUrl(state, staffRedirectUri()));
+  }),
+);
+
+staffRouter.get(
+  '/auth/google/callback',
+  handle(async (req, res) => {
+    const { code, state } = req.query;
+    const cookie = req.cookies?.[STAFF_OAUTH_COOKIE];
+    res.clearCookie(STAFF_OAUTH_COOKIE, { path: '/' });
+    const [cookieMode, expected] = typeof cookie === 'string' ? cookie.split(':') : [];
+    const mode: GoogleMode = cookieMode === 'link' ? 'link' : 'login';
+    if (typeof code !== 'string' || typeof state !== 'string' || typeof expected !== 'string' || !safeEqual(state, expected)) {
+      res.redirect(googleResult(mode, 'failed'));
+      return;
+    }
+    const profile = await exchangeCode(code, staffRedirectUri());
+
+    if (mode === 'link') {
+      const staff = req.staff;
+      if (!staff || req.staffView || staff.mustChangePassword) {
+        res.redirect(googleResult('link', 'failed'));
+        return;
+      }
+      const [owner] = await db.select({ id: staffAccounts.id }).from(staffAccounts).where(eq(staffAccounts.googleSub, profile.sub));
+      if (owner && owner.id !== staff.id) {
+        res.redirect(googleResult('link', 'taken'));
+        return;
+      }
+      await db.update(staffAccounts).set({ googleSub: profile.sub, googleEmail: profile.email }).where(eq(staffAccounts.id, staff.id));
+      res.redirect(googleResult('link', 'linked'));
+      return;
+    }
+
+    const [account] = await db
+      .select()
+      .from(staffAccounts)
+      .where(and(eq(staffAccounts.googleSub, profile.sub), isNull(staffAccounts.deletedAt)));
+    if (!account || !account.active) {
+      res.redirect(googleResult('login', 'unlinked'));
+      return;
+    }
+    // 密碼被重設的帳號要先用初始密碼登入、設定新密碼，Google 登入不能跳過這一步
+    if (account.mustChangePassword) {
+      res.redirect(googleResult('login', 'password'));
+      return;
+    }
+    clearStaffViewCookie(res);
+    await startSession(res, 'staff', account.id);
+    res.redirect('/admin');
+  }),
+);
+
+staffRouter.post(
+  '/auth/google/unlink',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'keeper');
+    if (!staff.passwordSet) throw badRequest('這個帳號只能用 Google 登入，解除綁定後就無法登入。請先請管理員重設密碼');
+    const [updated] = await db.update(staffAccounts).set({ googleSub: null, googleEmail: null }).where(eq(staffAccounts.id, staff.id)).returning();
+    res.json(await toStaffMe(updated!));
   }),
 );
 
@@ -1019,6 +1114,12 @@ staffRouter.get(
           order by case when ${oauthAccounts.provider} = 'google' then 0 else 1 end
           limit 1
         )`,
+        staffUsername: sql<string | null>`(
+          select ${staffAccounts.username} from ${staffAccounts}
+          join ${oauthAccounts} on ${oauthAccounts.provider} = 'google' and ${oauthAccounts.subject} = ${staffAccounts.googleSub}
+          where ${oauthAccounts.userId} = ${users.id} and ${staffAccounts.deletedAt} is null
+          limit 1
+        )`,
       })
       .from(users)
       .leftJoin(teams, eq(users.teamId, teams.id))
@@ -1043,6 +1144,7 @@ staffRouter.get(
         viceCaptain: r.user.viceCaptain,
         pointBalance: r.user.pointBalance,
         provider: r.provider,
+        staffUsername: r.staffUsername,
         profileComplete: r.user.profileCompletedAt !== null,
         createdAt: r.user.createdAt.toISOString(),
       })),
@@ -1053,9 +1155,12 @@ staffRouter.get(
 staffRouter.get(
   '/players',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'referee');
+    // 館主登記勝負時也要找選手；裁判和館主只看得到名稱、編號與戰隊
+    const staff = requireStaff(req, 'keeper');
+    if (staff.role === 'keeper' && (await keeperChallengeIds(staff.id)).length === 0) throw forbidden();
+    const limited = !isFullStaff(staff);
     const q = parse(z.object({ q: z.string().trim().max(40).default('') }), req.query);
-    if (staff.role === 'referee' && !q.q) throw badRequest('請輸入搜尋選手的名稱、編號或 Email');
+    if (limited && !q.q) throw badRequest('請輸入搜尋選手的名稱、編號或 Email');
     const pattern = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
     const rows = await db
       .select({ user: users, teamName: teams.name })
@@ -1065,7 +1170,7 @@ staffRouter.get(
       .orderBy(desc(users.id))
       .limit(40);
     res.json(
-      rows.map((r) => staff.role === 'referee' ? {
+      rows.map((r) => limited ? {
         id: r.user.id, memberNo: r.user.memberNo, displayName: r.user.displayName, teamName: r.teamName,
       } : ({
         id: r.user.id,
@@ -1234,6 +1339,8 @@ const accountView = (a: typeof staffAccounts.$inferSelect) => ({
   canCheckIn: a.canCheckIn,
   active: a.active,
   mustChangePassword: a.mustChangePassword,
+  googleEmail: a.googleSub ? a.googleEmail : null,
+  hasPassword: a.passwordSet,
   createdAt: a.createdAt.toISOString(),
 });
 
@@ -1328,12 +1435,80 @@ staffRouter.post(
     const password = initialPassword();
     const [updated] = await db
       .update(staffAccounts)
-      .set({ passwordHash: await hashPassword(password), mustChangePassword: true })
+      .set({ passwordHash: await hashPassword(password), mustChangePassword: true, passwordSet: true })
       .where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)))
       .returning();
     if (!updated) throw notFound('找不到這個帳號');
     await endStaffSessions(id);
     res.json({ account: accountView(updated), initialPassword: password });
+  }),
+);
+
+/**
+ * 把會員設為工作人員：建立工作人員帳號並綁定這位會員登入用的 Google 帳號。
+ * 新帳號沒有密碼，只能用 Google 登入；需要密碼時由管理員重設。
+ */
+staffRouter.post(
+  '/members/:id/staff-account',
+  handle(async (req, res) => {
+    requireStaff(req, 'admin');
+    const id = idParam(req);
+    const body = parse(
+      z.object({
+        username: usernameSchema,
+        displayName: z.string().trim().min(1).max(24),
+        role: z.enum(STAFF_ROLES),
+        canCheckIn: z.boolean().default(false),
+      }),
+      req.body,
+    );
+    const [member] = await db
+      .select({ email: users.email, subject: oauthAccounts.subject })
+      .from(users)
+      .leftJoin(oauthAccounts, and(eq(oauthAccounts.userId, users.id), eq(oauthAccounts.provider, 'google')))
+      .where(eq(users.id, id));
+    if (!member) throw notFound('找不到這位會員');
+    if (!member.subject) throw badRequest('這位會員沒有用 Google 登入過，無法設為工作人員');
+    const [bound] = await db
+      .select({ username: staffAccounts.username })
+      .from(staffAccounts)
+      .where(and(eq(staffAccounts.googleSub, member.subject), isNull(staffAccounts.deletedAt)));
+    if (bound) throw conflict(`這位會員已經是工作人員（帳號 ${bound.username}）`);
+    const [clash] = await db.select().from(staffAccounts).where(eq(staffAccounts.username, body.username));
+    if (clash) throw conflict('這個帳號已被使用');
+    const [created] = await db
+      .insert(staffAccounts)
+      .values({
+        ...body,
+        passwordHash: await hashPassword(randomToken(24)),
+        passwordSet: false,
+        mustChangePassword: false,
+        googleSub: member.subject,
+        googleEmail: member.email,
+      })
+      .returning();
+    res.status(201).json(accountView(created!));
+  }),
+);
+
+/** 解除其他帳號的 Google 綁定，例如換了 Google 帳號或綁錯；站長帳號只有本人能解除 */
+staffRouter.post(
+  '/accounts/:id/unlink-google',
+  handle(async (req, res) => {
+    const me = requireStaff(req, 'admin');
+    const id = idParam(req);
+    await assertOwnerProtected(me, id);
+    const [target] = await db.select().from(staffAccounts).where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)));
+    if (!target) throw notFound('找不到這個帳號');
+    if (!target.passwordSet) throw badRequest('這個帳號只能用 Google 登入，解除綁定後就無法登入。請先重設密碼');
+    const [updated] = await db
+      .update(staffAccounts)
+      .set({ googleSub: null, googleEmail: null })
+      .where(and(eq(staffAccounts.id, id), isNull(staffAccounts.deletedAt)))
+      .returning();
+    if (!updated) throw notFound('找不到這個帳號');
+    await endStaffSessions(id);
+    res.json(accountView(updated));
   }),
 );
 
@@ -1352,7 +1527,7 @@ staffRouter.delete(
     if (!before) throw notFound('找不到這個帳號');
     await db
       .update(staffAccounts)
-      .set({ active: false, deletedAt: new Date(), username: `deleted.${id}.${before.username}` })
+      .set({ active: false, deletedAt: new Date(), username: `deleted.${id}.${before.username}`, googleSub: null, googleEmail: null })
       .where(eq(staffAccounts.id, id));
     await endStaffSessions(id);
     res.status(204).end();
@@ -1682,7 +1857,9 @@ staffRouter.post(
 staffRouter.post(
   '/players/lookup',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
+    // 館主（被指定負責挑戰的裁判）登記勝負時也要掃會員碼
+    const staff = requireStaff(req, 'keeper');
+    if (!isFullStaff(staff) && (await keeperChallengeIds(staff.id)).length === 0) throw forbidden();
     const body = parse(z.object({ code: z.string().trim().min(1).max(200) }), req.body);
     const userId = verifyCheckInCode(body.code);
     if (userId === null) throw badRequest('無法辨識這個會員碼，請選手重新整理後再掃');
