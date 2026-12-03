@@ -28,6 +28,13 @@ import { TitlesPage } from './pages/Titles';
 import styles from './App.module.css';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+// 館主挑戰畫面草圖，只在開發環境掛路由
+const mock = (name: 'ChallengeListMock' | 'ChallengeRanksMock' | 'ChallengeLogMock' | 'PlayerChallengesMock') =>
+  lazy(() => import('./mockups/ChallengesMock').then((m) => ({ default: m[name] })));
+const ChallengeListMock = mock('ChallengeListMock');
+const ChallengeRanksMock = mock('ChallengeRanksMock');
+const ChallengeLogMock = mock('ChallengeLogMock');
+const PlayerChallengesMock = mock('PlayerChallengesMock');
 
 function HomeScreenManifest() {
   const { pathname } = useLocation();
@@ -104,6 +111,14 @@ export function App() {
             <Route path="developers" element={<DevelopersPage />} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="terms" element={<TermsPage />} />
+            {import.meta.env.DEV && (
+              <>
+                <Route path="mock/challenges" element={<Suspense><ChallengeListMock /></Suspense>} />
+                <Route path="mock/challenges/:id" element={<Suspense><ChallengeRanksMock /></Suspense>} />
+                <Route path="mock/challenges/:id/me" element={<Suspense><ChallengeLogMock /></Suspense>} />
+                <Route path="mock/player-challenges" element={<Suspense><PlayerChallengesMock /></Suspense>} />
+              </>
+            )}
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
   const dir = __dirname;
   const out = process.argv[2];
   const jobs = [
-    ['1-member-list', 375], ['2-member-detail', 375], ['3-member-records', 375], ['4-player-profile', 375],
+    
     ['5-admin-record', 1200], ['6-admin-settings', 1200],
   ];
   for (const [n, w] of jobs) {
