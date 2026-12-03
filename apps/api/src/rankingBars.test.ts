@@ -100,6 +100,22 @@ describe('排名條', () => {
     expect((await admin.post(base).attach('image', Buffer.from('not an image'), 'bar.png').expect(400)).body.error).toContain('無法讀取圖片');
   });
 
+  it('2MB 內的多影格 GIF 與大張照片不受像素總數限制，可以儲存', async () => {
+    const admin = await login();
+    const frames = await Promise.all(Array.from({ length: 20 }, (_, i) => sharp({ create: { width: 2400, height: 480, channels: 3, background: { r: (i * 12) % 256, g: (i * 37) % 256, b: 200 } } }).png().toBuffer()));
+    const animated = await sharp(frames, { join: { animated: true } }).gif().toBuffer();
+    expect(animated.length).toBeLessThan(2 * 1024 * 1024);
+    const gifBar = await admin.post(base).attach('image', animated, 'many-frames.gif').expect(201);
+    remember(gifBar.body);
+    expect(gifBar.body.animatedUrl).toMatch(/\.gif$/);
+    const photo = await sharp({ create: { width: 6000, height: 3000, channels: 3, background: 'navy' } }).jpeg().toBuffer();
+    expect(photo.length).toBeLessThan(2 * 1024 * 1024);
+    const photoBar = await admin.post(base).attach('image', photo, 'photo.jpg').expect(201);
+    remember(photoBar.body);
+    const stored = await sharp(path.join(env.uploadDir, path.basename(photoBar.body.staticUrl))).metadata();
+    expect([stored.width, stored.height]).toEqual([960, 480]);
+  });
+
   it('只有管理員可以上傳橫向圖片，發送後由會員配戴，並鋪在排名整列上', async () => {
     await request(app).post(base).attach('image', png, 'bar.png').expect(401);
     const desk = await login('staff');

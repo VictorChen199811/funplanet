@@ -39,9 +39,11 @@ export interface RankingBarImage { staticBuffer: Buffer; staticExt: string; anim
 /**
  * 排名條是橫向效果圖。解碼實際內容，不信任檔名或宣告的類型。
  * 超過 2400×480 的圖會等比例縮小；JPG 會轉成 WebP 存檔；GIF 縮小後仍保留動畫。
+ * 檔案大小已由上傳限制在 2MB 內，因此不再限制像素總數：多影格 GIF 會把所有影格的像素加總，
+ * 用像素上限會把 2MB 內的正常動圖誤判成無法讀取。
  */
 export async function prepareRankingBarImage(buffer: Buffer): Promise<RankingBarImage> {
-  const options = { animated: true, limitInputPixels: 16_777_216 } as const;
+  const options = { animated: true, limitInputPixels: false } as const;
   let metadata: Metadata;
   try {
     metadata = await sharp(buffer, options).metadata();
@@ -72,7 +74,7 @@ export async function prepareRankingBarImage(buffer: Buffer): Promise<RankingBar
       const staticBuffer = await sharp(animatedBuffer, { page: 0, pages: 1 }).png().toBuffer();
       return { staticBuffer, staticExt: 'png', animatedBuffer };
     }
-    const image = sharp(buffer, { limitInputPixels: options.limitInputPixels, autoOrient: true });
+    const image = sharp(buffer, { limitInputPixels: false, autoOrient: true });
     if (resize) image.resize(outWidth, outHeight);
     if (format === 'jpeg') return { staticBuffer: await image.webp({ quality: 90 }).toBuffer(), staticExt: 'webp', animatedBuffer: null };
     if (!resize && metadata.autoOrient.width === metadata.width && metadata.autoOrient.height === metadata.height) {
