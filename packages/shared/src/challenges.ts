@@ -37,6 +37,8 @@ export interface ChallengeSummary {
   imageUrl: string | null;
   startsAt: string | null;
   endsAt: string | null;
+  /** 挑戰一次的報名費（元），現場收；0 表示免費 */
+  entryFee: number;
   /** 只含啟用中的里程碑，依勝場由少到多 */
   milestones: ChallengeMilestone[];
   /** 挑戰過的人數 */
@@ -140,7 +142,12 @@ export interface ChallengeInput {
   endsAt: string | null;
   active: boolean;
   showOnPlayer: boolean;
+  /** 0 表示免費 */
+  entryFee: number;
 }
+
+/** 報名費上限（元） */
+export const CHALLENGE_FEE_MAX = 100000;
 
 /** 成就稱號名稱的長度上限 */
 export const CHALLENGE_TITLE_MAX = 12;

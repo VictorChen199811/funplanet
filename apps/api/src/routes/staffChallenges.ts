@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { CHALLENGE_ROLES, CHALLENGE_TITLE_MAX } from '@funplanet/shared';
+import { CHALLENGE_FEE_MAX, CHALLENGE_ROLES, CHALLENGE_TITLE_MAX } from '@funplanet/shared';
 import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -70,6 +70,7 @@ const challengeSchema = z.object({
   endsAt: optionalDate,
   active: z.boolean().default(true),
   showOnPlayer: z.boolean().default(true),
+  entryFee: z.number().int('報名費必須是整數').min(0, '報名費不能是負數').max(CHALLENGE_FEE_MAX, `報名費最多 ${CHALLENGE_FEE_MAX} 元`).default(0),
 });
 
 const milestoneSchema = z.object({
@@ -126,6 +127,8 @@ staffChallengesRouter.patch(
       ...body,
       startsAt: 'startsAt' in raw ? body.startsAt : undefined,
       endsAt: 'endsAt' in raw ? body.endsAt : undefined,
+      // partial() 會補上預設值 0；沒送就不動，免得只改別的欄位時把報名費清掉
+      entryFee: 'entryFee' in raw ? body.entryFee : undefined,
     });
     res.json(await staffChallenge(id));
   }),

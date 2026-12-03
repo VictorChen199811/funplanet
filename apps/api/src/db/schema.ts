@@ -784,6 +784,8 @@ export const challenges = pgTable(
     active: boolean('active').notNull().default(true),
     /** 選手簡介頁是否顯示這個挑戰的成績 */
     showOnPlayer: boolean('show_on_player').notNull().default(true),
+    /** 挑戰一次的報名費（元），現場收；0 表示免費 */
+    entryFee: integer('entry_fee').notNull().default(0),
     createdByStaffId: integer('created_by_staff_id')
       .notNull()
       .references(() => staffAccounts.id),
@@ -792,7 +794,7 @@ export const challenges = pgTable(
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [check('challenges_role', sql`${t.role} in ('gym', 'boss')`)],
+  (t) => [check('challenges_role', sql`${t.role} in ('gym', 'boss')`), check('challenges_entry_fee', sql`${t.entryFee} >= 0`)],
 );
 
 /** 里程碑：已經有人領過的不能改門檻和獎勵，只能停用 */

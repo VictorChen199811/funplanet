@@ -1,6 +1,7 @@
 import {
   CHALLENGE_ROLE_LABELS,
   CHALLENGE_ROLES,
+  CHALLENGE_FEE_MAX,
   CHALLENGE_TITLE_MAX,
   DECORATION_KIND_LABELS,
   KEEPER_UNDO_MINUTES,
@@ -318,9 +319,12 @@ interface Draft {
   endsAt: string;
   active: boolean;
   showOnPlayer: boolean;
+  /** 是否收報名費；不收時送出 0 */
+  hasFee: boolean;
+  entryFee: string;
 }
 
-const EMPTY: Draft = { role: 'gym', name: '', description: '', startsAt: '', endsAt: '', active: true, showOnPlayer: true };
+const EMPTY: Draft = { role: 'gym', name: '', description: '', startsAt: '', endsAt: '', active: true, showOnPlayer: true, hasFee: false, entryFee: '' };
 
 const toDraft = (c: StaffChallenge): Draft => ({
   role: c.role,
@@ -330,6 +334,8 @@ const toDraft = (c: StaffChallenge): Draft => ({
   endsAt: toLocalInput(c.endsAt),
   active: c.active,
   showOnPlayer: c.showOnPlayer,
+  hasFee: c.entryFee > 0,
+  entryFee: c.entryFee > 0 ? String(c.entryFee) : '',
 });
 
 function status(c: StaffChallenge): string {
@@ -594,7 +600,8 @@ function ChallengeForm({ editing, onSaved, onCancel }: { editing: StaffChallenge
   const [file, setFile] = useState<File | null>(null);
   const set = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
   const save = useAction(async () => {
-    const body = { ...draft, startsAt: fromLocalInput(draft.startsAt), endsAt: fromLocalInput(draft.endsAt) };
+    const { hasFee, entryFee, ...rest } = draft;
+    const body = { ...rest, startsAt: fromLocalInput(draft.startsAt), endsAt: fromLocalInput(draft.endsAt), entryFee: hasFee ? Number(entryFee) : 0 };
     const saved = editing ? await patch<StaffChallenge>(`/staff/challenges/${editing.id}`, body) : await post<StaffChallenge>('/staff/challenges', body);
     if (!file) return saved;
     const form = new FormData();
@@ -648,6 +655,28 @@ function ChallengeForm({ editing, onSaved, onCancel }: { editing: StaffChallenge
           <input className="input" type="datetime-local" value={draft.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
           <span className="field-hint">不填表示常駐；魔王填了結束時間會顯示「限時登場」</span>
         </label>
+      </div>
+      <div className="cluster">
+        <label className="check">
+          <input type="checkbox" checked={draft.hasFee} onChange={(e) => set({ hasFee: e.target.checked })} /> 收報名費
+        </label>
+        {draft.hasFee && (
+          <label className="field">
+            <span className="field-label">報名費（元）</span>
+            <input
+              className="input num"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={CHALLENGE_FEE_MAX}
+              step={1}
+              required
+              value={draft.entryFee}
+              onChange={(e) => set({ entryFee: e.target.value })}
+            />
+            <span className="field-hint">挑戰一次收的金額，現場收取；選手端挑戰卡片會顯示。</span>
+          </label>
+        )}
       </div>
       <div className="cluster">
         <label className="check">

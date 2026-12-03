@@ -125,6 +125,22 @@
   color: var(--dim);
 }
 
+/* 挑戰一次的報名費：金額用館主挑戰的 ember 紅標出；免費時和期間同樣淡 */
+.fee {
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+.fee strong {
+  color: var(--ember, var(--live));
+  font-weight: 700;
+}
+
+.fee[data-free] {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
 /* 勝、敗、挑戰、勝率：選手證底部 BEST / EVENT 同樣的標籤 */
 .stats {
   display: grid;

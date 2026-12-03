@@ -16,7 +16,7 @@ import { Nickname } from '../components/Nickname';
 import { PassHero, PassSectionHead, passTheme } from '../components/PlayerPass';
 import { TitleBadge } from '../components/TitleBadge';
 import { useApp } from '../lib/app';
-import { formatDate, formatDateTime } from '../lib/format';
+import { formatDate, formatDateTime, formatFee } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './Challenges.module.css';
 import { NotFoundPage } from './NotFound';
@@ -52,6 +52,11 @@ function rewardText(m: ChallengeMilestone): string {
     ...(m.decoration ? [`${DECORATION_KIND_LABELS[m.decoration.kind]}「${m.decoration.name}」`] : []),
     ...(m.product ? [m.product.name] : []),
   ].join('＋');
+}
+
+/** 挑戰一次的報名費，例如「挑戰一次 NT$ 50」；不收費時是「免費挑戰」 */
+export function challengeFee(c: Pick<ChallengeSummary, 'entryFee'>): string {
+  return c.entryFee > 0 ? `挑戰一次 ${formatFee(c.entryFee)}` : '免費挑戰';
 }
 
 function period(c: ChallengeSummary): string {
@@ -142,6 +147,15 @@ function BossCard({ c, signedIn }: { c: ChallengeCard; signedIn: boolean }) {
             <p className={styles.role}>{CHALLENGE_ROLE_LABELS[c.role]}</p>
             <h2 className={styles.name}>{c.name}</h2>
             <p className={styles.period}>{period(c)}</p>
+            <p className={styles.fee} data-free={c.entryFee > 0 ? undefined : ''}>
+              {c.entryFee > 0 ? (
+                <>
+                  挑戰一次 <strong className="num">{formatFee(c.entryFee)}</strong>
+                </>
+              ) : (
+                '免費挑戰'
+              )}
+            </p>
           </div>
         </div>
         {c.description && <p className={styles.note}>{c.description}</p>}
@@ -270,7 +284,7 @@ function BossHero({ c, tab }: { c: ChallengeSummary; tab: 'ranks' | 'me' }) {
   return (
     <>
       <PassHero
-        eyebrow={`FUNPLANET · ${CHALLENGE_ROLE_LABELS[c.role]}挑戰`}
+        eyebrow={`FUNPLANET · ${CHALLENGE_ROLE_LABELS[c.role]}挑戰 · ${challengeFee(c)}`}
         word={bossNo(c.id)}
         punch={tab === 'ranks' ? 'Ranks.' : 'Log.'}
         title={roleName(c)}

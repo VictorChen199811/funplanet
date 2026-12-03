@@ -147,6 +147,7 @@ async function summaries(ex: Executor, rows: ChallengeRow[]): Promise<Map<number
         imageUrl: logoUrl(c.imagePath),
         startsAt: c.startsAt?.toISOString() ?? null,
         endsAt: c.endsAt?.toISOString() ?? null,
+        entryFee: c.entryFee,
         milestones: miles.get(c.id) ?? [],
         challengers: totals.get(c.id)?.challengers ?? 0,
         defeats: totals.get(c.id)?.defeats ?? 0,
@@ -168,6 +169,7 @@ function toSummary(c: StaffChallenge): ChallengeSummary {
     imageUrl: c.imageUrl,
     startsAt: c.startsAt,
     endsAt: c.endsAt,
+    entryFee: c.entryFee,
     milestones: c.milestones.filter((m) => !m.disabled).map(publicMilestone),
     challengers: c.challengers,
     defeats: c.defeats,
@@ -401,6 +403,7 @@ const challengeAudit = (c: ChallengeRow) => ({
   endsAt: c.endsAt?.toISOString() ?? null,
   active: c.active,
   showOnPlayer: c.showOnPlayer,
+  entryFee: c.entryFee,
 });
 
 const roleName = (c: Pick<ChallengeRow, 'role' | 'name'>) => `${CHALLENGE_ROLE_LABELS[c.role]}「${c.name}」`;

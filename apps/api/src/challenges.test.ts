@@ -380,4 +380,24 @@ describe('館主挑戰', () => {
     const { resolveTitles } = await import('./services/titles.js');
     expect((await resolveTitles([`challenge-${first.id}`])).get(`challenge-${first.id}`)?.name).toBe('首勝紀念');
   });
+
+  it('報名費：可以設定金額或免費，選手端看得到；只改其他欄位不會清掉報名費', async () => {
+    const admin = await staff('admin');
+    const created = await admin.post('/api/staff/challenges').send({ role: 'boss', name: '黑曜龍', entryFee: 50 }).expect(201);
+    const id = created.body.id as number;
+    expect(created.body.entryFee).toBe(50);
+    const free = await admin.post('/api/staff/challenges').send({ role: 'gym', name: '阿傑' }).expect(201);
+    expect(free.body.entryFee).toBe(0);
+
+    const cards = await request(app).get('/api/dojo/challenges').expect(200);
+    expect(Object.fromEntries(cards.body.map((c: { name: string; entryFee: number }) => [c.name, c.entryFee]))).toEqual({ 黑曜龍: 50, 阿傑: 0 });
+
+    const renamed = await admin.patch(`/api/staff/challenges/${id}`).send({ name: '黑曜龍王' }).expect(200);
+    expect(renamed.body.entryFee).toBe(50);
+    const cleared = await admin.patch(`/api/staff/challenges/${id}`).send({ entryFee: 0 }).expect(200);
+    expect(cleared.body.entryFee).toBe(0);
+
+    await admin.patch(`/api/staff/challenges/${id}`).send({ entryFee: -1 }).expect(400);
+    await admin.patch(`/api/staff/challenges/${id}`).send({ entryFee: 12.5 }).expect(400);
+  });
 });
