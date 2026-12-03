@@ -1,6 +1,6 @@
 import { CrossTable } from './CrossTable';
 import { MatchIdentity } from './MatchIdentity';
-import { bracketLabel, isEliminationFormat, isTeamFormat, placementRange, tiebreakSections, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
+import { bracketLabel, isEliminationFormat, isRoundRobinFormat, isTeamFormat, placementRange, tiebreakSections, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { motionImage } from '../lib/thumbnail';
@@ -681,7 +681,7 @@ function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
         <section key={t.key} className="stack">
           <h3 className={styles.roundTitle}>同分加賽：{t.title}</h3>
           {t.roundRobin.length > 1 ? (
-            <CrossTable matches={t.roundRobin} game={board.game} matchHref={matchHref} caption="小循環對戰表" />
+            <CrossTable matches={t.roundRobin} game={board.game} matchHref={matchHref} caption="小循環對戰表" teams={isTeamFormat(board.format)} />
           ) : (
             <ul className={styles.grid}>
               {t.roundRobin.map((m) => (
@@ -699,7 +699,7 @@ function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
           ))}
         </section>
       ))}
-      {board.format === 'round_robin' && <CrossTable matches={main} game={board.game} matchHref={matchHref} />}
+      {isRoundRobinFormat(board.format) && <CrossTable matches={main} game={board.game} matchHref={matchHref} teams={isTeamFormat(board.format)} />}
       <Standings board={board} />
       <RoundsList matches={main} matchHref={matchHref} />
     </div>

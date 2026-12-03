@@ -494,6 +494,47 @@ describe('團體賽', () => {
     expect(Object.fromEntries(ranks.entries.map((e) => [e.name, e.finalRank]))).toEqual({ A1x: 2, A2x: 2, B1x: 1, B2x: 1, C1x: 3, C2x: 3 });
   });
 
+  it('團體循環賽：隊伍完全同分時和單人循環賽一樣打加賽，加賽打完才能結算', async () => {
+    const names = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    const { eventId, admin, entryOf } = await teamEvent(names, {}, null, 3, 'team_round_robin');
+    await makeSquad(admin, eventId, '紅隊', [entryOf('A1'), entryOf('A2')]);
+    await makeSquad(admin, eventId, '藍隊', [entryOf('B1'), entryOf('B2')]);
+    await makeSquad(admin, eventId, '綠隊', [entryOf('C1'), entryOf('C2')]);
+    await admin.post(`/api/staff/events/${eventId}/start`).expect(200);
+
+    const play = async (m: MatchView, winner: string) => {
+      const side = m.player1!.name === winner ? m.player1! : m.player2!;
+      await admin.post(`/api/staff/matches/${m.id}/take`).expect(200);
+      const base = `/api/staff/matches/${m.id}/scores`;
+      await admin.post(base).send({ entryId: side.entryId, finish: 'xtreme', memberEntryId: side.members![0]!.entryId }).expect(201);
+      await admin.post(base).send({ entryId: side.entryId, finish: 'spin', memberEntryId: side.members![1]!.entryId }).expect(201);
+      await admin.post(`/api/staff/matches/${m.id}/complete`).expect(200);
+    };
+    const board = async () => (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body as { matches: MatchView[]; canFinish: boolean; standings: { name: string }[] };
+
+    // 紅勝藍、藍勝綠、綠勝紅，比分都一樣：三隊勝場、得失分、總得分完全相同
+    const cycle: Record<string, string> = { '紅隊-藍隊': '紅隊', '綠隊-藍隊': '藍隊', '紅隊-綠隊': '綠隊' };
+    const key = (m: MatchView) => [m.player1!.name, m.player2!.name].sort().join('-');
+    for (const m of (await board()).matches) await play(m, cycle[key(m)]!);
+
+    let state = await board();
+    const tiebreak = state.matches.filter((m) => m.stage === 'tiebreak');
+    expect(tiebreak.map(key).sort()).toEqual(['紅隊-綠隊', '紅隊-藍隊', '綠隊-藍隊']);
+    expect(tiebreak.every((m) => m.player1!.members?.length === 2 && m.player2!.members?.length === 2)).toBe(true);
+    expect(state.canFinish).toBe(false);
+    expect((await admin.post(`/api/staff/events/${eventId}/finish`)).status).toBe(400);
+
+    // 小循環分出高下：藍隊全勝、紅隊勝綠隊
+    const order = ['藍隊', '紅隊', '綠隊'];
+    for (const m of tiebreak) await play(m, order.find((n) => n === m.player1!.name || n === m.player2!.name)!);
+    state = await board();
+    expect(state.canFinish).toBe(true);
+    expect(state.standings.map((s) => s.name)).toEqual(order);
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+    const detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;
+    expect(Object.fromEntries(detail.entries.map((e) => [e.name, e.finalRank]))).toEqual({ A1: 2, A2: 2, B1: 1, B2: 1, C1: 3, C2: 3 });
+  });
+
   it('團體循環賽不開放買命', async () => {
     const { eventId, admin } = await teamEvent(['A1', 'A2'], {}, null, 2, 'team_round_robin');
     const detail = (await admin.get(`/api/staff/events/${eventId}`).expect(200)).body as StaffEventDetail;

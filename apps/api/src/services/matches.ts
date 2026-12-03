@@ -51,6 +51,7 @@ import {
   type MatchView,
   type ReplacementStatus,
   type StandingRow,
+  isRoundRobinFormat,
   isTeamFormat,
 } from '@funplanet/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -321,7 +322,7 @@ function mainStandings(event: EventRow, rows: MatchRow[]) {
   return computeStandings(participantIds(rows), inStage(rows, 'main').map(toResult), { useBuchholz: event.format === 'swiss' });
 }
 
-/** 瑞士制／循環賽的戰績表；循環賽已打完的同分加賽會套進名次 */
+/** 瑞士制／循環賽（含團體循環賽）的戰績表；循環賽已打完的同分加賽會套進名次 */
 function rankedStandings(event: EventRow, rows: MatchRow[]) {
   const table = mainStandings(event, rows);
   const tiebreak = inStage(rows, 'tiebreak');
@@ -329,11 +330,11 @@ function rankedStandings(event: EventRow, rows: MatchRow[]) {
 }
 
 /**
- * 循環賽主賽程打完：完全同分的選手先打小循環，小循環後仍同分的再打淘汰賽。
+ * 循環賽（含團體循環賽）主賽程打完：完全同分的選手（或隊伍）先打小循環，小循環後仍同分的再打淘汰賽。
  * 有新場次要打或還有加賽沒打完時回傳 false。
  */
 async function tiebreaksSettled(tx: Tx, event: EventRow, rows: MatchRow[]): Promise<boolean> {
-  if (event.format !== 'round_robin') return true;
+  if (!isRoundRobinFormat(event.format)) return true;
   const existing = inStage(rows, 'tiebreak');
   const next = nextTiebreakMatches(mainStandings(event, rows), existing.map(toResult), {
     participants: participantIds(rows).length,

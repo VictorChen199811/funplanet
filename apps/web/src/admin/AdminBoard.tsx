@@ -1,4 +1,4 @@
-import { bracketLabel, isEliminationFormat, placementRange, tiebreakSections, WIN_ONLY_GAMES, type EventBoard, type HeatView, type MatchView } from '@funplanet/shared';
+import { bracketLabel, isEliminationFormat, isRoundRobinFormat, isTeamFormat, placementRange, tiebreakSections, WIN_ONLY_GAMES, type EventBoard, type HeatView, type MatchView } from '@funplanet/shared';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CrossTable } from '../components/CrossTable';
@@ -220,7 +220,7 @@ export function AdminBoard({ board, matchHref, heatHref }: { board: EventBoard; 
       {tiebreaks.map((t) => (
         <section key={t.key} className={styles.board}>
           <h3 className={styles.stageTitle}>同分加賽：{t.title}</h3>
-          {t.roundRobin.length > 1 && <CrossTable matches={t.roundRobin} game={board.game} matchHref={matchHref} caption="小循環對戰表" />}
+          {t.roundRobin.length > 1 && <CrossTable matches={t.roundRobin} game={board.game} matchHref={matchHref} caption="小循環對戰表" teams={isTeamFormat(board.format)} />}
           <Rounds matches={t.roundRobin} winOnly={winOnly} matchHref={matchHref} />
           {t.eliminations.map((e) => (
             <section key={e.key} className={styles.board}>
@@ -230,7 +230,7 @@ export function AdminBoard({ board, matchHref, heatHref }: { board: EventBoard; 
           ))}
         </section>
       ))}
-      {board.format === 'round_robin' && <CrossTable matches={main} game={board.game} matchHref={matchHref} />}
+      {isRoundRobinFormat(board.format) && <CrossTable matches={main} game={board.game} matchHref={matchHref} teams={isTeamFormat(board.format)} />}
       <Rounds matches={main} winOnly={winOnly} matchHref={matchHref} />
     </div>
   );
