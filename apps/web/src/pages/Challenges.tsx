@@ -258,7 +258,6 @@ export function ChallengesPage() {
   return (
     <div className={`page ${passTheme}`}>
       <PassHero eyebrow="FUNPLANET · 館主挑戰" word="Challenge" punch="Boss." label="挑戰館主" />
-      <p className={styles.lead}>到櫃台向館主或魔王挑戰，工作人員會幫你登記勝負。累積勝場解鎖獎勵，每個獎勵只能領一次。</p>
       {res.error && <ErrorNote message={res.error} onRetry={res.reload} />}
       {!res.data && !res.error && <Loading />}
       {res.data?.length === 0 && (
