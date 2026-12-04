@@ -1,5 +1,6 @@
 import {
   CHALLENGE_ROLE_LABELS,
+  challengeTitleRef,
   DECORATION_KIND_LABELS,
   type ChallengeCard,
   type ChallengeLadder,
@@ -45,9 +46,9 @@ function mileStates(milestones: ChallengeMilestone[], claimed: number[]): Map<nu
   );
 }
 
+/** 稱號以外的獎勵；稱號另外用 TitleBadge 畫，和選手實際配戴的樣子一致 */
 function rewardText(m: ChallengeMilestone): string {
   return [
-    ...(m.titleName ? [`稱號「${m.titleName}」`] : []),
     ...(m.points > 0 ? [`${m.points} 點`] : []),
     ...(m.decoration ? [`${DECORATION_KIND_LABELS[m.decoration.kind]}「${m.decoration.name}」`] : []),
     ...(m.product ? [m.product.name] : []),
@@ -80,6 +81,12 @@ export function ChallengePortrait({ c }: { c: Pick<ChallengeSummary, 'role' | 'n
   );
 }
 
+/** 跟選手取得後在稱號頁、排名上看到的稱號一模一樣 */
+function RewardTitle({ m }: { m: ChallengeMilestone }) {
+  const title = challengeTitleRef(m);
+  return title && <TitleBadge title={title} />;
+}
+
 function RewardItem({ m }: { m: ChallengeMilestone }) {
   return (
     <>
@@ -95,8 +102,8 @@ function RewardItem({ m }: { m: ChallengeMilestone }) {
         </span>
       )}
       {m.titleName && (
-        <span className={`${styles.reward} ${styles.titleReward}`} data-title-category="challenge">
-          稱號「{m.titleName}」
+        <span className={styles.reward}>
+          稱號 <RewardTitle m={m} />
         </span>
       )}
       {m.product && <span className={styles.reward}>🎁 {m.product.name}</span>}
@@ -171,7 +178,14 @@ function BossCard({ c, signedIn }: { c: ChallengeCard; signedIn: boolean }) {
                 再勝 <strong className="num">{next.remaining}</strong> 場
               </>
             )}
-            可得：{rewardText(next.milestone)}
+            可得：
+            {next.milestone.titleName && (
+              <>
+                稱號 <RewardTitle m={next.milestone} />
+                {rewardText(next.milestone) && '＋'}
+              </>
+            )}
+            {rewardText(next.milestone)}
           </p>
         )}
         {/* 還沒挑戰過時四格都是 0，不顯示；有紀錄後才出現 */}

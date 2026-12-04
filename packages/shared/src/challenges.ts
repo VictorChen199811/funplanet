@@ -1,6 +1,6 @@
 /* ---------- 館主挑戰：選手到櫃台挑戰館主或魔王，工作人員登記勝負，勝場達門檻自動發獎 ---------- */
 
-import type { BoardRanking, DecorationKind, StaffRole } from './index.js';
+import type { BoardRanking, DecorationKind, EarnedTitleRef, StaffRole, TitleTier } from './index.js';
 
 export const CHALLENGE_ROLES = ['gym', 'boss'] as const;
 export type ChallengeRole = (typeof CHALLENGE_ROLES)[number];
@@ -198,4 +198,17 @@ export function describeChallengeReward(r: ChallengeReward, kindLabels: Record<D
     ...(r.decoration ? [`${kindLabels[r.decoration.kind]}「${r.decoration.name}」`] : []),
     ...(r.product ? [`兌換券「${r.product.name}」`] : []),
   ].join('、');
+}
+
+/** 館主挑戰稱號的 id 跟著里程碑走 */
+export function challengeTitleId(milestoneId: number): string {
+  return `challenge-${milestoneId}`;
+}
+
+/** 館主稱號一律是四級稀有度 */
+export const CHALLENGE_TITLE_TIER: TitleTier = 4;
+
+/** 里程碑附帶的成就稱號，和選手實際取得、配戴的稱號長得一樣；沒有稱號時回傳 null */
+export function challengeTitleRef(m: { id: number; titleName: string | null }): EarnedTitleRef | null {
+  return m.titleName ? { id: challengeTitleId(m.id), name: m.titleName, category: 'challenge', tier: CHALLENGE_TITLE_TIER } : null;
 }
