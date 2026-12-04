@@ -35,6 +35,9 @@
   /* 館主挑戰稱號：沿用底部導覽「館主挑戰」的 ember 紅，和直播中的 --live 是不同 token */
   --challenge-deep: #b3123a;
   --challenge-wash: #fde8ec;
+  /* 館主稱號實心牌：紅底金字。深色區塊不覆寫，淺色、深色頁面都是同一塊牌；金字在紅底上對比約 5:1 */
+  --challenge-solid: #b3123a;
+  --challenge-gold: #f6d77a;
   /* 灰底只用在表單與按下狀態，不另起色票 */
   --wash: #f4f4f4;
   /* 「招募中」標籤的紅色外框與字色；和 --live 分開，之後要換色只改這裡 */
@@ -267,8 +270,8 @@ button:disabled {
   --title-deep: var(--challenge-deep);
   --title-star: var(--challenge-deep);
   --title-wash: var(--challenge-wash);
-  --title-solid: var(--challenge-deep);
-  --title-on-solid: var(--white);
+  --title-solid: var(--challenge-solid);
+  --title-on-solid: var(--challenge-gold);
 }
 
 .page-title {
