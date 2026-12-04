@@ -1,4 +1,4 @@
-import { FINISH_TYPES, type EarnedTitleRef, type FinishType, type TitleCategory, type TitleTier } from '@funplanet/shared';
+import { CHALLENGE_TITLE_TIER, challengeTitleId, FINISH_TYPES, type EarnedTitleRef, type FinishType, type TitleCategory, type TitleTier } from '@funplanet/shared';
 
 /** 成就類稱號只計實際參賽達這個人數、且已結算的賽事；戰隊貢獻不受限 */
 export const MIN_VALID_PARTICIPANTS = 8;
@@ -146,9 +146,7 @@ export function seasonTitles(season: { id: number; name: string; titleShortName?
 }
 
 /** 館主挑戰稱號：管理員替里程碑取名，達標時發放；只有稱號與暱稱特效，沒有頭像框 */
-export function challengeTitleId(milestoneId: number): string {
-  return `challenge-${milestoneId}`;
-}
+export { CHALLENGE_TITLE_TIER, challengeTitleId };
 
 const CHALLENGE_TITLE_ID = /^challenge-(\d+)$/;
 
@@ -165,9 +163,6 @@ export interface ChallengeTitleSource {
   /** 例如「館主・星海道館」 */
   challengeLabel: string;
 }
-
-/** 館主稱號一律是四級稀有度 */
-export const CHALLENGE_TITLE_TIER: TitleTier = 4;
 
 export function challengeTitle(src: ChallengeTitleSource): TitleDef {
   return {
