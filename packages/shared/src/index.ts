@@ -1942,6 +1942,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'hall-of-fame-background.update': '修改名人堂背景',
   'challenge.create': '新增館主挑戰',
   'challenge.update': '修改館主挑戰',
+  'challenge.reorder': '調整館主挑戰順序',
   'challenge.delete': '刪除館主挑戰',
   'challenge.milestone.create': '新增挑戰里程碑',
   'challenge.milestone.update': '修改挑戰里程碑',

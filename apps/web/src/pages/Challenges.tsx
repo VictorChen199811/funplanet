@@ -10,6 +10,7 @@ import {
   type ChallengeSummary,
   type PlayerChallenge,
 } from '@funplanet/shared';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { ErrorNote, Loading } from '../components/marks';
@@ -131,7 +132,7 @@ function Track({ milestones, wins, states }: { milestones: ChallengeMilestone[];
 
 const rate = (wins: number, losses: number) => (wins + losses > 0 ? `${Math.round((wins * 100) / (wins + losses))}%` : '—');
 
-function BossCard({ c, signedIn }: { c: ChallengeCard; signedIn: boolean }) {
+function BossCard({ c, signedIn, onCollapse, collapseRef }: { c: ChallengeCard; signedIn: boolean; onCollapse?: () => void; collapseRef?: Ref<HTMLButtonElement> }) {
   const p = c.progress;
   const wins = p?.wins ?? 0;
   const states = mileStates(c.milestones, p?.claimedMilestoneIds ?? []);
@@ -142,11 +143,18 @@ function BossCard({ c, signedIn }: { c: ChallengeCard; signedIn: boolean }) {
       <div className={styles.face}>
         <div className={`${styles.wide} ${styles.bar}`}>
           <b>{bossNo(c.id)}</b>
-          {c.milestones.length > 0 && (
-            <span>
-              Stage {cleared}/{c.milestones.length}
-            </span>
-          )}
+          <span className={styles.barEnd}>
+            {c.milestones.length > 0 && (
+              <span>
+                Stage {cleared}/{c.milestones.length}
+              </span>
+            )}
+            {onCollapse && (
+              <button type="button" ref={collapseRef} className={styles.collapse} aria-expanded="true" aria-label={`收合「${roleName(c)}」`} onClick={onCollapse}>
+                <span className={styles.chevron} aria-hidden="true" />
+              </button>
+            )}
+          </span>
         </div>
         <div className={styles.top}>
           <ChallengePortrait c={c} />
@@ -258,17 +266,54 @@ function BossCard({ c, signedIn }: { c: ChallengeCard; signedIn: boolean }) {
   );
 }
 
-/** 卡片順序：限時的魔王先（會結束、最急），其餘依「離下一個獎勵還差幾勝」由少到多，同分維持建立順序 */
-function sortCards(list: ChallengeCard[]): ChallengeCard[] {
-  const limited = (c: ChallengeCard) => (c.role === 'boss' && c.endsAt ? 0 : 1);
-  const gap = (c: ChallengeCard) => (c.progress ? (nextReward(c)?.remaining ?? Infinity) : 0);
-  return [...list].sort((a, b) => limited(a) - limited(b) || gap(a) - gap(b) || a.id - b.id);
+/** 挑戰列表的一列：頭像、名稱、報名費與下一個獎勵、進度；點一下展開成完整卡片 */
+function BossListRow({ c, signedIn, open, onToggle }: { c: ChallengeCard; signedIn: boolean; open: boolean; onToggle: () => void }) {
+  const wins = c.progress?.wins ?? 0;
+  const goal = c.milestones.at(-1)?.wins ?? 0;
+  const next = nextReward(c);
+  const rowRef = useRef<HTMLButtonElement>(null);
+  const collapseRef = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  // 展開後列本身消失，焦點移到卡片的收合鈕；收合後回到這一列，鍵盤操作不會迷路
+  useEffect(() => {
+    if (!toggled.current) return;
+    (open ? collapseRef : rowRef).current?.focus({ preventScroll: true });
+  }, [open]);
+  const toggle = () => {
+    toggled.current = true;
+    onToggle();
+  };
+  if (open) return <BossCard c={c} signedIn={signedIn} onCollapse={toggle} collapseRef={collapseRef} />;
+  return (
+    <button ref={rowRef} type="button" className={styles.bossRow} data-tone={tone(c)} aria-expanded={false} onClick={toggle}>
+      <ChallengePortrait c={c} />
+      <span className={styles.rowMain}>
+        <span className={styles.bossName}>{roleName(c)}</span>
+        <span className={styles.rowMeta}>
+          <span data-fee={c.entryFee > 0 || undefined}>{challengeFee(c)}</span>
+          {next && <span>・再 {next.remaining} 勝得獎</span>}
+          {!next && goal > 0 && <span>・獎勵全領</span>}
+        </span>
+        {goal > 0 && (
+          <span className={styles.mini}>
+            <i style={{ width: `${Math.min(100, (wins / goal) * 100)}%` }} />
+          </span>
+        )}
+      </span>
+      <span className={`${styles.bossWins} num`}>
+        <b>{wins}</b>
+        {goal > 0 ? `／${goal} 勝` : '勝'}
+      </span>
+      <span className={styles.chevron} aria-hidden="true" />
+    </button>
+  );
 }
 
 /** /challenges：挑戰列表 */
 export function ChallengesPage() {
   const { member } = useApp();
   const res = useResource<ChallengeCard[]>(`/dojo/challenges${member ? `?u=${member.id}` : ''}`);
+  const [openId, setOpenId] = useState<number | null>(null);
   return (
     <div className={`page ${passTheme}`}>
       <PassHero eyebrow="FUNPLANET · 館主挑戰" word="Challenge" punch="Boss." label="挑戰館主" />
@@ -283,9 +328,16 @@ export function ChallengesPage() {
         </div>
       )}
       {res.data && res.data.length > 0 && (
-        <div className={styles.list}>
-          {sortCards(res.data).map((c) => (
-            <BossCard key={c.id} c={c} signedIn={Boolean(member)} />
+        // 順序由後台排定
+        <div className={styles.bossRows}>
+          {res.data.map((c) => (
+            <BossListRow
+              key={c.id}
+              c={c}
+              signedIn={Boolean(member)}
+              open={openId === c.id}
+              onToggle={() => setOpenId((id) => (id === c.id ? null : c.id))}
+            />
           ))}
         </div>
       )}

@@ -124,6 +124,48 @@
   list-style: none;
 }
 
+/* 每一列：左邊是選取挑戰的按鈕，右邊是調整順序的上下箭頭 */
+.challengeRow {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
+
+.challengeRow .challengeItem {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.orderBtns {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+}
+
+.orderBtn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface, transparent);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.orderBtn:hover:not(:disabled) {
+  background: var(--wash);
+}
+
+.orderBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .challengeItem {
   display: flex;
   width: 100%;

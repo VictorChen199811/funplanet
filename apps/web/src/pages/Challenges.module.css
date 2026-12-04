@@ -16,11 +16,6 @@
   line-height: 1.8;
 }
 
-.list {
-  display: grid;
-  gap: var(--space-6);
-}
-
 /* 館主卡：和選手證同一套切角漸層外框 */
 .card {
   padding: 1.5px;
@@ -504,6 +499,89 @@
   text-decoration: none;
 }
 
+/* 列表模式的列是 button：清掉預設樣式，展開時和下面的卡片接在一起 */
+button.bossRow {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  grid-template-columns: 48px minmax(0, 1fr) auto 12px;
+}
+
+button.bossRow:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+button.bossRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rowMain {
+  display: grid;
+  min-width: 0;
+}
+
+.rowMain .bossName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
+.rowMeta [data-fee] {
+  color: var(--ember, var(--live));
+  font-weight: 600;
+}
+
+.chevron {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg) translate(-2px, -2px);
+  transition: transform 0.2s;
+}
+
+/* 展開後卡片右上角的收合鈕：箭頭朝上 */
+.barEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.collapse {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -8px -8px -8px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.collapse .chevron {
+  transform: rotate(225deg) translate(-2px, -2px);
+}
+
+.collapse:hover .chevron {
+  border-color: var(--accent);
+}
+
+.collapse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .bossRow .portrait {
   font-size: 22px;
 }
@@ -539,13 +617,6 @@
   font-size: var(--fs-lg);
   line-height: 1.2;
   color: var(--stellar);
-}
-
-@media (min-width: 900px) {
-  .list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
 }
 
 .empty {

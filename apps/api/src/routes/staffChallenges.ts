@@ -17,6 +17,7 @@ import {
   deleteChallenge,
   deleteMilestone,
   listStaffChallenges,
+  reorderChallenges,
   recentAttempts,
   recordAttempt,
   setKeepers,
@@ -104,6 +105,17 @@ staffChallengesRouter.put(
     const body = parse(z.object({ staffIds: z.array(z.number().int().positive()).max(20, '館主帳號最多 20 個') }), req.body);
     await setKeepers(staff.id, id, body.staffIds);
     res.json(await staffChallenge(id));
+  }),
+);
+
+/** 調整選手端列表的順序：送出全部挑戰的 id，照陣列順序排 */
+staffChallengesRouter.put(
+  '/challenges/order',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const body = parse(z.object({ ids: z.array(z.number().int().positive()).max(500) }), req.body);
+    await reorderChallenges(staff.id, body.ids);
+    res.json(await listStaffChallenges(staff));
   }),
 );
 
