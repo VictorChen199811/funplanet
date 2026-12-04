@@ -709,9 +709,22 @@ export function ChallengeSettings() {
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const editing = typeof selected === 'number' ? (list.data?.find((c) => c.id === selected) ?? null) : null;
+  // 清單照後台排好的順序；新增的挑戰排在最後
   const replace = (c: StaffChallenge) => {
-    list.setData([...(list.data ?? []).filter((x) => x.id !== c.id), c].sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id));
+    const current = list.data ?? [];
+    list.setData(current.some((x) => x.id === c.id) ? current.map((x) => (x.id === c.id ? c : x)) : [...current, c]);
     setSelected(c.id);
+  };
+  const reorder = useAction(async (ids: number[]) => {
+    list.setData(await put<StaffChallenge[]>('/staff/challenges/order', { ids }));
+    return true;
+  });
+  const move = (index: number, delta: -1 | 1) => {
+    const ids = (list.data ?? []).map((c) => c.id);
+    const to = index + delta;
+    if (to < 0 || to >= ids.length) return;
+    [ids[index], ids[to]] = [ids[to]!, ids[index]!];
+    void reorder.run(ids);
   };
 
   if (list.loading && !list.data) return <Loading label="正在載入挑戰" />;
@@ -727,9 +740,11 @@ export function ChallengeSettings() {
           </button>
         </div>
         {list.data?.length === 0 && <p className="muted">還沒有挑戰。按「新增挑戰」設定第一位館主。</p>}
+        {(list.data?.length ?? 0) > 1 && <p className="field-hint">選手端的挑戰列表照這個順序顯示，用右邊的箭頭調整；停用或不在期間內的挑戰不會出現在選手端。</p>}
+        {reorder.error && <ErrorNote message={reorder.error} onRetry={list.reload} />}
         <ul className={styles.challengeList}>
-          {list.data?.map((c) => (
-            <li key={c.id}>
+          {list.data?.map((c, i) => (
+            <li key={c.id} className={styles.challengeRow}>
               <button type="button" className={styles.challengeItem} aria-current={c.id === selected ? 'true' : undefined} onClick={() => setSelected(c.id)}>
                 <span>
                   <strong>{roleName(c)}</strong>
@@ -740,6 +755,22 @@ export function ChallengeSettings() {
                 </span>
                 <span className="muted">{status(c)}</span>
               </button>
+              {list.data!.length > 1 && (
+                <span className={styles.orderBtns}>
+                  <button type="button" className={styles.orderBtn} aria-label={`把「${roleName(c)}」往上移`} disabled={i === 0 || reorder.pending} onClick={() => move(i, -1)}>
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.orderBtn}
+                    aria-label={`把「${roleName(c)}」往下移`}
+                    disabled={i === list.data!.length - 1 || reorder.pending}
+                    onClick={() => move(i, 1)}
+                  >
+                    ↓
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

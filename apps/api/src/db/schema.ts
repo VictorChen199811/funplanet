@@ -786,6 +786,8 @@ export const challenges = pgTable(
     showOnPlayer: boolean('show_on_player').notNull().default(true),
     /** 挑戰一次的報名費（元），現場收；0 表示免費 */
     entryFee: integer('entry_fee').notNull().default(0),
+    /** 選手端列表的順序，由後台調整；數字小的在前 */
+    sortOrder: integer('sort_order').notNull().default(0),
     createdByStaffId: integer('created_by_staff_id')
       .notNull()
       .references(() => staffAccounts.id),

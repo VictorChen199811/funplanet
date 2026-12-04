@@ -400,4 +400,25 @@ describe('館主挑戰', () => {
     await admin.patch(`/api/staff/challenges/${id}`).send({ entryFee: -1 }).expect(400);
     await admin.patch(`/api/staff/challenges/${id}`).send({ entryFee: 12.5 }).expect(400);
   });
+
+  it('顯示順序：新增的排最後，後台調整後選手端照順序；要送全部挑戰', async () => {
+    const admin = await staff('admin');
+    const ids: number[] = [];
+    for (const name of ['甲', '乙', '丙']) ids.push((await admin.post('/api/staff/challenges').send({ role: 'gym', name }).expect(201)).body.id);
+    const names = async () => (await request(app).get('/api/dojo/challenges').expect(200)).body.map((c: { name: string }) => c.name);
+    expect(await names()).toEqual(['甲', '乙', '丙']);
+
+    const reordered = await admin.put('/api/staff/challenges/order').send({ ids: [ids[2], ids[0], ids[1]] }).expect(200);
+    expect(reordered.body.map((c: { name: string }) => c.name)).toEqual(['丙', '甲', '乙']);
+    expect(await names()).toEqual(['丙', '甲', '乙']);
+
+    await admin.post('/api/staff/challenges').send({ role: 'boss', name: '丁' }).expect(201);
+    expect(await names()).toEqual(['丙', '甲', '乙', '丁']);
+
+    // 少送、重複或不存在的 id 都不接受
+    await admin.put('/api/staff/challenges/order').send({ ids: [ids[0], ids[1], ids[2]] }).expect(400);
+    await admin.put('/api/staff/challenges/order').send({ ids: [ids[0], ids[0], ids[1], ids[2]] }).expect(400);
+    const desk = await staff('desk');
+    await desk.put('/api/staff/challenges/order').send({ ids }).expect(403);
+  });
 });

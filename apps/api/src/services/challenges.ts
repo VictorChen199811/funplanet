@@ -209,7 +209,7 @@ async function openChallenges(at = new Date()): Promise<ChallengeRow[]> {
     .select()
     .from(challenges)
     .where(and(isNull(challenges.deletedAt), eq(challenges.active, true)))
-    .orderBy(asc(challenges.id));
+    .orderBy(asc(challenges.sortOrder), asc(challenges.id));
   return rows.filter((c) => challengeOpen(c, at));
 }
 
@@ -291,7 +291,7 @@ export async function playerChallenges(userId: number): Promise<PlayerChallenge[
     .from(challenges)
     .innerJoin(challengeAttempts, and(eq(challengeAttempts.challengeId, challenges.id), eq(challengeAttempts.userId, userId), live))
     .where(and(isNull(challenges.deletedAt), eq(challenges.showOnPlayer, true)));
-  const list = rows.map((r) => r.c).sort((a, b) => a.id - b.id);
+  const list = rows.map((r) => r.c).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
   const miles = await milestonesOf(
     db,
     list.map((c) => c.id),
@@ -375,7 +375,7 @@ export async function listStaffChallenges(staff: StaffUser): Promise<StaffChalle
     .select()
     .from(challenges)
     .where(and(isNull(challenges.deletedAt), mine ? inArray(challenges.id, mine) : undefined))
-    .orderBy(desc(challenges.active), asc(challenges.id));
+    .orderBy(asc(challenges.sortOrder), asc(challenges.id));
   const views = await summaries(db, rows);
   return rows.map((c) => views.get(c.id)!);
 }
@@ -413,7 +413,8 @@ export async function createChallenge(staffId: number, input: ChallengeRowInput)
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(challenges)
-      .values({ ...input, createdByStaffId: staffId })
+      // 新的挑戰排在最後面
+      .values({ ...input, createdByStaffId: staffId, sortOrder: sql`(select coalesce(max(${challenges.sortOrder}), 0) + 1 from ${challenges})` })
       .returning();
     await writeAudit(tx, {
       staffId,
@@ -446,6 +447,36 @@ export async function updateChallenge(staffId: number, id: number, input: Partia
       payload: { before: challengeAudit(before), after: challengeAudit(row!) },
     });
     return { before, after: row! };
+  });
+}
+
+/** 調整挑戰的顯示順序：要送全部（未刪除的）挑戰，避免兩個人同時調整時順序亂掉 */
+export async function reorderChallenges(staffId: number, ids: number[]) {
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: challenges.id, role: challenges.role, name: challenges.name })
+      .from(challenges)
+      .where(isNull(challenges.deletedAt))
+      .for('update');
+    const known = new Set(rows.map((r) => r.id));
+    if (new Set(ids).size !== ids.length || ids.length !== known.size || ids.some((id) => !known.has(id))) {
+      throw badRequest('挑戰清單已經有變動，請重新整理後再調整順序');
+    }
+    for (const [i, id] of ids.entries()) {
+      await tx
+        .update(challenges)
+        .set({ sortOrder: i + 1 })
+        .where(eq(challenges.id, id));
+    }
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    await writeAudit(tx, {
+      staffId,
+      action: 'challenge.reorder',
+      entityType: 'challenge',
+      entityId: 'order',
+      summary: `調整館主挑戰順序：${ids.map((id) => roleName(byId.get(id)!)).join('、')}`,
+      payload: { ids },
+    });
   });
 }
 
