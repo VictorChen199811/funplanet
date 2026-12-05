@@ -28,6 +28,7 @@ import { claimQrMission, grantSignupMissions, memberLedger, memberRedemption, me
 import { createNotifications, sendPush } from '../services/notify.js';
 import { setTeamFrame } from '../services/teamFrames.js';
 import { challengeLog, listChallenges } from '../services/challenges.js';
+import { claimStampTier, stampCard } from '../services/stampCard.js';
 import { equipTitle, equipTitleFrame } from '../services/titles.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
@@ -586,6 +587,27 @@ membersRouter.get(
   handle(async (req, res) => {
     const member = requireMember(req);
     res.set('cache-control', 'private, no-store').json(await challengeLog(idParam(req), member.id));
+  }),
+);
+
+/* 簽到表：當月有消費紀錄的日子與可領的獎勵 */
+const stampMonthParam = z.string().regex(/^\d{4}-\d{2}$/, '月份格式不正確');
+
+membersRouter.get(
+  '/me/stamp-card',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const { month } = parse(z.object({ month: stampMonthParam.optional() }), req.query);
+    res.set('cache-control', 'private, no-store').json(await stampCard(member.id, month ?? null));
+  }),
+);
+
+membersRouter.post(
+  '/me/stamp-card/claim',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(z.object({ month: stampMonthParam, tierId: z.number().int().positive() }), req.body);
+    res.status(201).json(await claimStampTier(member.id, body.month, body.tierId));
   }),
 );
 

@@ -3,6 +3,7 @@ export * from './avatarFrames.js';
 export * from './hallOfFame.js';
 export * from './decorationOrigins.js';
 export * from './challenges.js';
+export * from './stampCard.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team', 'team_round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
@@ -1721,7 +1722,7 @@ export interface IssueVoucherInput {
   note: string;
 }
 
-export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge', 'stamp'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
@@ -1732,6 +1733,7 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   adjust: '手動調整',
   benefit: '福利',
   challenge: '館主挑戰',
+  stamp: '簽到表',
 };
 
 /* ---------- 福利：一次發點數或裝飾給一群會員 ---------- */
@@ -1866,7 +1868,7 @@ export interface ApiError {
 /* ---------- 稽核紀錄 ---------- */
 
 /** 稽核報表的分類；每類對應一組 audit_logs.action */
-export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'challenge', 'member', 'account'] as const;
+export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'challenge', 'stamp', 'member', 'account'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
 export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
@@ -1879,6 +1881,7 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
   redemption: '兌換',
   appearance: '外觀',
   challenge: '館主挑戰',
+  stamp: '簽到表',
   member: '會員',
   account: '工作人員帳號',
 };
@@ -1950,6 +1953,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'challenge.keepers.update': '指定館主帳號',
   'challenge.attempt.record': '登記挑戰勝負',
   'challenge.attempt.delete': '刪除挑戰紀錄',
+  'stamp.tier.create': '新增簽到獎勵',
+  'stamp.tier.update': '修改簽到獎勵',
+  'stamp.tier.delete': '刪除簽到獎勵',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */
@@ -1964,6 +1970,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
   if (action.startsWith('challenge.')) return 'challenge';
+  if (action.startsWith('stamp.')) return 'stamp';
   if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.') || action.startsWith('team-ranking-bar.') || action.startsWith('hall-of-fame')) return 'appearance';
   return null;
 }

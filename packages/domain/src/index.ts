@@ -13,3 +13,4 @@ export * from './missions.js';
 export * from './benefits.js';
 export * from './rng.js';
 export * from './challenges.js';
+export * from './stampCard.js';

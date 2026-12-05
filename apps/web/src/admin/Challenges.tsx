@@ -345,14 +345,15 @@ function status(c: StaffChallenge): string {
   return '啟用';
 }
 
-interface DecorationChoice {
+export interface DecorationChoice {
   value: string;
   kind: DecorationKind;
   id: string;
   label: string;
 }
 
-function useRewardChoices() {
+/** 獎勵可以選的裝飾與實體商品；簽到表的獎勵設定也共用 */
+export function useRewardChoices() {
   const decorations = useResource<{ frames: AvatarFrameConfig[]; titles: CustomTitleConfig[]; bars: RankingBarConfig[] }>('/staff/product-decorations');
   const products = useResource<StaffProduct[]>('/staff/products');
   const choices: DecorationChoice[] = [
