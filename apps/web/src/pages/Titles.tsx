@@ -232,8 +232,10 @@ export function TitlesPage() {
   const data = board.data;
   const signedIn = Boolean(data?.signedIn && member);
   const requested = params.get('category');
-  const wornCategory = data?.titles.find((title) => title.id === data.equippedId)?.category;
-  const category: TitleCategory = isCategory(requested) ? requested : wornCategory ?? 'team';
+  /** 預設不選分類，列出全部稱號；再點一次已選的分類會取消選取 */
+  const category: TitleCategory | null = isCategory(requested) ? requested : null;
+  const inScope = (title: TitleView) => category === null || title.category === category;
+  const scopeLabel = category ? `「${TITLE_CATEGORY_LABELS[category]}」` : '全部分類';
 
   const tier = TIERS.find((item) => String(item.id) === params.get('tier')) ?? TIERS[0]!;
 
@@ -258,9 +260,10 @@ export function TitlesPage() {
     return { enabled, selected: member?.equippedTitleFrameId === id, shown: enabled && !covered && member?.titleFrameId === id, busy: titleFrame.pending, onFrame: onTitleFrame };
   };
 
-  const setCategory = (next: TitleCategory) => {
+  const setCategory = (next: TitleCategory | null) => {
     const query = new URLSearchParams(params);
-    query.set('category', next);
+    if (next) query.set('category', next);
+    else query.delete('category');
     setParams(query, { replace: true });
   };
 
@@ -273,12 +276,12 @@ export function TitlesPage() {
   };
 
   const shown = (data?.titles ?? []).filter((title) => (filter === 'got' ? title.unlocked : filter === 'todo' ? !title.unlocked : true));
-  const inCategory = shown.filter((title) => title.category === category);
+  const inCategory = shown.filter(inScope);
   const rows = inCategory.filter((title) => tier.id === 'all' || title.tier === tier.id);
   const counts: Record<Filter, number> = {
-    all: data?.titles.filter((title) => title.category === category).length ?? 0,
-    got: data?.titles.filter((title) => title.category === category && title.unlocked).length ?? 0,
-    todo: data?.titles.filter((title) => title.category === category && !title.unlocked).length ?? 0,
+    all: data?.titles.filter(inScope).length ?? 0,
+    got: data?.titles.filter((title) => inScope(title) && title.unlocked).length ?? 0,
+    todo: data?.titles.filter((title) => inScope(title) && !title.unlocked).length ?? 0,
   };
   const replacing = Boolean(data?.equippedId);
 
@@ -312,7 +315,7 @@ export function TitlesPage() {
       {data && (
         <section className={styles.filters} aria-label="篩選稱號">
           {signedIn && (
-            <div className={styles.status} role="radiogroup" aria-label="這個分類的取得狀態" onKeyDown={(event) => moveSelection(event, FILTERS.map((item) => `title-filter-${item.id}`), `title-filter-${filter}`, (id) => setFilter(id.replace('title-filter-', '') as Filter))}>
+            <div className={styles.status} role="radiogroup" aria-label={category ? '這個分類的取得狀態' : '全部稱號的取得狀態'} onKeyDown={(event) => moveSelection(event, FILTERS.map((item) => `title-filter-${item.id}`), `title-filter-${filter}`, (id) => setFilter(id.replace('title-filter-', '') as Filter))}>
               {FILTERS.map((item) => (
                 <button
                   key={item.id}
@@ -330,7 +333,7 @@ export function TitlesPage() {
               ))}
             </div>
           )}
-          <div className={`tabs ${styles.categories}`} role="tablist" aria-label="稱號分類" onKeyDown={(event) => moveSelection(event, TITLE_CATEGORIES.map((item) => `title-category-${item}`), `title-category-${category}`, (id) => setCategory(id.replace('title-category-', '') as TitleCategory))}>
+          <div className={`tabs ${styles.categories}`} role="tablist" aria-label="稱號分類" onKeyDown={(event) => moveSelection(event, TITLE_CATEGORIES.map((item) => `title-category-${item}`), `title-category-${category ?? TITLE_CATEGORIES[0]}`, (id) => setCategory(id.replace('title-category-', '') as TitleCategory))}>
             {TITLE_CATEGORIES.map((item) => (
               <button
                 key={item}
@@ -341,15 +344,15 @@ export function TitlesPage() {
                 className={`tab ${styles.category}`}
                 aria-selected={category === item}
                 aria-controls="title-list"
-                tabIndex={category === item ? 0 : -1}
-                onClick={() => setCategory(item)}
+                tabIndex={(category ?? TITLE_CATEGORIES[0]) === item ? 0 : -1}
+                onClick={() => setCategory(category === item ? null : item)}
               >
                 {TITLE_CATEGORY_LABELS[item]}
                 <span className={`${styles.tabCount} num`}>{shown.filter((title) => title.category === item).length}</span>
               </button>
             ))}
           </div>
-          <div className={styles.tiers} data-title-category={category} role="radiogroup" aria-label="稱號等級" onKeyDown={(event) => moveSelection(event, TIERS.map((item) => `title-tier-${item.id}`), `title-tier-${tier.id}`, (id) => setTier(id.replace('title-tier-', '')))}>
+          <div className={styles.tiers} data-title-category={category ?? undefined} role="radiogroup" aria-label="稱號等級" onKeyDown={(event) => moveSelection(event, TIERS.map((item) => `title-tier-${item.id}`), `title-tier-${tier.id}`, (id) => setTier(id.replace('title-tier-', '')))}>
             {TIERS.map((item) => (
               <button
                 key={item.id}
@@ -372,10 +375,10 @@ export function TitlesPage() {
       {(equip.error ?? titleFrame.error) && <ErrorNote message={(equip.error ?? titleFrame.error)!} />}
 
       {data && (
-        <div id="title-list" role="tabpanel" aria-labelledby={`title-category-${category}`}>
+        <div id="title-list" role="tabpanel" aria-labelledby={category ? `title-category-${category}` : undefined} aria-label={category ? undefined : '全部稱號'}>
           {rows.length === 0 ? (
             <p className={styles.empty}>
-              {tier.id !== 'all' && inCategory.length > 0 ? `「${TITLE_CATEGORY_LABELS[category]}」沒有符合的${tier.label}稱號。` : filter === 'got' ? `「${TITLE_CATEGORY_LABELS[category]}」還沒有取得的稱號。` : filter === 'todo' ? `「${TITLE_CATEGORY_LABELS[category]}」都取得了。` : '這個分類還沒有稱號。'}
+              {tier.id !== 'all' && inCategory.length > 0 ? `${scopeLabel}沒有符合的${tier.label}稱號。` : filter === 'got' ? `${scopeLabel}還沒有取得的稱號。` : filter === 'todo' ? `${scopeLabel}都取得了。` : category ? '這個分類還沒有稱號。' : '還沒有稱號。'}
             </p>
           ) : (
             <ul className={styles.list}>
