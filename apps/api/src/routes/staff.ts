@@ -404,11 +404,16 @@ staffRouter.get(
   handle(async (req, res) => {
     requireStaff(req);
     const q = parse(
-      z.object({ date: z.string().optional(), season: z.coerce.number().int().positive().optional(), venue: z.string().optional() }),
+      z.object({
+        date: z.string().optional(),
+        // none：只列沒有歸屬賽季的賽事
+        season: z.union([z.literal('none'), z.coerce.number().int().positive()]).optional(),
+        venue: z.string().optional(),
+      }),
       req.query,
     );
     const range = q.date ? dayRange(q.date) : {};
-    res.json(await listEvents({ includeDrafts: true, seasonId: q.season, venueId: q.venue, ...range }));
+    res.json(await listEvents({ includeDrafts: true, seasonId: q.season === 'none' ? null : q.season, venueId: q.venue, ...range }));
   }),
 );
 
