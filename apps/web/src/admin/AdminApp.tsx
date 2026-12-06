@@ -27,6 +27,7 @@ import { IssuedVouchers } from './IssuedVouchers';
 import { PointLedger } from './PointLedger';
 import { Benefits } from './Benefits';
 import { ChallengeRecord, ChallengesAdmin, ChallengeSettings } from './Challenges';
+import { StampCardAdmin } from './StampCard';
 import { ProductCategories } from './ProductCategories';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
@@ -302,6 +303,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin/shop', label: '商城', role: 'staff' },
       { to: '/admin/missions', label: '任務', role: 'staff' },
+      { to: '/admin/stamp-card', label: '簽到表', role: 'admin' },
     ],
   },
   // 營運總覽與後台本身的管理
@@ -572,6 +574,7 @@ export default function AdminApp() {
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />
           <Route path="ledger" element={<Navigate to="/admin/shop/ledger" replace />} />
           <Route path="missions" element={<Guard role="staff"><Missions /></Guard>} />
+          <Route path="stamp-card" element={<Guard role="admin"><StampCardAdmin /></Guard>} />
           <Route path="challenges" element={<ChallengeGuard><ChallengesAdmin /></ChallengeGuard>}>
             <Route index element={<ChallengeRecord />} />
             <Route path="settings" element={<Guard role="admin"><ChallengeSettings /></Guard>} />
