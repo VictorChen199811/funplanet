@@ -2,9 +2,10 @@ import { DECORATION_KIND_LABELS, STAMP_ACTIVITIES, STAMP_ACTIVITY_LABELS, type S
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
-import { PassSectionHead } from '../components/PlayerPass';
+import { PassHero, passLead, passTheme } from '../components/PlayerPass';
 import { STAMP_CARD_CHANGED } from '../components/StampLink';
 import { post } from '../lib/api';
+import { useApp } from '../lib/app';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './StampCard.module.css';
 
@@ -77,8 +78,12 @@ function TierRewards({ t }: { t: StampTierView }) {
   );
 }
 
-/** 點數商城的「簽到」頁籤：當月簽到表、累計天數與可領的獎勵 */
-export function StampCardPanel({ signedIn, onClaimed }: { signedIn: boolean; onClaimed: () => void | Promise<void> }) {
+const HERO = <PassHero eyebrow="FUNPLANET · 簽到表" word="Check" punch="In." title="簽到表" />;
+
+/** 簽到表：當月簽到表、累計天數與可領的獎勵 */
+export function StampCardPage() {
+  const { member, memberLoading, reloadMember } = useApp();
+  const signedIn = Boolean(member);
   /** null 表示本月，由伺服器決定是哪一個月 */
   const [asked, setAsked] = useState<string | null>(null);
   const card = useResource<StampCard>(signedIn ? `/members/me/stamp-card${asked ? `?month=${asked}` : ''}` : null);
@@ -86,15 +91,16 @@ export function StampCardPanel({ signedIn, onClaimed }: { signedIn: boolean; onC
   const claim = useAction((month: string, tierId: number) => post<StampClaimResult>('/members/me/stamp-card/claim', { month, tierId }));
   const [claiming, setClaiming] = useState<number | null>(null);
 
+  if (memberLoading) return <Loading label="正在載入" />;
   if (!signedIn) {
     return (
-      <section className={`section ${styles.section}`} aria-labelledby="stamp-heading">
-        <PassSectionHead id="stamp-heading" en="Check-in" zh="簽到表" />
+      <div className={`page ${passTheme}`} data-m1="">
+        {HERO}
         <p>
           到店參加比賽、抽一番賞、夾娃娃機或挑戰館主，當天就算簽到；每月累計天數可以換獎勵。
-          <Link to="/account?next=%2Fshop%3Ftab%3Dstamps">登入</Link>後可以查看自己的簽到表。
+          <Link to="/account?next=/stamps">登入</Link>後可以查看自己的簽到表。
         </p>
-      </section>
+      </div>
     );
   }
 
@@ -114,16 +120,16 @@ export function StampCardPanel({ signedIn, onClaimed }: { signedIn: boolean; onC
     card.setData(r.card);
     setNotice(`已領取：${r.label}。${r.voucher ? '兌換券放在「我的兌換券」，請到櫃台出示領取碼。' : ''}${r.decoration ? '裝飾可以到「稱號」頁套用。' : ''}`);
     window.dispatchEvent(new Event(STAMP_CARD_CHANGED));
-    await onClaimed();
+    await reloadMember();
   };
   const [year, month] = (data?.month ?? '').split('-').map(Number);
   const next = data?.tiers.find((t) => !t.claimed && t.days > data.count);
   const claimable = data?.tiers.filter((t) => t.claimable).length ?? 0;
 
   return (
-    <section className={`section ${styles.section}`} aria-labelledby="stamp-heading">
-      <PassSectionHead id="stamp-heading" en="Check-in" zh="簽到表" />
-      <p className={styles.intro}>
+    <div className={`page ${passTheme}`} data-m1="">
+      {HERO}
+      <p className={passLead}>
         到店{STAMP_ACTIVITIES.map((a) => (a === 'event' ? '參加比賽' : a === 'ichiban' ? '抽一番賞' : a === 'claw' ? '夾娃娃機' : '挑戰館主')).join('、')}
         ，工作人員登記後當天就算簽到，一天算一次。每月 1 日重新累計。
       </p>
@@ -233,6 +239,6 @@ export function StampCardPanel({ signedIn, onClaimed }: { signedIn: boolean; onC
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }

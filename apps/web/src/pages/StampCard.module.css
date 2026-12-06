@@ -1,14 +1,4 @@
-/* 簽到表在點數商城裡，沿用選手證主題的 token（--accent、--stellar、--panel、--chamfer-sm） */
-.section.section {
-  margin-top: 0;
-}
-
-.intro {
-  max-width: 40rem;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
+/* 簽到表沿用選手證主題的 token（--accent、--stellar、--panel、--chamfer-sm） */
 .monthBar {
   display: flex;
   flex-wrap: wrap;

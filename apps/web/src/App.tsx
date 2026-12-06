@@ -22,6 +22,7 @@ import { RankingsPage } from './pages/Rankings';
 import { PlayerPage } from './pages/Player';
 import { TeamPage } from './pages/Team';
 import { ShopPage } from './pages/Shop';
+import { StampCardPage } from './pages/StampCard';
 import { VouchersPage } from './pages/Vouchers';
 import { ShopClaimPage } from './pages/ShopClaim';
 import { TitlesPage } from './pages/Titles';
@@ -91,7 +92,7 @@ export function App() {
             {/* 任務收進點數商城的「任務」頁籤；舊書籤轉過去 */}
             <Route path="missions" element={<Navigate to="/shop?tab=missions" replace />} />
             {/* 簽到表也收在點數商城裡 */}
-            <Route path="stamps" element={<Navigate to="/shop?tab=stamps" replace />} />
+            <Route path="stamps" element={<StampCardPage />} />
             <Route path="challenges" element={<ChallengesPage />} />
             <Route path="challenges/:id" element={<ChallengeRanksPage />} />
             <Route path="challenges/:id/me" element={<ChallengeLogPage />} />

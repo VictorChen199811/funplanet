@@ -16,7 +16,6 @@ import { useApp } from '../lib/app';
 import { formatDateTime, formatPoints } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { MissionsPanel } from './Missions';
-import { StampCardPanel } from './StampCard';
 import styles from './Shop.module.css';
 import { PassHero, PassSectionHead, passLead, passTheme } from '../components/PlayerPass';
 
@@ -233,7 +232,7 @@ export function ShopPage() {
   const signedIn = Boolean(member && data?.signedIn);
   // 任務收在商城的「任務」頁籤；/missions 舊網址也會轉到這裡
   const asked = params.get('tab');
-  const tab = asked === 'missions' || asked === 'stamps' || asked === 'history' ? asked : 'products';
+  const tab = asked === 'missions' || asked === 'history' ? asked : 'products';
   const openMissions = data?.missions.filter((m) => !m.completed).length ?? 0;
 
   const refresh = async () => {
@@ -299,9 +298,6 @@ export function ShopPage() {
         <Link to="/shop?tab=missions" className="tab" aria-current={tab === 'missions' ? 'page' : undefined}>
           任務{openMissions > 0 && <span className="num">（{openMissions}）</span>}
         </Link>
-        <Link to="/shop?tab=stamps" className="tab" aria-current={tab === 'stamps' ? 'page' : undefined}>
-          簽到
-        </Link>
         {signedIn && (
           <Link to="/shop?tab=history" className="tab" aria-current={tab === 'history' ? 'page' : undefined}>
             明細
@@ -310,7 +306,6 @@ export function ShopPage() {
       </nav>
 
       {tab === 'missions' && data && <MissionsPanel missions={data.missions} />}
-      {tab === 'stamps' && data && <StampCardPanel signedIn={signedIn} onClaimed={refresh} />}
 
       {notice && (
         <p className="notice" role="status">

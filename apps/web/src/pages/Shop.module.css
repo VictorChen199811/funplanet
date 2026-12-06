@@ -26,7 +26,7 @@
   }
 }
 
-/* 商品、任務、簽到、明細頁籤同寬，平均撐滿一列，左右緣和上面的按鈕對齊 */
+/* 商品、任務、明細頁籤同寬，平均撐滿一列，左右緣和上面的按鈕對齊 */
 .shopTabs.shopTabs {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
