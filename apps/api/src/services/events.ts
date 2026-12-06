@@ -1,6 +1,6 @@
 import { normalizePointsRule, waitlistPosition } from '@funplanet/domain';
 import { isTeamFormat, DEFAULT_TEAM_SIZE, lifeName, MAX_EVENT_PHOTOS, seatCount, type EventDetail, type EventPhoto, type EventSquad, type EventSummary, type MySquad, type RosterEntry, type StaffEventDetail, type StaffEventEntry } from '@funplanet/shared';
-import { and, asc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import { entries, eventPhotos, events, heatLanes, heats, matches, teams, users } from '../db/schema.js';
 import { wornCustomFrameIds } from './avatarFrames.js';
@@ -53,7 +53,8 @@ function toSummary(row: EventRow, c: { confirmed: number; waitlisted: number; ch
 
 export interface EventFilter {
   venueId?: string;
-  seasonId?: number;
+  /** null：只列沒有歸屬賽季的賽事 */
+  seasonId?: number | null;
   includeDrafts?: boolean;
   from?: Date;
   to?: Date;
@@ -63,7 +64,8 @@ export async function listEvents(filter: EventFilter, ex: Executor = db): Promis
   const where: SQL[] = [];
   if (!filter.includeDrafts) where.push(ne(events.state, 'draft'));
   if (filter.venueId) where.push(eq(events.venueId, filter.venueId));
-  if (filter.seasonId) where.push(eq(events.seasonId, filter.seasonId));
+  if (filter.seasonId === null) where.push(isNull(events.seasonId));
+  else if (filter.seasonId) where.push(eq(events.seasonId, filter.seasonId));
   if (filter.from) where.push(gte(events.startsAt, filter.from));
   if (filter.to) where.push(lt(events.startsAt, filter.to));
   const rows = await ex
