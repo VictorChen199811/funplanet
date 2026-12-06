@@ -716,11 +716,11 @@ staffRouter.post(
   }),
 );
 
-/** 已排好的賽程上，把還沒開打的選手換成另一位選手 */
+/** 已排好的賽程上，把還沒開打的選手換成另一位選手；只有管理員以上可以，裁判不行 */
 staffRouter.post(
   '/events/:id/replace-entry',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'referee');
+    const staff = requireStaff(req, 'admin');
     const id = idParam(req);
     const body = parse(z.object({ outgoingEntryId: z.number().int().positive(), userId: z.number().int().positive() }), req.body);
     await replaceEntry(id, body.outgoingEntryId, body.userId, staff);

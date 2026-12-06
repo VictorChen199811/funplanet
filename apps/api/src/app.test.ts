@@ -904,6 +904,9 @@ describe('名次與決賽圈', () => {
     const blocked = await admin.post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: played!.player2!.entryId, userId: sub }).expect(400);
     expect(blocked.body.error).toContain('已有場次開打');
 
+    // 裁判號不能替換選手，只有管理員以上可以
+    await (await staff('ref1')).post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: other!.player1!.entryId, userId: sub }).expect(403);
+
     // E 換下 other 的一號位：沿用 E 的報名，原選手記為未到
     const outgoing = other!.player1!;
     const replaced = await admin.post(`/api/staff/events/${eventId}/replace-entry`).send({ outgoingEntryId: outgoing.entryId, userId: sub }).expect(200);
