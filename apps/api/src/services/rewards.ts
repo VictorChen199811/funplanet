@@ -17,6 +17,8 @@ import type {
   RedemptionStatus,
   ShopOverview,
   ShopProduct,
+  BundleItem,
+  BundleItemInput,
   StaffLedgerEntry,
   StaffMission,
   StaffProduct,
@@ -27,7 +29,7 @@ import { and, asc, count, desc, eq, gte, getTableColumns, ilike, inArray, isNull
 import { alias } from 'drizzle-orm/pg-core';
 import { parseMissionCode, randomToken, sign, verifyMissionCode, verifyRedemptionCode } from '../auth/crypto.js';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
+import { type RedemptionBundleSnapshot, avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { logoUrl } from './config.js';
@@ -634,7 +636,47 @@ function productRows() {
     .leftJoin(rankingBars, eq(products.rankingBarId, rankingBars.id));
 }
 
-function toShopProduct(p: ProductRow & { decorationImagePath?: string | null; categoryName?: string | null }): ShopProduct {
+type ProductView = ProductRow & { decorationImagePath?: string | null; categoryName?: string | null };
+
+const isDecorationProduct = (p: Pick<ProductRow, 'avatarFrameId' | 'customTitleId' | 'rankingBarId'>) => Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
+
+const productImageUrl = (p: ProductView) => logoUrl(isDecorationProduct(p) ? p.decorationImagePath ?? null : p.imagePath);
+
+/** 讀出組合包裡引用的商品，用來顯示品項名稱、圖片與計算組合包還能兌換幾份 */
+async function bundleItemRows(rows: ProductRow[]): Promise<Map<number, ProductView>> {
+  const ids = [...new Set(rows.flatMap((p) => p.bundleItems?.map((i) => i.productId) ?? []))];
+  if (ids.length === 0) return new Map();
+  const items = await productRows().where(inArray(products.id, ids));
+  return new Map(items.map((i) => [i.id, i]));
+}
+
+function toBundleItems(p: ProductRow, items?: Map<number, ProductView>): BundleItem[] | null {
+  if (!p.bundleItems) return null;
+  return p.bundleItems.map((ref) => {
+    const item = items?.get(ref.productId);
+    return {
+      productId: ref.productId,
+      quantity: ref.quantity,
+      name: item?.name ?? `#${ref.productId}`,
+      imageUrl: item ? productImageUrl(item) : null,
+      decoration: item ? isDecorationProduct(item) : false,
+    };
+  });
+}
+
+/** 組合包還能兌換幾份：受自己的庫存與每個品項的庫存限制；null 表示不限量 */
+function bundleStock(p: ProductRow, items: Map<number, ProductView>): number | null {
+  let stock = p.stock;
+  for (const ref of p.bundleItems ?? []) {
+    const item = items.get(ref.productId);
+    if (!item || item.stock === null) continue;
+    const n = Math.floor(item.stock / ref.quantity);
+    stock = stock === null ? n : Math.min(stock, n);
+  }
+  return stock;
+}
+
+function toShopProduct(p: ProductView, items?: Map<number, ProductView>): ShopProduct {
   return {
     avatarFrameId: p.avatarFrameId,
     customTitleId: p.customTitleId,
@@ -644,15 +686,17 @@ function toShopProduct(p: ProductRow & { decorationImagePath?: string | null; ca
     categoryName: p.categoryName ?? null,
     name: p.name,
     description: p.description,
-    imageUrl: logoUrl(p.avatarFrameId || p.customTitleId || p.rankingBarId ? p.decorationImagePath ?? null : p.imagePath),
+    imageUrl: productImageUrl(p),
     cost: p.cost,
     stock: p.stock,
     perUserLimit: p.perUserLimit,
+    bundleItems: toBundleItems(p, items),
   };
 }
 
 export async function listStaffProducts(): Promise<StaffProduct[]> {
   const rows = await productRows().orderBy(desc(products.active), asc(products.sort), asc(products.id));
+  const items = new Map(rows.map((r) => [r.id, r]));
   const stats = await db
     .select({ productId: redemptions.productId, status: redemptions.status, n: count() })
     .from(redemptions)
@@ -661,7 +705,7 @@ export async function listStaffProducts(): Promise<StaffProduct[]> {
   return rows.map((p) => {
     const mine = stats.filter((s) => s.productId === p.id);
     return {
-      ...toShopProduct(p),
+      ...toShopProduct(p, items),
       active: p.active,
       categoryEnabled: p.categoryEnabled ?? false,
       voucherOnly: p.voucherOnly,
@@ -687,12 +731,20 @@ export interface ProductInput {
   active: boolean;
   voucherOnly?: boolean;
   sort: number;
+  /** 組合包內容；null 表示一般商品 */
+  bundleItems?: BundleItemInput[] | null;
 }
 
-const productAudit = (p: ProductRow) => ({ ...toShopProduct(p), active: p.active, voucherOnly: p.voucherOnly, sort: p.sort });
+const productAudit = (p: ProductRow) => ({ ...toShopProduct(p), bundleItems: p.bundleItems, active: p.active, voucherOnly: p.voucherOnly, sort: p.sort });
+
+export const MAX_BUNDLE_ITEMS = 20;
 
 /** 只供發券的商品必須是實體商品、不會上架、不用點數；商城商品至少 1 點 */
 function checkProductUse<T extends Partial<ProductInput>>(p: T): T {
+  if (p.bundleItems) {
+    if (p.avatarFrameId || p.customTitleId || p.rankingBarId) throw badRequest('組合包不能直接綁定裝飾，請把裝飾商品加進組合包');
+    if (p.voucherOnly) throw badRequest('組合包不能設為只供發券');
+  }
   if (p.voucherOnly) {
     if (p.avatarFrameId || p.customTitleId || p.rankingBarId) throw badRequest('裝飾不能設為只供發券');
     return { ...p, active: false, cost: 0, perUserLimit: null };
@@ -718,6 +770,36 @@ async function lockProductDecoration(tx: Tx, p: Pick<ProductInput, 'avatarFrameI
 }
 
 /**
+ * 組合包內容：品項必須是已存在的一般商品（不能是組合包或自己），同一個商品只列一次；
+ * 裝飾一份就夠，數量只能是 1；全部加起來至少 2 個才算組合包。
+ * 被組合包引用的商品不能再變成組合包。
+ */
+async function checkBundle(tx: Tx, id: number | null, items: BundleItemInput[] | null | undefined) {
+  if (!items) return;
+  if (items.length === 0) throw badRequest('組合包至少要有一個品項');
+  if (items.length > MAX_BUNDLE_ITEMS) throw badRequest(`組合包最多 ${MAX_BUNDLE_ITEMS} 個品項`);
+  if (new Set(items.map((i) => i.productId)).size !== items.length) throw badRequest('組合包裡同一個商品只能列一次，請改數量');
+  if (items.reduce((sum, i) => sum + i.quantity, 0) < 2) throw badRequest('組合包至少要包含 2 個商品');
+  if (id !== null && items.some((i) => i.productId === id)) throw badRequest('組合包不能包含自己');
+  const rows = await tx.select().from(products).where(inArray(products.id, items.map((i) => i.productId))).orderBy(asc(products.id)).for('share');
+  for (const ref of items) {
+    const item = rows.find((r) => r.id === ref.productId);
+    if (!item) throw badRequest('組合包裡有找不到的商品');
+    if (item.bundleItems) throw badRequest(`「${item.name}」本身是組合包，不能再放進組合包`);
+    if (isDecorationProduct(item) && ref.quantity !== 1) throw badRequest(`裝飾「${item.name}」在組合包裡只能放 1 個`);
+    if (isDecorationProduct(item)) await lockProductDecoration(tx, item);
+  }
+  if (id !== null) {
+    const [parent] = await tx
+      .select({ name: products.name })
+      .from(products)
+      .where(sql`${products.bundleItems} @> ${JSON.stringify([{ productId: id }])}::jsonb`)
+      .limit(1);
+    if (parent) throw badRequest(`這個商品已經放在組合包「${parent.name}」裡，不能再變成組合包`);
+  }
+}
+
+/**
  * 上架到商城的商品必須有分類；新選的分類或剛上架時，分類必須存在且啟用。
  * 只供發券的商品不會上架，可以沒有分類。
  */
@@ -734,13 +816,14 @@ export async function createProduct(staffId: number, input: ProductInput) {
     input = checkProductUse(input);
     await checkProductCategory(tx, input, true);
     await lockProductDecoration(tx, input);
+    await checkBundle(tx, null, input.bundleItems);
     const [row] = await tx.insert(products).values(input).returning();
     await writeAudit(tx, {
       staffId,
       action: 'product.create',
       entityType: 'product',
       entityId: String(row!.id),
-      summary: row!.voucherOnly ? `新增只供發券的商品「${row!.name}」` : `新增商品「${row!.name}」${row!.cost} 點${row!.active ? '，已上架' : ''}`,
+      summary: row!.voucherOnly ? `新增只供發券的商品「${row!.name}」` : `新增${row!.bundleItems ? '組合包' : '商品'}「${row!.name}」${row!.cost} 點${row!.active ? '，已上架' : ''}`,
       payload: productAudit(row!),
     });
     return row!;
@@ -757,6 +840,7 @@ export async function updateProduct(staffId: number, id: number, input: Partial<
     const categoryChanged = input.categoryId !== undefined && input.categoryId !== before.categoryId;
     await checkProductCategory(tx, merged, categoryChanged || (Boolean(merged.active) && !before.active));
     if (['avatarFrameId', 'customTitleId', 'rankingBarId'].some((key) => key in input) || input.active === true) await lockProductDecoration(tx, { ...before, ...input });
+    if (input.bundleItems !== undefined || input.active === true) await checkBundle(tx, id, merged.bundleItems);
     const [row] = await tx
       .update(products)
       .set({ ...input, updatedAt: new Date() })
@@ -894,7 +978,81 @@ function toRedemption(r: RedemptionRow): Redemption {
     fulfilledAt: r.fulfilledAt?.toISOString() ?? null,
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
     cancelReason: r.cancelReason,
+    bundleItems: r.bundleItems?.map((i) => ({ productId: i.productId, name: i.name, quantity: i.quantity, decoration: i.decoration })) ?? null,
   };
+}
+
+type DecorationRef = Pick<ProductRow, 'avatarFrameId' | 'customTitleId' | 'rankingBarId'>;
+
+async function ownsDecoration(tx: Tx, userId: number, p: DecorationRef): Promise<boolean> {
+  if (p.avatarFrameId) {
+    const [owned] = await tx.select().from(userAvatarFrames).where(and(eq(userAvatarFrames.userId, userId), eq(userAvatarFrames.frameId, p.avatarFrameId)));
+    if (owned) return true;
+  }
+  if (p.customTitleId) {
+    const [owned] = await tx.select().from(userCustomTitles).where(and(eq(userCustomTitles.userId, userId), eq(userCustomTitles.titleId, p.customTitleId)));
+    if (owned) return true;
+  }
+  if (p.rankingBarId) {
+    const [owned] = await tx.select().from(userRankingBars).where(and(eq(userRankingBars.userId, userId), eq(userRankingBars.barId, p.rankingBarId)));
+    if (owned) return true;
+  }
+  return false;
+}
+
+/** 兌換到的裝飾直接收進選手的收藏並套用 */
+async function grantDecoration(tx: Tx, userId: number, p: DecorationRef) {
+  if (p.avatarFrameId) {
+    await tx.insert(userAvatarFrames).values({ userId, frameId: p.avatarFrameId });
+    await tx.update(users).set({ equippedFrameId: p.avatarFrameId }).where(eq(users.id, userId));
+  }
+  if (p.customTitleId) {
+    await tx.insert(userCustomTitles).values({ userId, titleId: p.customTitleId });
+    await tx.update(users).set({ equippedDecorationTitleId: p.customTitleId }).where(eq(users.id, userId));
+  }
+  if (p.rankingBarId) {
+    await tx.insert(userRankingBars).values({ userId, barId: p.rankingBarId });
+    await tx.update(users).set({ equippedRankingBarId: p.rankingBarId }).where(eq(users.id, userId));
+  }
+}
+
+/** 取消組合包時收回裡面的裝飾；正在使用就卸下 */
+async function revokeDecoration(tx: Tx, userId: number, p: DecorationRef) {
+  if (p.avatarFrameId) {
+    await tx.delete(userAvatarFrames).where(and(eq(userAvatarFrames.userId, userId), eq(userAvatarFrames.frameId, p.avatarFrameId)));
+    await tx.update(users).set({ equippedFrameId: null }).where(and(eq(users.id, userId), eq(users.equippedFrameId, p.avatarFrameId)));
+  }
+  if (p.customTitleId) {
+    await tx.delete(userCustomTitles).where(and(eq(userCustomTitles.userId, userId), eq(userCustomTitles.titleId, p.customTitleId)));
+    await tx.update(users).set({ equippedDecorationTitleId: null }).where(and(eq(users.id, userId), eq(users.equippedDecorationTitleId, p.customTitleId)));
+  }
+  if (p.rankingBarId) {
+    await tx.delete(userRankingBars).where(and(eq(userRankingBars.userId, userId), eq(userRankingBars.barId, p.rankingBarId)));
+    await tx.update(users).set({ equippedRankingBarId: null }).where(and(eq(users.id, userId), eq(users.equippedRankingBarId, p.rankingBarId)));
+  }
+}
+
+/**
+ * 鎖住組合包裡的品項並檢查庫存與裝飾；照商品編號順序上鎖，避免同時兌換互相卡住。
+ * 品項不用上架，也不看品項自己的每人上限，只看組合包的設定。
+ */
+async function lockBundleItems(tx: Tx, userId: number, bundle: ProductRow): Promise<{ row: ProductRow; quantity: number }[]> {
+  const refs = bundle.bundleItems ?? [];
+  const rows = await tx.select().from(products).where(inArray(products.id, refs.map((r) => r.productId))).orderBy(asc(products.id)).for('update');
+  const out: { row: ProductRow; quantity: number }[] = [];
+  for (const ref of refs) {
+    const row = rows.find((r) => r.id === ref.productId);
+    if (!row) throw badRequest('這個組合包的內容有誤，請洽工作人員');
+    if (isDecorationProduct(row)) {
+      await lockProductDecoration(tx, row).catch(() => {
+        throw badRequest(`組合包裡的「${row.name}」目前無法兌換`);
+      });
+      if (await ownsDecoration(tx, userId, row)) throw badRequest(`你已經擁有組合包裡的「${row.name}」`);
+    }
+    if (row.stock !== null && row.stock < ref.quantity) throw badRequest(`組合包裡的「${row.name}」已經兌換完了`);
+    out.push({ row, quantity: ref.quantity });
+  }
+  return out;
 }
 
 export async function redeem(userId: number, productId: number): Promise<Redemption> {
@@ -904,23 +1062,11 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
     const [category] = p.categoryId === null ? [] : await tx.select({ enabled: productCategories.enabled }).from(productCategories).where(eq(productCategories.id, p.categoryId)).for('share');
     if (!category?.enabled) throw badRequest('這個商品目前沒有上架');
     await lockProductDecoration(tx, p);
-    const decoration = Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
-    if (decoration) {
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
-      if (p.avatarFrameId) {
-        const [owned] = await tx.select().from(userAvatarFrames).where(and(eq(userAvatarFrames.userId, userId), eq(userAvatarFrames.frameId, p.avatarFrameId)));
-        if (owned) throw badRequest('你已經擁有此裝飾');
-      }
-      if (p.customTitleId) {
-        const [owned] = await tx.select().from(userCustomTitles).where(and(eq(userCustomTitles.userId, userId), eq(userCustomTitles.titleId, p.customTitleId)));
-        if (owned) throw badRequest('你已經擁有此裝飾');
-      }
-      if (p.rankingBarId) {
-        const [owned] = await tx.select().from(userRankingBars).where(and(eq(userRankingBars.userId, userId), eq(userRankingBars.barId, p.rankingBarId)));
-        if (owned) throw badRequest('你已經擁有此裝飾');
-      }
-    }
+    const decoration = isDecorationProduct(p);
+    if (decoration || p.bundleItems) await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+    if (decoration && (await ownsDecoration(tx, userId, p))) throw badRequest('你已經擁有此裝飾');
     if (p.stock !== null && p.stock <= 0) throw badRequest('這個商品已經兌換完了');
+    const items = p.bundleItems ? await lockBundleItems(tx, userId, p) : [];
     if (p.perUserLimit !== null) {
       const [mine] = await tx
         .select({ n: count() })
@@ -928,7 +1074,23 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
         .where(and(eq(redemptions.userId, userId), eq(redemptions.productId, p.id), ne(redemptions.status, 'cancelled'), isNull(redemptions.issuedByStaffId)));
       if ((mine?.n ?? 0) >= p.perUserLimit) throw badRequest(`這個商品每人最多兌換 ${p.perUserLimit} 個`);
     }
-    const [row] = await tx.insert(redemptions).values({ userId, productId: p.id, productName: p.name, cost: p.cost, status: decoration ? 'fulfilled' : 'pending', fulfilledAt: decoration ? new Date() : null }).returning();
+    // 組合包只有裝飾就跟裝飾一樣立即完成；有實體品項就要到櫃台一次領取
+    const instant = p.bundleItems ? items.every((i) => isDecorationProduct(i.row)) : decoration;
+    const snapshot: RedemptionBundleSnapshot[] | null = p.bundleItems
+      ? items.map(({ row, quantity }) => ({
+          productId: row.id,
+          name: row.name,
+          quantity,
+          decoration: isDecorationProduct(row),
+          avatarFrameId: row.avatarFrameId,
+          customTitleId: row.customTitleId,
+          rankingBarId: row.rankingBarId,
+        }))
+      : null;
+    const [row] = await tx
+      .insert(redemptions)
+      .values({ userId, productId: p.id, productName: p.name, cost: p.cost, status: instant ? 'fulfilled' : 'pending', fulfilledAt: instant ? new Date() : null, bundleItems: snapshot })
+      .returning();
     await applyPoints(tx, {
       userId,
       delta: -p.cost,
@@ -937,17 +1099,10 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
       reason: `兌換「${p.name}」`,
       redemptionId: row!.id,
     });
-    if (p.avatarFrameId) {
-      await tx.insert(userAvatarFrames).values({ userId, frameId: p.avatarFrameId });
-      await tx.update(users).set({ equippedFrameId: p.avatarFrameId }).where(eq(users.id, userId));
-    }
-    if (p.customTitleId) {
-      await tx.insert(userCustomTitles).values({ userId, titleId: p.customTitleId });
-      await tx.update(users).set({ equippedDecorationTitleId: p.customTitleId }).where(eq(users.id, userId));
-    }
-    if (p.rankingBarId) {
-      await tx.insert(userRankingBars).values({ userId, barId: p.rankingBarId });
-      await tx.update(users).set({ equippedRankingBarId: p.rankingBarId }).where(eq(users.id, userId));
+    await grantDecoration(tx, userId, p);
+    for (const { row: item, quantity } of items) {
+      if (isDecorationProduct(item)) await grantDecoration(tx, userId, item);
+      if (item.stock !== null) await tx.update(products).set({ stock: item.stock - quantity }).where(eq(products.id, item.id));
     }
     if (p.stock !== null) await tx.update(products).set({ stock: p.stock - 1 }).where(eq(products.id, p.id));
     return toRedemption(row!);
@@ -964,6 +1119,15 @@ export async function cancelRedemption(redemptionId: number, by: { staffId: numb
     if (!reason) throw badRequest('請填寫取消原因');
     const [p] = r.productId === null ? [] : await tx.select().from(products).where(eq(products.id, r.productId)).for('update');
     if (p && p.stock !== null) await tx.update(products).set({ stock: p.stock + 1 }).where(eq(products.id, p.id));
+    // 組合包：補回各品項庫存，並收回已經發出的裝飾
+    if (r.bundleItems) {
+      const items = await tx.select().from(products).where(inArray(products.id, r.bundleItems.map((i) => i.productId))).orderBy(asc(products.id)).for('update');
+      for (const snap of r.bundleItems) {
+        const item = items.find((i) => i.id === snap.productId);
+        if (item && item.stock !== null) await tx.update(products).set({ stock: item.stock + snap.quantity }).where(eq(products.id, item.id));
+        if (snap.decoration) await revokeDecoration(tx, r.userId, snap);
+      }
+    }
     const [row] = await tx
       .update(redemptions)
       .set({ status: 'cancelled', cancelledAt: new Date(), cancelledByStaffId: by.staffId, cancelReason: reason })
@@ -1024,7 +1188,8 @@ export async function issueVouchers(staffId: number, input: IssueVoucherInput): 
     if (!user) throw notFound('找不到這位選手');
     const [p] = await tx.select().from(products).where(eq(products.id, input.productId)).for('update');
     if (!p) throw notFound('找不到這個商品');
-    if (p.avatarFrameId || p.customTitleId || p.rankingBarId) throw badRequest('裝飾類商品不能發送兌換券');
+    if (isDecorationProduct(p)) throw badRequest('裝飾類商品不能發送兌換券');
+    if (p.bundleItems) throw badRequest('組合包不能發送兌換券，請分別發送裡面的商品');
     if (p.stock !== null) {
       if (p.stock < input.quantity) throw badRequest(`「${p.name}」庫存只剩 ${p.stock} 個`);
       await tx.update(products).set({ stock: p.stock - input.quantity }).where(eq(products.id, p.id));
@@ -1156,13 +1321,14 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
       .where(and(eq(pointLedger.userId, userId), inArray(pointLedger.missionId, signups)));
     for (const r of rows) done.add(r.missionId!);
   }
+  const bundleItems = await bundleItemRows(items);
   const categories = new Map<number, ProductCategory>();
   for (const p of items) if (p.categoryId !== null && !categories.has(p.categoryId)) categories.set(p.categoryId, { id: p.categoryId, name: p.categoryName!, sort: p.categorySort! });
   return {
     signedIn: userId !== null,
     balance: user[0]?.balance ?? 0,
     categories: [...categories.values()].sort((a, b) => a.sort - b.sort || a.id - b.id),
-    products: items.map((p) => ({ ...toShopProduct(p), mine: counts.get(p.id) ?? 0 })),
+    products: items.map((p) => ({ ...toShopProduct(p, bundleItems), stock: p.bundleItems ? bundleStock(p, bundleItems) : p.stock, mine: counts.get(p.id) ?? 0 })),
     missions: listed.map((m) => ({ ...toMissionView(m), completed: done.has(m.id) })),
     redemptions: mine.map(toRedemption),
   };
