@@ -1,4 +1,4 @@
-import { REDEMPTION_STATUS_LABELS, REDEMPTION_STATUSES, type RedemptionStatus, type StaffRedemption } from '@funplanet/shared';
+import { REDEMPTION_STATUS_LABELS, REDEMPTION_STATUSES, formatBundleItems, type RedemptionStatus, type StaffRedemption } from '@funplanet/shared';
 import { useCallback, useRef, useState } from 'react';
 import { ScannerCamera } from '../components/ScannerCamera';
 import { ErrorNote, Loading } from '../components/marks';
@@ -82,6 +82,7 @@ export function Redemptions() {
         {outcome?.kind === 'ok' && (
           <div className={scan.ok}>
             <span className={scan.resultName}>{outcome.result.productName}</span>
+            {outcome.result.bundleItems && <span>組合包內容：{formatBundleItems(outcome.result.bundleItems)}</span>}
             <span>
               {outcome.result.userName}　<span className="num">{outcome.result.memberNo}</span>
             </span>
@@ -153,7 +154,10 @@ export function Redemptions() {
                     <td data-label="選手">
                       {r.userName} <span className="muted num">{r.memberNo}</span>
                     </td>
-                    <td data-label="商品">{r.productName}</td>
+                    <td data-label="商品">
+                      {r.productName}
+                      {r.bundleItems && <span className="muted" style={{ display: 'block' }}>{formatBundleItems(r.bundleItems)}</span>}
+                    </td>
                     <td data-label="點數" className={r.issued ? undefined : 'num'}>
                       {r.issued ? (
                         <span>
