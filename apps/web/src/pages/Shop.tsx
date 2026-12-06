@@ -21,9 +21,35 @@ import { PassHero, PassSectionHead, passLead, passTheme } from '../components/Pl
 
 const isDecoration = (product: ShopProductView) => Boolean(product.avatarFrameId || product.customTitleId || product.rankingBarId);
 
+/** 兌換後怎麼拿到：裝飾立即套用；組合包只有裝飾也一樣，有實體品項就到櫃台一次領取 */
+function deliveryNote(product: ShopProductView): string {
+  if (product.bundleItems) {
+    const decorations = product.bundleItems.filter((i) => i.decoration).length;
+    if (decorations === product.bundleItems.length) return '兌換後裡面的裝飾立即套用，無須到櫃台領取。';
+    return decorations > 0 ? '兌換後裝飾立即套用，其他商品請持領取碼至櫃台一次領取。' : '兌換後請持領取碼至櫃台一次領取全部商品。';
+  }
+  return isDecoration(product) ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。';
+}
+
+function BundleContents({ product }: { product: ShopProductView }) {
+  if (!product.bundleItems) return null;
+  return (
+    <ul className={styles.bundleItems} aria-label={`「${product.name}」內容`}>
+      {product.bundleItems.map((i) => (
+        <li key={i.productId}>
+          {i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" /> : <span className={styles.bundleBlank} aria-hidden="true" />}
+          <span>{i.name}</span>
+          <span className="num">×{i.quantity}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** 商品卡上的分類標籤：後台設定的分類；萬一沒有就退回商品類型 */
 function productTypeLabel(product: ShopProductView): string {
   if (product.categoryName) return product.categoryName;
+  if (product.bundleItems) return '組合包';
   if (product.avatarFrameId) return DECORATION_KIND_LABELS.avatarFrame;
   if (product.customTitleId) return DECORATION_KIND_LABELS.customTitle;
   if (product.rankingBarId) return DECORATION_KIND_LABELS.rankingBar;
@@ -70,13 +96,17 @@ function ProductCard({
       </button>
       <div className={styles.productBody}>
         <div className={styles.productHeading}>
-          <span className={styles.productType}>{productTypeLabel(product)}</span>
+          <span className={styles.productTags}>
+            <span className={styles.productType}>{productTypeLabel(product)}</span>
+            {product.bundleItems && product.categoryName && <span className={styles.productType}>組合包</span>}
+          </span>
           <h3 className={styles.productName}><button type="button" className={styles.productNameButton} aria-haspopup="dialog" onClick={() => previewRef.current?.showModal()}>{product.name}</button></h3>
         </div>
         <p className={styles.cost}>
           <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點
         </p>
-        <p className={styles.productMeta}>{decoration ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。'}</p>
+        <BundleContents product={product} />
+        <p className={styles.productMeta}>{deliveryNote(product)}</p>
         {product.description && <p className={styles.productDesc}>{product.description}</p>}
         <p className={styles.productMeta}>
           {product.stock === null ? '不限量' : product.stock > 0 ? `剩 ${product.stock} 個` : '已兌換完'}
@@ -111,8 +141,9 @@ function ProductCard({
           </p>
           <p className="muted">
             兌換後剩 <span className="num">{(balance - product.cost).toLocaleString('zh-TW')}</span> 點。
-            {decoration ? '裝飾會立即套用。' : '請持領取碼至櫃台領取。'}
+            {product.bundleItems ? deliveryNote(product).replace(/^兌換後/, '') : decoration ? '裝飾會立即套用。' : '請持領取碼至櫃台領取。'}
           </p>
+          <BundleContents product={product} />
           <p className={styles.irreversible} role="note">
             兌換送出後無法取消，點數也不會退回。
           </p>
@@ -137,8 +168,9 @@ function ProductCard({
           <h2 className="section-title">{product.name}</h2>
           <p className={styles.productType}>{productTypeLabel(product)} · {product.cost.toLocaleString('zh-TW')} 點</p>
           {product.imageUrl ? <img className={styles.productPreviewImage} src={product.imageUrl} alt={product.name} /> : <p className="muted">此商品尚未提供圖片。</p>}
+          <BundleContents product={product} />
           {product.description && <p>{product.description}</p>}
-          <p className="muted">{decoration ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。'}</p>
+          <p className="muted">{deliveryNote(product)}</p>
           <form method="dialog" className={styles.viewerBar}><button type="submit" className="btn btn-small">關閉預覽</button></form>
         </div>
       </dialog>
@@ -244,7 +276,11 @@ export function ShopPage() {
     setNotice(null);
     const r = await redeem.run(productId);
     if (!r) return false;
-    setNotice(r.status === 'fulfilled' ? `已兌換「${r.productName}」，裝飾已立即套用。` : `已兌換「${r.productName}」。領取碼放在「我的兌換券」，請到櫃台出示。`);
+    setNotice(
+      r.status === 'fulfilled'
+        ? `已兌換「${r.productName}」，裝飾已立即套用。`
+        : `已兌換「${r.productName}」。${r.bundleItems?.some((i) => i.decoration) ? '裡面的裝飾已立即套用；' : ''}領取碼放在「我的兌換券」，請到櫃台出示。`,
+    );
     await refresh();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return true;

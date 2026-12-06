@@ -1645,6 +1645,20 @@ export interface ProductCategoryInput {
   enabled: boolean;
 }
 
+/** 組合包裡的一個品項：引用另一個商品 */
+export interface BundleItemInput {
+  productId: number;
+  quantity: number;
+}
+
+/** 組合包內容：兌換時照這份清單扣各品項庫存、發放裝飾 */
+export interface BundleItem extends BundleItemInput {
+  name: string;
+  imageUrl: string | null;
+  /** 裝飾類品項兌換後立即取得；其他品項到櫃台領取 */
+  decoration: boolean;
+}
+
 export interface ShopProduct {
   avatarFrameId: string | null;
   customTitleId: string | null;
@@ -1661,6 +1675,8 @@ export interface ShopProduct {
   /** null 表示不限量 */
   stock: number | null;
   perUserLimit: number | null;
+  /** 組合包的內容；null 表示一般商品 */
+  bundleItems: BundleItem[] | null;
 }
 
 export interface ShopProductView extends ShopProduct {
@@ -1702,6 +1718,21 @@ export interface Redemption {
   fulfilledAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** 兌換組合包時的內容快照；null 表示一般商品 */
+  bundleItems: RedemptionBundleItem[] | null;
+}
+
+/** 兌換當下的組合包內容，之後商品改名或調整內容都不影響 */
+export interface RedemptionBundleItem {
+  productId: number;
+  name: string;
+  quantity: number;
+  decoration: boolean;
+}
+
+/** 組合包內容的一行摘要，例如「陀螺 ×1、發射器 ×2」 */
+export function formatBundleItems(items: readonly { name: string; quantity: number }[]): string {
+  return items.map((i) => `${i.name} ×${i.quantity}`).join('、');
 }
 
 export interface StaffRedemption extends Redemption {

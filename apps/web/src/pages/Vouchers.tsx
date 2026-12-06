@@ -1,4 +1,4 @@
-import { REDEMPTION_STATUS_LABELS, type Redemption } from '@funplanet/shared';
+import { REDEMPTION_STATUS_LABELS, formatBundleItems, type Redemption } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
@@ -33,6 +33,12 @@ function VoucherDetail({ voucher, onClose }: { voucher: Redemption | null; onClo
             </p>
           )}
           <dl className={styles.facts}>
+            {voucher.bundleItems && (
+              <>
+                <dt>組合包內容</dt>
+                <dd>{formatBundleItems(voucher.bundleItems)}</dd>
+              </>
+            )}
             <dt>來源</dt>
             <dd>{origin(voucher)}</dd>
             {voucher.issued && voucher.issueNote && (
@@ -115,6 +121,7 @@ export function VouchersPage() {
                   <button type="button" className={styles.row} aria-haspopup="dialog" onClick={() => setOpenId(r.id)}>
                     <span className={styles.rowName}>{r.productName}</span>
                     <span className={`muted ${styles.rowMeta}`}>
+                      {r.bundleItems && <>{formatBundleItems(r.bundleItems)}<br /></>}
                       {origin(r)}　<span className="num">{formatDateTime(r.createdAt)}</span>
                     </span>
                     <span className={styles.rowOpen}>領取碼 ›</span>

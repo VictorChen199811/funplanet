@@ -519,6 +519,13 @@
       "when": 1796200000000,
       "tag": "0073_challenge_sort_order",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0074_product_bundles",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,6 @@
 import type {
+  BundleItemInput,
+  RedemptionBundleItem,
   EntryStatus,
   EventFormat,
   EventPrize,
@@ -646,6 +648,13 @@ export const missionCodes = pgTable(
   (t) => [index('mission_codes_mission_idx').on(t.missionId, t.id)],
 );
 
+/** 組合包兌換快照：多記裝飾編號，取消時才知道要收回哪個裝飾 */
+export interface RedemptionBundleSnapshot extends RedemptionBundleItem {
+  avatarFrameId: string | null;
+  customTitleId: string | null;
+  rankingBarId: string | null;
+}
+
 /** 商品分類：停用的分類和裡面的商品不會出現在點數商城 */
 export const productCategories = pgTable(
   'product_categories',
@@ -677,6 +686,8 @@ export const products = pgTable('products', {
   active: boolean('active').notNull().default(false),
   /** 只供後台發送兌換券，不會出現在點數商城 */
   voucherOnly: boolean('voucher_only').notNull().default(false),
+  /** 組合包內容；null 表示一般商品。組合包本身不綁裝飾，品項不能是另一個組合包 */
+  bundleItems: jsonb('bundle_items').$type<BundleItemInput[]>(),
   sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -707,6 +718,8 @@ export const redemptions = pgTable(
     /** 後台發送的兌換券；null 表示選手用點數兌換 */
     issuedByStaffId: integer('issued_by_staff_id').references(() => staffAccounts.id),
     issueNote: text('issue_note'),
+    /** 兌換組合包當下的內容快照，取消時照這份補庫存、收回裝飾 */
+    bundleItems: jsonb('bundle_items').$type<RedemptionBundleSnapshot[]>(),
     createdAt: createdAt(),
   },
   (t) => [index('redemptions_user_idx').on(t.userId, sql`${t.createdAt} desc`), index('redemptions_status_idx').on(t.status, t.createdAt)],
