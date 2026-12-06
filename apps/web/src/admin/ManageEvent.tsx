@@ -405,7 +405,8 @@ function ReplacePlayer({ e, status, onChange }: { e: StaffEventDetail; status: R
   const [query, setQuery] = useState('');
   const hits = useResource<PlayerHit[]>(open && query ? `/staff/players?q=${encodeURIComponent(query)}` : null);
   const replace = useAction((userId: number) => post<StaffEventDetail>(`/staff/events/${e.id}/replace-entry`, { outgoingEntryId: outgoing, userId }));
-  if (!can('referee')) return null;
+  // 替換選手只開放管理員以上，裁判號看不到
+  if (!can('admin')) return null;
   const out = status.outgoing.find((p) => p.entryId === outgoing) ?? null;
   const candidateIds = new Set(status.candidates.map((c) => c.userId));
   const run = async (userId: number, name: string) => {
