@@ -777,6 +777,10 @@ describe('名次與決賽圈', () => {
     await admin.post(`/api/staff/matches/${played.id}/complete`).expect(200);
     const opponent = (await admin.get(`/api/staff/events/${eventId}/board`).expect(200)).body.lateEntry.opponent;
 
+    // 裁判號不能現場補報，只有管理員以上可以
+    const referee = await staff('ref1');
+    await referee.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: late }).expect(403);
+
     // F 報名了但開賽時沒到，補報沿用那筆報名
     const added = await admin.post(`/api/staff/events/${eventId}/late-entry`).send({ userId: late }).expect(201);
     const lateEntries = (added.body.entries as { userId: number; status: string; checkedInAt: string | null }[]).filter((x) => x.userId === late);

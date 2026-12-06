@@ -704,11 +704,11 @@ staffRouter.delete(
 
 /* ---------- 報名與報到 ---------- */
 
-/** 單淘汰開賽後現場補報：直接報到並填進首輪輪空位 */
+/** 單淘汰開賽後現場補報：直接報到並填進首輪輪空位；只有管理員以上可以，裁判不行 */
 staffRouter.post(
   '/events/:id/late-entry',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'referee');
+    const staff = requireStaff(req, 'admin');
     const id = idParam(req);
     const body = parse(z.object({ userId: z.number().int().positive() }), req.body);
     await addLateEntry(id, body.userId, staff);
