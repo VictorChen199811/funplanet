@@ -3,6 +3,10 @@
   top: calc(3px + env(safe-area-inset-top, 0px));
   right: calc(var(--space-4) - 10px + env(safe-area-inset-right, 0px));
   z-index: 45;
+  /* 簽到表入口在左、通知鈴鐺在右 */
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .bell {
@@ -22,6 +26,7 @@
 }
 
 .bell:hover,
+.bell[aria-current='page'],
 .bell[aria-expanded='true'] {
   background: var(--wash);
   color: var(--ion);
@@ -59,6 +64,8 @@
     align-self: start;
     justify-self: center;
     margin-top: var(--space-4);
+    /* 桌機右側欄位窄，兩顆上下排 */
+    flex-direction: column;
   }
 }
 

@@ -1,9 +1,10 @@
-import type { AvatarFrameConfig, CustomTitleConfig, RankingBarConfig, StaffProduct, StaffProductCategory } from '@funplanet/shared';
+import { formatBundleItems, type AvatarFrameConfig, type CustomTitleConfig, type RankingBarConfig, type StaffProduct, type StaffProductCategory } from '@funplanet/shared';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, patch, post } from '../lib/api';
+import { useApp } from '../lib/app';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
 
@@ -18,9 +19,19 @@ interface Draft {
   sort: string;
   active: boolean;
   voucherOnly: boolean;
+  bundleItems: { productId: string; quantity: string }[];
 }
 
-const EMPTY: Draft = { decoration: '', categoryId: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true, voucherOnly: false };
+type ProductType = 'physical' | 'decoration' | 'bundle';
+
+const EMPTY_BUNDLE_ITEMS = [
+  { productId: '', quantity: '1' },
+  { productId: '', quantity: '1' },
+];
+
+const EMPTY: Draft = { decoration: '', categoryId: '', name: '', description: '', cost: '10', stock: '', perUserLimit: '', sort: '0', active: true, voucherOnly: false, bundleItems: EMPTY_BUNDLE_ITEMS };
+
+const MAX_BUNDLE_ITEMS = 20;
 
 const toDraft = (p: StaffProduct): Draft => ({
   decoration: p.avatarFrameId ? `avatarFrameId:${p.avatarFrameId}` : p.customTitleId ? `customTitleId:${p.customTitleId}` : p.rankingBarId ? `rankingBarId:${p.rankingBarId}` : '',
@@ -33,11 +44,13 @@ const toDraft = (p: StaffProduct): Draft => ({
   sort: String(p.sort),
   active: p.active,
   voucherOnly: p.voucherOnly,
+  bundleItems: p.bundleItems ? p.bundleItems.map((i) => ({ productId: String(i.productId), quantity: String(i.quantity) })) : EMPTY_BUNDLE_ITEMS,
 });
 
 const optional = (v: string) => (v.trim() === '' ? null : Number(v));
 
-const payload = (d: Draft) => ({
+const payload = (d: Draft, type: ProductType) => ({
+  bundleItems: type === 'bundle' ? d.bundleItems.filter((i) => i.productId !== '').map((i) => ({ productId: Number(i.productId), quantity: Number(i.quantity) || 1 })) : null,
   avatarFrameId: d.decoration.startsWith('avatarFrameId:') ? d.decoration.slice(14) : null,
   customTitleId: d.decoration.startsWith('customTitleId:') ? d.decoration.slice(14) : null,
   rankingBarId: d.decoration.startsWith('rankingBarId:') ? d.decoration.slice(13) : null,
@@ -52,17 +65,104 @@ const payload = (d: Draft) => ({
   voucherOnly: d.voucherOnly,
 });
 
+const isDecoration = (p: StaffProduct) => Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
+
+/** 組合包內容：從既有商品挑，裝飾只能放 1 個；組合包不能再放進組合包 */
+function BundleEditor({
+  items,
+  products,
+  selfId,
+  onChange,
+}: {
+  items: Draft['bundleItems'];
+  products: StaffProduct[];
+  selfId: number | null;
+  onChange: (items: Draft['bundleItems']) => void;
+}) {
+  const choices = products.filter((p) => !p.bundleItems && p.id !== selfId);
+  const update = (index: number, patch: Partial<Draft['bundleItems'][number]>) => onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  const total = items.reduce((sum, i) => sum + (i.productId ? Number(i.quantity) || 0 : 0), 0);
+  return (
+    <fieldset className="field" style={{ marginTop: 'var(--space-4)', border: 0, padding: 0 }}>
+      <legend className="field-label">組合包內容</legend>
+      <div className="stack" style={{ gap: 'var(--space-2)' }}>
+        {items.map((item, index) => {
+          const picked = products.find((p) => String(p.id) === item.productId);
+          const decoration = picked ? isDecoration(picked) : false;
+          const taken = new Set(items.filter((_, i) => i !== index).map((i) => i.productId));
+          return (
+            <div key={index} className="cluster" style={{ flexWrap: 'nowrap' }}>
+              <select
+                className="input"
+                aria-label={`第 ${index + 1} 個品項`}
+                value={item.productId}
+                required={index === 0}
+                style={{ flex: '1 1 auto', minWidth: 0 }}
+                onChange={(e) => {
+                  const next = products.find((p) => String(p.id) === e.target.value);
+                  update(index, { productId: e.target.value, ...(next && isDecoration(next) ? { quantity: '1' } : {}) });
+                }}
+              >
+                <option value="">請選擇商品</option>
+                {choices.map((p) => (
+                  <option key={p.id} value={p.id} disabled={taken.has(String(p.id))}>
+                    {p.name}
+                    {isDecoration(p) ? '（裝飾）' : p.voucherOnly ? '（只供發券）' : !p.active ? '（未上架）' : ''}
+                    {p.stock !== null ? `　庫存 ${p.stock}` : ''}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="input num"
+                type="number"
+                min={1}
+                max={decoration ? 1 : 99}
+                aria-label={`第 ${index + 1} 個品項的數量`}
+                value={item.quantity}
+                disabled={decoration}
+                style={{ width: '5rem', flex: 'none' }}
+                onChange={(e) => update(index, { quantity: e.target.value })}
+              />
+              <button
+                type="button"
+                className="btn btn-outline btn-small"
+                aria-label={`移除第 ${index + 1} 個品項`}
+                disabled={items.length <= 1}
+                onClick={() => onChange(items.filter((_, i) => i !== index))}
+              >
+                移除
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <div className="cluster" style={{ marginTop: 'var(--space-2)' }}>
+        <button type="button" className="btn btn-outline btn-small" disabled={items.length >= MAX_BUNDLE_ITEMS} onClick={() => onChange([...items, { productId: '', quantity: '1' }])}>
+          加入品項
+        </button>
+        <span className="field-hint">共 {total} 個</span>
+      </div>
+      <span className="field-hint">
+        品項不用上架，也可以選「只供發券」的商品。兌換時一次扣組合包點數、各品項庫存跟著扣；裝飾立即套用，其他品項到櫃台一次領取。取消兌換時全部補回，裝飾也會收回。
+      </span>
+    </fieldset>
+  );
+}
+
 function ProductForm({
   editing,
   categories,
+  products,
   onSaved,
   onCancel,
 }: {
   editing: StaffProduct | null;
   categories: StaffProductCategory[] | null;
+  products: StaffProduct[];
   onSaved: (p: StaffProduct) => void;
   onCancel: () => void;
 }) {
+  const { config } = useApp();
   const decorations = useResource<{ frames: AvatarFrameConfig[]; titles: CustomTitleConfig[]; bars: RankingBarConfig[] }>('/staff/product-decorations');
   const choices = [
     ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
@@ -70,12 +170,13 @@ function ProductForm({
     ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `姓名條：${f.name}`, ...f })),
   ];
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);
-  const [productType, setProductType] = useState<'physical' | 'decoration'>(draft.decoration ? 'decoration' : 'physical');
+  const [productType, setProductType] = useState<ProductType>(editing?.bundleItems ? 'bundle' : draft.decoration ? 'decoration' : 'physical');
   const selectedDecoration = choices.find((choice) => choice.value === draft.decoration);
-  const decorationReady = productType === 'physical' || Boolean(selectedDecoration?.enabled);
+  const decorationReady = productType !== 'decoration' || Boolean(selectedDecoration?.enabled);
   const [file, setFile] = useState<File | null>(null);
   const save = useAction(async () => {
-    const saved = editing ? await patch<StaffProduct>(`/staff/products/${editing.id}`, payload(draft)) : await post<StaffProduct>('/staff/products', payload(draft));
+    const input = payload(draft, productType);
+    const saved = editing ? await patch<StaffProduct>(`/staff/products/${editing.id}`, input) : await post<StaffProduct>('/staff/products', input);
     if (productType === 'decoration' || !file) return saved;
     const body = new FormData();
     body.append('image', file);
@@ -95,16 +196,24 @@ function ProductForm({
         <label className="field">
           <span className="field-label">商品類型</span>
           <select className="input" value={productType} onChange={(e) => {
-            const next = e.target.value as 'physical' | 'decoration';
+            const next = e.target.value as ProductType;
             setProductType(next);
             setFile(null);
             if (next === 'physical') set({ decoration: '', ...(editing && draft.decoration ? { active: false } : {}) });
+            else if (next === 'bundle') set({ decoration: '', voucherOnly: false });
             else set({ voucherOnly: false });
           }}>
             <option value="physical">實體商品</option>
             <option value="decoration">裝飾</option>
+            {config.features.shopBundles && <option value="bundle">組合包</option>}
           </select>
-          <span className="field-hint">{productType === 'physical' ? '兌換後到櫃台出示領取碼，由工作人員交付商品。' : '兌換後立即取得並套用裝飾，無須到櫃台領取。'}</span>
+          <span className="field-hint">
+            {productType === 'physical'
+              ? '兌換後到櫃台出示領取碼，由工作人員交付商品。'
+              : productType === 'bundle'
+                ? '把多個商品組成一包，用一個點數兌換。'
+                : '兌換後立即取得並套用裝飾，無須到櫃台領取。'}
+          </span>
           {editing && (editing.avatarFrameId || editing.customTitleId || editing.rankingBarId) && (
             <span className="field-hint">改為實體商品並儲存，會移除裝飾兌換綁定並下架商品。</span>
           )}
@@ -194,7 +303,7 @@ function ProductForm({
           <input className="input num" type="number" value={draft.sort} onChange={(e) => set({ sort: e.target.value })} />
           <span className="field-hint">數字小的排前面。</span>
         </label>
-        {productType === 'physical' && (
+        {productType !== 'decoration' && (
           <label className="field">
             <span className="field-label">商品圖</span>
             <input className="input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -202,6 +311,9 @@ function ProductForm({
           </label>
         )}
       </div>
+      {productType === 'bundle' && (
+        <BundleEditor items={draft.bundleItems} products={products} selfId={editing?.id ?? null} onChange={(bundleItems) => set({ bundleItems })} />
+      )}
       <label className="field" style={{ marginTop: 'var(--space-4)' }}>
         <span className="field-label">說明</span>
         <textarea className="textarea" value={draft.description} maxLength={500} onChange={(e) => set({ description: e.target.value })} />
@@ -225,7 +337,7 @@ function ProductForm({
   );
 }
 
-type ProductKind = 'all' | 'listed' | 'unlisted' | 'voucher' | 'decoration';
+type ProductKind = 'all' | 'listed' | 'unlisted' | 'voucher' | 'decoration' | 'bundle';
 
 const KIND_LABELS: Record<ProductKind, string> = {
   all: '全部',
@@ -233,9 +345,8 @@ const KIND_LABELS: Record<ProductKind, string> = {
   unlisted: '商城未上架',
   voucher: '只供發券',
   decoration: '裝飾',
+  bundle: '組合包',
 };
-
-const isDecoration = (p: StaffProduct) => Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
 
 function statusLabel(p: StaffProduct) {
   if (p.voucherOnly) return '只供發券';
@@ -255,10 +366,13 @@ function matchesKind(p: StaffProduct, kind: ProductKind) {
       return p.voucherOnly;
     case 'decoration':
       return isDecoration(p);
+    case 'bundle':
+      return p.bundleItems !== null;
   }
 }
 
 export function Products() {
+  const { config } = useApp();
   const list = useResource<StaffProduct[]>('/staff/products');
   const categories = useResource<StaffProductCategory[]>('/staff/product-categories');
   const [q, setQ] = useState('');
@@ -293,7 +407,7 @@ export function Products() {
         <label className="field">
           <span className="field-label">類型</span>
           <select className="select" value={kind} onChange={(e) => setKind(e.target.value as ProductKind)}>
-            {(Object.keys(KIND_LABELS) as ProductKind[]).map((k) => (
+            {(Object.keys(KIND_LABELS) as ProductKind[]).filter((k) => k !== 'bundle' || config.features.shopBundles).map((k) => (
               <option key={k} value={k}>
                 {KIND_LABELS[k]}
               </option>
@@ -339,6 +453,7 @@ export function Products() {
 
       <p className="page-lede">
         上架的商品會出現在選手的點數商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
+        {config.features.shopBundles && '「組合包」把多個商品組成一包，用一個點數兌換，品項庫存跟著扣。'}
         「只供發券」的商品不會出現在商城，用來管理在<Link to="/admin/shop/vouchers">兌換券</Link>發送的品項與庫存。
       </p>
 
@@ -351,6 +466,7 @@ export function Products() {
             key={editing === 'new' ? 'new' : editing.id}
             editing={editing === 'new' ? null : editing}
             categories={categories.data ?? (categories.error ? [] : null)}
+            products={list.data ?? []}
             onSaved={(p) => {
               replace(p);
               setEditing(null);
@@ -393,7 +509,10 @@ export function Products() {
                   <td data-label="商品">
                     <span className={styles.productCell}>
                       {p.imageUrl ? <img className={styles.thumb} src={p.imageUrl} alt="" /> : <span className={styles.thumb} aria-hidden="true" />}
-                      <strong>{p.name}</strong>
+                      <span>
+                        <strong>{p.name}</strong>
+                        {p.bundleItems && <span className="muted" style={{ display: 'block' }}>組合包：{formatBundleItems(p.bundleItems)}</span>}
+                      </span>
                     </span>
                   </td>
                   <td data-label="分類">{p.categoryName ?? <span className="muted">未設定</span>}</td>

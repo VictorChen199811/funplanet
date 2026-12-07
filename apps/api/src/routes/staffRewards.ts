@@ -283,6 +283,16 @@ const productSchema = z.object({
   active: z.boolean().default(false),
   voucherOnly: z.boolean().default(false),
   sort: z.number().int().min(-1000).max(1000).default(0),
+  bundleItems: z
+    .array(
+      z.object({
+        productId: z.number().int().positive('請選擇組合包的商品'),
+        quantity: z.number().int().min(1, '數量至少 1').max(99, '數量最多 99'),
+      }),
+    )
+    .max(20, '組合包最多 20 個品項')
+    .nullable()
+    .default(null),
 });
 
 staffRewardsRouter.get(

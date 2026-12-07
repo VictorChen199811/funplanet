@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
 import { post } from '../lib/api';
+import { useApp } from '../lib/app';
 import { formatDateTime, formatPoints } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
@@ -219,6 +220,7 @@ function describe(r: StaffLedgerEntry) {
 
 export function PointLedger() {
   const { can } = useStaff();
+  const { config } = useApp();
   const isAdmin = can('admin');
   const [draft, setDraft] = useState<Filter>({ q: '', source: '', from: '', to: '' });
   const [filter, setFilter] = useState<Filter>(draft);
@@ -263,7 +265,7 @@ export function PointLedger() {
             <span className="field-label">來源</span>
             <select className="select" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value as PointSource | '' })}>
               <option value="">全部</option>
-              {POINT_SOURCES.map((s) => (
+              {POINT_SOURCES.filter((s) => s !== 'stamp' || config.features.stampCard).map((s) => (
                 <option key={s} value={s}>
                   {POINT_SOURCE_LABELS[s]}
                 </option>

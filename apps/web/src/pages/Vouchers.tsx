@@ -1,4 +1,4 @@
-import { REDEMPTION_STATUS_LABELS, type Redemption } from '@funplanet/shared';
+import { REDEMPTION_STATUS_LABELS, formatBundleItems, type Redemption } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
@@ -16,6 +16,7 @@ function origin(r: Redemption) {
 
 /** 待領取的兌換券詳細資訊：出示領取碼給櫃台掃描 */
 function VoucherDetail({ voucher, onClose }: { voucher: Redemption | null; onClose: () => void }) {
+  const bundles = useApp().config.features.shopBundles;
   return (
     <FormDialog open={voucher !== null} title={voucher?.productName ?? '兌換券'} onClose={onClose}>
       {voucher && (
@@ -33,6 +34,12 @@ function VoucherDetail({ voucher, onClose }: { voucher: Redemption | null; onClo
             </p>
           )}
           <dl className={styles.facts}>
+            {bundles && voucher.bundleItems && (
+              <>
+                <dt>組合包內容</dt>
+                <dd>{formatBundleItems(voucher.bundleItems)}</dd>
+              </>
+            )}
             <dt>來源</dt>
             <dd>{origin(voucher)}</dd>
             {voucher.issued && voucher.issueNote && (
@@ -56,7 +63,7 @@ function VoucherDetail({ voucher, onClose }: { voucher: Redemption | null; onClo
 }
 
 export function VouchersPage() {
-  const { member, memberLoading } = useApp();
+  const { config, member, memberLoading } = useApp();
   const [openId, setOpenId] = useState<number | null>(null);
   const [hasPending, setHasPending] = useState(false);
   // 打開領取碼時頻繁更新，櫃台掃描交付後畫面立刻變成「已領取」；其餘時間有待領取的券才慢慢更新
@@ -115,6 +122,7 @@ export function VouchersPage() {
                   <button type="button" className={styles.row} aria-haspopup="dialog" onClick={() => setOpenId(r.id)}>
                     <span className={styles.rowName}>{r.productName}</span>
                     <span className={`muted ${styles.rowMeta}`}>
+                      {config.features.shopBundles && r.bundleItems && <>{formatBundleItems(r.bundleItems)}<br /></>}
                       {origin(r)}　<span className="num">{formatDateTime(r.createdAt)}</span>
                     </span>
                     <span className={styles.rowOpen}>領取碼 ›</span>

@@ -1,0 +1,33 @@
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-7);
+  margin: 0 0 var(--space-5);
+}
+
+.stat dt {
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.stat dd {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.tierTable th {
+  white-space: nowrap;
+}
+
+.tierTable td:nth-child(-n + 2) :global(.input) {
+  width: 6em;
+}
+
+.tierTable :global(.select) {
+  min-width: 8em;
+}
+
+.tierTable tr[data-disabled] td {
+  color: var(--gray);
+}

@@ -6,6 +6,7 @@ import { formatDate, formatDateTime, formatDay, formatTime } from '../lib/format
 import { useResource } from '../lib/hooks';
 import styles from './Dashboard.module.css';
 import { TrendChart } from './TrendChart';
+import { FeatureSettings } from './Features';
 
 const num = (n: number) => n.toLocaleString('zh-TW');
 
@@ -174,6 +175,7 @@ export function Dashboard() {
   return (
     <div className="page-wide">
       <h1 className="page-title">儀表板</h1>
+      <FeatureSettings />
       {res.loading && !d && <Loading label="正在載入儀表板" />}
       {res.error && <ErrorNote message={res.error} onRetry={res.reload} />}
 

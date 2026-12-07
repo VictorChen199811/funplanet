@@ -26,7 +26,7 @@
   }
 }
 
-/* 商品、任務、明細三個頁籤同寬，平均撐滿一列，左右緣和上面的按鈕對齊 */
+/* 商品、任務、明細頁籤同寬，平均撐滿一列，左右緣和上面的按鈕對齊 */
 .shopTabs.shopTabs {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -36,7 +36,7 @@
   padding-inline: 0;
 }
 
-/* 寬螢幕不撐滿整頁，三格仍然同寬 */
+/* 寬螢幕不撐滿整頁，每格仍然同寬 */
 @media (min-width: 640px) {
   .shopTabs.shopTabs {
     max-width: 30rem;
@@ -220,6 +220,37 @@
 
 .productDesc {
   font-size: var(--fs-sm);
+}
+
+.bundleItems {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.bundleItems li {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.bundleItems img,
+.bundleBlank {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+  border-radius: 4px;
+  background: var(--paper);
+}
+
+.productTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }
 
 .productMeta {

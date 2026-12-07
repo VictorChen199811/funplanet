@@ -7,6 +7,7 @@ import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import { ErrorNote, Loading } from './marks';
+import { StampLink } from './StampLink';
 import styles from './NotificationBell.module.css';
 
 const POLL_MS = 60_000;
@@ -97,6 +98,7 @@ function PushToggle() {
 }
 
 function Bell({ member }: { member: Member }) {
+  const { config } = useApp();
   const [open, setOpen] = useState(false);
   // 面板開著時不更新，未讀標示才不會看到一半消失
   const notices = useResource<Notification[]>('/members/notifications', { pollMs: open ? undefined : POLL_MS });
@@ -164,6 +166,7 @@ function Bell({ member }: { member: Member }) {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
+      {config.features.stampCard && <StampLink onNavigate={() => setOpen(false)} />}
       <button ref={bellRef} type="button" className={styles.bell} aria-haspopup="dialog" aria-controls={open ? panelId : undefined} aria-expanded={open} aria-label={shown > 0 ? `通知，${shown} 則未讀` : '通知'} onClick={() => (open ? close() : void show())}>
         <svg className={styles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" />
@@ -197,7 +200,7 @@ function Bell({ member }: { member: Member }) {
   );
 }
 
-/** 右上角的通知鈴鐺，登入且填好選手資料後才顯示 */
+/** 右上角的簽到表入口與通知鈴鐺，登入且填好選手資料後才顯示 */
 export function NotificationBell() {
   const { member } = useApp();
   if (!member?.profileComplete) return null;

@@ -1,4 +1,6 @@
 import type {
+  BundleItemInput,
+  RedemptionBundleItem,
   EntryStatus,
   EventFormat,
   EventPrize,
@@ -56,6 +58,14 @@ export const siteNotice = pgTable('site_notice', {
   imagePath: text('image_path'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** 管理員開關的功能，整站只有一列；新功能預設關閉 */
+export const featureFlags = pgTable('feature_flags', {
+  id: integer('id').primaryKey().default(1),
+  stampCard: boolean('stamp_card').notNull().default(false),
+  shopBundles: boolean('shop_bundles').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [check('feature_flags_single', sql`${t.id} = 1`)]);
 
 export const venues = pgTable('venues', {
   id: text('id').primaryKey(),
@@ -646,6 +656,13 @@ export const missionCodes = pgTable(
   (t) => [index('mission_codes_mission_idx').on(t.missionId, t.id)],
 );
 
+/** 組合包兌換快照：多記裝飾編號，取消時才知道要收回哪個裝飾 */
+export interface RedemptionBundleSnapshot extends RedemptionBundleItem {
+  avatarFrameId: string | null;
+  customTitleId: string | null;
+  rankingBarId: string | null;
+}
+
 /** 商品分類：停用的分類和裡面的商品不會出現在點數商城 */
 export const productCategories = pgTable(
   'product_categories',
@@ -677,6 +694,8 @@ export const products = pgTable('products', {
   active: boolean('active').notNull().default(false),
   /** 只供後台發送兌換券，不會出現在點數商城 */
   voucherOnly: boolean('voucher_only').notNull().default(false),
+  /** 組合包內容；null 表示一般商品。組合包本身不綁裝飾，品項不能是另一個組合包 */
+  bundleItems: jsonb('bundle_items').$type<BundleItemInput[]>(),
   sort: integer('sort').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -707,6 +726,8 @@ export const redemptions = pgTable(
     /** 後台發送的兌換券；null 表示選手用點數兌換 */
     issuedByStaffId: integer('issued_by_staff_id').references(() => staffAccounts.id),
     issueNote: text('issue_note'),
+    /** 兌換組合包當下的內容快照，取消時照這份補庫存、收回裝飾 */
+    bundleItems: jsonb('bundle_items').$type<RedemptionBundleSnapshot[]>(),
     createdAt: createdAt(),
   },
   (t) => [index('redemptions_user_idx').on(t.userId, sql`${t.createdAt} desc`), index('redemptions_status_idx').on(t.status, t.createdAt)],
@@ -894,6 +915,63 @@ export const challengeKeepers = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ name: 'challenge_keepers_pk', columns: [t.challengeId, t.staffId] }), index('challenge_keepers_staff_idx').on(t.staffId)],
+);
+
+/** 簽到表的獎勵門檻：當月累計簽到天數達標就能領；已經有人領過的不能改門檻和獎勵，只能停用 */
+export const stampTiers = pgTable(
+  'stamp_tiers',
+  {
+    id: serial('id').primaryKey(),
+    days: integer('days').notNull(),
+    points: integer('points').notNull().default(0),
+    decorationKind: text('decoration_kind').$type<DecorationKind>(),
+    decorationId: text('decoration_id'),
+    /** 設定當下的裝飾名稱，裝飾之後刪除仍看得懂 */
+    decorationName: text('decoration_name'),
+    productId: integer('product_id').references(() => products.id),
+    disabled: boolean('disabled').notNull().default(false),
+    createdByStaffId: integer('created_by_staff_id')
+      .notNull()
+      .references(() => staffAccounts.id),
+    /** 只有月底前就設定好的門檻能用那個月的天數領 */
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('stamp_tiers_days', sql`${t.days} between 1 and 31`),
+    check('stamp_tiers_points', sql`${t.points} >= 0`),
+    check('stamp_tiers_something', sql`${t.points} > 0 OR ${t.decorationId} IS NOT NULL OR ${t.productId} IS NOT NULL`),
+    check('stamp_tiers_decoration_kind', sql`${t.decorationKind} IS NULL OR ${t.decorationKind} in ('avatarFrame', 'customTitle', 'rankingBar')`),
+    uniqueIndex('stamp_tiers_days_idx').on(t.days).where(sql`NOT ${t.disabled}`),
+  ],
+);
+
+/**
+ * 已領取的簽到獎勵：每人每月每個門檻只領一次；點數入帳 ref_key 是 stamp:<月份>:<門檻 id>:user:<userId>。
+ * 簽到本身不存表，從賽事報到、一番賞、夾娃娃機、館主挑戰的紀錄即時算出。
+ */
+export const stampClaims = pgTable(
+  'stamp_claims',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    /** 台北時間 YYYY-MM */
+    month: text('month').notNull(),
+    tierId: integer('tier_id')
+      .notNull()
+      .references(() => stampTiers.id),
+    /** 領取當下的累計簽到天數 */
+    days: integer('days').notNull(),
+    points: integer('points').notNull().default(0),
+    decorationGranted: boolean('decoration_granted').notNull().default(false),
+    redemptionId: integer('redemption_id').references(() => redemptions.id),
+    /** 領取當下的一句話描述 */
+    label: text('label').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('stamp_claims_user_month_tier_idx').on(t.userId, t.month, t.tierId), index('stamp_claims_tier_idx').on(t.tierId, t.month)],
 );
 
 export const notifications = pgTable(

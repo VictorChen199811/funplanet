@@ -3,6 +3,7 @@ export * from './avatarFrames.js';
 export * from './hallOfFame.js';
 export * from './decorationOrigins.js';
 export * from './challenges.js';
+export * from './stampCard.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team', 'team_round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
@@ -408,6 +409,21 @@ export interface StaffSiteNotice extends SiteNotice {
   active: boolean;
 }
 
+/** 可以在儀表板開關的功能（只有 admin 帳號） */
+export const FEATURE_KEYS = ['stampCard', 'shopBundles'] as const;
+export type FeatureKey = (typeof FEATURE_KEYS)[number];
+export type FeatureFlags = Record<FeatureKey, boolean>;
+
+export const FEATURE_LABELS: Record<FeatureKey, string> = {
+  stampCard: '簽到表',
+  shopBundles: '商城組合包',
+};
+
+export const FEATURE_HINTS: Record<FeatureKey, string> = {
+  stampCard: '關閉時前台與後台都不會出現簽到表。',
+  shopBundles: '關閉時商城與後台都不會出現組合包，也不能兌換；已兌換的兌換券照常領取或取消。',
+};
+
 export interface PublicConfig {
   avatarFrames: AvatarFrameConfig[];
   teamRankingBars: TeamRankingBarConfig[];
@@ -420,6 +436,8 @@ export interface PublicConfig {
   googleEnabled: boolean;
   devLoginEnabled: boolean;
   pushPublicKey: string | null;
+  /** 管理員開關的功能 */
+  features: FeatureFlags;
 }
 
 export interface FormatOptions {
@@ -1645,6 +1663,20 @@ export interface ProductCategoryInput {
   enabled: boolean;
 }
 
+/** 組合包裡的一個品項：引用另一個商品 */
+export interface BundleItemInput {
+  productId: number;
+  quantity: number;
+}
+
+/** 組合包內容：兌換時照這份清單扣各品項庫存、發放裝飾 */
+export interface BundleItem extends BundleItemInput {
+  name: string;
+  imageUrl: string | null;
+  /** 裝飾類品項兌換後立即取得；其他品項到櫃台領取 */
+  decoration: boolean;
+}
+
 export interface ShopProduct {
   avatarFrameId: string | null;
   customTitleId: string | null;
@@ -1661,6 +1693,8 @@ export interface ShopProduct {
   /** null 表示不限量 */
   stock: number | null;
   perUserLimit: number | null;
+  /** 組合包的內容；null 表示一般商品 */
+  bundleItems: BundleItem[] | null;
 }
 
 export interface ShopProductView extends ShopProduct {
@@ -1702,6 +1736,21 @@ export interface Redemption {
   fulfilledAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** 兌換組合包時的內容快照；null 表示一般商品 */
+  bundleItems: RedemptionBundleItem[] | null;
+}
+
+/** 兌換當下的組合包內容，之後商品改名或調整內容都不影響 */
+export interface RedemptionBundleItem {
+  productId: number;
+  name: string;
+  quantity: number;
+  decoration: boolean;
+}
+
+/** 組合包內容的一行摘要，例如「陀螺 ×1、發射器 ×2」 */
+export function formatBundleItems(items: readonly { name: string; quantity: number }[]): string {
+  return items.map((i) => `${i.name} ×${i.quantity}`).join('、');
 }
 
 export interface StaffRedemption extends Redemption {
@@ -1721,7 +1770,7 @@ export interface IssueVoucherInput {
   note: string;
 }
 
-export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge', 'stamp'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
@@ -1732,6 +1781,7 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   adjust: '手動調整',
   benefit: '福利',
   challenge: '館主挑戰',
+  stamp: '簽到表',
 };
 
 /* ---------- 福利：一次發點數或裝飾給一群會員 ---------- */
@@ -1866,7 +1916,7 @@ export interface ApiError {
 /* ---------- 稽核紀錄 ---------- */
 
 /** 稽核報表的分類；每類對應一組 audit_logs.action */
-export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'challenge', 'member', 'account'] as const;
+export const AUDIT_CATEGORIES = ['event', 'season-points', 'board-points', 'shop-points', 'mission', 'product', 'redemption', 'appearance', 'challenge', 'stamp', 'member', 'account'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
 export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
@@ -1879,6 +1929,7 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
   redemption: '兌換',
   appearance: '外觀',
   challenge: '館主挑戰',
+  stamp: '簽到表',
   member: '會員',
   account: '工作人員帳號',
 };
@@ -1950,6 +2001,11 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'challenge.keepers.update': '指定館主帳號',
   'challenge.attempt.record': '登記挑戰勝負',
   'challenge.attempt.delete': '刪除挑戰紀錄',
+  'stamp.tier.create': '新增簽到獎勵',
+  'stamp.tier.update': '修改簽到獎勵',
+  'stamp.tier.delete': '刪除簽到獎勵',
+  'stamp.feature': '開關簽到表',
+  'product.bundles.feature': '開關商城組合包',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */
@@ -1964,6 +2020,7 @@ export function auditCategoryOf(action: string): AuditCategory | null {
   if (action.startsWith('product.') || action.startsWith('product-category.')) return 'product';
   if (action.startsWith('redemption.')) return 'redemption';
   if (action.startsWith('challenge.')) return 'challenge';
+  if (action.startsWith('stamp.')) return 'stamp';
   if (action.startsWith('avatar-frame.') || action.startsWith('custom-title.') || action.startsWith('ranking-bar.') || action.startsWith('team-ranking-bar.') || action.startsWith('hall-of-fame')) return 'appearance';
   return null;
 }
