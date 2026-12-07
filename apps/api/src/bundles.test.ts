@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { avatarFrames, customTitles, productCategories, products, redemptions, staffAccounts, userAvatarFrames, userCustomTitles, users, venues } from './db/schema.js';
+import { avatarFrames, customTitles, productCategories, products, redemptions, staffAccounts, userAvatarFrames, userCustomTitles, users, venues, featureFlags } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -28,6 +28,7 @@ beforeEach(async () => {
     { username: 'admin', displayName: '站長', role: 'admin', passwordHash: await hashPassword(PASSWORD), mustChangePassword: false },
   ]);
   categoryId = (await db.insert(productCategories).values({ name: '組合' }).returning())[0]!.id;
+  await db.insert(featureFlags).values({ id: 1, stampCard: true, shopBundles: true }).onConflictDoUpdate({ target: featureFlags.id, set: { stampCard: true, shopBundles: true } });
 });
 
 type Agent = ReturnType<typeof request.agent>;

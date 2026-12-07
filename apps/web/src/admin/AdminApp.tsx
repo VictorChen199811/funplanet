@@ -2,7 +2,7 @@ import { Appearance } from './Appearance';
 import { RankingBars, SeasonRankingBars } from './RankingBars';
 import { AvatarFrames } from './AvatarFrames';
 import { CustomTitles } from './CustomTitles';
-import type { StaffMe, StaffRole } from '@funplanet/shared';
+import type { FeatureKey, StaffMe, StaffRole } from '@funplanet/shared';
 import { DASHBOARD_USERNAME, STAFF_ROLE_LABELS, canViewDashboard } from '@funplanet/shared';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
@@ -263,7 +263,8 @@ function Profile() {
 }
 
 /** owner：只有站長本人的 admin 帳號看得到，不是所有管理員；keeper：被指定為館主的帳號也看得到 */
-type NavItem = { to: string; label: string; role: StaffRole; end?: boolean; owner?: boolean; keeper?: boolean };
+/** feature：功能開關關閉時不顯示 */
+type NavItem = { to: string; label: string; role: StaffRole; end?: boolean; owner?: boolean; keeper?: boolean; feature?: FeatureKey };
 
 /**
  * 導覽分兩層：上層是用途分組，下層是目前分組裡的頁面。
@@ -303,7 +304,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin/shop', label: '商城', role: 'staff' },
       { to: '/admin/missions', label: '任務', role: 'staff' },
-      { to: '/admin/stamp-card', label: '簽到表', role: 'admin' },
+      { to: '/admin/stamp-card', label: '簽到表', role: 'admin', feature: 'stampCard' },
     ],
   },
   // 營運總覽與後台本身的管理
@@ -357,8 +358,9 @@ function useOverflowHint<T extends HTMLElement>(key: unknown) {
 
 function Shell({ children }: { children: ReactNode }) {
   const { me, setMe, can } = useStaff();
+  const { config } = useApp();
   const { pathname } = useLocation();
-  const visible = (n: NavItem) => (can(n.role) || (n.keeper === true && me.keeperChallengeIds.length > 0)) && (!n.owner || canViewDashboard(me));
+  const visible = (n: NavItem) => (can(n.role) || (n.keeper === true && me.keeperChallengeIds.length > 0)) && (!n.owner || canViewDashboard(me)) && (!n.feature || config.features[n.feature]);
   const logout = useAction(() => post('/staff/auth/logout'));
   const groups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) })).filter((group) => group.items.length > 0);
   const current = activeGroupIndex(groups, pathname);
@@ -497,6 +499,7 @@ function OwnerGuard({ children }: { children: ReactNode }) {
 }
 
 export default function AdminApp() {
+  const { config } = useApp();
   const res = useResource<StaffMe | null>('/staff/me');
   const me = res.data ?? null;
 
@@ -574,7 +577,7 @@ export default function AdminApp() {
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />
           <Route path="ledger" element={<Navigate to="/admin/shop/ledger" replace />} />
           <Route path="missions" element={<Guard role="staff"><Missions /></Guard>} />
-          <Route path="stamp-card" element={<Guard role="admin"><StampCardAdmin /></Guard>} />
+          {config.features.stampCard && <Route path="stamp-card" element={<Guard role="admin"><StampCardAdmin /></Guard>} />}
           <Route path="challenges" element={<ChallengeGuard><ChallengesAdmin /></ChallengeGuard>}>
             <Route index element={<ChallengeRecord />} />
             <Route path="settings" element={<Guard role="admin"><ChallengeSettings /></Guard>} />

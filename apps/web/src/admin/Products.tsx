@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
 import { ErrorNote, Loading } from '../components/marks';
 import { api, patch, post } from '../lib/api';
+import { useApp } from '../lib/app';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
 
@@ -161,6 +162,7 @@ function ProductForm({
   onSaved: (p: StaffProduct) => void;
   onCancel: () => void;
 }) {
+  const { config } = useApp();
   const decorations = useResource<{ frames: AvatarFrameConfig[]; titles: CustomTitleConfig[]; bars: RankingBarConfig[] }>('/staff/product-decorations');
   const choices = [
     ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
@@ -203,7 +205,7 @@ function ProductForm({
           }}>
             <option value="physical">實體商品</option>
             <option value="decoration">裝飾</option>
-            <option value="bundle">組合包</option>
+            {config.features.shopBundles && <option value="bundle">組合包</option>}
           </select>
           <span className="field-hint">
             {productType === 'physical'
@@ -370,6 +372,7 @@ function matchesKind(p: StaffProduct, kind: ProductKind) {
 }
 
 export function Products() {
+  const { config } = useApp();
   const list = useResource<StaffProduct[]>('/staff/products');
   const categories = useResource<StaffProductCategory[]>('/staff/product-categories');
   const [q, setQ] = useState('');
@@ -404,7 +407,7 @@ export function Products() {
         <label className="field">
           <span className="field-label">類型</span>
           <select className="select" value={kind} onChange={(e) => setKind(e.target.value as ProductKind)}>
-            {(Object.keys(KIND_LABELS) as ProductKind[]).map((k) => (
+            {(Object.keys(KIND_LABELS) as ProductKind[]).filter((k) => k !== 'bundle' || config.features.shopBundles).map((k) => (
               <option key={k} value={k}>
                 {KIND_LABELS[k]}
               </option>
@@ -450,7 +453,7 @@ export function Products() {
 
       <p className="page-lede">
         上架的商品會出現在選手的點數商城。裝飾兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
-        「組合包」把多個商品組成一包，用一個點數兌換，品項庫存跟著扣。
+        {config.features.shopBundles && '「組合包」把多個商品組成一包，用一個點數兌換，品項庫存跟著扣。'}
         「只供發券」的商品不會出現在商城，用來管理在<Link to="/admin/shop/vouchers">兌換券</Link>發送的品項與庫存。
       </p>
 

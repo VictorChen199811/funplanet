@@ -65,7 +65,7 @@ export function App() {
 
   return (
     <AvatarFrameProvider frames={config.data.avatarFrames}>
-    <AppProvider config={config.data}>
+    <AppProvider config={config.data} reloadConfig={config.reload}>
       <Watermark />
       <BrowserRouter>
         <HomeScreenManifest />
@@ -91,8 +91,8 @@ export function App() {
             <Route path="activities" element={<Navigate to="/" replace />} />
             {/* 任務收進點數商城的「任務」頁籤；舊書籤轉過去 */}
             <Route path="missions" element={<Navigate to="/shop?tab=missions" replace />} />
-            {/* 簽到表也收在點數商城裡 */}
-            <Route path="stamps" element={<StampCardPage />} />
+            {/* 簽到表：功能關閉時沒有這一頁 */}
+            {config.data.features.stampCard && <Route path="stamps" element={<StampCardPage />} />}
             <Route path="challenges" element={<ChallengesPage />} />
             <Route path="challenges/:id" element={<ChallengeRanksPage />} />
             <Route path="challenges/:id/me" element={<ChallengeLogPage />} />

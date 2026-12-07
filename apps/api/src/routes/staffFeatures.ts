@@ -1,0 +1,32 @@
+import { FEATURE_KEYS, canViewDashboard } from '@funplanet/shared';
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireStaff } from '../auth/session.js';
+import { forbidden, handle, parse } from '../http.js';
+import { readFeatures, setFeature } from '../services/features.js';
+
+export const staffFeaturesRouter = Router();
+
+/* 功能開關：放在儀表板，只有 admin 帳號能看與切換 */
+function requireOwner(req: Parameters<typeof requireStaff>[0]) {
+  const staff = requireStaff(req, 'admin');
+  if (!canViewDashboard(staff)) throw forbidden('功能開關只開放 admin 帳號');
+  return staff;
+}
+
+staffFeaturesRouter.get(
+  '/features',
+  handle(async (req, res) => {
+    requireOwner(req);
+    res.set('cache-control', 'private, no-store').json(await readFeatures());
+  }),
+);
+
+staffFeaturesRouter.patch(
+  '/features',
+  handle(async (req, res) => {
+    const staff = requireOwner(req);
+    const body = parse(z.object({ key: z.enum(FEATURE_KEYS), enabled: z.boolean() }), req.body);
+    res.json(await setFeature(staff.id, body.key, body.enabled));
+  }),
+);

@@ -98,6 +98,7 @@ function PushToggle() {
 }
 
 function Bell({ member }: { member: Member }) {
+  const { config } = useApp();
   const [open, setOpen] = useState(false);
   // 面板開著時不更新，未讀標示才不會看到一半消失
   const notices = useResource<Notification[]>('/members/notifications', { pollMs: open ? undefined : POLL_MS });
@@ -165,7 +166,7 @@ function Bell({ member }: { member: Member }) {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <StampLink onNavigate={() => setOpen(false)} />
+      {config.features.stampCard && <StampLink onNavigate={() => setOpen(false)} />}
       <button ref={bellRef} type="button" className={styles.bell} aria-haspopup="dialog" aria-controls={open ? panelId : undefined} aria-expanded={open} aria-label={shown > 0 ? `通知，${shown} 則未讀` : '通知'} onClick={() => (open ? close() : void show())}>
         <svg className={styles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" />

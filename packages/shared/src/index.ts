@@ -409,6 +409,21 @@ export interface StaffSiteNotice extends SiteNotice {
   active: boolean;
 }
 
+/** 可以在儀表板開關的功能（只有 admin 帳號） */
+export const FEATURE_KEYS = ['stampCard', 'shopBundles'] as const;
+export type FeatureKey = (typeof FEATURE_KEYS)[number];
+export type FeatureFlags = Record<FeatureKey, boolean>;
+
+export const FEATURE_LABELS: Record<FeatureKey, string> = {
+  stampCard: '簽到表',
+  shopBundles: '商城組合包',
+};
+
+export const FEATURE_HINTS: Record<FeatureKey, string> = {
+  stampCard: '關閉時前台與後台都不會出現簽到表。',
+  shopBundles: '關閉時商城與後台都不會出現組合包，也不能兌換；已兌換的兌換券照常領取或取消。',
+};
+
 export interface PublicConfig {
   avatarFrames: AvatarFrameConfig[];
   teamRankingBars: TeamRankingBarConfig[];
@@ -421,6 +436,8 @@ export interface PublicConfig {
   googleEnabled: boolean;
   devLoginEnabled: boolean;
   pushPublicKey: string | null;
+  /** 管理員開關的功能 */
+  features: FeatureFlags;
 }
 
 export interface FormatOptions {
@@ -1987,6 +2004,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'stamp.tier.create': '新增簽到獎勵',
   'stamp.tier.update': '修改簽到獎勵',
   'stamp.tier.delete': '刪除簽到獎勵',
+  'stamp.feature': '開關簽到表',
+  'product.bundles.feature': '開關商城組合包',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */

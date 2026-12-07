@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorNote, Loading } from '../components/marks';
+import { useApp } from '../lib/app';
 import { formatDateTime } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import styles from './rewards.module.css';
@@ -79,6 +80,7 @@ function entityLink(r: AuditLogEntry) {
 }
 
 export function AuditReport() {
+  const { config } = useApp();
   const [params, setParams] = useSearchParams();
   const filter = readFilter(params);
   const [draft, setDraft] = useState<Filter>(filter);
@@ -128,7 +130,7 @@ export function AuditReport() {
           <span className="field-label">分類</span>
           <select className="select" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value as AuditCategory | '' })}>
             <option value="">全部</option>
-            {AUDIT_CATEGORIES.map((c) => (
+            {AUDIT_CATEGORIES.filter((c) => c !== 'stamp' || config.features.stampCard).map((c) => (
               <option key={c} value={c}>
                 {AUDIT_CATEGORY_LABELS[c]}
               </option>

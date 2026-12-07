@@ -32,6 +32,7 @@ import { db, type Executor, type Tx } from '../db/client.js';
 import { type RedemptionBundleSnapshot, avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
+import { featureEnabled } from './features.js';
 import { logoUrl } from './config.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 
@@ -695,7 +696,9 @@ function toShopProduct(p: ProductView, items?: Map<number, ProductView>): ShopPr
 }
 
 export async function listStaffProducts(): Promise<StaffProduct[]> {
-  const rows = await productRows().orderBy(desc(products.active), asc(products.sort), asc(products.id));
+  const [all, bundlesOn] = await Promise.all([productRows().orderBy(desc(products.active), asc(products.sort), asc(products.id)), featureEnabled('shopBundles')]);
+  // 組合包功能關閉時，後台也看不到組合包
+  const rows = bundlesOn ? all : all.filter((r) => !r.bundleItems);
   const items = new Map(rows.map((r) => [r.id, r]));
   const stats = await db
     .select({ productId: redemptions.productId, status: redemptions.status, n: count() })
@@ -813,6 +816,7 @@ async function checkProductCategory(tx: Tx, p: Pick<ProductInput, 'active' | 'vo
 
 export async function createProduct(staffId: number, input: ProductInput) {
   return db.transaction(async (tx) => {
+    if (input.bundleItems && !(await featureEnabled('shopBundles', tx))) throw notFound('找不到此 API');
     input = checkProductUse(input);
     await checkProductCategory(tx, input, true);
     await lockProductDecoration(tx, input);
@@ -834,6 +838,7 @@ export async function updateProduct(staffId: number, id: number, input: Partial<
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
     if (!before) throw notFound('找不到這個商品');
+    if ((before.bundleItems || input.bundleItems) && !(await featureEnabled('shopBundles', tx))) throw notFound('找不到這個商品');
     if (before.voucherOnly && input.active === true && input.voucherOnly !== false) throw badRequest('只供發券的商品不會上架到商城');
     const merged = checkProductUse({ ...before, ...input });
     if (merged.voucherOnly) Object.assign(input, { active: false, cost: 0, perUserLimit: null });
@@ -1061,6 +1066,7 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
     if (!p?.active) throw badRequest('這個商品目前沒有上架');
     const [category] = p.categoryId === null ? [] : await tx.select({ enabled: productCategories.enabled }).from(productCategories).where(eq(productCategories.id, p.categoryId)).for('share');
     if (!category?.enabled) throw badRequest('這個商品目前沒有上架');
+    if (p.bundleItems && !(await featureEnabled('shopBundles', tx))) throw badRequest('組合包目前沒有開放兌換');
     await lockProductDecoration(tx, p);
     const decoration = isDecorationProduct(p);
     if (decoration || p.bundleItems) await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
@@ -1286,7 +1292,7 @@ export async function listStaffRedemptions(filter: {
 /* ---------- 選手端 ---------- */
 
 export async function shopOverview(userId: number | null): Promise<ShopOverview> {
-  const [items, active, user, mine] = await Promise.all([
+  const [rows, active, user, mine, bundlesOn] = await Promise.all([
     productRows().where(and(eq(products.active, true), eq(productCategories.enabled, true))).orderBy(asc(products.sort), asc(products.id)),
     Promise.all([
       openMissions(db, 'event_participation'),
@@ -1297,7 +1303,10 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
     ]),
     userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
+    featureEnabled('shopBundles'),
   ]);
+  // 組合包功能關閉時，商城不列出組合包
+  const items = bundlesOn ? rows : rows.filter((p) => !p.bundleItems);
   const counts = new Map<number, number>();
   for (const r of mine) if (r.status !== 'cancelled' && r.productId !== null && r.issuedByStaffId === null) counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
   const listed = [...active[4], ...active[0], ...active[1], ...active[2], ...active[3]].filter((m) => m.listed);

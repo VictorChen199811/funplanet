@@ -59,6 +59,14 @@ export const siteNotice = pgTable('site_notice', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 管理員開關的功能，整站只有一列；新功能預設關閉 */
+export const featureFlags = pgTable('feature_flags', {
+  id: integer('id').primaryKey().default(1),
+  stampCard: boolean('stamp_card').notNull().default(false),
+  shopBundles: boolean('shop_bundles').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [check('feature_flags_single', sql`${t.id} = 1`)]);
+
 export const venues = pgTable('venues', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

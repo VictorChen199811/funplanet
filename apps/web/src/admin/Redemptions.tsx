@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ScannerCamera } from '../components/ScannerCamera';
 import { ErrorNote, Loading } from '../components/marks';
 import { errorMessage, post } from '../lib/api';
+import { useApp } from '../lib/app';
 import { formatDateTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import scan from './Scan.module.css';
@@ -44,6 +45,7 @@ export function CancelButton({ redemption, onDone }: { redemption: StaffRedempti
 }
 
 export function Redemptions() {
+  const bundles = useApp().config.features.shopBundles;
   const [status, setStatus] = useState<RedemptionStatus>('pending');
   const list = useResource<StaffRedemption[]>(`/staff/redemptions?status=${status}`, { pollMs: status === 'pending' ? 15000 : undefined });
   const [manual, setManual] = useState('');
@@ -82,7 +84,7 @@ export function Redemptions() {
         {outcome?.kind === 'ok' && (
           <div className={scan.ok}>
             <span className={scan.resultName}>{outcome.result.productName}</span>
-            {outcome.result.bundleItems && <span>組合包內容：{formatBundleItems(outcome.result.bundleItems)}</span>}
+            {bundles && outcome.result.bundleItems && <span>組合包內容：{formatBundleItems(outcome.result.bundleItems)}</span>}
             <span>
               {outcome.result.userName}　<span className="num">{outcome.result.memberNo}</span>
             </span>
@@ -156,7 +158,7 @@ export function Redemptions() {
                     </td>
                     <td data-label="商品">
                       {r.productName}
-                      {r.bundleItems && <span className="muted" style={{ display: 'block' }}>{formatBundleItems(r.bundleItems)}</span>}
+                      {bundles && r.bundleItems && <span className="muted" style={{ display: 'block' }}>{formatBundleItems(r.bundleItems)}</span>}
                     </td>
                     <td data-label="點數" className={r.issued ? undefined : 'num'}>
                       {r.issued ? (

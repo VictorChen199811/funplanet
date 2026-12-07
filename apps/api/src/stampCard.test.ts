@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { boardPointAdjustments, challengeAttempts, challenges, customTitles, entries, events, ichibanDraws, pointLedger, products, redemptions, seasons, staffAccounts, stampTiers, userCustomTitles, users, venues } from './db/schema.js';
+import { boardPointAdjustments, challengeAttempts, challenges, customTitles, entries, events, ichibanDraws, pointLedger, products, redemptions, seasons, staffAccounts, stampTiers, userCustomTitles, users, venues, featureFlags } from './db/schema.js';
 import { claimStampTier, stampCard, staffStampCard } from './services/stampCard.js';
 
 const app = createApp();
@@ -29,6 +29,7 @@ beforeEach(async () => {
     sql`truncate stamp_claims, stamp_tiers, challenge_rewards, challenge_attempts, challenge_milestones, challenge_keepers, challenges, redemptions, products, point_ledger, user_custom_titles, custom_titles, ichiban_draws, board_point_adjustments, audit_logs, notifications, entries, events, sessions, oauth_accounts, users, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
+  await db.insert(featureFlags).values({ id: 1, stampCard: true, shopBundles: true }).onConflictDoUpdate({ target: featureFlags.id, set: { stampCard: true, shopBundles: true } });
   const [admin] = await db
     .insert(staffAccounts)
     .values([

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { handle, idParam, parse } from '../http.js';
+import { requireFeature } from '../services/features.js';
 import { createStampTier, deleteStampTier, staffStampCard, updateStampTier } from '../services/stampCard.js';
 
 export const staffStampCardRouter = Router();
@@ -17,7 +18,11 @@ const tierSchema = z.object({
   productId: z.number().int().positive().nullable().default(null),
 });
 
-/* 簽到表的獎勵設定：只有管理員 */
+/* 簽到表的獎勵設定：只有管理員；功能關閉時整個不存在 */
+staffStampCardRouter.use('/stamp-card', handle(async (_req, _res, next) => {
+  await requireFeature('stampCard');
+  next();
+}));
 
 staffStampCardRouter.get(
   '/stamp-card',
