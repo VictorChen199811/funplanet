@@ -1,9 +1,10 @@
-import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type RankingBarImage, type TeamRanking } from '@funplanet/shared';
+import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type HallOfFameBoard, type HallOfFameCategory, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type RankingBarImage, type TeamRanking } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { teamRankFrame } from '../components/teamFrames';
 import { useTeamRankingBar } from '../components/teamRankingBars';
+import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
 import { RankingBarEffect } from '../components/RankingBarEffect';
 import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
@@ -14,7 +15,7 @@ import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './Rankings.module.css';
-import { PassHero, PassSectionHead, passTheme } from '../components/PlayerPass';
+import { PassHero, PassSectionHead, passTheme, passWide } from '../components/PlayerPass';
 
 export function Rung({
   rank,
@@ -314,6 +315,32 @@ function topThree<T extends { rank: number }>(rows: T[] | undefined, id: (row: T
 
 const CLAW_NOTE = '夾娃娃高手的積分由店內工作人員登記，每個賽季重新計算。點選選手開啟簡介。';
 
+/** 名人堂入口：放最新入選的冠軍；還沒有人入選或載入失敗時仍是可點的入口，高度不變 */
+function HallOfFameBanner({ category }: { category: HallOfFameCategory }) {
+  const board = useResource<HallOfFameBoard>(`/dojo/hall-of-fame?category=${category}`);
+  // 切換個人／戰隊時，新資料到之前不顯示另一類的冠軍
+  const latest = board.data?.entries.find((entry) => entry.category === category);
+  return (
+    <Link to={category === 'team' ? '/hall-of-fame?tab=team' : '/hall-of-fame'} className={styles.hofLink}>
+      <span className={styles.hofFace}>
+        <span className={styles.hofPhoto}>
+          {latest?.photoUrl ? (
+            <HallOfFamePhoto thumb photoUrl={latest.photoUrl} frame={board.data?.frames.find((frame) => frame.id === latest.frameId)} alt="" />
+          ) : (
+            <span className={styles.hofStar} aria-hidden="true" />
+          )}
+        </span>
+        <span className={styles.hofBody}>
+          <span className={`${passWide} ${styles.hofEn}`} aria-hidden="true">Hall of Fame</span>
+          <span className={styles.hofText}>名人堂</span>
+          <span className={styles.hofLatest}>{latest ? `${latest.title}冠軍　${latest.champion}` : '歷屆冠軍與賽季第一'}</span>
+        </span>
+        <span className={styles.hofArrow} aria-hidden="true" />
+      </span>
+    </Link>
+  );
+}
+
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const { config, member, memberLoading } = useApp();
   const [query, setQuery] = useState('');
@@ -422,19 +449,10 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
 
   return (
     <div className={`page ${passTheme}`} data-m1="">
-      <PassHero
-        eyebrow="FUNPLANET · 排名"
-        word={kind === 'teams' ? 'Team' : 'Season'}
-        punch="Rank."
-        label="排名"
-        aside={
-          <Link to="/hall-of-fame" className={styles.hofLink}>
-            <span className={styles.hofStar} aria-hidden="true" />
-            <span className={styles.hofText}>名人堂</span>
-            <span className={styles.hofArrow} aria-hidden="true" />
-          </Link>
-        }
-      />
+      <div className={styles.pageTop}>
+        <PassHero eyebrow="FUNPLANET · 排名" word={kind === 'teams' ? 'Team' : 'Season'} punch="Rank." label="排名" />
+        <HallOfFameBanner category={kind === 'teams' ? 'team' : 'individual'} />
+      </div>
       <nav className="tabs" aria-label="排名類型">
         {tabs.map((tab) => (
           <Link key={tab.key} to={tab.to} className="tab" aria-current={tab.current ? 'page' : undefined}>
