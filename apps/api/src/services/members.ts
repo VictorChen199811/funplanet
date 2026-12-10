@@ -1,6 +1,6 @@
 import { ownedAvatarFrames } from './avatarFrames.js';
 import { ownedCustomTitles } from './customTitles.js';
-import { ownedRankingBars } from './rankingBars.js';
+import { ownedRankingBars, rankingBarCarousel } from './rankingBars.js';
 import { missionOpen } from '@funplanet/domain';
 import type { Member, MyTeam } from '@funplanet/shared';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
@@ -87,6 +87,7 @@ export async function toMember(user: MemberUser): Promise<Member> {
     equippedDecorationTitleId: user.equippedDecorationTitleId,
     customTitles: await ownedCustomTitles(user.id),
     equippedRankingBarId: user.equippedRankingBarId,
+    rankingBarCarousel: await rankingBarCarousel(user.id),
     rankingBars: await ownedRankingBars(user.id),
     teamFrame: user.teamFrame,
     equippedFrameId: user.equippedFrameId,

@@ -651,7 +651,7 @@
   filter: drop-shadow(0 6px 14px rgb(0 0 0 / 55%)) drop-shadow(0 2px 14px color-mix(in srgb, var(--gold) 55%, transparent)) brightness(1.06);
 }
 
-/* 左右分割：左半金底寫「點數商城」，右半是斜切邊的深色面板放點數，取代原本的細直線 */
+/* 左右分割：左半金底放星號，右半是斜切邊的深色面板放點數，取代原本的細直線 */
 .shopFab:has(.shopPoints) {
   padding-right: 0;
 }
@@ -798,9 +798,10 @@
     box-shadow: 0 8px 24px rgb(244 197 92 / 40%);
   }
 
+  /* 星號後面直接接點數，不需要分隔線 */
   .shopSide .shopPoints {
-    margin-left: auto;
-    font-size: var(--fs-sm);
+    padding-left: 0;
+    border-left: 0;
   }
 
   /* 在商城頁時維持同一個金色按鈕，只加外框表示目前位置，不換成另一種顏色 */

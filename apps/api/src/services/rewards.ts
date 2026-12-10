@@ -34,6 +34,7 @@ import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { featureEnabled } from './features.js';
 import { logoUrl } from './config.js';
+import { takeOffRankingBar, wearRedeemedRankingBar } from './rankingBars.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 
 type MissionRow = typeof missions.$inferSelect;
@@ -1016,8 +1017,7 @@ async function grantDecoration(tx: Tx, userId: number, p: DecorationRef) {
     await tx.update(users).set({ equippedDecorationTitleId: p.customTitleId }).where(eq(users.id, userId));
   }
   if (p.rankingBarId) {
-    await tx.insert(userRankingBars).values({ userId, barId: p.rankingBarId });
-    await tx.update(users).set({ equippedRankingBarId: p.rankingBarId }).where(eq(users.id, userId));
+    await wearRedeemedRankingBar(tx, userId, p.rankingBarId);
   }
 }
 
@@ -1033,7 +1033,7 @@ async function revokeDecoration(tx: Tx, userId: number, p: DecorationRef) {
   }
   if (p.rankingBarId) {
     await tx.delete(userRankingBars).where(and(eq(userRankingBars.userId, userId), eq(userRankingBars.barId, p.rankingBarId)));
-    await tx.update(users).set({ equippedRankingBarId: null }).where(and(eq(users.id, userId), eq(users.equippedRankingBarId, p.rankingBarId)));
+    await takeOffRankingBar(tx, p.rankingBarId, userId);
   }
 }
 

@@ -3,7 +3,7 @@ import { MatchIdentity } from './MatchIdentity';
 import { bracketLabel, isEliminationFormat, isRoundRobinFormat, isTeamFormat, placementRange, tiebreakSections, WIN_ONLY_GAMES, type EventBoard, type HeatLaneView, type HeatView, type MatchView } from '@funplanet/shared';
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
-import { motionImage } from '../lib/thumbnail';
+import { RankingBarEffect } from './RankingBarEffect';
 import styles from './Board.module.css';
 
 export function roundLabel(matchCount: number, round: number): string {
@@ -22,14 +22,7 @@ export function roundLabel(matchCount: number, round: number): string {
 
 function RowBar({ player }: { player: MatchView['player1'] }) {
   const bar = player?.rankingBar;
-  if (!bar) return null;
-  const image = motionImage(bar.staticUrl, bar.animatedUrl);
-  return (
-    <picture className={styles.rowBar} aria-hidden="true">
-      {image.reducedSrc && <source media="(prefers-reduced-motion: reduce)" srcSet={image.reducedSrc} />}
-      <img src={image.src} alt="" onError={image.onError} />
-    </picture>
-  );
+  return bar ? <RankingBarEffect bar={bar} className={styles.rowBar} /> : null;
 }
 
 /** 只記勝負的遊戲（逆轉金幣）不顯示比分，完賽後勝方標「勝」 */

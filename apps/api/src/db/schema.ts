@@ -142,7 +142,7 @@ export const users = pgTable('users', {
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
   teamFrame: boolean('team_frame').notNull().default(false),
   equippedFrameId: text('equipped_frame_id'),
-  /** 配戴中的排名條；停用或收回後排名不再顯示 */
+  /** 配戴中的排名條；輪播時是第一條。停用或收回後排名不再顯示 */
   equippedRankingBarId: text('equipped_ranking_bar_id'),
   /** 點數商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
   pointBalance: integer('point_balance').notNull().default(0),
@@ -1042,6 +1042,8 @@ export const teamRankingBars = pgTable('team_ranking_bars', {
 export const userRankingBars = pgTable('user_ranking_bars', {
   userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   barId: text('bar_id').notNull().references(() => rankingBars.id, { onDelete: 'cascade' }),
+  /** 輪播順序，小的先播；不在輪播裡為 null */
+  carouselPosition: integer('carousel_position'),
   grantedBy: integer('granted_by').references(() => staffAccounts.id, { onDelete: 'set null' }),
   grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.userId, t.barId] }), index('user_ranking_bars_bar_idx').on(t.barId)]);
