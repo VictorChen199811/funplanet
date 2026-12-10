@@ -31,7 +31,7 @@ const LEGAL = [
   { to: '/terms', label: '使用條款' },
 ];
 
-/** 點數商城入口：手機是懸浮在右下角的按鈕，桌機是側欄最上面的亮色項目。登入後只顯示星號與持有點數，名稱留給報讀軟體 */
+/** 點數商城入口：手機是懸浮在右下角的按鈕，登入後只顯示星號與持有點數（名稱留給報讀軟體）；桌機是側欄最上面的亮色項目，名稱與點數都顯示 */
 function ShopTab({ variant }: { variant: 'float' | 'side' }) {
   const { member } = useApp();
   const { pathname } = useLocation();
@@ -39,7 +39,7 @@ function ShopTab({ variant }: { variant: 'float' | 'side' }) {
   if (variant === 'side') {
     return (
       <NavLink to="/shop" end className={({ isActive }) => `${styles.shopSide} ${isActive ? styles.shopHere : ''}`}>
-        <span className={points !== null ? 'visually-hidden' : styles.shopLabel}>點數商城</span>
+        <span className={styles.shopLabel}>點數商城</span>
         {points !== null && (
           <span className={styles.shopPoints}>
             <span className="num">{points}</span> 點
