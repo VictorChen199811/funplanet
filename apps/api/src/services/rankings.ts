@@ -1,5 +1,5 @@
 import { wornCustomFrameIds } from './avatarFrames.js';
-import { wornRankingBars } from './rankingBars.js';
+import { wornRankingBarIds, wornRankingBars } from './rankingBars.js';
 import { displayPlayerTotals } from './rankZero.js';
 import { aggregateTeams, type EventResult } from '@funplanet/domain';
 import { GAMES, type Activity, type Game, type PlayerProfile, type PlayerRanking, type PlayerSeasonRecord, type RankingRecord, type TeamRanking } from '@funplanet/shared';
@@ -90,18 +90,18 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
       lineCommunity: users.lineCommunity,
       bio: users.bio,
       teamName: teams.name,
-      equippedRankingBarId: users.equippedRankingBarId,
     })
     .from(users)
     .leftJoin(teams, eq(users.teamId, teams.id))
     .where(eq(users.id, userId));
   if (!person) throw notFound('找不到這位選手');
   const season = await currentSeason();
-  const [titles, frames, customFrames, bars] = await Promise.all([
+  const [titles, frames, customFrames, bars, barIds] = await Promise.all([
     equippedTitles([userId]),
     season ? wornTeamFrameRanks([userId], season.id) : Promise.resolve(new Map()),
     wornCustomFrameIds([userId]),
     wornRankingBars([userId]),
+    wornRankingBarIds(userId),
   ]);
   return {
     id: person.id,
@@ -116,7 +116,8 @@ export async function playerProfile(userId: number): Promise<PlayerProfile> {
     equippedFrameId: customFrames.get(userId) ?? null,
     rankingBar: bars.get(userId) ?? null,
     // 只有確實顯示（仍持有且啟用）時才給 id
-    rankingBarId: bars.has(userId) ? person.equippedRankingBarId : null,
+    rankingBarId: barIds[0] ?? null,
+    rankingBarIds: barIds,
     currentSeasonId: season?.id ?? null,
     seasonRecords: await playerSeasonRecords(userId, season),
   };

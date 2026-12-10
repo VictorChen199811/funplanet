@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { avatarFrames, customTitles, productCategories, products, redemptions, staffAccounts, userAvatarFrames, userCustomTitles, users, venues, featureFlags } from './db/schema.js';
+import { avatarFrames, customTitles, productCategories, products, rankingBars, redemptions, staffAccounts, userAvatarFrames, userCustomTitles, userRankingBars, users, venues, featureFlags } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -113,6 +113,21 @@ describe('組合包', () => {
     const again = await agent.post('/api/members/shop/redeem').send({ productId: bundle }).expect(400);
     expect(JSON.stringify(again.body)).toContain('你已經擁有組合包裡的「框」');
     expect(await balanceOf(agent)).toBe(12);
+  });
+
+  it('取消組合包收回輪播中的姓名條時，接著戴輪播裡的下一條', async () => {
+    const staff = await admin();
+    const { agent, userId } = await player(staff, 50);
+    const [own, bundled] = [1, 2].map(() => `bundle-bar-${crypto.randomUUID()}`) as [string, string];
+    await db.insert(rankingBars).values([own, bundled].map((id) => ({ id, staticPath: 'bundle-bar.png' })));
+    await db.insert(userRankingBars).values({ userId, barId: own });
+    const sticker = await product(staff, { stock: 3 });
+    const bar = await product(staff, { name: '姓名條', rankingBarId: bundled, active: false });
+    const bundle = await product(staff, { name: '姓名條組', cost: 10, bundleItems: [{ productId: sticker, quantity: 1 }, { productId: bar, quantity: 1 }] });
+    const redeemed = await agent.post('/api/members/shop/redeem').send({ productId: bundle }).expect(201);
+    await agent.put('/api/members/me/ranking-bar-carousel').send({ barIds: [bundled, own] }).expect(200);
+    await staff.post(`/api/staff/redemptions/${redeemed.body.id}/cancel`).send({ reason: '測試' }).expect(200);
+    expect((await agent.get('/api/members/me')).body).toMatchObject({ equippedRankingBarId: own, rankingBarCarousel: [own] });
   });
 
   it('有實體品項的組合包取消時收回裡面的裝飾', async () => {

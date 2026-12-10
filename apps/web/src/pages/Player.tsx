@@ -8,6 +8,7 @@ import { InstagramMark } from '../components/InstagramMark';
 import { teamRankFrame } from '../components/teamFrames';
 import { Nickname } from '../components/Nickname';
 import { PassCard, PassHero, PassSectionHead, passTheme, passWide, seasonStanding, type PassBest } from '../components/PlayerPass';
+import { useCarouselIndex } from '../lib/carousel';
 import { RankingBarEffect } from '../components/RankingBarEffect';
 import { TitleBadge } from '../components/TitleBadge';
 import { ErrorNote, Loading } from '../components/marks';
@@ -72,8 +73,12 @@ export function PlayerPage() {
     ...(worn ? [worn.key] : []),
     ...(pd.title ? [decorationKey.title(pd.title.id)] : []),
     ...(pd.decorationTitle ? [decorationKey.customTitle(pd.decorationTitle.id)] : []),
-    ...(pd.rankingBarId ? [decorationKey.bar(pd.rankingBarId)] : []),
+    ...pd.rankingBarIds.map((barId) => decorationKey.bar(barId)),
   ] : []);
+  // 姓名條輪播時，名稱與詳細資訊跟著目前顯示的那一條
+  const barIndex = useCarouselIndex(pd?.rankingBarIds.length ?? 0);
+  const barId = pd?.rankingBarIds[barIndex];
+  const shownBar = pd?.rankingBar && [pd.rankingBar, ...(pd.rankingBar.carousel ?? [])][barIndex];
   if (player.status === 404) return <NotFoundPage />;
   if (!player.data) {
     return <div className="page">{player.error ? <ErrorNote message={player.error} onRetry={player.reload} /> : <Loading label="正在載入簡介" />}</div>;
@@ -127,19 +132,19 @@ export function PlayerPage() {
                 </span>
                 配戴中
               </p>
-              {p.rankingBar && p.rankingBarId && (
+              {p.rankingBar && shownBar && barId && (
                 <button
                   type="button"
                   className={styles.barSlot}
                   aria-haspopup="dialog"
-                  onClick={() => setDetail({ slot: '姓名條', originKey: decorationKey.bar(p.rankingBarId!), name: '姓名條', preview: <RankingBarEffect bar={p.rankingBar!} className={styles.banner} /> })}
+                  onClick={() => setDetail({ slot: '姓名條', originKey: decorationKey.bar(barId), name: '姓名條', preview: <RankingBarEffect bar={{ staticUrl: shownBar.staticUrl, animatedUrl: shownBar.animatedUrl }} className={styles.banner} /> })}
                 >
                   <span className={styles.barFrame}>
                     <RankingBarEffect bar={p.rankingBar} className={styles.banner} />
                   </span>
                   <span className={styles.barCaption}>
                     <span className={styles.slotLabel}>姓名條</span>
-                    <span className={styles.slotName}>{origins[decorationKey.bar(p.rankingBarId)]?.name ?? ''}</span>
+                    <span className={styles.slotName}>{origins[decorationKey.bar(barId)]?.name ?? ''}</span>
                     <DetailChevron />
                   </span>
                 </button>

@@ -158,6 +158,49 @@ describe('排名條', () => {
   });
 });
 
+it('會員可以輪播多條排名條，停用、收回與刪除後接著播剩下的', async () => {
+  const admin = await login();
+  const receiver = await player('輪播測試');
+  const other = await player('輪播外人');
+  const bars: { id: string; staticUrl: string; animatedUrl: string | null }[] = [];
+  for (const name of ['甲', '乙', '丙']) {
+    const { body } = await admin.post(base).field('name', name).attach('image', png, 'bar.png').expect(201);
+    remember(body);
+    bars.push(body);
+    await admin.put(`${base}/${body.id}/recipients/${receiver.id}`).expect(200);
+  }
+  const [a, b, c] = bars.map((bar) => bar.id) as [string, string, string];
+  const url = '/api/members/me/ranking-bar-carousel';
+  const image = (id: string) => { const bar = bars.find((item) => item.id === id)!; return { staticUrl: bar.staticUrl, animatedUrl: bar.animatedUrl }; };
+  const profile = async () => (await request(app).get(`/api/dojo/players/${receiver.id}`).expect(200)).body;
+
+  await request(app).put(url).send({ barIds: [a] }).expect(401);
+  await other.agent.put(url).send({ barIds: [a] }).expect(400);
+  await receiver.agent.put(url).send({ barIds: [a, a] }).expect(400);
+  const set = await receiver.agent.put(url).send({ barIds: [b, a, c] }).expect(200);
+  expect(set.body).toMatchObject({ equippedRankingBarId: b, rankingBarCarousel: [b, a, c] });
+  expect(await profile()).toMatchObject({ rankingBarId: b, rankingBarIds: [b, a, c], rankingBar: { ...image(b), carousel: [image(a), image(c)] } });
+
+  // 停用的先跳過，仍留在輪播裡；不在輪播裡的停用條不能加入
+  await admin.patch(`${base}/${b}`).send({ enabled: false }).expect(200);
+  expect(await profile()).toMatchObject({ rankingBarIds: [a, c], rankingBar: { ...image(a), carousel: [image(c)] } });
+  await receiver.agent.put(url).send({ barIds: [b, c, a] }).expect(200);
+  await receiver.agent.put(url).send({ barIds: [c, a] }).expect(200);
+  await receiver.agent.put(url).send({ barIds: [c, a, b] }).expect(400);
+  await admin.patch(`${base}/${b}`).send({ enabled: true }).expect(200);
+  await receiver.agent.put(url).send({ barIds: [c, a, b] }).expect(200);
+
+  await admin.delete(`${base}/${c}/recipients/${receiver.id}`).expect(200);
+  expect((await receiver.agent.get('/api/members/me')).body).toMatchObject({ equippedRankingBarId: a, rankingBarCarousel: [a, b] });
+  await admin.delete(`${base}/${a}`).expect(200);
+  expect((await receiver.agent.get('/api/members/me')).body).toMatchObject({ equippedRankingBarId: b, rankingBarCarousel: [b] });
+
+  // 改戴單一條或清空都會結束輪播
+  expect((await receiver.agent.put('/api/members/me/ranking-bar').send({ barId: b }).expect(200)).body).toMatchObject({ equippedRankingBarId: b, rankingBarCarousel: [] });
+  expect((await receiver.agent.put(url).send({ barIds: [] }).expect(200)).body).toMatchObject({ equippedRankingBarId: null, rankingBarCarousel: [] });
+  expect((await profile()).rankingBar).toBeNull();
+});
+
  it('刪除排名條會收回會員持有、清除配戴及圖片，且不可再次操作', async () => {
     const admin = await login();
     const { body: decoration } = await admin.post(base).attach('image', gif, 'decoration.gif').expect(201);

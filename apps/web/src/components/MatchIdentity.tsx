@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Avatar } from './Avatar';
 import { TitleBadge } from './TitleBadge';
 import { teamRankFrame } from './teamFrames';
-import { motionImage } from '../lib/thumbnail';
+import { RankingBarEffect } from './RankingBarEffect';
 import styles from './MatchIdentity.module.css';
 
 /** Reserve the full frame footprint so decorations never cover the player name. */
@@ -16,14 +16,10 @@ export function MatchIdentity({ player, hideBar = false, avatar = 24, compact = 
   const textRef = useFitText(fit, player);
   if (!player) return <span className={styles.name}>待定</span>;
   const bar = hideBar ? null : player.rankingBar;
-  const image = bar ? motionImage(bar.staticUrl, bar.animatedUrl) : null;
-  const cls = [styles.identity, compact && styles.compact, mirror && styles.mirror, fit && styles.fit, image && styles.onBar].filter(Boolean).join(' ');
+  const cls = [styles.identity, compact && styles.compact, mirror && styles.mirror, fit && styles.fit, bar && styles.onBar].filter(Boolean).join(' ');
   const content = (
     <>
-      {image && <picture className={styles.bar} aria-hidden="true">
-        {image.reducedSrc && <source media="(prefers-reduced-motion: reduce)" srcSet={image.reducedSrc} />}
-        <img src={image.src} alt="" onError={image.onError} />
-      </picture>}
+      {bar && <RankingBarEffect bar={bar} className={styles.bar} />}
       <span className={styles.avatarSlot} style={{ width: avatar / 0.6, height: avatar / 0.6 }}>
         <Avatar src={player.avatarUrl ?? null} name={player.name} size={avatar} titleFrameId={player.titleFrameId} customFrameId={player.equippedFrameId} frame={teamRankFrame(player.teamFrameRank)} />
       </span>

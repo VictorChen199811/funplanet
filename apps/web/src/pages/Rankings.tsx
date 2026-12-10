@@ -1,4 +1,4 @@
-import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type HallOfFameBoard, type HallOfFameCategory, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type RankingBarImage, type TeamRanking } from '@funplanet/shared';
+import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type HallOfFameBoard, type HallOfFameCategory, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type TeamRanking, type WornRankingBar } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -47,7 +47,7 @@ export function Rung({
   points: number;
   href?: string;
   detail?: ReactNode;
-  bar?: RankingBarImage | null;
+  bar?: WornRankingBar | null;
   foot?: ReactNode;
   /** 選手榜：每列同高，名字、副標都只佔一行 */
   uniform?: boolean;

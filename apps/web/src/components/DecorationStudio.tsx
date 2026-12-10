@@ -1,4 +1,4 @@
-import { customTitleRef, resolveAvatarFrame, type Member, type PlayerRanking, type TeamFrameRank, type TitleBoard } from '@funplanet/shared';
+import { customTitleRef, resolveAvatarFrame, type Member, type PlayerRanking, type TeamFrameRank, type TitleBoard, type WornRankingBar } from '@funplanet/shared';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from './Avatar';
@@ -7,6 +7,7 @@ import { ErrorNote, Loading } from './marks';
 import { teamRankFrame, wornTeamFrame } from './teamFrames';
 import { TitleBadge } from './TitleBadge';
 import { put } from '../lib/api';
+import { CAROUSEL_SECONDS } from '../lib/carousel';
 import { useAction, useResource } from '../lib/hooks';
 import { PlayerRung } from '../pages/Rankings';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
@@ -42,12 +43,15 @@ interface Choice {
   worn: boolean;
   /** 不能換上的原因；已選定時代表目前不會顯示 */
   blocked?: string;
+  /** 輪播中的姓名條：點一下加入或移出，可以同時選好幾個 */
+  carousel?: { position: number | null };
   steps: Step[];
 }
 
 const wearTitle = (titleId: string | null): Step => () => put<Member>('/members/me/title', { titleId, slot: 'achievement' });
 const wearDecoration = (titleId: string | null): Step => () => put<Member>('/members/me/title', { titleId, slot: 'decoration' });
 const wearBar = (barId: string | null): Step => () => put<Member>('/members/me/ranking-bar', { barId });
+const wearCarousel = (barIds: string[]): Step => () => put<Member>('/members/me/ranking-bar-carousel', { barIds });
 const wearTitleFrame = (titleId: string | null): Step => () => put<Member>('/members/me/title-frame', { titleId });
 /** 後端設定戰隊框時會一併取下自訂頭像框 */
 const wearTeamFrame = (teamFrame: boolean): Step => () => put<Member>('/members/me/frame', { teamFrame });
@@ -58,6 +62,7 @@ function restoreSteps(slot: SlotId, before: Member): Step[] {
   if (slot === 'title') return [wearTitle(before.title?.id ?? null)];
   if (slot === 'decoration') return [wearDecoration(before.decorationTitle?.id ?? null)];
   if (slot === 'bar') {
+    if (before.rankingBarCarousel.length > 0) return [wearCarousel(before.rankingBarCarousel.filter((id) => before.rankingBars.some((item) => item.id === id && item.enabled)))];
     const bar = before.rankingBars.find((item) => item.id === before.equippedRankingBarId && item.enabled);
     return [wearBar(bar?.id ?? null)];
   }
@@ -69,11 +74,17 @@ function restoreSteps(slot: SlotId, before: Member): Step[] {
   ];
 }
 
+/** 和排名上相同：輪播時依順序放所有啟用中的姓名條，否則只有配戴的那一條 */
+function wornBar(member: Member): WornRankingBar | null {
+  const ids = member.rankingBarCarousel.length > 0 ? member.rankingBarCarousel : [member.equippedRankingBarId];
+  const [first, ...carousel] = ids.flatMap((id) => member.rankingBars.filter((item) => item.id === id && item.enabled));
+  return first ? { staticUrl: first.staticUrl, animatedUrl: first.animatedUrl, carousel } : null;
+}
+
 /** 直接用個人排名的那一列，只把裝飾換成目前配戴的；還沒上榜就不顯示名次 */
 function Preview({ member }: { member: Member }) {
   const rankings = useResource<PlayerRanking[]>('/dojo/rankings');
   const row = rankings.data?.find((item) => item.userId === member.id);
-  const bar = member.rankingBars.find((item) => item.id === member.equippedRankingBarId && item.enabled);
   const player: PlayerRanking = {
     ...(row ?? { rank: 0, points: 0, champions: 0, runnersUp: 0, thirds: 0, records: [] }),
     userId: member.id,
@@ -87,7 +98,7 @@ function Preview({ member }: { member: Member }) {
     titleFrameId: member.titleFrameId,
     teamFrameRank: member.teamFrame ? member.teamFrameRank : null,
     equippedFrameId: member.equippedFrameId,
-    rankingBar: bar ? { staticUrl: bar.staticUrl, animatedUrl: bar.animatedUrl } : null,
+    rankingBar: wornBar(member),
   };
   // 只供觀看：排名列裡的連結在這裡不能點
   return <ol className={styles.preview} inert>{rankings.loading && !rankings.data ? <li className={styles.previewLoading} /> : <PlayerRung player={player} yours />}</ol>;
@@ -116,6 +127,9 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
   const ownTeamFrame = wornTeamFrame(member.teamFrame, member.teamFrameRank);
   const teamFrame = !customFrame && ownTeamFrame && resolveAvatarFrame(frames, ownTeamFrame.id) ? ownTeamFrame : undefined;
   const titleFrame = !customFrame && !teamFrame && member.titleFrameId && resolveAvatarFrame(frames, member.titleFrameId) ? member.titleFrameId : null;
+
+  const carousel = member.rankingBarCarousel;
+  const usableBars = member.rankingBars.filter((item) => item.enabled);
 
   const none = (worn: boolean, steps: Step[]): Choice => ({ key: 'none', name: '不配戴', preview: <span className={styles.none} aria-hidden="true" />, worn, steps });
 
@@ -162,13 +176,19 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
       none(!member.equippedRankingBarId, [wearBar(null)]),
       ...member.rankingBars.map((bar): Choice => ({
         key: bar.id, name: bar.name, preview: <img className={styles.barImage} src={thumbnailUrl(bar.staticUrl)} onError={imageFallback(thumbnailUrl(bar.staticUrl), bar.staticUrl)} alt="" loading="lazy" />,
-        worn: member.equippedRankingBarId === bar.id, blocked: bar.enabled ? undefined : '暫停使用', steps: [wearBar(bar.id)],
+        blocked: bar.enabled ? undefined : '暫停使用',
+        ...(carousel.length > 0
+          ? carousel.includes(bar.id)
+            ? { worn: true, carousel: { position: carousel.indexOf(bar.id) + 1 }, steps: [wearCarousel(carousel.filter((id) => id !== bar.id))] }
+            : { worn: false, carousel: { position: null }, steps: [wearCarousel([...carousel, bar.id])] }
+          : { worn: member.equippedRankingBarId === bar.id, steps: [wearBar(bar.id)] }),
       })),
     ],
   };
 
   const needsBoard = (id: SlotId) => id === 'frame' || id === 'title';
   const wornName = (id: SlotId) => {
+    if (id === 'bar' && carousel.length > 1) return `輪播 ${carousel.length} 款`;
     const worn = choices[id].find((choice) => choice.worn && choice.key !== 'none');
     if (worn) return worn.name;
     if (needsBoard(id) && !board.data && (id === 'title' ? member.title : titleFrame)) return id === 'title' ? member.title!.name : '配戴中';
@@ -199,9 +219,30 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
   };
 
   const pick = (choice: Choice) => {
+    if (choice.carousel?.position) {
+      void apply(choice.key, choice.steps, `已將「${choice.name}」移出輪播`, restoreSteps(slot, member));
+      return;
+    }
     if (choice.worn || choice.blocked) return;
+    if (choice.carousel) {
+      void apply(choice.key, choice.steps, `已將「${choice.name}」加入輪播`, restoreSteps(slot, member));
+      return;
+    }
     const label = SLOTS.find((item) => item.id === slot)!.label;
     void apply(choice.key, choice.steps, choice.key === 'none' ? `已取下${label}` : `已換上「${choice.name}」`, restoreSteps(slot, member));
+  };
+
+  /** 打開時先放入全部可用的姓名條，目前配戴的排第一；關閉時留下第一條 */
+  const toggleCarousel = () => {
+    const undo = restoreSteps('bar', member);
+    if (carousel.length > 0) {
+      const keep = carousel.find((id) => usableBars.some((item) => item.id === id)) ?? null;
+      void apply('carousel', [wearBar(keep)], '已關閉輪播', undo);
+      return;
+    }
+    const ids = usableBars.map((item) => item.id);
+    const first = ids.filter((id) => id === member.equippedRankingBarId);
+    void apply('carousel', [wearCarousel([...first, ...ids.filter((id) => !first.includes(id))])], `已開始輪播 ${ids.length} 款姓名條`, undo);
   };
 
   const list = choices[slot];
@@ -247,6 +288,17 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
 
       <section className={styles.picker} id="decoration-panel" role="tabpanel" aria-labelledby={`decoration-tab-${slot}`}>
         <p className={styles.hint}>{SLOT_HINTS[slot]}</p>
+        {slot === 'bar' && (usableBars.length > 1 || carousel.length > 0) && (
+          <div className={styles.carousel}>
+            <label className="check">
+              <input type="checkbox" checked={carousel.length > 0} aria-disabled={Boolean(busyKey) || undefined} aria-describedby="bar-carousel-hint" onChange={toggleCarousel} />
+              輪播多款姓名條
+            </label>
+            <p id="bar-carousel-hint" className={styles.hint}>
+              {carousel.length > 0 ? `每 ${CAROUSEL_SECONDS} 秒換一款。點選姓名條可以加入或移出，新加入的排在最後。` : `開啟後，排名、賽程和個人頁上的姓名條每 ${CAROUSEL_SECONDS} 秒自動換一款。`}
+            </p>
+          </div>
+        )}
         {owned && (
           <ul className={styles.grid} data-slot={slot}>
             {list.map((choice) => (
@@ -257,12 +309,13 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
                   aria-pressed={choice.worn}
                   aria-disabled={Boolean(busyKey) || (!choice.worn && Boolean(choice.blocked)) || undefined}
                   data-blocked={choice.blocked ? '' : undefined}
+                  data-carousel={choice.carousel ? '' : undefined}
                   onClick={() => pick(choice)}
                 >
                   <span className={styles.art}>{choice.preview}</span>
                   {(slot !== 'title' || choice.key === 'none') && <span className={styles.choiceName}>{choice.name}</span>}
                   <span className={styles.choiceState}>
-                    {busyKey === choice.key ? '更換中…' : choice.worn ? (choice.blocked ? `已選，${choice.blocked}` : choice.key === 'none' ? '目前未配戴' : '✓ 配戴中') : choice.blocked ?? choice.source ?? ''}
+                    {busyKey === choice.key ? '更換中…' : choice.worn ? (choice.blocked ? `已選，${choice.blocked}` : choice.key === 'none' ? '目前未配戴' : choice.carousel ? `✓ 輪播第 ${choice.carousel.position} 款` : '✓ 配戴中') : choice.blocked ?? choice.source ?? ''}
                   </span>
                 </button>
               </li>

@@ -126,6 +126,11 @@
   color: var(--gray);
 }
 
+.carousel {
+  display: grid;
+  gap: var(--space-1);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
@@ -177,6 +182,10 @@
   background: color-mix(in srgb, var(--ion, var(--ink)) 12%, transparent);
   box-shadow: inset 0 0 0 1px var(--ion, var(--ink));
   cursor: default;
+}
+
+.choice[data-carousel] {
+  cursor: pointer;
 }
 
 .choice[aria-disabled='true'] {
