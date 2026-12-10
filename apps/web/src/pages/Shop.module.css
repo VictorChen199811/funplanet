@@ -103,6 +103,27 @@
 
 /* ---------- 商品 ---------- */
 
+/* 數位／實體切換：和任務分類同一套樣子，只是三格 */
+.typeFilters {
+  composes: filters from './Missions.module.css';
+}
+
+.typeFilters.typeFilters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 0;
+  margin-bottom: var(--space-4);
+}
+
+.typeFilter {
+  composes: filter from './Missions.module.css';
+}
+
+@media (min-width: 640px) {
+  .typeFilters.typeFilters {
+    max-width: 30rem;
+  }
+}
+
 /* 分類篩選：原生下拉選單，手機上會用系統的選擇器；寬螢幕不拉滿整列 */
 .productFilter {
   display: flex;
@@ -157,6 +178,25 @@
   background: var(--wash);
 }
 
+.productTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* 怎麼拿到商品：數位立即套用，實體到櫃台領取 */
+.productDelivery {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  color: var(--gray);
+}
+
+.productDelivery[data-type='digital'] {
+  border-color: currentColor;
+  color: var(--ink);
+}
+
 .products {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
@@ -199,8 +239,8 @@
 }
 
 .productBody {
-  display: grid;
-  grid-template-rows: auto auto auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
 }
 
@@ -247,14 +287,9 @@
   background: var(--paper);
 }
 
-.productTags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
+/* 庫存和按鈕靠底，有沒有說明的卡片都對齊 */
 .productMeta {
-  align-self: end;
+  margin-top: auto;
   font-size: var(--fs-xs);
   color: var(--gray);
 }
