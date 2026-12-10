@@ -743,63 +743,166 @@ a.podiumCard:hover {
   }
 }
 
-/* 名人堂入口：放在大標右上角，只用恆星金標示，不加框 */
-.hofLink {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 2px;
-  color: var(--stellar, var(--gold));
-  font-size: var(--fs-md);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-decoration: none;
-  white-space: nowrap;
-  touch-action: manipulation;
+/* 名人堂入口：深夜底配恆星金切角邊框。手機是大標下的整列橫幅，桌面放在大標右側 */
+.pageTop {
+  margin-bottom: var(--space-4);
 }
 
-.hofLink:hover .hofText {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.25em;
+.hofLink {
+  display: block;
+  padding: 2px;
+  clip-path: var(--chamfer);
+  background: linear-gradient(120deg, #fff1c4, var(--stellar) 30%, #8c6a16 62%, var(--stellar));
+  color: var(--starlight);
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: filter 0.2s, transform 0.2s var(--ease);
+}
+
+.hofLink:hover {
+  filter: brightness(1.15);
 }
 
 .hofLink:active {
-  opacity: 0.7;
+  transform: scale(0.98);
 }
 
+.hofFace {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 92px;
+  padding: 8px var(--space-4) 8px 10px;
+  overflow: hidden;
+  clip-path: var(--chamfer);
+  background:
+    radial-gradient(ellipse 70% 130% at 0% 50%, rgb(228 197 106 / 42%), transparent 75%),
+    linear-gradient(110deg, #2b2210, #0b101f 78%);
+}
+
+/* 每隔幾秒掃過一道金光 */
+.hofFace::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(108deg, transparent 42%, rgb(255 241 196 / 30%) 50%, transparent 58%);
+  transform: translateX(-100%);
+  animation: hofSweep 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes hofSweep {
+  0%, 55% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* 外層切角會裁掉外側框線，鍵盤焦點畫在內側 */
 .hofLink:focus-visible {
-  outline: 2px solid var(--stellar, var(--gold));
-  outline-offset: 2px;
+  outline: 3px solid var(--starlight);
+  outline-offset: -5px;
+}
+
+.hofPhoto {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 76px;
+  height: 76px;
 }
 
 .hofStar {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  background: currentColor;
+  width: 44px;
+  height: 44px;
+  background: var(--stellar);
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
 }
 
+.hofBody {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hofEn {
+  color: var(--stellar);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hofText {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+}
+
+.hofLatest {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hofArrow {
-  width: 7px;
-  height: 7px;
+  width: 10px;
+  height: 10px;
   flex: none;
-  margin-left: 4px;
-  border-top: 2px solid currentColor;
-  border-right: 2px solid currentColor;
+  border-top: 2px solid var(--stellar);
+  border-right: 2px solid var(--stellar);
   transform: rotate(45deg);
   transition: transform 0.2s;
 }
 
 .hofLink:hover .hofArrow {
-  transform: translateX(2px) rotate(45deg);
+  transform: translateX(3px) rotate(45deg);
+}
+
+/* 大標「RANK.」約 520px 寬，更窄的畫面右側放不下橫幅，維持上下排 */
+@media (min-width: 1240px) {
+  .pageTop {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 400px);
+    justify-content: space-between;
+    align-items: end;
+    gap: var(--space-5);
+    margin-bottom: var(--space-5);
+  }
+
+  .pageTop > header {
+    margin-bottom: 0;
+  }
+
+  .hofFace {
+    min-height: 124px;
+    gap: var(--space-4);
+  }
+
+  .hofPhoto {
+    width: 104px;
+    height: 104px;
+  }
+
+  .hofEn {
+    font-size: 15px;
+  }
+
+  .hofText {
+    font-size: 30px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hofLink,
   .hofArrow {
     transition: none;
+  }
+
+  .hofFace::after {
+    display: none;
   }
 }
