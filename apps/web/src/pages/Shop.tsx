@@ -15,11 +15,10 @@ import { post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDateTime, formatPoints } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { PRODUCT_TYPES, PRODUCT_TYPE_LABELS, productType, type ProductType } from '../lib/productType';
 import { MissionsPanel } from './Missions';
 import styles from './Shop.module.css';
 import { PassHero, PassSectionHead, passLead, passTheme } from '../components/PlayerPass';
-
-const isDecoration = (product: ShopProductView) => Boolean(product.avatarFrameId || product.customTitleId || product.rankingBarId);
 
 /** 兌換後怎麼拿到：裝飾立即套用；組合包只有裝飾也一樣，有實體品項就到櫃台一次領取 */
 function deliveryNote(product: ShopProductView): string {
@@ -28,7 +27,7 @@ function deliveryNote(product: ShopProductView): string {
     if (decorations === product.bundleItems.length) return '兌換後裡面的裝飾立即套用，無須到櫃台領取。';
     return decorations > 0 ? '兌換後裝飾立即套用，其他商品請持領取碼至櫃台一次領取。' : '兌換後請持領取碼至櫃台一次領取全部商品。';
   }
-  return isDecoration(product) ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。';
+  return productType(product) === 'digital' ? '兌換後立即套用，無須到櫃台領取。' : '兌換後請持領取碼至櫃台領取。';
 }
 
 function BundleContents({ product }: { product: ShopProductView }) {
@@ -47,13 +46,13 @@ function BundleContents({ product }: { product: ShopProductView }) {
 }
 
 /** 商品卡上的分類標籤：後台設定的分類；萬一沒有就退回商品類型 */
-function productTypeLabel(product: ShopProductView): string {
+function categoryLabel(product: ShopProductView): string {
   if (product.categoryName) return product.categoryName;
   if (product.bundleItems) return '組合包';
   if (product.avatarFrameId) return DECORATION_KIND_LABELS.avatarFrame;
   if (product.customTitleId) return DECORATION_KIND_LABELS.customTitle;
   if (product.rankingBarId) return DECORATION_KIND_LABELS.rankingBar;
-  return '實體商品';
+  return PRODUCT_TYPE_LABELS.physical;
 }
 
 /** 為什麼不能兌換；null 表示可以 */
@@ -86,27 +85,29 @@ function ProductCard({
   const [confirming, setConfirming] = useState(false);
   const previewRef = useRef<HTMLDialogElement>(null);
   const reason = blocked(product, balance, signedIn);
-  const decoration = isDecoration(product);
+  const decoration = productType(product) === 'digital';
   return (
     <li id={`product-${product.id}`} className={styles.product} data-highlighted={highlighted ? '' : undefined}>
-      <button type="button" className={`${styles.productImage} ${styles.productPreviewButton}${decoration ? ` ${styles.decorationImage}` : ''}`}
+      <button type="button" className={`${styles.productImage} ${styles.productPreviewButton}${decoration && !product.bundleItems ? ` ${styles.decorationImage}` : ''}`}
         aria-haspopup="dialog" aria-label={`預覽「${product.name}」`} onClick={() => previewRef.current?.showModal()}>
         {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <span className={styles.productBlank} aria-hidden="true" />}
         <span className={styles.previewHint}>點擊預覽</span>
       </button>
       <div className={styles.productBody}>
         <div className={styles.productHeading}>
-          <span className={styles.productTags}>
-            <span className={styles.productType}>{productTypeLabel(product)}</span>
+          <div className={styles.productTags}>
+            <span className={styles.productType}>{categoryLabel(product)}</span>
             {product.bundleItems && product.categoryName && <span className={styles.productType}>組合包</span>}
-          </span>
+            {/* 組合包同時有裝飾和實體品項時，兩個標籤都顯示 */}
+            {(productType(product) === 'digital' || product.bundleItems?.some((i) => i.decoration)) && <span className={styles.productDelivery} data-type="digital">立即套用</span>}
+            {productType(product) === 'physical' && <span className={styles.productDelivery} data-type="physical">櫃台領取</span>}
+          </div>
           <h3 className={styles.productName}><button type="button" className={styles.productNameButton} aria-haspopup="dialog" onClick={() => previewRef.current?.showModal()}>{product.name}</button></h3>
         </div>
         <p className={styles.cost}>
           <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點
         </p>
         <BundleContents product={product} />
-        <p className={styles.productMeta}>{deliveryNote(product)}</p>
         {product.description && <p className={styles.productDesc}>{product.description}</p>}
         <p className={styles.productMeta}>
           {product.stock === null ? '不限量' : product.stock > 0 ? `剩 ${product.stock} 個` : '已兌換完'}
@@ -166,7 +167,7 @@ function ProductCard({
       }}>
         <div className={styles.productPreviewContent}>
           <h2 className="section-title">{product.name}</h2>
-          <p className={styles.productType}>{productTypeLabel(product)} · {product.cost.toLocaleString('zh-TW')} 點</p>
+          <p className={styles.productType}>{categoryLabel(product)} · {product.cost.toLocaleString('zh-TW')} 點</p>
           {product.imageUrl ? <img className={styles.productPreviewImage} src={product.imageUrl} alt={product.name} /> : <p className="muted">此商品尚未提供圖片。</p>}
           <BundleContents product={product} />
           {product.description && <p>{product.description}</p>}
@@ -237,30 +238,47 @@ export function ShopPage() {
   const [ledgerKey, setLedgerKey] = useState(0);
   const [params, setParams] = useSearchParams();
   const data = shop.data;
+  const products = data?.products ?? [];
+  const ofType = (t: ProductType | null) => products.filter((p) => t === null || productType(p) === t);
+  // 第一層：數位／實體。只有其中一種商品時不顯示切換，網址帶的類型也不套用
+  const hasBothTypes = PRODUCT_TYPES.every((t) => ofType(t).length > 0);
+  const type = hasBothTypes ? (PRODUCT_TYPES.find((t) => t === params.get('type')) ?? null) : null;
+  // 第二層：分類，只列出目前類型有商品的
+  const typeProducts = ofType(type);
+  const categories = (data?.categories ?? []).filter((c) => typeProducts.some((p) => p.categoryId === c.id));
   const requested = Number(params.get('category'));
   // 網址帶的分類不存在（例如已停用）就顯示全部
-  const category = data?.categories.find((c) => c.id === requested) ?? null;
-  const setCategory = (id: number | null) => {
+  const category = categories.find((c) => c.id === requested) ?? null;
+  /** 選手自己改篩選時一併拿掉 ?product=，才不會又被切回連過來的那個商品 */
+  const setFilter = (nextType: ProductType | null, categoryId: number | null) => {
     const next = new URLSearchParams(params);
-    if (id === null) next.delete('category');
-    else next.set('category', String(id));
+    next.delete('product');
+    if (nextType === null) next.delete('type');
+    else next.set('type', nextType);
+    if (categoryId === null) next.delete('category');
+    else next.set('category', String(categoryId));
     setParams(next, { replace: true });
   };
-  const countOf = (id: number) => (data?.products ?? []).filter((p) => p.categoryId === id).length;
-  const visibleProducts = (data?.products ?? []).filter((p) => category === null || p.categoryId === category.id);
-  // ?product= 從個人頁的裝飾連過來：切到該商品的分類、捲過去並標示；商品已下架就照常顯示商城
+  /** 換類型時，新類型裡也有原本的分類就保留，沒有就回到全部分類 */
+  const setType = (nextType: ProductType | null) =>
+    setFilter(nextType, category && ofType(nextType).some((p) => p.categoryId === category.id) ? category.id : null);
+  const countOf = (id: number) => typeProducts.filter((p) => p.categoryId === id).length;
+  const visibleProducts = typeProducts.filter((p) => category === null || p.categoryId === category.id);
+  // ?product= 從個人頁的裝飾連過來：切到該商品的類型與分類、捲過去並標示；商品已下架就照常顯示商城
   const linkedId = Number(params.get('product')) || null;
   const linked = data?.products.find((p) => p.id === linkedId) ?? null;
   useEffect(() => {
     if (!linked) return;
-    if (linked.categoryId !== null && category?.id !== linked.categoryId) {
+    const linkedType = hasBothTypes ? productType(linked) : null;
+    if (type !== linkedType || (linked.categoryId !== null && category?.id !== linked.categoryId)) {
       const next = new URLSearchParams(params);
-      next.set('category', String(linked.categoryId));
+      if (linkedType !== null) next.set('type', linkedType);
+      if (linked.categoryId !== null) next.set('category', String(linked.categoryId));
       setParams(next, { replace: true });
       return;
     }
     document.getElementById(`product-${linked.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [linked?.id, category?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [linked?.id, type, category?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const signedIn = Boolean(member && data?.signedIn);
   // 任務收在商城的「任務」頁籤；/missions 舊網址也會轉到這裡
   const asked = params.get('tab');
@@ -292,7 +310,7 @@ export function ShopPage() {
   return (
     <div className={`page ${passTheme}`} data-m1="">
       <PassHero eyebrow="FUNPLANET · 點數商城" word="Point" punch="Shop." label="點數商城" />
-      <p className={passLead}>參加比賽、完成任務累積點數，兌換實體商品或個人裝飾。</p>
+      <p className={passLead}>參加比賽、完成任務累積點數，兌換數位裝飾或實體商品。</p>
 
       {(shop.loading || memberLoading) && !data && <Loading label="正在載入商城" />}
       {shop.error && <ErrorNote message={shop.error} onRetry={shop.reload} />}
@@ -353,26 +371,38 @@ export function ShopPage() {
       {tab === 'products' && data && (
         <section className={`section ${styles.productsSection}`} aria-label="可兌換商品">
           {/* 上方「商品」頁籤已經說明這一區，不再重複一個大標題 */}
-          {data.categories.length > 0 && (
+          {hasBothTypes && (
+            <div className={styles.typeFilters} role="group" aria-label="商品類型">
+              {[null, ...PRODUCT_TYPES].map((t) => (
+                <button key={t ?? 'all'} type="button" className={styles.typeFilter} aria-pressed={type === t} aria-controls="shop-product-results" onClick={() => setType(t)}>
+                  {t === null ? '全部' : PRODUCT_TYPE_LABELS[t]}
+                </button>
+              ))}
+            </div>
+          )}
+          {categories.length > 0 && (
             <div className={styles.productFilter}>
-              <label className="field">
-                <span className="field-label">商品分類</span>
-                <select
-                  className="select"
-                  value={category ? String(category.id) : ''}
-                  aria-controls="shop-product-results"
-                  onChange={(e) => setCategory(e.target.value === '' ? null : Number(e.target.value))}
-                >
-                  <option value="">全部分類（{data.products.length}）</option>
-                  {data.categories.map((c) => (
-                    <option key={c.id} value={String(c.id)}>
-                      {c.name}（{countOf(c.id)}）
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {/* 數位商品固定顯示分類選單；其他只有一個分類時沒得選，不顯示 */}
+              {(type === 'digital' || categories.length > 1) && (
+                <label className="field">
+                  <span className="field-label">商品分類</span>
+                  <select
+                    className="select"
+                    value={category ? String(category.id) : ''}
+                    aria-controls="shop-product-results"
+                    onChange={(e) => setFilter(type, e.target.value === '' ? null : Number(e.target.value))}
+                  >
+                    <option value="">全部分類（{typeProducts.length}）</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {c.name}（{countOf(c.id)}）
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <p className={styles.productFilterCount} role="status" aria-live="polite">
-                {category ? `「${category.name}」共 ${visibleProducts.length} 項` : `共 ${visibleProducts.length} 項商品`}
+                {category ? `「${category.name}」共 ${visibleProducts.length} 項` : `共 ${visibleProducts.length} 項${type ? PRODUCT_TYPE_LABELS[type] : '商品'}`}
               </p>
             </div>
           )}
