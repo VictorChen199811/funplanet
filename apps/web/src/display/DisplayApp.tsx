@@ -195,8 +195,10 @@ function useFreshCheckIns(event: DisplayEvent) {
   return fresh;
 }
 
-/** 報到名單超過這麼多人就分頁輪播；一頁 5 欄 × 8 列，電視上名字才讀得到 */
-const ROSTER_PAGE = 40;
+/** 報到名單一頁固定 4 欄 × 8 列；超過就分頁輪播。卡片大小固定，人少時也不放大 */
+const ROSTER_COLUMNS = 4;
+const ROSTER_ROWS = 8;
+const ROSTER_PAGE = ROSTER_COLUMNS * ROSTER_ROWS;
 const ROSTER_PAGE_MS = 8000;
 
 function CheckInView({ event }: { event: DisplayEvent }) {
@@ -227,7 +229,6 @@ function CheckInView({ event }: { event: DisplayEvent }) {
     // 只在有新報到時跳頁，平常的輪播不受影響
   }, [freshKey]);
   const shown = entries.slice(shownPage * ROSTER_PAGE, (shownPage + 1) * ROSTER_PAGE);
-  const columns = shown.length <= 18 ? 3 : shown.length <= 30 ? 4 : 5;
 
   // 進度條：第一次從 0 長到目前比例，之後跟著報到人數延伸
   useGSAP(
@@ -280,17 +281,19 @@ function CheckInView({ event }: { event: DisplayEvent }) {
           {total > checkedIn && <>　還有 <span className="num">{total - checkedIn}</span> 位未報到，請到櫃台出示選手證。</>}
         </p>
       </div>
-      <div className={styles.rosterBox} data-enter="" data-paged={pages > 1 ? '' : undefined}>
-        {pages > 1 && (
-          <p className={styles.rosterPage}>
-            <span className="num">{shownPage + 1}</span> / <span className="num">{pages}</span>
-          </p>
-        )}
+      <div className={styles.rosterBox} data-enter="">
+        {/* 頁碼列一律佔位，一頁或多頁時卡片都一樣大 */}
+        <p className={styles.rosterPage}>
+          {pages > 1 && (
+            <>
+              <span className="num">{shownPage + 1}</span> / <span className="num">{pages}</span>
+            </>
+          )}
+        </p>
         {entries.length === 0 ? (
           <p className={styles.empty}>還沒有人報名這場賽事。</p>
         ) : (
-          <FitBox align="start" max={1.6}>
-            <ul key={shownPage} className={styles.roster} style={{ '--columns': columns } as CSSProperties} data-roster="">
+          <ul key={shownPage} className={styles.roster} style={{ '--columns': ROSTER_COLUMNS, '--rows': ROSTER_ROWS } as CSSProperties} data-roster="">
               {shown.map((e) => {
                 const [bar, barHost] = decoBar(e);
                 return (
@@ -305,8 +308,7 @@ function CheckInView({ event }: { event: DisplayEvent }) {
                   </li>
                 );
               })}
-            </ul>
-          </FitBox>
+          </ul>
         )}
       </div>
     </div>
