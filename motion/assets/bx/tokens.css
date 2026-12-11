@@ -1,0 +1,213 @@
+/* ==========================================================================
+   Beyblade X — Cinematic Esports Motion System
+   Design Tokens · Color Themes · Shared Components
+   每個 Composition 只要在 <html> 上設定 data-theme，就會套用對應的色彩主題。
+   ========================================================================== */
+
+@font-face {
+  font-family: "BX Archivo";
+  src: url("../fonts/archivo-wdth.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+}
+
+:root {
+  /* ---------- Canvas ---------- */
+  --bx-w: 1920px;
+  --bx-h: 1080px;
+  --bx-safe-x: 96px;   /* 90% action-safe */
+  --bx-safe-y: 54px;
+  --bx-title-x: 192px; /* 80% title-safe */
+  --bx-title-y: 108px;
+
+  /* ---------- Industrial neutrals ---------- */
+  --bx-void: #030406;
+  --bx-steel-950: #06080b;
+  --bx-steel-900: #0b0e13;
+  --bx-steel-800: #12161d;
+  --bx-steel-700: #1b212b;
+  --bx-steel-500: #3a4352;
+  --bx-steel-300: #8892a1;
+  --bx-steel-100: #d6dbe2;
+  --bx-ink: #f3f1ec;
+  --bx-hazard: #ff3b30; /* 只用於「警示 / 對手」語意，不做裝飾 */
+
+  /* ---------- Typography ---------- */
+  --bx-font-display: "BX Archivo", "Archivo Black", "Noto Sans JP", sans-serif;
+  --bx-font-cond: "Oswald", "BX Archivo", "Noto Sans JP", sans-serif;
+  --bx-font-mono: "JetBrains Mono", "IBM Plex Mono", monospace;
+  --bx-font-jp: "Noto Sans JP", sans-serif;
+
+  --bx-type-hero: 232px;   /* 主標：約 21% 高度，用於 finish 名 */
+  --bx-type-sub: 104px;
+  --bx-type-plate: 44px;
+  --bx-type-label: 22px;
+  --bx-type-micro: 15px;
+  --bx-track-hero: -0.02em;
+  --bx-track-label: 0.32em;
+
+  /* ---------- Mechanical geometry ---------- */
+  --bx-chamfer: 22px;       /* 斜切角 */
+  --bx-chamfer-sm: 10px;
+  --bx-skew: -12deg;        /* 統一的速度斜角 */
+  --bx-hairline: 2px;
+
+  /* ---------- Default theme (Stellar Gold) ---------- */
+  --c-core: #ffbe2e;
+  --c-hi: #fff3c8;
+  --c-mid: #f59a0c;
+  --c-lo: #6a3500;
+  --c-deep: #1e0f00;
+  --c-glow: rgba(255, 190, 46, 0.55);
+}
+
+/* ---------- Color Themes ---------- */
+[data-theme="ion"] {      /* Spin Finish */
+  --c-core: #2f8cff; --c-hi: #d4ecff; --c-mid: #1662e0; --c-lo: #0a2766; --c-deep: #020a1f;
+  --c-glow: rgba(47, 140, 255, 0.55);
+}
+[data-theme="aurora"] {   /* Over Finish */
+  --c-core: #29f0a0; --c-hi: #d2ffec; --c-mid: #0fbf7c; --c-lo: #03513a; --c-deep: #011a12;
+  --c-glow: rgba(41, 240, 160, 0.5);
+}
+[data-theme="nebula"] {   /* Burst Finish */
+  --c-core: #9d5cff; --c-hi: #eadcff; --c-mid: #7330f0; --c-lo: #2a0b66; --c-deep: #0c021f;
+  --c-glow: rgba(157, 92, 255, 0.55);
+}
+[data-theme="stellar"] {  /* Xtreme Finish */
+  --c-core: #ffbe2e; --c-hi: #fff3c8; --c-mid: #f59a0c; --c-lo: #6a3500; --c-deep: #1e0f00;
+  --c-glow: rgba(255, 190, 46, 0.55);
+}
+[data-theme="titanium"] { /* Ranking Update */
+  --c-core: #c3ccd7; --c-hi: #ffffff; --c-mid: #8d98a8; --c-lo: #39414d; --c-deep: #0c0f13;
+  --c-glow: rgba(195, 204, 215, 0.4);
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 1920px; height: 1080px; overflow: hidden;
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-bg="stage"] body { background: var(--bx-void); }
+
+.bx-root {
+  position: relative; width: 1920px; height: 1080px; overflow: hidden;
+  font-family: var(--bx-font-display); color: var(--bx-ink);
+}
+.bx-layer { position: absolute; inset: 0; }
+.bx-layer > canvas, canvas.bx-layer { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+
+/* 背景舞台：深色工業空間 + 冷暖雙光 */
+.bx-stage-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(1100px 620px at 64% 58%, color-mix(in srgb, var(--c-lo) 38%, transparent), transparent 70%),
+    radial-gradient(900px 500px at 18% 20%, rgba(70, 96, 130, 0.16), transparent 72%),
+    linear-gradient(180deg, #07090d 0%, #040507 62%, #020203 100%);
+}
+html[data-bg="alpha"] .bx-stage-bg,
+html[data-bg="alpha"] .bx-stage-only { display: none; }
+
+/* ==========================================================================
+   Metallic typography
+   ========================================================================== */
+.bx-metal {
+  display: inline-block;
+  font-family: var(--bx-font-display);
+  font-weight: 900;
+  font-stretch: 125%;
+  letter-spacing: var(--bx-track-hero);
+  line-height: 0.86;
+  text-transform: uppercase;
+  color: transparent;
+  background-image: linear-gradient(180deg,
+      var(--c-hi) 0%, #ffffff 14%, var(--c-core) 36%,
+      var(--c-lo) 49%, var(--c-mid) 57%, var(--c-core) 76%, var(--c-hi) 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--c-hi) 65%, transparent);
+}
+/* 金屬掃光：疊在字上的同字副本，只帶一條斜向高光，靠 background-position 移動 */
+.bx-sheen {
+  position: absolute; left: 0; top: 0; pointer-events: none;
+  font-family: var(--bx-font-display); font-weight: 900; font-stretch: 125%;
+  letter-spacing: var(--bx-track-hero); line-height: 0.86; text-transform: uppercase;
+  color: transparent; white-space: nowrap;
+  background-image: linear-gradient(105deg, rgba(255,255,255,0) 42%, rgba(255,255,255,0.95) 49%, rgba(255,255,255,0) 56%);
+  background-size: 260% 100%; background-repeat: no-repeat; background-position: 130% 0;
+  -webkit-background-clip: text; background-clip: text;
+}
+/* 立體厚度：用同字的深色副本往右下偏移，做出機械浮雕感 */
+.bx-metal-depth {
+  position: absolute; left: 0; top: 0;
+  font-family: var(--bx-font-display); font-weight: 900; font-stretch: 125%;
+  letter-spacing: var(--bx-track-hero); line-height: 0.86; text-transform: uppercase;
+  color: var(--c-deep); white-space: nowrap;
+  -webkit-text-stroke: 2px var(--c-lo);
+}
+.bx-steel-text {
+  font-family: var(--bx-font-display); font-weight: 800; font-stretch: 112%;
+  text-transform: uppercase; color: transparent;
+  background-image: linear-gradient(180deg, #ffffff 0%, #c9d0d9 45%, #6b7482 52%, #aab3bf 70%, #f2f4f7 100%);
+  -webkit-background-clip: text; background-clip: text;
+}
+
+/* ==========================================================================
+   Mechanical plates (asymmetric chamfers)
+   ========================================================================== */
+.bx-plate {
+  position: absolute;
+  background: linear-gradient(180deg, rgba(20,24,31,0.94), rgba(8,10,14,0.96));
+  clip-path: polygon(var(--bx-chamfer) 0, 100% 0, 100% calc(100% - var(--bx-chamfer)), calc(100% - var(--bx-chamfer)) 100%, 0 100%, 0 var(--bx-chamfer));
+}
+.bx-plate::after { /* 上緣高光細線 */
+  content: ""; position: absolute; left: var(--bx-chamfer); right: 0; top: 0; height: var(--bx-hairline);
+  background: linear-gradient(90deg, var(--c-core), color-mix(in srgb, var(--c-core) 0%, transparent));
+}
+.bx-plate--accent {
+  background: linear-gradient(180deg, var(--c-hi) 0%, var(--c-core) 35%, var(--c-mid) 70%, var(--c-lo) 100%);
+}
+.bx-plate--accent::after { background: rgba(255,255,255,0.8); }
+
+.bx-label {
+  font-family: var(--bx-font-mono); font-size: var(--bx-type-label);
+  letter-spacing: var(--bx-track-label); text-transform: uppercase;
+  color: var(--bx-steel-300);
+}
+.bx-micro {
+  font-family: var(--bx-font-mono); font-size: var(--bx-type-micro);
+  letter-spacing: 0.24em; text-transform: uppercase; color: var(--bx-steel-500);
+}
+.bx-jp {
+  font-family: var(--bx-font-jp); font-weight: 700; letter-spacing: 0.5em; color: var(--c-core);
+}
+.bx-rule { position: absolute; height: var(--bx-hairline); background: var(--c-core); }
+
+/* ==========================================================================
+   Scoreboard strip（比分條）
+   ========================================================================== */
+.bx-score {
+  position: absolute; left: var(--bx-title-x); bottom: 96px;
+  width: 1100px; height: 112px;
+}
+.bx-score .side {
+  position: absolute; top: 0; height: 112px; display: flex; align-items: center;
+}
+.bx-score .name {
+  font-family: var(--bx-font-display); font-weight: 800; font-stretch: 110%;
+  font-size: 40px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap;
+}
+.bx-score .digits {
+  font-family: var(--bx-font-display); font-weight: 900; font-stretch: 100%;
+  font-size: 76px; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.bx-roll { position: relative; display: inline-block; height: 76px; overflow: hidden; vertical-align: top; }
+.bx-roll > span { display: block; height: 76px; line-height: 76px; }
+
+.bx-logo {
+  position: absolute; object-fit: contain;
+}

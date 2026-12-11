@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Xtreme Finish — Stellar Gold / 3.0s ：整套系統的品質基準 -->
+<html lang="en" data-theme="stellar" data-bg="stage"
+  data-composition-variables='[
+    {"id":"winnerName","type":"string","label":"勝方選手","default":"KAITO SHIN","maxLength":18},
+    {"id":"opponentName","type":"string","label":"敗方選手","default":"LEON VALE","maxLength":18},
+    {"id":"scoreBefore","type":"number","label":"勝方原比分","default":1,"min":0,"max":9},
+    {"id":"scoreAfter","type":"number","label":"勝方新比分","default":4,"min":0,"max":9},
+    {"id":"opponentScore","type":"number","label":"敗方比分","default":2,"min":0,"max":9},
+    {"id":"points","type":"number","label":"得分","default":3,"min":1,"max":3},
+    {"id":"matchLabel","type":"string","label":"場次","default":"MATCH 07 · GRAND FINAL"},
+    {"id":"eventName","type":"string","label":"賽事名稱","default":"BX OPEN SERIES 2026"},
+    {"id":"eventLogo","type":"string","label":"賽事 Logo 路徑","default":""},
+    {"id":"transparent","type":"boolean","label":"透明背景","default":false}
+  ]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>Xtreme Finish — Stellar Gold</title>
+  <link rel="stylesheet" href="assets/bx/tokens.css" />
+  <link rel="stylesheet" href="assets/bx/finish.css" />
+  <script src="assets/lib/gsap.min.js"></script>
+</head>
+<body>
+  <div id="root" class="bx-root" data-composition-id="xtreme-finish" data-start="0" data-duration="3"
+       data-width="1920" data-height="1080" data-fps="60">
+    <div id="stage-fx" class="clip" data-start="0" data-duration="3" data-track-index="0" data-layout-allow-overflow></div>
+    <div id="hud" class="clip" data-start="0" data-duration="3" data-track-index="1" data-layout-allow-overlap data-layout-allow-overflow></div>
+  </div>
+
+  <script type="module">
+    import { runFinish } from "./assets/bx/finish.js";
+
+    runFinish({
+      id: "xtreme-finish", duration: 3.0, theme: "stellar", impact: "ultimate", points: 3,
+      word: "XTREME", jp: "エクストリーム・フィニッシュ",
+      signature: "xtreme",
+      onReady(tl) {
+        window.__timelines = window.__timelines || {};
+        window.__timelines["xtreme-finish"] = tl;
+      },
+    });
+  </script>
+</body>
+</html>
