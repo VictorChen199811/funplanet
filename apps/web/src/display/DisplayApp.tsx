@@ -301,10 +301,12 @@ function CheckInView({ event }: { event: DisplayEvent }) {
                     {bar}
                     <DecoAvatar player={e} size={28} />
                     <span className={styles.rosterName}>
-                      <span className={styles.nameLine}>{e.name}</span>
+                      <span className={styles.rosterTop}>
+                        <span className={styles.nameLine}>{e.name}</span>
+                        <span className={styles.rosterMark}>{e.checkedIn ? '已報到' : '未報到'}</span>
+                      </span>
                       <DecoTitles player={e} className={styles.lineTitles} />
                     </span>
-                    <span className={styles.rosterMark}>{e.checkedIn ? '已報到' : '未報到'}</span>
                   </li>
                 );
               })}

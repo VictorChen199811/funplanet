@@ -304,13 +304,13 @@
 /* 還沒報到：虛線外框、淡字；報到後換成實框卡片 */
 .rosterItem {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   min-height: 0;
   overflow: hidden;
-  gap: var(--space-2);
-  /* 上下內距收緊：頭像框（含外框約 47）放得進 8 列的固定列高 */
-  padding: var(--space-1) var(--space-2);
+  gap: var(--space-1);
+  /* 內距收緊：頭像框（含外框約 47）放得進 8 列的固定列高，左右多留寬度給稱號 */
+  padding: var(--space-1);
   border: 1px dashed var(--line);
   color: var(--dim);
   clip-path: var(--chamfer-sm);
@@ -361,23 +361,35 @@
   line-height: 1.2;
 }
 
-/* 報到名單的稱號固定一行：卡片高度固定，換行會被裁掉，放不下就以「…」截斷 */
+/* 報到名單：人名縮小一級、和報到狀態同一行，把卡片寬度留給稱號 */
+.rosterItem .rosterName {
+  font-size: var(--fs-sm);
+}
+
+.rosterTop {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* 稱號完整顯示：字級小一級，每個稱號不截斷，放不下就換到下一行（兩行仍放得進卡片） */
 .rosterName .lineTitles {
-  max-width: 100%;
-  flex-wrap: nowrap;
-  overflow: hidden;
+  row-gap: 2px;
+  font-size: var(--fs-xs);
 }
 
 .rosterName .lineTitles > * {
-  min-width: 0;
-  flex-shrink: 1;
-  overflow: hidden;
+  flex: none;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .rosterMark {
+  flex: none;
   font-size: var(--fs-xs);
+  font-weight: 400;
   white-space: nowrap;
 }
 
