@@ -465,20 +465,12 @@ export function EventPage() {
       </Link>
       {e.coverUrl && <img className={styles.cover} src={largeCoverUrl(e.coverUrl)} onError={imageFallback(largeCoverUrl(e.coverUrl), e.coverUrl)} alt={`${e.name}的公告圖`} />}
       <header className={styles.head}>
-        <p className={styles.when}>
-          <span className={`${styles.time} num`}>{formatTime(e.startsAt)}</span>
-          <span>
-            {formatDay(e.startsAt)}
-            {config.venues[0]?.address ? (
-              <>
-                <br />
-                {config.venues[0].address}
-              </>
-            ) : null}
-          </span>
-        </p>
         <p className={`${passWide} ${styles.eyebrow}`}>Event · {GAME_LABELS[e.game]}</p>
         <h1 className={styles.title}>{e.name}</h1>
+        <p className={styles.when}>
+          <span className={`${styles.time} num`}>{formatTime(e.startsAt)}</span>
+          <span>{formatDay(e.startsAt)}</span>
+        </p>
         <div className={styles.facts}>
           <StatusMark state={e.state} />
           <span>{GAME_LABELS[e.game]}</span>
@@ -493,7 +485,16 @@ export function EventPage() {
           )}
         </div>
         <SeatTrack event={e} />
+        {config.venues[0]?.address && <p className={styles.address}>{config.venues[0].address}</p>}
       </header>
+
+      {/* 自己的報名與報到狀態緊接在賽事名稱下面，不用捲過比分與照片才看得到 */}
+      <div className={styles.entry}>
+        <EntryPanel event={e} onChange={event.setData} />
+        <div className={styles.share}>
+          <CopyLinkButton eventId={e.id} />
+        </div>
+      </div>
 
       {live && (
         <div className={styles.now} aria-live="polite" aria-label="場上比分">
@@ -512,13 +513,6 @@ export function EventPage() {
       {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
 
       <DrawShow eventId={e.id} state={e.state} />
-
-      <div className={styles.entry}>
-        <EntryPanel event={e} onChange={event.setData} />
-        <div className={styles.share}>
-          <CopyLinkButton eventId={e.id} />
-        </div>
-      </div>
 
       {live && (
         <section className={`section ${styles.board}`} aria-labelledby="board-title">

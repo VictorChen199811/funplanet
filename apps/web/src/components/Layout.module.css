@@ -354,6 +354,12 @@
   font-weight: 400;
 }
 
+/* 懸浮鈕收成小膠囊時星號後面直接接點數，不需要分隔線 */
+.shopFab .shopPoints {
+  padding-left: 0;
+  border-left: 0;
+}
+
 .shopPoints .num {
   font-weight: 600;
 }
@@ -569,10 +575,10 @@
   font-family: var(--wide-font);
   font-stretch: 125%;
   font-variation-settings: 'wdth' 125;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   line-height: 1;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--starlight) 38%, transparent);
   transition: color 200ms ease;
