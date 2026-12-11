@@ -1,4 +1,4 @@
-import type { EventBoard, EventSummary, FinishType, MatchPlayer } from './index.js';
+import type { EventBoard, EventSummary, FinishType, HallOfFameDetail, HallOfFamePerson, HallOfFamePlacing, MatchPlayer } from './index.js';
 
 /** 選手配戴中的裝飾（成就與裝飾稱號、頭像框、戰隊框、背景版），和前台對戰卡同一組欄位 */
 export type DisplayDecoration = Pick<MatchPlayer, 'title' | 'decorationTitle' | 'teamFrameRank' | 'equippedFrameId' | 'titleFrameId' | 'rankingBar'>;
@@ -78,6 +78,19 @@ export interface DisplaySnapshot {
   now: string;
   /** 功能關閉、由站長登入的瀏覽器預覽中；電視上看不到這個畫面 */
   preview?: boolean;
+  /** 近期入選、已公開的名人堂（新的在前），穿插在賽事輪播與待機畫面 */
+  hallOfFame: DisplayHallOfFame[];
+}
+
+export interface DisplayHallOfFamePerson extends HallOfFamePerson, DisplayDecoration {}
+
+export interface DisplayHallOfFamePlacing extends Omit<HallOfFamePlacing, 'people'> {
+  people: DisplayHallOfFamePerson[];
+}
+
+/** 名人堂項目：和前台詳情頁同一份資料，選手另外帶上配戴中的裝飾 */
+export interface DisplayHallOfFame extends Omit<HallOfFameDetail, 'placings'> {
+  placings: DisplayHallOfFamePlacing[];
 }
 
 /** 後台的投屏螢幕 */

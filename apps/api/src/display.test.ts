@@ -8,7 +8,7 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { auditLogs, displayScreens, entries, events, featureFlags, matches, scores, seasons, staffAccounts, teams, userTitles, users, venues } from './db/schema.js';
+import { auditLogs, displayScreens, entries, hallOfFameEntries, hallOfFamePeople, hallOfFamePlacings, events, featureFlags, matches, scores, seasons, staffAccounts, teams, userTitles, users, venues } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -25,7 +25,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate display_screens, scores, matches, entries, events, seasons, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts, venues restart identity cascade`,
+    sql`truncate display_screens, hall_of_fame_entries, scores, matches, entries, events, seasons, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts, venues restart identity cascade`,
   );
   await db.delete(featureFlags);
   await db.insert(featureFlags).values({ id: 1, display: true });
@@ -143,6 +143,34 @@ describe('店內投屏：後台管理', () => {
     expect(row!.lastSeenAt).toBeNull();
     // 網址重新產生後，站長也打不開舊網址
     await owner.get('/api/display/not-a-token').expect(404);
+  });
+});
+
+describe('店內投屏：名人堂輪播', () => {
+  it('帶出最近 30 天內入選、已公開的名人堂，新的在前、最多 3 筆，選手套用裝飾', async () => {
+    const { token } = await createScreen();
+    const day = (offset: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(Date.now() + offset * 24 * HOUR));
+    const star = await insertUser('阿光');
+    await db.insert(userTitles).values({ userId: star.id, titleId: 'events-1', unlockedAt: new Date() });
+    await db.update(users).set({ equippedTitleId: 'events-1' }).where(eq(users.id, star.id));
+    const add = async (title: string, achievedOn: string, published = true) => {
+      const [entry] = await db.insert(hallOfFameEntries).values({ category: 'individual', kind: 'major_event', title, achievedOn, published }).returning();
+      const [placing] = await db.insert(hallOfFamePlacings).values({ entryId: entry!.id, placement: 1, position: 0 }).returning();
+      await db.insert(hallOfFamePeople).values({ placingId: placing!.id, position: 0, userId: star.id, name: '阿光' });
+      await db.insert(hallOfFamePeople).values({ placingId: placing!.id, position: 1, userId: null, name: '外賓' });
+    };
+    await add('一週前', day(-7));
+    await add('昨天', day(-1));
+    await add('三天前', day(-3));
+    await add('兩週前', day(-14));
+    await add('未公開', day(0), false);
+    await add('兩個月前', day(-60));
+
+    const snap = await snapshot(token);
+    expect(snap.hallOfFame.map((h) => h.title)).toEqual(['昨天', '三天前', '一週前']);
+    const people = snap.hallOfFame[0]!.placings[0]!.people;
+    expect(people[0]).toMatchObject({ name: '阿光', title: { id: 'events-1' } });
+    expect(people[1]).toMatchObject({ name: '外賓', userId: null, title: null, rankingBar: null });
   });
 });
 

@@ -3,6 +3,7 @@ import {
   lifeName,
   type DisplayCheckInEntry,
   type DisplayDecoration,
+  type DisplayHallOfFame,
   type DisplayEvent,
   type DisplayPhase,
   type DisplayPlacing,
@@ -30,6 +31,7 @@ import { currentSeason } from './config.js';
 import { wornRankingBars } from './rankingBars.js';
 import { wornTeamFrameRanks } from './teamFrames.js';
 import { equippedTitles, wornOf } from './titles.js';
+import { recentHallOfFame } from './hallOfFame.js';
 import { displayPlayerTotals } from './rankZero.js';
 import { seasonResults } from './seasonResults.js';
 
@@ -107,11 +109,12 @@ async function eventPeople(eventId: number) {
   return rows.map((r) => ({ ...r, name: lifeName(r.name, r.entry.life), avatar: avatarOf(r) }));
 }
 
+const NO_DECORATION: DisplayDecoration = { title: null, decorationTitle: null, titleFrameId: null, teamFrameRank: null, equippedFrameId: null, rankingBar: null };
+
 /** 選手配戴中的裝飾；投屏的報到名單、名次與排行榜變化都套用，和前台對戰卡一致 */
 async function decorationsOf(userIds: number[], seasonId: number | null): Promise<(userId: number) => DisplayDecoration> {
   const ids = [...new Set(userIds)];
-  const none: DisplayDecoration = { title: null, decorationTitle: null, titleFrameId: null, teamFrameRank: null, equippedFrameId: null, rankingBar: null };
-  if (ids.length === 0) return () => none;
+  if (ids.length === 0) return () => NO_DECORATION;
   const season = seasonId ?? (await currentSeason())?.id ?? null;
   const [titles, frames, customFrames, bars] = await Promise.all([
     equippedTitles(ids),
@@ -266,10 +269,31 @@ async function displayEvent(event: EventSummary): Promise<DisplayEvent> {
   };
 }
 
+/** 名人堂輪播：最近這麼多天內入選、已公開的項目，最多幾筆 */
+const HALL_OF_FAME_DAYS = 30;
+const HALL_OF_FAME_LIMIT = 3;
+
+/** 近期名人堂，選手套用配戴中的裝飾 */
+async function displayHallOfFame(now: Date): Promise<DisplayHallOfFame[]> {
+  const since = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(now.getTime() - HALL_OF_FAME_DAYS * DAY_MS));
+  const entries = await recentHallOfFame(since, HALL_OF_FAME_LIMIT);
+  const userIds = entries.flatMap((e) => e.placings.flatMap((p) => p.people.map((person) => person.userId))).filter((id): id is number => id !== null);
+  const decorated = await decorationsOf(userIds, null);
+  return entries.map((entry) => ({
+    ...entry,
+    placings: entry.placings.map((placing) => ({
+      ...placing,
+      // 不是會員（或帳號已刪除）的選手沒有裝飾
+      people: placing.people.map((person) => ({ ...person, ...(person.userId !== null ? decorated(person.userId) : NO_DECORATION) })),
+    })),
+  }));
+}
+
 export async function displaySnapshot(screen: ScreenRow, now = new Date()): Promise<DisplaySnapshot> {
-  const [picked, [venue]] = await Promise.all([
+  const [picked, [venue], hallOfFame] = await Promise.all([
     pickEvents(screen, now),
     db.select({ name: venues.name }).from(venues).orderBy(asc(venues.sort), asc(venues.id)).limit(1),
+    displayHallOfFame(now),
   ]);
   const [list, next] = await Promise.all([Promise.all(picked.map(displayEvent)), picked.length ? Promise.resolve(null) : nextEvent(now)]);
   return {
@@ -279,6 +303,7 @@ export async function displaySnapshot(screen: ScreenRow, now = new Date()): Prom
     events: list,
     next,
     now: now.toISOString(),
+    hallOfFame,
   };
 }
 

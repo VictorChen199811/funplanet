@@ -7,6 +7,7 @@ import {
   isEliminationFormat,
   matchLabel,
   type DisplayEvent,
+  type DisplayHallOfFame,
   type DisplayScore,
   type DisplaySnapshot,
   type EventBoard,
@@ -25,6 +26,7 @@ import { gsap, prefersReducedMotion, TV_EASE, useGSAP } from './motion';
 import { RankList } from './RankChanges';
 import { FinishMotion, RankMotion } from './MotionClip';
 import { DecoAvatar, decoBar, DecoTitles } from './Decorated';
+import { HallOfFameSlide } from './HallOfFameSlide';
 import { useDisplayFeed } from './useDisplayFeed';
 import styles from './Display.module.css';
 
@@ -736,7 +738,7 @@ function Results({ event, seasonTitle }: { event: DisplayEvent; seasonTitle: str
 
 const PHASE_LABELS: Record<DisplayEvent['phase'], string> = { check_in: '報到', running: '進行中', finished: '已結束' };
 
-function Header({ snapshot, event, index, count, now }: { snapshot: DisplaySnapshot; event: DisplayEvent | null; index: number; count: number; now: Date }) {
+function Header({ snapshot, event, title, index, count, now }: { snapshot: DisplaySnapshot; event: DisplayEvent | null; title?: string; index: number; count: number; now: Date }) {
   const root = useRef<HTMLElement>(null);
   // 輪到下一場或階段改變時，標題與標籤換場
   useGSAP(
@@ -744,7 +746,7 @@ function Header({ snapshot, event, index, count, now }: { snapshot: DisplaySnaps
       if (prefersReducedMotion()) return;
       gsap.from('[data-head-swap]', { autoAlpha: 0, y: 12, duration: 0.6, ease: TV_EASE, stagger: 0.08 });
     },
-    { dependencies: [event?.event.id, event?.phase], scope: root, revertOnUpdate: true },
+    { dependencies: [event?.event.id, event?.phase, title], scope: root, revertOnUpdate: true },
   );
   // 場館名稱就是 FUNPLANET 時不重複顯示
   const eyebrow = [...new Set(['FUNPLANET', snapshot.venueName, event && GAME_LABELS[event.event.game], event && eventFormatLabel(event.event)].filter(Boolean))].join(' · ');
@@ -752,7 +754,7 @@ function Header({ snapshot, event, index, count, now }: { snapshot: DisplaySnaps
     <header ref={root} className={styles.header}>
       <div className={styles.headerMain}>
         <p className={styles.eyebrow} data-head-swap="">{eyebrow}</p>
-        <h1 className={styles.eventName} data-head-swap="">{event ? event.event.name : '今日賽事'}</h1>
+        <h1 className={styles.eventName} data-head-swap="">{event ? event.event.name : (title ?? '今日賽事')}</h1>
       </div>
       <div className={styles.headerSide}>
         {event && (
@@ -837,15 +839,34 @@ function useFinishQueue(events: DisplayEvent[], shownId: number | null) {
   return [queue[0] ?? null, next] as const;
 }
 
-/** 多場賽事輪流顯示；排名動畫播放中不切換 */
-function useRotation(count: number, busy: boolean) {
-  const [index, setIndex] = useState(0);
+/** 名人堂每一筆停留的時間 */
+const HALL_OF_FAME_MS = 12_000;
+
+type Slide = { kind: 'event'; event: DisplayEvent } | { kind: 'hof'; entry: DisplayHallOfFame } | { kind: 'idle' };
+
+/**
+ * 輪播內容：
+ * - 好幾場賽事時，每輪完一次所有賽事後插一筆近期名人堂（依序換下一筆）
+ * - 沒有賽事時，待機畫面與每一筆近期名人堂輪流
+ * - 只有一場賽事時不插入，讓正在進行的賽事一直在畫面上
+ */
+function slidesOf(events: DisplayEvent[], hof: DisplayHallOfFame[], cycle: number): Slide[] {
+  if (events.length === 0) return [{ kind: 'idle' }, ...hof.map((entry) => ({ kind: 'hof' as const, entry }))];
+  const list: Slide[] = events.map((event) => ({ kind: 'event', event }));
+  if (events.length >= 2 && hof.length > 0) list.push({ kind: 'hof', entry: hof[cycle % hof.length]! });
+  return list;
+}
+
+/** 輪播的步數（一直往上加）；每一頁停留的時間由 msAt 決定，排名動畫或得分特效播放中不切換 */
+function useRotation(count: number, busy: boolean, msAt: (index: number) => number) {
+  const [step, setStep] = useState(0);
+  const ms = count === 0 ? ROTATE_MS : msAt(step % count);
   useEffect(() => {
     if (count <= 1 || busy) return;
-    const id = window.setTimeout(() => setIndex((i) => (i + 1) % count), ROTATE_MS);
+    const id = window.setTimeout(() => setStep((s) => s + 1), ms);
     return () => window.clearTimeout(id);
-  }, [count, busy, index]);
-  return count === 0 ? 0 : index % count;
+  }, [count, busy, step, ms]);
+  return step;
 }
 
 export default function DisplayApp() {
@@ -858,10 +879,15 @@ export default function DisplayApp() {
   const [busy, setBusy] = useState(false);
   useNoIndex();
   const events = feed.data?.events ?? [];
+  const hof = feed.data?.hallOfFame ?? [];
   const [shownId, setShownId] = useState<number | null>(null);
   const [fx, nextFx] = useFinishQueue(events, shownId);
-  const index = useRotation(events.length, busy || fx !== null);
-  const event = events[index] ?? null;
+  // 輪播頁數只看賽事數與名人堂筆數，不受「這一輪插哪一筆名人堂」影響
+  const slideCount = slidesOf(events, hof, 0).length;
+  const step = useRotation(slideCount, busy || fx !== null, (i) => (slidesOf(events, hof, 0)[i]?.kind === 'hof' ? HALL_OF_FAME_MS : ROTATE_MS));
+  const slide = slidesOf(events, hof, Math.floor(step / Math.max(1, slideCount)))[step % Math.max(1, slideCount)] ?? { kind: 'idle' };
+  const event = slide.kind === 'event' ? slide.event : null;
+  const index = event ? events.indexOf(event) : 0;
   useEffect(() => setShownId(event?.event.id ?? null), [event?.event.id]);
 
   let body;
@@ -877,6 +903,12 @@ export default function DisplayApp() {
       <Notice eyebrow="FUNPLANET · 店內投屏" word="Now" punch="Loading.">
         <p className={styles.idleLabel}>{feed.offline ? '連不上伺服器，重新連線中…' : '正在載入賽事'}</p>
       </Notice>
+    );
+  } else if (slide.kind === 'hof') {
+    body = (
+      <Scene key={`hof:${slide.entry.id}`}>
+        <HallOfFameSlide entry={slide.entry} />
+      </Scene>
     );
   } else if (!event) {
     body = (
@@ -896,7 +928,7 @@ export default function DisplayApp() {
     // data-cosmos 讓整個投屏換上前台的星空配色；passTheme 帶入選手證的強調色、切角與光束背景
     <div className={`${styles.screen} ${passTheme}`} data-cosmos="" data-m1="" data-idle={idle ? '' : undefined}>
       <div className={styles.stage} style={{ width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})` }}>
-        {feed.data && !feed.expired ? <Header snapshot={feed.data} event={event} index={index} count={events.length} now={now} /> : null}
+        {feed.data && !feed.expired ? <Header snapshot={feed.data} event={event} title={slide.kind === 'hof' ? '名人堂' : undefined} index={index} count={event ? events.length : 0} now={now} /> : null}
         <main className={styles.body}>{body}</main>
         {fx && (
           <div className={styles.fxLayer}>
