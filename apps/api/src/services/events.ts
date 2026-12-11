@@ -242,7 +242,7 @@ export async function getEventDetail(id: number, viewerUserId: number | null, op
   return withViewer(await getEventDetailBase(id, options), viewerUserId);
 }
 
-/** 結束的賽事在前台顯示名次，名次列要套用頭像、頭像框、稱號與姓名條 */
+/** 結束的賽事在前台顯示名次，名次列要套用頭像、頭像框、稱號與背景版 */
 async function decorateRanked(roster: RosterEntry[], rows: Awaited<ReturnType<typeof eventEntries>>, seasonId: number | null): Promise<void> {
   const ranked = roster.filter((r) => r.status === 'confirmed' && r.finalRank !== null);
   if (ranked.length === 0) return;

@@ -3,8 +3,8 @@ import { NavLink, Outlet } from 'react-router';
 const TABS = [
   { to: 'frames', label: '頭像框' },
   { to: 'titles', label: '稱號' },
-  { to: 'bars', label: '排名條' },
-  { to: 'season-bars', label: '賽季姓名條' },
+  { to: 'bars', label: '背景版' },
+  { to: 'season-bars', label: '賽季背景版' },
 ] as const;
 
 export function Appearance() {

@@ -32,7 +32,7 @@ export async function boardRankings(seasonId: number, board: StaffBoard): Promis
   return withPeople(rankBoardTotals(sums));
 }
 
-/** 排好名次的列補上頭像、稱號、外框、排名條等前台顯示資料 */
+/** 排好名次的列補上頭像、稱號、外框、背景版等前台顯示資料 */
 export async function withPeople<T extends { userId: number; rank: number; points: number }>(totals: T[]): Promise<(BoardRanking & Omit<T, keyof BoardRanking>)[]> {
   if (totals.length === 0) return [];
   const userIds = totals.map((t) => t.userId);

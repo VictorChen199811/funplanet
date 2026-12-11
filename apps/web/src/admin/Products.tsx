@@ -168,7 +168,7 @@ function ProductForm({
   const choices = [
     ...(decorations.data?.frames ?? []).filter((f) => f.kind === 'custom').map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, ...f })),
     ...(decorations.data?.titles ?? []).map((f) => ({ value: `customTitleId:${f.id}`, label: `稱號：${f.name}`, ...f })),
-    ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `姓名條：${f.name}`, ...f })),
+    ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `背景版：${f.name}`, ...f })),
   ];
   const [draft, setDraft] = useState<Draft>(editing ? toDraft(editing) : EMPTY);
   const [productType, setProductType] = useState<FormProductType>(editing?.bundleItems ? 'bundle' : draft.decoration ? 'decoration' : 'physical');
@@ -242,7 +242,7 @@ function ProductForm({
               {choices.map((c) => <option key={c.value} value={c.value} disabled={!c.enabled}>{c.label}{!c.enabled ? '（已停用）' : ''}</option>)}
             </select>
             {!decorations.loading && !decorations.error && !choices.some((c) => c.enabled) && (
-              <span className="field-hint">目前沒有可兌換的裝飾，請先到「裝飾」新增或啟用自訂頭像框、稱號或排名條，再<button type="button" className="btn-link" onClick={() => void decorations.reload()}>重新載入</button>。</span>
+              <span className="field-hint">目前沒有可兌換的裝飾，請先到「裝飾」新增或啟用自訂頭像框、稱號或背景版，再<button type="button" className="btn-link" onClick={() => void decorations.reload()}>重新載入</button>。</span>
             )}
             <span className="field-hint">商品圖直接使用所選裝飾，無須另外上傳。</span>
             {selectedDecoration?.staticUrl && <img src={selectedDecoration.staticUrl} alt="兌換裝飾預覽" style={{ maxWidth: 240, maxHeight: 100, objectFit: 'contain' }} />}
@@ -462,7 +462,7 @@ export function Products() {
       </form>
 
       <p className="page-lede">
-        上架的商品會出現在選手的點數商城。數位商品（頭像框、稱號、姓名條）兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
+        上架的商品會出現在選手的點數商城。數位商品（頭像框、稱號、背景版）兌換後立即套用；實體商品兌換後到櫃台出示領取碼，在<Link to="/admin/shop/redemptions">兌換</Link>掃碼交付。
         {config.features.shopBundles && '「組合包」把多個商品組成一包，用一個點數兌換，品項庫存跟著扣。'}
         「只供發券」的商品不會出現在商城，用來管理在<Link to="/admin/shop/vouchers">兌換券</Link>發送的品項與庫存。
       </p>

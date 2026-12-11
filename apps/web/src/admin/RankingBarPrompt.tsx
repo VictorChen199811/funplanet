@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import styles from './AvatarFrames.module.css';
 
-const BASE_PROMPT = `請製作一張用於會員排行榜整列背景的「透明排名條（姓名條）」。
+const BASE_PROMPT = `請製作一張用於會員排行榜整列背景的「透明背景版」裝飾圖。
 
 主題與風格：【請填入，例如：冰藍色星際裝甲、金色冠軍榮耀、紫色電弧】
 主要配色：【請填入】
@@ -16,12 +16,12 @@ const BASE_PROMPT = `請製作一張用於會員排行榜整列背景的「透�
 
 輸出要求：`;
 const OUTPUT_PROMPTS = {
-  static: `\n請提供一個透明 PNG 檔，檔案大小不超過 2MB。只要單一完整排名條，不要展示排版或多款拼圖。`,
+  static: `\n請提供一個透明 PNG 檔，檔案大小不超過 2MB。只要單一完整背景版，不要展示排版或多款拼圖。`,
   animated: `\n請提供一個透明背景、無限循環的動態 GIF，檔案大小不超過 2MB。
 建議 16 幀，每幀 160 毫秒，約 2.56 秒無縫循環。
-邊緣可有柔和流光，但排名條的位置與大小必須固定，中央內容區保持乾淨，每一幀的透明區域都要保留。
-第一幀就要是完整、可獨立使用的排名條，不要從空白或全透明開始。
-不要劇烈閃爍或讓整張排名條移位。請交付真正會動的 GIF，不要影片、分格圖或只有一幀的 GIF。
+邊緣可有柔和流光，但背景版的位置與大小必須固定，中央內容區保持乾淨，每一幀的透明區域都要保留。
+第一幀就要是完整、可獨立使用的背景版，不要從空白或全透明開始。
+不要劇烈閃爍或讓整張背景版移位。請交付真正會動的 GIF，不要影片、分格圖或只有一幀的 GIF。
 若無法直接輸出動態 GIF，請明確說明，並先提供同設計的透明 PNG。`,
 };
 
@@ -46,10 +46,10 @@ export function RankingBarPrompt() {
     }
   };
   return <details className={styles.promptGuide}>
-    <summary>製作排名條提示詞（Prompt）</summary>
+    <summary>製作背景版提示詞（Prompt）</summary>
     <div className={styles.promptBody}>
-      <p>排名條（姓名條）是個人排名整列的裝飾背景，姓名、頭像與分數由系統顯示，不需要畫進圖片。複製提示詞到生成工具，替換【】中的主題與配色，完成後再上傳。</p>
-      <label className="field"><span className="field-label">想製作的排名條</span>
+      <p>背景版是個人排名整列的裝飾背景，姓名、頭像與分數由系統顯示，不需要畫進圖片。複製提示詞到生成工具，替換【】中的主題與配色，完成後再上傳。</p>
+      <label className="field"><span className="field-label">想製作的背景版</span>
         <select className="select" value={format} disabled={copying} onChange={(event) => { setFormat(event.target.value as 'static' | 'animated'); setStatus(''); }}>
           <option value="static">靜態 PNG</option><option value="animated">動態 GIF</option>
         </select>

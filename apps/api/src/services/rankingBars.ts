@@ -27,7 +27,7 @@ function toImage(row: Row): RankingBarImage {
 
 export async function getRankingBar(id: string, ex: Executor = db) {
   const [row] = await ex.select().from(rankingBars).where(eq(rankingBars.id, id));
-  if (!row) throw notFound('找不到排名條');
+  if (!row) throw notFound('找不到背景版');
   return toConfig(row);
 }
 
@@ -36,10 +36,10 @@ export async function listRankingBars(): Promise<RankingBarConfig[]> {
   return rows.map(toConfig);
 }
 
-export async function createRankingBar(staffId: number, assets: Assets, name = '姓名條') {
+export async function createRankingBar(staffId: number, assets: Assets, name = '背景版') {
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(rankingBars).values({ id: `bar-${randomUUID()}`, name, ...assets }).returning();
-    await writeAudit(tx, { staffId, action: 'ranking-bar.create', entityType: 'ranking-bar', entityId: row!.id, summary: '新增排名條' });
+    await writeAudit(tx, { staffId, action: 'ranking-bar.create', entityType: 'ranking-bar', entityId: row!.id, summary: '新增背景版' });
     return toConfig(row!);
   });
 }
@@ -47,11 +47,11 @@ export async function createRankingBar(staffId: number, assets: Assets, name = '
 export async function updateRankingBar(staffId: number, id: string, change: Partial<Pick<Row, 'name' | 'enabled' | 'staticPath' | 'animatedPath'>>) {
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rankingBars).where(eq(rankingBars.id, id)).for('update');
-    if (!before) throw notFound('找不到排名條');
+    if (!before) throw notFound('找不到背景版');
     const [after] = await tx.update(rankingBars).set({ ...change, updatedAt: new Date() }).where(eq(rankingBars.id, id)).returning();
     await writeAudit(tx, {
       staffId, action: 'ranking-bar.update', entityType: 'ranking-bar', entityId: id,
-      summary: '更新排名條', payload: { before, after },
+      summary: '更新背景版', payload: { before, after },
     });
     return { before, bar: toConfig(after!) };
   });
@@ -75,8 +75,8 @@ export async function rankingBarRecipients(id: string): Promise<RankingBarRecipi
 export async function grantRankingBar(staffId: number, id: string, userId: number, revoke = false) {
   await db.transaction(async (tx) => {
     const [bar] = await tx.select().from(rankingBars).where(eq(rankingBars.id, id)).for('update');
-    if (!bar) throw notFound('找不到排名條');
-    if (!revoke && !bar.enabled) throw badRequest('請先啟用排名條再發送');
+    if (!bar) throw notFound('找不到背景版');
+    if (!revoke && !bar.enabled) throw badRequest('請先啟用背景版再發送');
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
     if (!user) throw notFound('找不到這位會員');
     const condition = and(eq(userRankingBars.userId, userId), eq(userRankingBars.barId, id));
@@ -86,7 +86,7 @@ export async function grantRankingBar(staffId: number, id: string, userId: numbe
     if (revoke) await takeOffRankingBar(tx, id, userId);
     if (changed.length) await writeAudit(tx, {
       staffId, action: revoke ? 'ranking-bar.revoke' : 'ranking-bar.grant', entityType: 'ranking-bar', entityId: id,
-      summary: `${revoke ? '收回' : '發送'}排名條：${user.memberNo} ${user.displayName}`, payload: { userId },
+      summary: `${revoke ? '收回' : '發送'}背景版：${user.memberNo} ${user.displayName}`, payload: { userId },
     });
   });
 }
@@ -96,13 +96,13 @@ export async function equipRankingBar(userId: number, barId: string | null) {
   return db.transaction(async (tx) => {
     if (barId) {
       const [bar] = await tx.select().from(rankingBars).where(eq(rankingBars.id, barId)).for('update');
-      if (!bar?.enabled) throw badRequest('這個排名條目前無法配戴');
+      if (!bar?.enabled) throw badRequest('這個背景版目前無法配戴');
     }
     const [user] = await tx.update(users).set({ equippedRankingBarId: barId }).where(eq(users.id, userId)).returning();
     if (!user) throw notFound('找不到這位會員');
     if (barId) {
       const [grant] = await tx.select().from(userRankingBars).where(and(eq(userRankingBars.userId, userId), eq(userRankingBars.barId, barId)));
-      if (!grant) throw badRequest('還沒取得這個排名條');
+      if (!grant) throw badRequest('還沒取得這個背景版');
     }
     await tx.update(userRankingBars).set({ carouselPosition: null }).where(eq(userRankingBars.userId, userId));
     return user;
@@ -111,17 +111,17 @@ export async function equipRankingBar(userId: number, barId: string | null) {
 
 /** 依順序輪播多條；空陣列等於取下。已在輪播裡的條被停用時可以留著，重新啟用後會繼續播 */
 export async function setRankingBarCarousel(userId: number, barIds: string[]) {
-  if (new Set(barIds).size !== barIds.length) throw badRequest('輪播裡有重複的排名條');
+  if (new Set(barIds).size !== barIds.length) throw badRequest('輪播裡有重複的背景版');
   return db.transaction(async (tx) => {
-    // 和發送、刪除相同：先鎖排名條再鎖會員
+    // 和發送、刪除相同：先鎖背景版再鎖會員
     const bars = barIds.length ? await tx.select().from(rankingBars).where(inArray(rankingBars.id, barIds)).orderBy(asc(rankingBars.id)).for('update') : [];
     const [user] = await tx.update(users).set({ equippedRankingBarId: barIds[0] ?? null }).where(eq(users.id, userId)).returning();
     if (!user) throw notFound('找不到這位會員');
     const owned = await tx.select().from(userRankingBars).where(eq(userRankingBars.userId, userId));
     for (const id of barIds) {
       const grant = owned.find((row) => row.barId === id);
-      if (!grant) throw badRequest('還沒取得這個排名條');
-      if (grant.carouselPosition === null && !bars.find((bar) => bar.id === id)?.enabled) throw badRequest('這個排名條目前無法配戴');
+      if (!grant) throw badRequest('還沒取得這個背景版');
+      if (grant.carouselPosition === null && !bars.find((bar) => bar.id === id)?.enabled) throw badRequest('這個背景版目前無法配戴');
     }
     await tx.update(userRankingBars).set({ carouselPosition: null }).where(eq(userRankingBars.userId, userId));
     for (const [position, id] of barIds.entries()) {
@@ -131,7 +131,7 @@ export async function setRankingBarCarousel(userId: number, barIds: string[]) {
   });
 }
 
-/** 輪播中的排名條 id，依播放順序 */
+/** 輪播中的背景版 id，依播放順序 */
 export async function rankingBarCarousel(userId: number, ex: Executor = db): Promise<string[]> {
   const rows = await ex.select({ id: userRankingBars.barId }).from(userRankingBars)
     .where(and(eq(userRankingBars.userId, userId), isNotNull(userRankingBars.carouselPosition)))
@@ -139,7 +139,7 @@ export async function rankingBarCarousel(userId: number, ex: Executor = db): Pro
   return rows.map((row) => row.id);
 }
 
-/** 商城兌換到的排名條立即套用：正在輪播就接在最後，否則直接換上 */
+/** 商城兌換到的背景版立即套用：正在輪播就接在最後，否則直接換上 */
 export async function wearRedeemedRankingBar(tx: Executor, userId: number, barId: string) {
   const [last] = await tx.select({ position: max(userRankingBars.carouselPosition) }).from(userRankingBars).where(eq(userRankingBars.userId, userId));
   const position = last?.position ?? null;
@@ -157,7 +157,7 @@ export async function takeOffRankingBar(tx: Executor, barId: string, userId?: nu
   }
 }
 
-/** 已配戴、仍擁有、且啟用中的排名條，依輪播順序；沒有輪播時只有一條 */
+/** 已配戴、仍擁有、且啟用中的背景版，依輪播順序；沒有輪播時只有一條 */
 async function wornRows(userIds: number[]) {
   const shown = new Map<number, Row[]>();
   if (!userIds.length) return shown;
@@ -187,13 +187,13 @@ export async function wornRankingBarIds(userId: number): Promise<string[]> {
 export async function deleteRankingBar(staffId: number, id: string) {
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rankingBars).where(eq(rankingBars.id, id)).for('update');
-    if (!before) throw notFound('找不到排名條');
+    if (!before) throw notFound('找不到背景版');
     const [product] = await tx.select({ id: products.id }).from(products).where(eq(products.rankingBarId, id)).limit(1);
     if (product) throw badRequest('此裝飾正在使用中，請先移除積分兌換');
     await takeOffRankingBar(tx, id);
     await tx.delete(rankingBars).where(eq(rankingBars.id, id));
     await writeAudit(tx, { staffId, action: 'ranking-bar.delete', entityType: 'ranking-bar', entityId: id,
-      summary: '刪除排名條', payload: { before } });
+      summary: '刪除背景版', payload: { before } });
     return before;
   });
 }

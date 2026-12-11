@@ -9,7 +9,7 @@ export function RankingBarPreview({ src, source, view }: {
   view?: ImageView;
 }) {
   const clipId = useId();
-  return <div className={styles.preview} aria-label="姓名條排名列預覽">
+  return <div className={styles.preview} aria-label="背景版排名列預覽">
     {src && (source && view ? (
       <svg className={styles.previewImage} viewBox={`${view.left} ${view.top} ${view.width} ${view.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <defs><clipPath id={clipId}><rect x={view.left} y={view.top} width={view.width} height={view.height} /></clipPath></defs>

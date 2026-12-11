@@ -115,15 +115,15 @@ describe('組合包', () => {
     expect(await balanceOf(agent)).toBe(12);
   });
 
-  it('取消組合包收回輪播中的姓名條時，接著戴輪播裡的下一條', async () => {
+  it('取消組合包收回輪播中的背景版時，接著戴輪播裡的下一條', async () => {
     const staff = await admin();
     const { agent, userId } = await player(staff, 50);
     const [own, bundled] = [1, 2].map(() => `bundle-bar-${crypto.randomUUID()}`) as [string, string];
     await db.insert(rankingBars).values([own, bundled].map((id) => ({ id, staticPath: 'bundle-bar.png' })));
     await db.insert(userRankingBars).values({ userId, barId: own });
     const sticker = await product(staff, { stock: 3 });
-    const bar = await product(staff, { name: '姓名條', rankingBarId: bundled, active: false });
-    const bundle = await product(staff, { name: '姓名條組', cost: 10, bundleItems: [{ productId: sticker, quantity: 1 }, { productId: bar, quantity: 1 }] });
+    const bar = await product(staff, { name: '背景版', rankingBarId: bundled, active: false });
+    const bundle = await product(staff, { name: '背景版組', cost: 10, bundleItems: [{ productId: sticker, quantity: 1 }, { productId: bar, quantity: 1 }] });
     const redeemed = await agent.post('/api/members/shop/redeem').send({ productId: bundle }).expect(201);
     await agent.put('/api/members/me/ranking-bar-carousel').send({ barIds: [bundled, own] }).expect(200);
     await staff.post(`/api/staff/redemptions/${redeemed.body.id}/cancel`).send({ reason: '測試' }).expect(200);

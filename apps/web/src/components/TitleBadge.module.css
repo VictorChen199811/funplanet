@@ -45,7 +45,7 @@
   padding: 0.12em 0.5em 0.12em 0.4em;
   border-radius: var(--radius);
   background: var(--title-wash, var(--wash));
-  /* 有自己的底色就不需要外層的文字陰影；排名條那列會往下傳陰影，不擋掉同一個稱號會一列重一列輕 */
+  /* 有自己的底色就不需要外層的文字陰影；背景版那列會往下傳陰影，不擋掉同一個稱號會一列重一列輕 */
   text-shadow: none;
 }
 
@@ -55,7 +55,7 @@
   position: relative;
   isolation: isolate;
   color: var(--title-on-solid, var(--white));
-  /* 實心牌自己有底色撐對比；不吃外層（例如排名條）傳下來的文字陰影，否則深字會糊 */
+  /* 實心牌自己有底色撐對比；不吃外層（例如背景版）傳下來的文字陰影，否則深字會糊 */
   text-shadow: none;
   background: linear-gradient(
     168deg,

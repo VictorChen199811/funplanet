@@ -2,7 +2,7 @@ import type { SyntheticEvent } from 'react';
 
 const UPLOAD = /^\/uploads\/((?:avatar|team|cover|title|bar|frame|notice|poster|ranking|hof|hofframe)-[A-Za-z0-9_-]+\.(?:png|jpg|webp|gif))$/;
 
-/** 上傳的頭像、戰隊圖、封面、稱號、姓名條、頭像框、公告、賽季圖與名人堂照片改用縮圖網址；其他圖片原樣回傳 */
+/** 上傳的頭像、戰隊圖、封面、稱號、背景版、頭像框、公告、賽季圖與名人堂照片改用縮圖網址；其他圖片原樣回傳 */
 export function thumbnailUrl(url: string): string;
 export function thumbnailUrl(url: string | null): string | null;
 export function thumbnailUrl(url: string | null): string | null {

@@ -13,7 +13,7 @@ function BarPicture({ bar, className, current }: { bar: RankingBarImage; classNa
   );
 }
 
-/** 配戴中的排名條圖，有設定輪播時自動輪流顯示。版面（鋪滿、暗幕）由使用的頁面透過 className 決定；減少動態時改用靜態圖、不輪播。 */
+/** 配戴中的背景版圖，有設定輪播時自動輪流顯示。版面（鋪滿、暗幕）由使用的頁面透過 className 決定；減少動態時改用靜態圖、不輪播。 */
 export function RankingBarEffect({ bar, className }: { bar: WornRankingBar; className?: string }) {
   const bars = [bar, ...(bar.carousel ?? [])];
   const index = useCarouselIndex(bars.length);

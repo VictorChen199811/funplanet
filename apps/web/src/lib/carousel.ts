@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/** 姓名條輪播每一條停留的時間 */
+/** 背景版輪播每一條停留的時間 */
 export const CAROUSEL_SECONDS = 6;
 const PERIOD = CAROUSEL_SECONDS * 1000;
 

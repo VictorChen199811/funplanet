@@ -145,7 +145,7 @@ export function EventForm() {
   const decorationChoices = [
     ...(decorations.data?.frames ?? []).map((f) => ({ value: `avatarFrameId:${f.id}`, label: `頭像框：${f.name}`, enabled: f.enabled, staticUrl: f.staticUrl })),
     ...(decorations.data?.titles ?? []).map((f) => ({ value: `customTitleId:${f.id}`, label: `稱號：${f.name}`, enabled: f.enabled, staticUrl: f.staticUrl })),
-    ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `姓名條：${f.name}`, enabled: f.enabled, staticUrl: f.staticUrl })),
+    ...(decorations.data?.bars ?? []).map((f) => ({ value: `rankingBarId:${f.id}`, label: `背景版：${f.name}`, enabled: f.enabled, staticUrl: f.staticUrl })),
   ];
   const [form, setForm] = useState<FormState | null>(id ? null : blank(
       config.venues[0]?.id ?? '',

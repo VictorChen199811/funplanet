@@ -90,7 +90,7 @@ export const seasons = pgTable('seasons', {
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
   /** 一番賞達人三個子榜單的設定；讀取時用 normalizeIchibanSettings 補齊 */
   ichibanSettings: jsonb('ichiban_settings').$type<Partial<IchibanSettings>>().notNull().default({}),
-  /** 賽季結束後已把戰隊前三名姓名條發給隊員的時間 */
+  /** 賽季結束後已把戰隊前三名背景版發給隊員的時間 */
   teamBarsAwardedAt: ts('team_bars_awarded_at'),
   /** 賽季紀念稱號用的簡稱；沒填就用賽季名稱 */
   titleShortName: text('title_short_name'),
@@ -144,7 +144,7 @@ export const users = pgTable('users', {
   /** 有套用時，頭像改用本賽季戰隊前三名框，稱號本身不變 */
   teamFrame: boolean('team_frame').notNull().default(false),
   equippedFrameId: text('equipped_frame_id'),
-  /** 配戴中的排名條；輪播時是第一條。停用或收回後排名不再顯示 */
+  /** 配戴中的背景版；輪播時是第一條。停用或收回後排名不再顯示 */
   equippedRankingBarId: text('equipped_ranking_bar_id'),
   /** 點數商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
   pointBalance: integer('point_balance').notNull().default(0),
@@ -1030,20 +1030,20 @@ export const customTitles = pgTable('custom_titles', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** 管理員上傳的排名條，蓋在個人排名整列上 */
+/** 管理員上傳的背景版，蓋在個人排名整列上 */
 export const rankingBars = pgTable('ranking_bars', {
-  name: text('name').notNull().default('姓名條'),
+  name: text('name').notNull().default('背景版'),
   id: text('id').primaryKey(),
   enabled: boolean('enabled').notNull().default(true),
   staticPath: text('static_path').notNull(),
   animatedPath: text('animated_path'),
-  /** 賽季結束自動發放的戰隊姓名條：來源賽季（賽季刪除後為 null）與名次；一般姓名條兩者皆為 null */
+  /** 賽季結束自動發放的戰隊背景版：來源賽季（賽季刪除後為 null）與名次；一般背景版兩者皆為 null */
   seasonId: integer('season_id').references((): AnyPgColumn => seasons.id, { onDelete: 'set null' }),
   teamRank: integer('team_rank'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** 戰隊排行前三名的姓名條；沒有資料列或沒有圖片時使用內建圖片 */
+/** 戰隊排行前三名的背景版；沒有資料列或沒有圖片時使用內建圖片 */
 export const teamRankingBars = pgTable('team_ranking_bars', {
   rank: integer('rank').primaryKey(),
   enabled: boolean('enabled').notNull().default(true),

@@ -715,7 +715,7 @@ export type DecorationKind = 'avatarFrame' | 'customTitle' | 'rankingBar';
 export const DECORATION_KIND_LABELS: Record<DecorationKind, string> = {
   avatarFrame: '頭像框',
   customTitle: '稱號',
-  rankingBar: '姓名條',
+  rankingBar: '背景版',
 };
 
 /** 參加這場比賽可以拿到的裝飾 */
@@ -865,7 +865,7 @@ export interface PlayerRanking {
   equippedFrameId: string | null;
   /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
   titleFrameId: string | null;
-  /** 配戴中、且仍啟用的排名條；沒有時整列維持原本樣子 */
+  /** 配戴中、且仍啟用的背景版；沒有時整列維持原本樣子 */
   rankingBar: WornRankingBar | null;
   instagram: string;
   bio: string;
@@ -1048,11 +1048,11 @@ export interface PlayerProfile {
   equippedFrameId: string | null;
   /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
   titleFrameId: string | null;
-  /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
+  /** 選手配戴中的背景版，簡介頁頭也一起顯示 */
   rankingBar: WornRankingBar | null;
-  /** 配戴中排名條的 id，用來查出處；沒有配戴時為 null */
+  /** 配戴中背景版的 id，用來查出處；沒有配戴時為 null */
   rankingBarId: string | null;
-  /** 配戴中所有排名條的 id，順序和 rankingBar、rankingBar.carousel 相同 */
+  /** 配戴中所有背景版的 id，順序和 rankingBar、rankingBar.carousel 相同 */
   rankingBarIds: string[];
   /** 目前賽季；沒有任何賽季時為 null */
   currentSeasonId: number | null;
@@ -1186,7 +1186,7 @@ export interface RankingBarImage {
   animatedUrl: string | null;
 }
 
-/** 選手配戴中的排名條；有設定輪播時，carousel 依序放接在後面播的其他條 */
+/** 選手配戴中的背景版；有設定輪播時，carousel 依序放接在後面播的其他條 */
 export interface WornRankingBar extends RankingBarImage {
   carousel?: RankingBarImage[];
 }
@@ -1196,11 +1196,11 @@ export interface RankingBarConfig extends RankingBarImage {
   id: string;
   enabled: boolean;
   updatedAt: string;
-  /** 賽季結束自動發放的戰隊前三名姓名條；一般姓名條為 null。seasonId 在賽季刪除後為 null */
+  /** 賽季結束自動發放的戰隊前三名背景版；一般背景版為 null。seasonId 在賽季刪除後為 null */
   seasonAward: { seasonId: number | null; rank: TeamFrameRank } | null;
 }
 
-/** 戰隊排行前三名的姓名條，後台可更換圖片或停用 */
+/** 戰隊排行前三名的背景版，後台可更換圖片或停用 */
 export interface TeamRankingBarConfig extends RankingBarImage {
   rank: TeamFrameRank;
   name: string;
@@ -1211,9 +1211,9 @@ export interface TeamRankingBarConfig extends RankingBarImage {
 }
 
 export const BUILTIN_TEAM_RANKING_BARS: readonly (RankingBarImage & { rank: TeamFrameRank; name: string })[] = [
-  { rank: 1, name: '冠軍金色姓名條', staticUrl: '/team-ranking-bars/champion-gold.png', animatedUrl: '/team-ranking-bars/champion-gold.webp' },
-  { rank: 2, name: '亞軍銀色姓名條', staticUrl: '/team-ranking-bars/runner-up-silver.png', animatedUrl: '/team-ranking-bars/runner-up-silver.webp' },
-  { rank: 3, name: '季軍銅色姓名條', staticUrl: '/team-ranking-bars/third-place-bronze.png', animatedUrl: '/team-ranking-bars/third-place-bronze.webp' },
+  { rank: 1, name: '冠軍金色背景版', staticUrl: '/team-ranking-bars/champion-gold.png', animatedUrl: '/team-ranking-bars/champion-gold.webp' },
+  { rank: 2, name: '亞軍銀色背景版', staticUrl: '/team-ranking-bars/runner-up-silver.png', animatedUrl: '/team-ranking-bars/runner-up-silver.webp' },
+  { rank: 3, name: '季軍銅色背景版', staticUrl: '/team-ranking-bars/third-place-bronze.png', animatedUrl: '/team-ranking-bars/third-place-bronze.webp' },
 ];
 
 export interface RankingBarRecipient {
@@ -1263,11 +1263,11 @@ export interface Member {
   equippedDecorationTitleId: string | null;
   /** 管理員發送、可自行配戴的稱號 */
   customTitles: CustomTitleConfig[];
-  /** 目前選定的排名條；停用時排名不顯示，這裡仍保留選定 */
+  /** 目前選定的背景版；停用時排名不顯示，這裡仍保留選定 */
   equippedRankingBarId: string | null;
-  /** 輪播中的排名條 id，依播放順序；沒有開輪播時是空陣列 */
+  /** 輪播中的背景版 id，依播放順序；沒有開輪播時是空陣列 */
   rankingBarCarousel: string[];
-  /** 管理員發送、可自行配戴的排名條 */
+  /** 管理員發送、可自行配戴的背景版 */
   rankingBars: RankingBarConfig[];
   /** 有套用時，頭像改用本賽季戰隊名次框，成就頭像框、稱號與暱稱特效維持不變 */
   teamFrame: boolean;
@@ -2003,12 +2003,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'custom-title.grant': '發放稱號',
   'custom-title.revoke': '收回稱號',
   'custom-title.delete': '刪除稱號',
-  'ranking-bar.create': '新增排名條',
-  'ranking-bar.update': '修改排名條',
-  'ranking-bar.grant': '發放排名條',
-  'ranking-bar.revoke': '收回排名條',
-  'ranking-bar.delete': '刪除排名條',
-  'team-ranking-bar.update': '修改戰隊排名條',
+  'ranking-bar.create': '新增背景版',
+  'ranking-bar.update': '修改背景版',
+  'ranking-bar.grant': '發放背景版',
+  'ranking-bar.revoke': '收回背景版',
+  'ranking-bar.delete': '刪除背景版',
+  'team-ranking-bar.update': '修改戰隊背景版',
   'hall-of-fame.create': '新增名人堂',
   'hall-of-fame.update': '修改名人堂',
   'hall-of-fame.photo': '更換名人堂照片',

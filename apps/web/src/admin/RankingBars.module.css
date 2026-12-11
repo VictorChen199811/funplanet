@@ -48,7 +48,7 @@
   font-weight: 400;
 }
 
-/* 縮圖和姓名條標準尺寸同比例，看到的裁切範圍和前台一致 */
+/* 縮圖和背景版標準尺寸同比例，看到的裁切範圍和前台一致 */
 .thumb {
   width: 8rem;
   aspect-ratio: var(--name-bar-ratio);

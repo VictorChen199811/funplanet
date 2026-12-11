@@ -48,7 +48,7 @@ async function member(name: string, teamId: number) {
   return { agent, id: body.id as number };
 }
 
-describe('賽季結束發放戰隊前三名姓名條', () => {
+describe('賽季結束發放戰隊前三名背景版', () => {
   it('發給季末仍在前三名戰隊的隊員，保留當季圖片，只發一次', async () => {
     const [gold, silver, bronze, fourth] = await db.insert(teams).values([{ name: '金隊' }, { name: '銀隊' }, { name: '銅隊' }, { name: '第四隊' }]).returning();
     const [season] = await db.insert(seasons).values({ name: '2026 秋季', startsAt: new Date(Date.now() - 30 * 86400000), endsAt: new Date(Date.now() + 86400000) }).returning();
@@ -81,18 +81,18 @@ describe('賽季結束發放戰隊前三名姓名條', () => {
     expect(bars.every((bar) => bar.seasonId === season!.id)).toBe(true);
     const listed = await admin.get('/api/staff/ranking-bars').expect(200);
     expect(listed.body.map((bar: { seasonAward: unknown }) => bar.seasonAward)).toEqual(expect.arrayContaining([{ seasonId: season!.id, rank: 1 }, { seasonId: season!.id, rank: 2 }]));
-    expect(bars.map((bar) => bar.name).sort()).toEqual(['2026 秋季 戰隊亞軍姓名條', '2026 秋季 戰隊冠軍姓名條']);
+    expect(bars.map((bar) => bar.name).sort()).toEqual(['2026 秋季 戰隊亞軍背景版', '2026 秋季 戰隊冠軍背景版']);
     const grants = await db.select({ userId: userRankingBars.userId, name: rankingBars.name }).from(userRankingBars)
       .innerJoin(rankingBars, eq(rankingBars.id, userRankingBars.barId));
     const byUser = (id: number) => grants.filter((grant) => grant.userId === id).map((grant) => grant.name);
-    expect(byUser(champ.id)).toEqual(['2026 秋季 戰隊冠軍姓名條']);
-    expect(byUser(champMate.id)).toEqual(['2026 秋季 戰隊冠軍姓名條']);
-    expect(byUser(runner.id)).toEqual(['2026 秋季 戰隊亞軍姓名條']);
+    expect(byUser(champ.id)).toEqual(['2026 秋季 戰隊冠軍背景版']);
+    expect(byUser(champMate.id)).toEqual(['2026 秋季 戰隊冠軍背景版']);
+    expect(byUser(runner.id)).toEqual(['2026 秋季 戰隊亞軍背景版']);
     expect(byUser(leaver.id)).toEqual([]);
     expect(byUser(third.id)).toEqual([]);
     expect(byUser(outside.id)).toEqual([]);
 
-    // 圖片是複製出來的：後台還原冠軍內建圖後，已發出的姓名條仍保留當季圖片
+    // 圖片是複製出來的：後台還原冠軍內建圖後，已發出的背景版仍保留當季圖片
     saved.push(...[custom.body.staticUrl, custom.body.animatedUrl].map((url: string) => path.join(env.uploadDir, path.basename(url))));
     await admin.delete('/api/staff/team-ranking-bars/1/assets').expect(200);
     const goldBar = bars.find((bar) => bar.name.includes('冠軍'))!;

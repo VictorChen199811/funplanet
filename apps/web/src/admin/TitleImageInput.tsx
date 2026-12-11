@@ -13,7 +13,7 @@ export function appendTitleImage(body: FormData, selection: TitleImageSelection 
 }
 
 export function TitleImageInput({ onChange, kind = 'title' }: { onChange: (selection: TitleImageSelection | null) => void; kind?: 'title' | 'bar' }) {
-  const label = kind === 'bar' ? '姓名條' : '稱號';
+  const label = kind === 'bar' ? '背景版' : '稱號';
   const minWidth = kind === 'bar' ? 240 : 96;
   const minHeight = kind === 'bar' ? 40 : 24;
   const maxWidth = kind === 'bar' ? 2400 : 2048;
@@ -102,7 +102,7 @@ export function TitleImageInput({ onChange, kind = 'title' }: { onChange: (selec
             <img src={source.url} alt={`裁切後${label}預覽`} style={{ width: source.width * scale, height: source.height * scale, left: -view.left * scale, top: -view.top * scale }} />
           </span>
         </div>}
-        {kind === 'bar' && <p className="field-hint">姓名條等比例完整顯示，左右可留白；名字、頭像與分數顯示在圖片上方。</p>}
+        {kind === 'bar' && <p className="field-hint">背景版等比例完整顯示，左右可留白；名字、頭像與分數顯示在圖片上方。</p>}
       </div>
     </>}
   </div>;

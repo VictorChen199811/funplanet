@@ -41,7 +41,7 @@
   min-width: 4.5em !important;
 }
 
-/* 縮放整個賽程（含頭像、姓名條）；橫向捲動容器本身不縮，左右出血才維持一致 */
+/* 縮放整個賽程（含頭像、背景版）；橫向捲動容器本身不縮，左右出血才維持一致 */
 .bracket,
 .bracketHead,
 .rounds {
@@ -226,7 +226,7 @@ a.cardFinal:hover {
   align-items: center;
   gap: calc(var(--space-3) * var(--board-scale, 1));
   min-width: 0;
-  /* 每列同高同留白：有沒有姓名條、稱號幾個都對齊，條上的邊框特效也落在名字外圍 */
+  /* 每列同高同留白：有沒有背景版、稱號幾個都對齊，條上的邊框特效也落在名字外圍 */
   height: calc(63px + 8px * var(--board-scale, 1));
   box-sizing: border-box;
   padding-block: calc(2px * var(--board-scale, 1));
@@ -245,12 +245,12 @@ a.cardFinal:hover {
   display: block;
   width: 100%;
   height: 100%;
-  /* 姓名條比例不一（6:1、8:1…），鋪滿整列才不會變成一條細帶壓在名字或分數上 */
+  /* 背景版比例不一（6:1、8:1…），鋪滿整列才不會變成一條細帶壓在名字或分數上 */
   object-fit: cover;
   object-position: center;
 }
 
-/* 分數疊在姓名條上時加深底，淺色條也看得清楚（留白與一般列相同，數字才會對齊）。
+/* 分數疊在背景版上時加深底，淺色條也看得清楚（留白與一般列相同，數字才會對齊）。
    底色貼著數字寬度置中：一般列的 1.5em 最小寬度是靠右對齊用的，套在有底色的格子上單位數會偏右 */
 .rowBar ~ .score {
   min-width: 1ch;
@@ -280,7 +280,7 @@ a.cardFinal:hover {
   color: var(--gold);
 }
 
-/* 打完的敗方整列淡掉（含頭像與姓名條），只剩晉級的人是亮的 */
+/* 打完的敗方整列淡掉（含頭像與背景版），只剩晉級的人是亮的 */
 .loser {
   color: var(--gray);
 }

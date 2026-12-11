@@ -17,7 +17,7 @@ export function RankingBarRecipients({ bar }: { bar: RankingBarConfig }) {
   const change = useAction(async (person: { id: number; displayName: string }, revoke: boolean) => {
     const rows = revoke ? await del<RankingBarRecipient[]>(`${base}/${person.id}`) : await put<RankingBarRecipient[]>(`${base}/${person.id}`, {});
     recipients.setData(rows);
-    setNotice(revoke ? `已收回 ${person.displayName} 的排名條` : `已將排名條發送給 ${person.displayName}`);
+    setNotice(revoke ? `已收回 ${person.displayName} 的背景版` : `已將背景版發送給 ${person.displayName}`);
     setSelected(null);
   });
   return (
@@ -34,7 +34,7 @@ export function RankingBarRecipients({ bar }: { bar: RankingBarConfig }) {
       {results.loading && query && <Loading />}
       {results.error && <ErrorNote message={results.error} onRetry={results.reload} />}
       {results.data && !results.loading && <>
-        <p className="field-hint">{results.data.length ? '選擇一位會員後按「發送排名條」。最多顯示 40 筆，請使用會員編號縮小範圍。' : '找不到符合的會員。'}</p>
+        <p className="field-hint">{results.data.length ? '選擇一位會員後按「發送背景版」。最多顯示 40 筆，請使用會員編號縮小範圍。' : '找不到符合的會員。'}</p>
         <ul className={styles.recipients}>{results.data.map((person) => {
           const owned = recipients.data?.some((row) => row.userId === person.id);
           return (
@@ -48,8 +48,8 @@ export function RankingBarRecipients({ bar }: { bar: RankingBarConfig }) {
         })}</ul>
       </>}
       {selected && <p>收件會員：<strong>{selected.displayName}（{selected.memberNo}）</strong></p>}
-      <div><button className="btn" type="button" disabled={!selected || !bar.enabled || change.pending} onClick={() => selected && void change.run(selected, false)}>發送排名條</button></div>
-      {!bar.enabled && <p className="field-hint">此排名條已停用，請先啟用再發送。</p>}
+      <div><button className="btn" type="button" disabled={!selected || !bar.enabled || change.pending} onClick={() => selected && void change.run(selected, false)}>發送背景版</button></div>
+      {!bar.enabled && <p className="field-hint">此背景版已停用，請先啟用再發送。</p>}
       <p role="status">{notice}</p>
       {change.error && <ErrorNote message={change.error} />}
       <h3>已取得的會員（{recipients.data?.length ?? 0}）</h3>
@@ -59,7 +59,7 @@ export function RankingBarRecipients({ bar }: { bar: RankingBarConfig }) {
       <ul className={styles.recipients}>{recipients.data?.map((person) => (
         <li key={person.userId} className={styles.actions}>
           <span>{person.displayName}（{person.memberNo}）</span>
-          <button className="btn btn-outline btn-small" type="button" disabled={change.pending} aria-label={`收回 ${person.displayName} 的排名條`} onClick={() => void change.run({ id: person.userId, displayName: person.displayName }, true)}>收回</button>
+          <button className="btn btn-outline btn-small" type="button" disabled={change.pending} aria-label={`收回 ${person.displayName} 的背景版`} onClick={() => void change.run({ id: person.userId, displayName: person.displayName }, true)}>收回</button>
         </li>
       ))}</ul>
     </section>

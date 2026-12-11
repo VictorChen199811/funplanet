@@ -75,7 +75,7 @@ export function PlayerPage() {
     ...(pd.decorationTitle ? [decorationKey.customTitle(pd.decorationTitle.id)] : []),
     ...pd.rankingBarIds.map((barId) => decorationKey.bar(barId)),
   ] : []);
-  // 姓名條輪播時，名稱與詳細資訊跟著目前顯示的那一條
+  // 背景版輪播時，名稱與詳細資訊跟著目前顯示的那一條
   const barIndex = useCarouselIndex(pd?.rankingBarIds.length ?? 0);
   const barId = pd?.rankingBarIds[barIndex];
   const shownBar = pd?.rankingBar && [pd.rankingBar, ...(pd.rankingBar.carousel ?? [])][barIndex];
@@ -137,13 +137,13 @@ export function PlayerPage() {
                   type="button"
                   className={styles.barSlot}
                   aria-haspopup="dialog"
-                  onClick={() => setDetail({ slot: '姓名條', originKey: decorationKey.bar(barId), name: '姓名條', preview: <RankingBarEffect bar={{ staticUrl: shownBar.staticUrl, animatedUrl: shownBar.animatedUrl }} className={styles.banner} /> })}
+                  onClick={() => setDetail({ slot: '背景版', originKey: decorationKey.bar(barId), name: '背景版', preview: <RankingBarEffect bar={{ staticUrl: shownBar.staticUrl, animatedUrl: shownBar.animatedUrl }} className={styles.banner} /> })}
                 >
                   <span className={styles.barFrame}>
                     <RankingBarEffect bar={p.rankingBar} className={styles.banner} />
                   </span>
                   <span className={styles.barCaption}>
-                    <span className={styles.slotLabel}>姓名條</span>
+                    <span className={styles.slotLabel}>背景版</span>
                     <span className={styles.slotName}>{origins[decorationKey.bar(barId)]?.name ?? ''}</span>
                     <DetailChevron />
                   </span>

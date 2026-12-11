@@ -12,7 +12,7 @@
 .identity > .text { flex: 1 1 0; min-width: 0; }
 .bar { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .bar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-/* 姓名條和排名頁相同：鋪一層左深右淡的暗幕，文字改白字加陰影（右側選手的文字也在條的左半，方向不翻） */
+/* 背景版和排名頁相同：鋪一層左深右淡的暗幕，文字改白字加陰影（右側選手的文字也在條的左半，方向不翻） */
 .bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 60%, rgb(0 0 0 / 0.3)); }
 .onBar { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.7); }
 /* Avatar frames render at 1 / 0.6 of the face size. Keep that space in layout. */
@@ -27,7 +27,7 @@
 .compact .text { width: 100%; }
 .compact .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 /* 成就稱號與裝飾稱號各佔一行，文字太長就截斷，圖片稱號維持原寬；
-   三行收緊行高，整疊塞得進列高，不會溢出姓名條上下緣 */
+   三行收緊行高，整疊塞得進列高，不會溢出背景版上下緣 */
 .compact .text { gap: calc(1px * var(--board-scale, 1)); }
 .compact .name { line-height: 1.15; }
 .compact .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; font-size: calc(9px * var(--board-scale, 1)); line-height: 1.15; }
