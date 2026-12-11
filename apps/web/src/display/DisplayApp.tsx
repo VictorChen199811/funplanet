@@ -193,14 +193,39 @@ function useFreshCheckIns(event: DisplayEvent) {
   return fresh;
 }
 
+/** 報到名單超過這麼多人就分頁輪播；一頁 5 欄 × 8 列，電視上名字才讀得到 */
+const ROSTER_PAGE = 40;
+const ROSTER_PAGE_MS = 8000;
+
 function CheckInView({ event }: { event: DisplayEvent }) {
   const { checkedIn, total, entries } = event.checkIn;
   const fresh = useFreshCheckIns(event);
   const ratio = total === 0 ? 0 : checkedIn / total;
-  const columns = entries.length <= 18 ? 3 : entries.length <= 40 ? 4 : entries.length <= 70 ? 5 : 6;
   const root = useRef<HTMLDivElement>(null);
   const popped = useRef(new Set<number>());
   const freshKey = [...fresh].sort((a, b) => a - b).join(',');
+
+  // 人多時分頁輪播；有人剛報到就跳到他那一頁，讓他看到自己報到成功
+  const pages = Math.max(1, Math.ceil(entries.length / ROSTER_PAGE));
+  const [page, setPage] = useState(0);
+  const shownPage = page % pages;
+  useEffect(() => {
+    if (pages <= 1) return;
+    const id = window.setTimeout(() => setPage((p) => (p + 1) % pages), ROSTER_PAGE_MS);
+    return () => window.clearTimeout(id);
+  }, [page, pages]);
+  const jumped = useRef(new Set<number>());
+  useEffect(() => {
+    const newcomers = [...fresh].filter((id) => !jumped.current.has(id));
+    newcomers.forEach((id) => jumped.current.add(id));
+    const last = newcomers[newcomers.length - 1];
+    if (last === undefined || pages <= 1) return;
+    const index = entries.findIndex((e) => e.entryId === last);
+    if (index >= 0) setPage(Math.floor(index / ROSTER_PAGE));
+    // 只在有新報到時跳頁，平常的輪播不受影響
+  }, [freshKey]);
+  const shown = entries.slice(shownPage * ROSTER_PAGE, (shownPage + 1) * ROSTER_PAGE);
+  const columns = shown.length <= 18 ? 3 : shown.length <= 30 ? 4 : 5;
 
   // 進度條：第一次從 0 長到目前比例，之後跟著報到人數延伸
   useGSAP(
@@ -222,11 +247,25 @@ function CheckInView({ event }: { event: DisplayEvent }) {
     { dependencies: [freshKey], scope: root },
   );
 
+  // 換頁時新的一頁淡入
+  const firstPage = useRef(true);
+  useGSAP(
+    () => {
+      if (firstPage.current) {
+        firstPage.current = false;
+        return;
+      }
+      if (prefersReducedMotion()) return;
+      gsap.from('[data-roster]', { autoAlpha: 0, y: 16, duration: 0.5, ease: TV_EASE });
+    },
+    { dependencies: [shownPage], scope: root },
+  );
+
   return (
     <div ref={root} className={styles.checkIn}>
       <div className={styles.checkInHead} data-enter="">
         <PassSectionHead en="Check-in" zh={event.event.state === 'check_in' ? '報到進行中' : '報到尚未開始'} />
-        <p className={styles.checkInCount}>
+        <p className={styles.checkInCount} data-wide={total >= 100 ? '' : undefined}>
           <CountUp value={checkedIn} className={`${passWide} ${styles.big} num`} />
           <span className={`${passWide} ${styles.of} num`}>/{total}</span>
         </p>
@@ -239,13 +278,18 @@ function CheckInView({ event }: { event: DisplayEvent }) {
           {total > checkedIn && <>　還有 <span className="num">{total - checkedIn}</span> 位未報到，請到櫃台出示選手證。</>}
         </p>
       </div>
-      <div className={styles.rosterBox} data-enter="">
+      <div className={styles.rosterBox} data-enter="" data-paged={pages > 1 ? '' : undefined}>
+        {pages > 1 && (
+          <p className={styles.rosterPage}>
+            <span className="num">{shownPage + 1}</span> / <span className="num">{pages}</span>
+          </p>
+        )}
         {entries.length === 0 ? (
           <p className={styles.empty}>還沒有人報名這場賽事。</p>
         ) : (
           <FitBox align="start" max={1.6}>
-            <ul className={styles.roster} style={{ '--columns': columns } as CSSProperties}>
-              {entries.map((e) => {
+            <ul key={shownPage} className={styles.roster} style={{ '--columns': columns } as CSSProperties} data-roster="">
+              {shown.map((e) => {
                 const [bar, barHost] = decoBar(e);
                 return (
                   <li key={e.entryId} className={`${styles.rosterItem} ${barHost}`} data-entry={e.entryId} data-checked={e.checkedIn ? '' : undefined} data-fresh={fresh.has(e.entryId) ? '' : undefined}>
@@ -340,8 +384,81 @@ function NowPlaying({ board }: { board: EventBoard }) {
   );
 }
 
+/* ---------- 大型淘汰賽：整棵樹放不下時，只看目前這一輪 ---------- */
+
+/** 第一輪超過這麼多場（64 人以上），整棵賽程樹在電視上會小到看不清 */
+const LARGE_BRACKET_FIRST_ROUND = 16;
+/** 每一區顯示目前這一輪的幾場（下一輪自然是一半） */
+const SECTION_MATCHES = 8;
+const SECTION_MS = 10_000;
+
+function mainBracket(board: EventBoard) {
+  return board.matches.filter((m) => m.stage === 'main' && m.bracket === 'main');
+}
+
+function isLargeBracket(board: EventBoard): boolean {
+  return mainBracket(board).filter((m) => m.round === 1).length > LARGE_BRACKET_FIRST_ROUND;
+}
+
+/**
+ * 大型淘汰賽的賽程：目前這一輪＋下一輪，依籤表切成每區 8 場，自動輪播。
+ * 同一區的下一輪場次，正好是這 8 場勝方要去的 4 場。
+ */
+function RoundSections({ board }: { board: EventBoard }) {
+  const main = mainBracket(board);
+  const open = main.filter((m) => !m.isBye && m.status !== 'done').map((m) => m.round);
+  const round = open.length > 0 ? Math.min(...open) : Math.max(...main.map((m) => m.round));
+  const current = main.filter((m) => m.round === round).sort((a, b) => a.slot - b.slot);
+  const next = main.filter((m) => m.round === round + 1);
+  const sections = Math.max(1, Math.ceil(current.length / SECTION_MATCHES));
+  const [section, setSection] = useState(0);
+  const shown = section % sections;
+  useEffect(() => {
+    if (sections <= 1) return;
+    const id = window.setTimeout(() => setSection((s) => (s + 1) % sections), SECTION_MS);
+    return () => window.clearTimeout(id);
+  }, [section, sections]);
+  const root = useRef<HTMLDivElement>(null);
+  // 換區時新的一區淡入（第一次進場交給整個畫面的進場動畫）
+  const firstSection = useRef(true);
+  useGSAP(
+    () => {
+      if (firstSection.current) {
+        firstSection.current = false;
+        return;
+      }
+      if (prefersReducedMotion()) return;
+      gsap.from('[data-section]', { autoAlpha: 0, x: 32, duration: 0.6, ease: TV_EASE });
+    },
+    { dependencies: [round, shown], scope: root },
+  );
+  const here = current.slice(shown * SECTION_MATCHES, (shown + 1) * SECTION_MATCHES);
+  const slots = new Set(here.map((m) => Math.floor(m.slot / 2)));
+  const ahead = next.filter((m) => slots.has(m.slot));
+  return (
+    <WinOnlyScope game={board.game}>
+      <div ref={root} className={styles.sections}>
+        <p className={styles.sectionLabel}>
+          第 <span className="num">{round}</span> 輪
+          {sections > 1 && (
+            <>
+              ・第 <span className="num">{shown + 1}</span> / <span className="num">{sections}</span> 區
+            </>
+          )}
+        </p>
+        {/* 外層賽程區已經會等比縮放 */}
+        <div key={`${round}:${shown}`} className={styles.sectionRounds} data-section="">
+          <RoundsList matches={here} />
+          {ahead.length > 0 && <RoundsList matches={ahead} />}
+        </div>
+      </div>
+    </WinOnlyScope>
+  );
+}
+
 /** 瑞士輪、循環賽：目前這一輪的對戰＋戰績；有決賽圈時改顯示決賽圈 */
 function Schedule({ board }: { board: EventBoard }) {
+  if (isEliminationFormat(board.format) && isLargeBracket(board)) return <RoundSections board={board} />;
   if (board.format === 'heats' || isEliminationFormat(board.format)) return <BoardView board={board} kiosk />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
   if (playoff.length > 0) {
@@ -408,7 +525,8 @@ function FinalSide({ match, side, winOnly }: { match: MatchView; side: 1 | 2; wi
       <span className={styles.finalTitleRow}>
         <DecoTitles player={player} className={`${styles.centerTitles} ${styles.finalTitles}`} />
       </span>
-      {player?.teamName && <span className={styles.rankTeam}>{player.teamName}</span>}
+      {/* 戰隊列一律佔位，只有一邊有戰隊時兩邊比分仍在同一高度 */}
+      <span className={`${styles.rankTeam} ${styles.finalTeam}`}>{player?.teamName ?? ''}</span>
       {!winOnly && player && <CountUp value={score} className={`${passWide} ${styles.finalScore} num`} />}
       {winOnly && won && <span className={`${passWide} ${styles.finalScore}`}>Win</span>}
     </div>
