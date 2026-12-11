@@ -464,7 +464,7 @@ export function EventForm() {
                 </p>
               ) : (
               <label className="field">
-                <span className="field-label">類型</span>
+                <span className="field-label">類型{form.game === 'pokemon_dice' && '（每場只記勝負）'}</span>
                 <select
                   className="select"
                   value={form.format}

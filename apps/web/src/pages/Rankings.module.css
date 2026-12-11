@@ -217,18 +217,6 @@ a.podiumCard:hover {
   padding: var(--space-6) 0;
 }
 
-/* 還沒開放的排行榜 */
-.comingSoon {
-  padding-bottom: var(--space-8);
-}
-
-.comingSoonText {
-  margin: var(--space-6) 0 var(--space-2);
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
 .ladder {
   margin-top: var(--space-5);
   border-top: 1px solid var(--ink);

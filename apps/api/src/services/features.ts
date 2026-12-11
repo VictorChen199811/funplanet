@@ -1,7 +1,7 @@
-import { FEATURE_LABELS, type FeatureFlags, type FeatureKey } from '@funplanet/shared';
+import { FEATURE_LABELS, GAME_LABELS, GAMES, type FeatureFlags, type FeatureKey, type FeatureSettings, type Game } from '@funplanet/shared';
 import { db, type Executor } from '../db/client.js';
 import { featureFlags } from '../db/schema.js';
-import { notFound } from '../http.js';
+import { badRequest, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 
 const AUDIT_ACTIONS: Record<FeatureKey, string> = {
@@ -9,10 +9,27 @@ const AUDIT_ACTIONS: Record<FeatureKey, string> = {
   shopBundles: 'product.bundles.feature',
 };
 
+async function readRow(ex: Executor) {
+  const [row] = await ex.select().from(featureFlags).limit(1);
+  return row;
+}
+
 /** 目前的功能開關；還沒有設定列時全部視為關閉 */
 export async function readFeatures(ex: Executor = db): Promise<FeatureFlags> {
-  const [row] = await ex.select().from(featureFlags).limit(1);
+  const row = await readRow(ex);
   return { stampCard: row?.stampCard ?? false, shopBundles: row?.shopBundles ?? false };
+}
+
+/** 後台關掉、前台不顯示的遊戲；照 GAMES 的順序，略過已經不存在的遊戲 */
+export async function readHiddenGames(ex: Executor = db): Promise<Game[]> {
+  const row = await readRow(ex);
+  return GAMES.filter((g) => row?.hiddenGames.includes(g));
+}
+
+/** 功能開關頁的完整設定 */
+export async function readFeatureSettings(ex: Executor = db): Promise<FeatureSettings> {
+  const [features, hiddenGames] = await Promise.all([readFeatures(ex), readHiddenGames(ex)]);
+  return { ...features, hiddenGames };
 }
 
 export async function featureEnabled(key: FeatureKey, ex: Executor = db) {
@@ -24,7 +41,7 @@ export async function requireFeature(key: FeatureKey, ex: Executor = db) {
   if (!(await featureEnabled(key, ex))) throw notFound(`${FEATURE_LABELS[key]}目前沒有開放`);
 }
 
-export async function setFeature(staffId: number, key: FeatureKey, enabled: boolean): Promise<FeatureFlags> {
+export async function setFeature(staffId: number, key: FeatureKey, enabled: boolean): Promise<FeatureSettings> {
   return db.transaction(async (tx) => {
     const before = await readFeatures(tx);
     const next = { ...before, [key]: enabled };
@@ -42,6 +59,30 @@ export async function setFeature(staffId: number, key: FeatureKey, enabled: bool
         payload: { enabled },
       });
     }
-    return next;
+    return { ...next, hiddenGames: await readHiddenGames(tx) };
+  });
+}
+
+/** 切換某個遊戲在前台是否顯示；至少要留一個遊戲顯示 */
+export async function setGameVisible(staffId: number, game: Game, visible: boolean): Promise<FeatureSettings> {
+  return db.transaction(async (tx) => {
+    const before = await readHiddenGames(tx);
+    const hidden = GAMES.filter((g) => (g === game ? !visible : before.includes(g)));
+    if (hidden.length === GAMES.length) throw badRequest('前台至少要顯示一種遊戲');
+    await tx
+      .insert(featureFlags)
+      .values({ id: 1, hiddenGames: hidden, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: featureFlags.id, set: { hiddenGames: hidden, updatedAt: new Date() } });
+    if (before.includes(game) === visible) {
+      await writeAudit(tx, {
+        staffId,
+        action: 'event.game-visibility',
+        entityType: 'feature',
+        entityId: `game:${game}`,
+        summary: `前台${visible ? '顯示' : '隱藏'}${GAME_LABELS[game]}`,
+        payload: { game, visible },
+      });
+    }
+    return { ...(await readFeatures(tx)), hiddenGames: hidden };
   });
 }

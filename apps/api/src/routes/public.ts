@@ -10,6 +10,7 @@ import { boardRankings } from '../services/staffBoards.js';
 import { decorationOrigins } from '../services/decorationOrigins.js';
 import { hallOfFameBoard, hallOfFameDetail } from '../services/hallOfFame.js';
 import { ichibanBoard } from '../services/ichiban.js';
+import { readHiddenGames } from '../services/features.js';
 import { titleBoard } from '../services/titles.js';
 import { teamDirectory, teamProfile } from '../services/teamGuild.js';
 import { challengeLadder, listChallenges, playerChallenges } from '../services/challenges.js';
@@ -38,12 +39,15 @@ publicRouter.get(
   '/events',
   handle(async (req, res) => {
     const q = parse(filterSchema, req.query);
-    res.json(
-      await publicCaches(req).eventLists.get(`${q.season ?? ''}|${q.venue ?? ''}`, async () => {
+    const [list, hidden] = await Promise.all([
+      publicCaches(req).eventLists.get(`${q.season ?? ''}|${q.venue ?? ''}`, async () => {
         const current = q.season ? null : await currentSeason();
         return listEvents({ seasonId: q.season ?? current?.id, venueId: q.venue });
       }),
-    );
+      readHiddenGames(),
+    ]);
+    // 後台關掉的遊戲不列在前台；直接開賽事網址仍看得到
+    res.json(hidden.length ? list.filter((e) => !hidden.includes(e.game)) : list);
   }),
 );
 

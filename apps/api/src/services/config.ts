@@ -6,7 +6,7 @@ import { db, type Executor } from '../db/client.js';
 import { seasons, siteNotice, teams, venues } from '../db/schema.js';
 import { env, googleEnabled, pushEnabled } from '../env.js';
 import { enabledIchibanLists } from './ichiban.js';
-import { readFeatures } from './features.js';
+import { readFeatures, readHiddenGames } from './features.js';
 
 function asSlots(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -91,13 +91,14 @@ export function toPublicNotice(row: NoticeRow): SiteNotice | null {
 }
 
 export async function getPublicConfig(): Promise<PublicConfig> {
-  const [venueRows, seasonRows, teamRows, current, notice, features] = await Promise.all([
+  const [venueRows, seasonRows, teamRows, current, notice, features, hiddenGames] = await Promise.all([
     listVenues(),
     db.select().from(seasons).orderBy(desc(seasons.startsAt)),
     db.select().from(teams).where(eq(teams.active, true)).orderBy(asc(teams.name)),
     currentSeason(),
     readSiteNotice(),
     readFeatures(),
+    readHiddenGames(),
   ]);
   return {
     avatarFrames: await listAvatarFrames(),
@@ -111,5 +112,6 @@ export async function getPublicConfig(): Promise<PublicConfig> {
     devLoginEnabled: env.devLogin,
     pushPublicKey: pushEnabled() ? env.vapidPublicKey : null,
     features,
+    hiddenGames,
   };
 }

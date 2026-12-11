@@ -1,4 +1,4 @@
-import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type HallOfFameBoard, type HallOfFameCategory, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type TeamRanking, type WornRankingBar } from '@funplanet/shared';
+import { GAME_LABELS, ICHIBAN_LIST_LABELS, visibleGames, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type HallOfFameBoard, type HallOfFameCategory, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type TeamRanking, type WornRankingBar } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
@@ -341,9 +341,6 @@ function HallOfFameBanner({ category }: { category: HallOfFameCategory }) {
   );
 }
 
-/** 還沒開放的遊戲：個人、戰隊底下先有頁籤，點開顯示敬請期待；不放進 GAMES，後台還不能建立這種賽事 */
-const POKEMON_DICE = { key: 'pokemon-dice', label: '寶可夢骰' } as const;
-
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const { config, member, memberLoading } = useApp();
   const [query, setQuery] = useState('');
@@ -363,17 +360,20 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
     );
   // 夾娃娃高手、一番賞達人和個人、戰隊並列，網址仍掛在 /rankings?board=
   const board = kind === 'players' ? parseStaffBoard(search.get('board')) : null;
-  const comingSoon = !board && search.get('game') === POKEMON_DICE.key;
-  const game = board ? 'beyblade' : parseGame(search.get('game'));
+  // 只列後台開著的遊戲；網址指到關掉的遊戲時改看第一個開著的
+  const games = visibleGames(config.hiddenGames ?? []);
+  const defaultGame = games[0]!;
+  const askedGame = search.has('game') ? parseGame(search.get('game')) : defaultGame;
+  const game: Game = board ? 'beyblade' : games.includes(askedGame) ? askedGame : defaultGame;
   const season = config.seasons.find((s) => s.id === seasonId);
   const ichibanLists = season?.ichibanLists ?? [];
   const asked = parseIchibanList(search.get('list'));
   const list: IchibanList | null = board === 'ichiban' ? (asked && ichibanLists.includes(asked) ? asked : (ichibanLists[0] ?? null)) : null;
-  const pickGame = (next: Game | typeof POKEMON_DICE.key) =>
+  const pickGame = (next: Game) =>
     setSearch(
       (current) => {
         const params = new URLSearchParams(current);
-        if (next === 'beyblade') params.delete('game');
+        if (next === defaultGame) params.delete('game');
         else params.set('game', next);
         return params;
       },
@@ -388,12 +388,12 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       },
       { replace: true },
     );
-  const gameQuery = comingSoon ? `?game=${POKEMON_DICE.key}` : game === 'beyblade' ? '' : `?game=${game}`;
+  const gameQuery = game === defaultGame ? '' : `?game=${game}`;
   const slot: RankingSlot = board ? `players:${board}` : `${kind}:${game}`;
   const params = new URLSearchParams();
   if (seasonId) params.set('season', String(seasonId));
   if (!board) params.set('game', game);
-  const path = !seasonId || comingSoon
+  const path = !seasonId
     ? null
     : board === 'ichiban'
     ? list && `/dojo/ichiban/${list}?${params}`
@@ -466,31 +466,15 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       </nav>
       {!board && (
         <div className="tabs" role="tablist" aria-label="排名遊戲">
-          {GAMES.map((g) => (
-            <button key={g} type="button" role="tab" className="tab" aria-selected={!comingSoon && game === g} onClick={() => pickGame(g)}>
+          {games.map((g) => (
+            <button key={g} type="button" role="tab" className="tab" aria-selected={game === g} onClick={() => pickGame(g)}>
               {GAME_LABELS[g]}
             </button>
           ))}
-          <button type="button" role="tab" className="tab" aria-selected={comingSoon} onClick={() => pickGame(POKEMON_DICE.key)}>
-            {POKEMON_DICE.label}
-          </button>
         </div>
       )}
     </>
   );
-
-  if (comingSoon) {
-    return (
-      <div className={`page ${passTheme}`} data-m1="">
-        {header}
-        <section aria-labelledby="coming-soon-title" className={styles.comingSoon}>
-          <PassSectionHead id="coming-soon-title" en="Coming Soon" zh={POKEMON_DICE.label} />
-          <p className={styles.comingSoonText}>敬請期待</p>
-          <p className="muted">寶可夢骰排行榜正在準備中，開放後會在這裡公布排名。</p>
-        </section>
-      </div>
-    );
-  }
 
   return (
     <div className={`page ${passTheme}`} data-m1="">

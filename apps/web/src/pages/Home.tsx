@@ -1,4 +1,4 @@
-import { GAME_LABELS, type EventState, type EventSummary, type Game, type Member } from '@funplanet/shared';
+import { GAME_LABELS, visibleGames, type EventState, type EventSummary, type Game, type Member } from '@funplanet/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router';
@@ -99,6 +99,7 @@ export function HomePage() {
   const { config, member, memberLoading } = useApp();
   const [filter, setFilter] = useState('all');
   const [game, setGame] = useState<Game | 'all'>('all');
+  const games = visibleGames(config.hiddenGames ?? []);
   const [passOpen, setPassOpen] = useState(false);
   const [search, setSearch] = useSearchParams();
   // 賽季放在網址上，可以回頭看上個賽季的賽事；沒指定時是本賽季
@@ -172,7 +173,7 @@ export function HomePage() {
         </div>
         {/* 桌面：遊戲與狀態兩組頁籤合成一列，左右各一組 */}
         <div className={styles.filterBar}>
-          <GameTabs value={game} onChange={setGame} includeAll />
+          <GameTabs value={game} onChange={setGame} includeAll games={games} />
           <div className={`tabs ${styles.statusTabs}`} role="tablist" aria-label="依狀態篩選">
             {FILTERS.map((f) => (
               <button key={f.id} type="button" role="tab" className="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
