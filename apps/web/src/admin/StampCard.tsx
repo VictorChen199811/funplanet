@@ -2,7 +2,7 @@ import { DECORATION_KIND_LABELS, STAMP_ACTIVITIES, STAMP_ACTIVITY_LABELS, STAMP_
 import { useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorNote, Loading } from '../components/marks';
-import { del, patch, post } from '../lib/api';
+import { del, patch, post, put } from '../lib/api';
 import { useAction, useResource } from '../lib/hooks';
 import { useRewardChoices, type DecorationChoice } from './Challenges';
 import styles from './StampCard.module.css';
@@ -143,6 +143,57 @@ function TierRow({ t, rewards, onSaved }: { t: StaffStampTier | null; rewards: R
   );
 }
 
+/** 「2027-01-01」→「2027 年 1 月 1 日」 */
+function stampDateLabel(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${y} 年 ${m} 月 ${d} 日`;
+}
+
+/** 開始日期：之前的消費不算簽到；獎勵可以在開始前先設好 */
+function StartDate({ data, onSaved }: { data: StaffStampCard; onSaved: (card: StaffStampCard) => void }) {
+  const [value, setValue] = useState(data.startsOn ?? '');
+  const save = useAction((startsOn: string | null) => put<StaffStampCard>('/staff/stamp-card/settings', { startsOn }));
+  const submit = async (startsOn: string | null) => {
+    const card = await save.run(startsOn);
+    if (!card) return;
+    setValue(card.startsOn ?? '');
+    onSaved(card);
+  };
+  return (
+    <section className="section">
+      <h2 className="section-title">開始日期</h2>
+      <p className="section-note">
+        {data.startsOn
+          ? data.started
+            ? `簽到表從 ${stampDateLabel(data.startsOn)}開始計算，之前的消費不算簽到。`
+            : `簽到表將在 ${stampDateLabel(data.startsOn)}開始，在那之前的消費不算簽到、也不能領獎；選手可以先看到下面設定的獎勵。`
+          : '沒有設定開始日期，所有月份的消費都算簽到。想下個月才開始時，填下個月 1 日，先把獎勵設好。'}
+      </p>
+      <form
+        className="cluster"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(value || null);
+        }}
+      >
+        <label className="visually-hidden" htmlFor="stamp-starts-on">
+          開始日期
+        </label>
+        <input id="stamp-starts-on" className="input" type="date" value={value} onChange={(e) => setValue(e.target.value)} />
+        <button type="submit" className="btn btn-small" disabled={save.pending || value === (data.startsOn ?? '')}>
+          {save.pending ? '儲存中…' : '儲存日期'}
+        </button>
+        {data.startsOn && (
+          <button type="button" className="btn btn-outline btn-small" disabled={save.pending} onClick={() => void submit(null)}>
+            取消開始日期
+          </button>
+        )}
+      </form>
+      {save.error && <ErrorNote message={save.error} />}
+    </section>
+  );
+}
+
 /** 簽到表：設定每月累計簽到天數的獎勵，並看本月的簽到與領取狀況 */
 export function StampCardAdmin() {
   const card = useResource<StaffStampCard>('/staff/stamp-card');
@@ -159,10 +210,13 @@ export function StampCardAdmin() {
         選手當天到店有消費紀錄（{STAMP_ACTIVITIES.map((a) => STAMP_ACTIVITY_LABELS[a]).join('、')}）就算簽到一天，不用另外登記；每月 1 日重新累計，選手達標後自己到點數商城的「簽到」頁籤領獎。
       </p>
 
+      <StartDate key={data.startsOn ?? ''} data={data} onSaved={card.setData} />
+
       <section className="section">
         <h2 className="section-title">
           <span className="num">{year}</span> 年 <span className="num">{month}</span> 月狀況
         </h2>
+        {!data.started && <p className="section-note">簽到表還沒開始，本月不統計。</p>}
         <dl className={styles.stats}>
           <div className={styles.stat}>
             <dt>簽到人數</dt>

@@ -66,3 +66,26 @@ export function tiersForMonth<T extends StampTierRule>(tiers: readonly T[], mont
   if (!w) return [];
   return tiers.filter((t) => !t.disabled && t.createdAt < w.to).sort((a, b) => a.days - b.days || a.id - b.id);
 }
+
+/** YYYY-MM-DD 那天 00:00（台北）；格式不對時回傳 null */
+export function stampDayStart(date: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return null;
+  const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - TAIPEI_OFFSET_MS);
+  return stampDate(at) === date ? at : null;
+}
+
+/**
+ * 扣掉開始日期之前的部分：開始日期落在這個月中間時從那天算起；
+ * 整個月都在開始日期之前時回傳 null（這個月不算簽到、也沒有獎勵）。startsOn 為 null 代表不限。
+ */
+export function stampActiveWindow(w: StampMonthWindow, startsOn: string | null): StampMonthWindow | null {
+  const start = startsOn ? stampDayStart(startsOn) : null;
+  if (!start || start <= w.from) return w;
+  return start < w.to ? { from: start, to: w.to } : null;
+}
+
+/** 這個時間點簽到表是否已經開始 */
+export function stampStarted(now: Date, startsOn: string | null): boolean {
+  return startsOn === null || startsOn <= stampDate(now);
+}

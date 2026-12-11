@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shiftStampMonth, stampClaimDeadline, stampDate, stampMonth, stampMonthWindow, tiersForMonth } from './stampCard.js';
+import { shiftStampMonth, stampActiveWindow, stampClaimDeadline, stampDate, stampDayStart, stampMonth, stampMonthWindow, stampStarted, tiersForMonth } from './stampCard.js';
 
 describe('簽到表的日期', () => {
   it('以台北時間決定是哪一天、哪一個月', () => {
@@ -41,5 +41,29 @@ describe('適用的門檻', () => {
     ];
     expect(tiersForMonth(tiers, '2026-11').map((t) => t.id)).toEqual([2, 1]);
     expect(tiersForMonth(tiers, '2026-12').map((t) => t.id)).toEqual([2, 1, 4]);
+  });
+});
+
+describe('簽到表的開始日期', () => {
+  const dec = stampMonthWindow('2026-12')!;
+  const jan = stampMonthWindow('2027-01')!;
+
+  it('開始日期當天 00:00（台北）起算，不是真的日期就回傳 null', () => {
+    expect(stampDayStart('2027-01-01')).toEqual(new Date('2026-12-31T16:00:00Z'));
+    expect(stampDayStart('2027-02-30')).toBeNull();
+    expect(stampDayStart('2027-1-1')).toBeNull();
+  });
+
+  it('整個月在開始日期之前就不算，落在月中從那天算起，之後的月份不受影響', () => {
+    expect(stampActiveWindow(dec, '2027-01-01')).toBeNull();
+    expect(stampActiveWindow(jan, '2027-01-01')).toEqual(jan);
+    expect(stampActiveWindow(dec, '2026-12-15')).toEqual({ from: new Date('2026-12-14T16:00:00Z'), to: dec.to });
+    expect(stampActiveWindow(dec, null)).toEqual(dec);
+  });
+
+  it('開始日期當天（台北）就算已經開始', () => {
+    expect(stampStarted(new Date('2026-12-31T15:59:59Z'), '2027-01-01')).toBe(false);
+    expect(stampStarted(new Date('2026-12-31T16:00:00Z'), '2027-01-01')).toBe(true);
+    expect(stampStarted(new Date('2026-12-11T00:00:00Z'), null)).toBe(true);
   });
 });

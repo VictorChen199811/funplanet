@@ -65,6 +65,10 @@ export interface StampCard {
   claimUntil: string | null;
   /** 上個月還有幾個達標沒領、而且還在補領期間的獎勵；看的不是本月時是 0 */
   previousUnclaimed: number;
+  /** 簽到表開始的日期（台北時間 YYYY-MM-DD），之前的消費不算簽到；null 代表不限 */
+  startsOn: string | null;
+  /** 今天是否已經開始（startsOn 是 null 或已經到了） */
+  started: boolean;
 }
 
 export interface StampClaimResult {
@@ -97,6 +101,10 @@ export interface StaffStampCard {
   stamps: number;
   /** 含停用的門檻，依天數由少到多 */
   tiers: StaffStampTier[];
+  /** 簽到表開始的日期（台北時間 YYYY-MM-DD）；null 代表不限 */
+  startsOn: string | null;
+  /** 今天是否已經開始 */
+  started: boolean;
 }
 
 export interface StampTierInput {
