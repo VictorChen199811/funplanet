@@ -157,6 +157,18 @@
   color: var(--muted);
 }
 
+/* 功能關閉時站長預覽的提示，固定在左下角 */
+.preview {
+  position: absolute;
+  left: var(--space-6);
+  bottom: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--gold);
+  background: var(--panel);
+  font-size: var(--fs-xs);
+  color: var(--gold);
+}
+
 .offline {
   position: absolute;
   right: var(--space-6);

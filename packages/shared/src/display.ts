@@ -76,6 +76,8 @@ export interface DisplaySnapshot {
   /** 今天沒有賽事時，顯示下一場 */
   next: EventSummary | null;
   now: string;
+  /** 功能關閉、由站長登入的瀏覽器預覽中；電視上看不到這個畫面 */
+  preview?: boolean;
 }
 
 /** 後台的投屏螢幕 */

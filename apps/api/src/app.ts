@@ -49,12 +49,13 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // 投屏功能關閉時要看這台瀏覽器有沒有站長登入（站長預覽），cookie 要先解析
+  app.use(cookieParser());
   // 投屏的即時推播要在壓縮之前，事件才會立刻送到電視
   app.use('/api/display', displayStreamRouter);
   // board 這類 JSON 壓縮後約剩 1/15，輪詢流量大幅下降
   app.use(compression());
   app.use(express.json({ limit: '100kb' }));
-  app.use(cookieParser());
   const caches = createPublicCaches();
   app.locals.publicCaches = caches;
   app.use('/api', (req, res, next) => {

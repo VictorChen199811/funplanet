@@ -748,8 +748,8 @@ export default function DisplayApp() {
   if (feed.expired) {
     body = (
       <Notice eyebrow="FUNPLANET · 店內投屏" word="Link" punch="Expired.">
-        <p className={styles.idleName}>此投屏網址已失效</p>
-        <p className={styles.idleLabel}>請到後台「店內投屏」重新產生網址。</p>
+        <p className={styles.idleName}>此投屏網址已失效，或店內投屏尚未開放</p>
+        <p className={styles.idleLabel}>請到後台「店內投屏」重新產生網址；尚未開放時只有登入站長帳號的瀏覽器能預覽。</p>
       </Notice>
     );
   } else if (!feed.data) {
@@ -784,6 +784,7 @@ export default function DisplayApp() {
           </div>
         )}
         {feed.offline && feed.data && <p className={styles.offline}>連線中斷，重新連線中…</p>}
+        {feed.data?.preview && !feed.expired && <p className={styles.preview}>站長預覽：店內投屏尚未開放，電視上看不到這個畫面</p>}
       </div>
       {!fullscreen && !idle && (
         <button type="button" className={`btn ${styles.fullscreen}`} onClick={enterFullscreen}>

@@ -8,7 +8,7 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { auditLogs, entries, events, featureFlags, matches, scores, seasons, staffAccounts, teams, userTitles, users, venues } from './db/schema.js';
+import { auditLogs, displayScreens, entries, events, featureFlags, matches, scores, seasons, staffAccounts, teams, userTitles, users, venues } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -34,6 +34,7 @@ beforeEach(async () => {
   await db.insert(staffAccounts).values([
     { username: 'admin', displayName: '站長', role: 'admin', passwordHash, mustChangePassword: false },
     { username: 'clerk', displayName: '店員', role: 'staff', passwordHash, mustChangePassword: false },
+    { username: 'boss', displayName: '店長', role: 'admin', passwordHash, mustChangePassword: false },
     { username: 'ref', displayName: '裁判', role: 'referee', canCheckIn: true, passwordHash, mustChangePassword: false },
   ]);
 });
@@ -118,6 +119,30 @@ describe('店內投屏：後台管理', () => {
     await request(app).get(`/api/display/${token}`).expect(404);
     await request(app).get(`/api/display/${token}/stream`).expect(404);
     await request(app).get('/api/display/not-a-token').expect(404);
+  });
+
+  it('功能關閉時只有登入站長的瀏覽器能預覽投屏網址，不算電視連線', async () => {
+    const { clerk, id, token } = await createScreen();
+    expect((await request(app).get(`/api/display/${token}`).expect(200)).body.preview).toBe(false);
+    await db.update(featureFlags).set({ display: false });
+    await db.update(displayScreens).set({ lastSeenAt: null }).where(eq(displayScreens.id, id));
+
+    // 電視（沒登入）與其他帳號照開關
+    await request(app).get(`/api/display/${token}`).expect(404);
+    await clerk.get(`/api/display/${token}`).expect(404);
+    await clerk.get(`/api/display/${token}/stream`).expect(404);
+    const otherAdmin = await login('boss');
+    await otherAdmin.get(`/api/display/${token}`).expect(404);
+
+    // 站長預覽：看得到畫面並標示 preview，但不更新「最後連線」
+    const owner = await login('admin');
+    const shown = (await owner.get(`/api/display/${token}`).expect(200)).body as DisplaySnapshot;
+    expect(shown.preview).toBe(true);
+    expect(shown.screenName).toBe('櫃台電視');
+    const [row] = await db.select({ lastSeenAt: displayScreens.lastSeenAt }).from(displayScreens).where(eq(displayScreens.id, id));
+    expect(row!.lastSeenAt).toBeNull();
+    // 網址重新產生後，站長也打不開舊網址
+    await owner.get('/api/display/not-a-token').expect(404);
   });
 });
 
