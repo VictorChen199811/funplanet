@@ -247,6 +247,15 @@
   color: var(--starlight);
 }
 
+/* 三位數人數（100 人以上）縮小一級，才放得進左欄 */
+.checkInCount[data-wide] .big {
+  font-size: 5rem;
+}
+
+.checkInCount[data-wide] .of {
+  font-size: var(--fs-xl);
+}
+
 .unit {
   font-size: var(--fs-lg);
   font-weight: 600;
@@ -271,6 +280,19 @@
 
 .rosterBox {
   min-height: 0;
+}
+
+/* 分頁時上方留一行給頁碼 */
+.rosterBox[data-paged] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.rosterPage {
+  justify-self: end;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
 .roster {
@@ -306,16 +328,34 @@
 }
 
 .rosterName {
-  /* 名字後面接配戴中的稱號，同一行 */
+  /* 第一行名字，第二行配戴中的稱號（可換行，不被裁掉） */
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-  overflow: hidden;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   font-size: var(--fs-md);
   font-weight: 600;
+}
+
+/* 名字那一行：太長才截斷，稱號另起一行；行高收緊，兩行才放得進排行榜的固定列高 */
+.nameLine {
+  line-height: 1.25;
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* 名字下方的稱號列：放不下就換行，不裁掉 */
+.lineTitles {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .rosterMark {
@@ -404,6 +444,33 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
+}
+
+/* 大型淘汰賽：目前這一輪＋下一輪，分區輪播 */
+.sections {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sectionLabel {
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+
+.sectionRounds {
+  display: grid;
+  grid-auto-flow: column;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+/* 目前這一輪排兩欄、下一輪一欄，接近電視的橫向比例（覆寫賽程卡片清單的自動欄數） */
+.sectionRounds > :first-child ul {
+  grid-template-columns: repeat(2, 15rem);
+}
+
+.sectionRounds > :nth-child(2) ul {
+  grid-template-columns: 15rem;
 }
 
 .scheduleSplit {
@@ -539,12 +606,11 @@
 .rankName {
   display: flex;
   min-width: 0;
-  align-items: baseline;
-  gap: var(--space-2);
-  overflow: hidden;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   font-size: var(--fs-md);
   color: var(--starlight);
-  white-space: nowrap;
 }
 
 .rankTeam {
@@ -763,6 +829,11 @@
   min-height: calc(var(--fs-xl) * 1.4);
   align-items: center;
   justify-content: center;
+}
+
+/* 冠亞戰的戰隊列：沒有戰隊也佔一行 */
+.finalTeam {
+  min-height: 1.4em;
 }
 
 /* 冠亞戰大卡上稱號跟著放大 */
