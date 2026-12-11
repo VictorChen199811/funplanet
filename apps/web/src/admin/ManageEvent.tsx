@@ -530,7 +530,8 @@ function LateEntry({ e, status, onChange }: { e: StaffEventDetail; status: LateE
   const { can } = useStaff();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState('');
-  if (!can('referee')) return null;
+  // 現場補報只開放管理員以上，裁判號看不到
+  if (!can('admin')) return null;
   return (
     <div className="stack" style={{ marginBottom: 'var(--space-5)' }}>
       <div className="cluster">

@@ -30,6 +30,7 @@ import { db, type Executor, type Tx } from '../db/client.js';
 import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
+import { wearRedeemedRankingBar } from './rankingBars.js';
 import { logoUrl } from './config.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
 
@@ -946,8 +947,7 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
       await tx.update(users).set({ equippedDecorationTitleId: p.customTitleId }).where(eq(users.id, userId));
     }
     if (p.rankingBarId) {
-      await tx.insert(userRankingBars).values({ userId, barId: p.rankingBarId });
-      await tx.update(users).set({ equippedRankingBarId: p.rankingBarId }).where(eq(users.id, userId));
+      await wearRedeemedRankingBar(tx, userId, p.rankingBarId);
     }
     if (p.stock !== null) await tx.update(products).set({ stock: p.stock - 1 }).where(eq(products.id, p.id));
     return toRedemption(row!);

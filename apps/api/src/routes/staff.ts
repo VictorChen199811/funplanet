@@ -404,11 +404,16 @@ staffRouter.get(
   handle(async (req, res) => {
     requireStaff(req);
     const q = parse(
-      z.object({ date: z.string().optional(), season: z.coerce.number().int().positive().optional(), venue: z.string().optional() }),
+      z.object({
+        date: z.string().optional(),
+        // none：只列沒有歸屬賽季的賽事
+        season: z.union([z.literal('none'), z.coerce.number().int().positive()]).optional(),
+        venue: z.string().optional(),
+      }),
       req.query,
     );
     const range = q.date ? dayRange(q.date) : {};
-    res.json(await listEvents({ includeDrafts: true, seasonId: q.season, venueId: q.venue, ...range }));
+    res.json(await listEvents({ includeDrafts: true, seasonId: q.season === 'none' ? null : q.season, venueId: q.venue, ...range }));
   }),
 );
 
@@ -699,11 +704,11 @@ staffRouter.delete(
 
 /* ---------- 報名與報到 ---------- */
 
-/** 單淘汰開賽後現場補報：直接報到並填進首輪輪空位 */
+/** 單淘汰開賽後現場補報：直接報到並填進首輪輪空位；只有管理員以上可以，裁判不行 */
 staffRouter.post(
   '/events/:id/late-entry',
   handle(async (req, res) => {
-    const staff = requireStaff(req, 'referee');
+    const staff = requireStaff(req, 'admin');
     const id = idParam(req);
     const body = parse(z.object({ userId: z.number().int().positive() }), req.body);
     await addLateEntry(id, body.userId, staff);

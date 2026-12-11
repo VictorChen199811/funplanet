@@ -263,6 +263,31 @@ describe('名人堂', () => {
     await admin.get('/api/staff/hall-of-fame-prefill?category=team').expect(400);
   });
 
+  it('未歸屬賽季的賽事：可以列出、帶入個人前三名並收錄；戰隊類別無法帶入', async () => {
+    const admin = await login();
+    const a = await player('甲');
+    await db.insert(venues).values({ id: 'main', name: '道館' });
+    const [season] = await db.insert(seasons).values({ name: '2026 冬季', startsAt: new Date('2026-01-01T00:00:00Z'), endsAt: new Date('2026-03-31T15:00:00Z') }).returning();
+    const [, loose] = await db.insert(events).values([
+      { name: '賽季賽', venueId: 'main', seasonId: season!.id, startsAt: new Date('2026-02-14T06:00:00Z'), state: 'finished' },
+      { name: '邀請賽', venueId: 'main', seasonId: null, startsAt: new Date('2026-05-01T06:00:00Z'), state: 'finished' },
+    ]).returning();
+    await db.insert(entries).values({ eventId: loose!.id, userId: a, status: 'confirmed', finalRank: 1, points: 0 });
+
+    const list = await admin.get('/api/staff/events?season=none').expect(200);
+    expect(list.body.map((event: { name: string }) => event.name)).toEqual(['邀請賽']);
+
+    const prefill = await admin.get(`/api/staff/hall-of-fame-prefill?category=individual&eventId=${loose!.id}`).expect(200);
+    expect(prefill.body.placings.map((p: { people: { name: string }[] }) => p.people[0]!.name)).toEqual(['甲']);
+    await admin.get(`/api/staff/hall-of-fame-prefill?category=team&eventId=${loose!.id}`).expect(400);
+
+    const created = await admin
+      .post('/api/staff/hall-of-fame')
+      .send({ category: 'individual', kind: 'major_event', title: '邀請賽', achievedOn: '2026-05-01', eventId: loose!.id, seasonId: null, published: false, placings: [{ placement: 1, people: [{ userId: a }] }] })
+      .expect(201);
+    expect(created.body).toMatchObject({ event: { id: loose!.id }, season: null });
+  });
+
   it('戰隊帶入全隊（隊長在前，其餘依貢獻度），標出貢獻度前三名；隊長與名次不能重複', async () => {
     const admin = await login();
     const [team] = await db.insert(teams).values({ name: '星河戰隊' }).returning();

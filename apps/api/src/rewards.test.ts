@@ -694,6 +694,19 @@ describe('兌換', () => {
     await admin.delete(`/api/staff/custom-titles/${id}`).expect(200);
   });
 
+  it('正在輪播姓名條時，兌換到的姓名條接在輪播最後', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 12);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    const [a, b, bought] = [1, 2, 3].map(() => `carousel-${crypto.randomUUID()}`) as [string, string, string];
+    await db.insert(rankingBars).values([a, b, bought].map((id) => ({ id, staticPath: 'reward-test.png' })));
+    await db.insert(userRankingBars).values([a, b].map((barId) => ({ userId, barId })));
+    await player.put('/api/members/me/ranking-bar-carousel').send({ barIds: [b, a] }).expect(200);
+    const productId = await product(admin, { rankingBarId: bought, cost: 5 });
+    await player.post('/api/members/shop/redeem').send({ productId }).expect(201);
+    expect((await player.get('/api/members/me')).body).toMatchObject({ equippedRankingBarId: b, rankingBarCarousel: [b, a, bought] });
+  });
+
   it('ranking-bars 兌換立即套用、禁止重複扣點，移除商城綁定後才能刪除', async () => {
     const admin = await staff('admin');
     const player = await richPlayer(admin, 12);

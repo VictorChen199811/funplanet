@@ -1,9 +1,10 @@
-import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type RankingBarImage, type TeamRanking } from '@funplanet/shared';
+import { GAME_LABELS, GAMES, ICHIBAN_LIST_LABELS, parseGame, parseIchibanList, parseStaffBoard, STAFF_BOARD_LABELS, STAFF_BOARDS, type BoardRanking, type Game, type HallOfFameBoard, type HallOfFameCategory, type IchibanBoard, type IchibanList, type Member, type RankingSlot, type PlayerRanking, type TeamRanking, type WornRankingBar } from '@funplanet/shared';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { teamRankFrame } from '../components/teamFrames';
 import { useTeamRankingBar } from '../components/teamRankingBars';
+import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
 import { RankingBarEffect } from '../components/RankingBarEffect';
 import { Nickname } from '../components/Nickname';
 import { ErrorNote, Loading } from '../components/marks';
@@ -14,7 +15,7 @@ import { formatMonthDay } from '../lib/format';
 import { useResource } from '../lib/hooks';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './Rankings.module.css';
-import { PassHero, PassSectionHead, passTheme } from '../components/PlayerPass';
+import { PassHero, PassSectionHead, passTheme, passWide } from '../components/PlayerPass';
 
 export function Rung({
   rank,
@@ -46,7 +47,7 @@ export function Rung({
   points: number;
   href?: string;
   detail?: ReactNode;
-  bar?: RankingBarImage | null;
+  bar?: WornRankingBar | null;
   foot?: ReactNode;
   /** 選手榜：每列同高，名字、副標都只佔一行 */
   uniform?: boolean;
@@ -314,6 +315,35 @@ function topThree<T extends { rank: number }>(rows: T[] | undefined, id: (row: T
 
 const CLAW_NOTE = '夾娃娃高手的積分由店內工作人員登記，每個賽季重新計算。點選選手開啟簡介。';
 
+/** 名人堂入口：放最新入選的冠軍；還沒有人入選或載入失敗時仍是可點的入口，高度不變 */
+function HallOfFameBanner({ category }: { category: HallOfFameCategory }) {
+  const board = useResource<HallOfFameBoard>(`/dojo/hall-of-fame?category=${category}`);
+  // 切換個人／戰隊時，新資料到之前不顯示另一類的冠軍
+  const latest = board.data?.entries.find((entry) => entry.category === category);
+  return (
+    <Link to={category === 'team' ? '/hall-of-fame?tab=team' : '/hall-of-fame'} className={styles.hofLink}>
+      <span className={styles.hofFace}>
+        <span className={styles.hofPhoto}>
+          {latest?.photoUrl ? (
+            <HallOfFamePhoto thumb photoUrl={latest.photoUrl} frame={board.data?.frames.find((frame) => frame.id === latest.frameId)} alt="" />
+          ) : (
+            <span className={styles.hofStar} aria-hidden="true" />
+          )}
+        </span>
+        <span className={styles.hofBody}>
+          <span className={`${passWide} ${styles.hofEn}`} aria-hidden="true">Hall of Fame</span>
+          <span className={styles.hofText}>名人堂</span>
+          <span className={styles.hofLatest}>{latest ? `${latest.title}冠軍　${latest.champion}` : '歷屆冠軍與賽季第一'}</span>
+        </span>
+        <span className={styles.hofArrow} aria-hidden="true" />
+      </span>
+    </Link>
+  );
+}
+
+/** 還沒開放的遊戲：個人、戰隊底下先有頁籤，點開顯示敬請期待；不放進 GAMES，後台還不能建立這種賽事 */
+const POKEMON_DICE = { key: 'pokemon-dice', label: '寶可夢骰' } as const;
+
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const { config, member, memberLoading } = useApp();
   const [query, setQuery] = useState('');
@@ -333,12 +363,13 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
     );
   // 夾娃娃高手、一番賞達人和個人、戰隊並列，網址仍掛在 /rankings?board=
   const board = kind === 'players' ? parseStaffBoard(search.get('board')) : null;
+  const comingSoon = !board && search.get('game') === POKEMON_DICE.key;
   const game = board ? 'beyblade' : parseGame(search.get('game'));
   const season = config.seasons.find((s) => s.id === seasonId);
   const ichibanLists = season?.ichibanLists ?? [];
   const asked = parseIchibanList(search.get('list'));
   const list: IchibanList | null = board === 'ichiban' ? (asked && ichibanLists.includes(asked) ? asked : (ichibanLists[0] ?? null)) : null;
-  const pickGame = (next: Game) =>
+  const pickGame = (next: Game | typeof POKEMON_DICE.key) =>
     setSearch(
       (current) => {
         const params = new URLSearchParams(current);
@@ -357,12 +388,12 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       },
       { replace: true },
     );
-  const gameQuery = game === 'beyblade' ? '' : `?game=${game}`;
+  const gameQuery = comingSoon ? `?game=${POKEMON_DICE.key}` : game === 'beyblade' ? '' : `?game=${game}`;
   const slot: RankingSlot = board ? `players:${board}` : `${kind}:${game}`;
   const params = new URLSearchParams();
   if (seasonId) params.set('season', String(seasonId));
   if (!board) params.set('game', game);
-  const path = !seasonId
+  const path = !seasonId || comingSoon
     ? null
     : board === 'ichiban'
     ? list && `/dojo/ichiban/${list}?${params}`
@@ -420,21 +451,12 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           points: t.points,
         }));
 
-  return (
-    <div className={`page ${passTheme}`} data-m1="">
-      <PassHero
-        eyebrow="FUNPLANET · 排名"
-        word={kind === 'teams' ? 'Team' : 'Season'}
-        punch="Rank."
-        label="排名"
-        aside={
-          <Link to="/hall-of-fame" className={styles.hofLink}>
-            <span className={styles.hofStar} aria-hidden="true" />
-            <span className={styles.hofText}>名人堂</span>
-            <span className={styles.hofArrow} aria-hidden="true" />
-          </Link>
-        }
-      />
+  const header = (
+    <>
+      <div className={styles.pageTop}>
+        <PassHero eyebrow="FUNPLANET · 排名" word={kind === 'teams' ? 'Team' : 'Season'} punch="Rank." label="排名" />
+        <HallOfFameBanner category={kind === 'teams' ? 'team' : 'individual'} />
+      </div>
       <nav className="tabs" aria-label="排名類型">
         {tabs.map((tab) => (
           <Link key={tab.key} to={tab.to} className="tab" aria-current={tab.current ? 'page' : undefined}>
@@ -445,12 +467,34 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       {!board && (
         <div className="tabs" role="tablist" aria-label="排名遊戲">
           {GAMES.map((g) => (
-            <button key={g} type="button" role="tab" className="tab" aria-selected={game === g} onClick={() => pickGame(g)}>
+            <button key={g} type="button" role="tab" className="tab" aria-selected={!comingSoon && game === g} onClick={() => pickGame(g)}>
               {GAME_LABELS[g]}
             </button>
           ))}
+          <button type="button" role="tab" className="tab" aria-selected={comingSoon} onClick={() => pickGame(POKEMON_DICE.key)}>
+            {POKEMON_DICE.label}
+          </button>
         </div>
       )}
+    </>
+  );
+
+  if (comingSoon) {
+    return (
+      <div className={`page ${passTheme}`} data-m1="">
+        {header}
+        <section aria-labelledby="coming-soon-title" className={styles.comingSoon}>
+          <PassSectionHead id="coming-soon-title" en="Coming Soon" zh={POKEMON_DICE.label} />
+          <p className={styles.comingSoonText}>敬請期待</p>
+          <p className="muted">寶可夢骰排行榜正在準備中，開放後會在這裡公布排名。</p>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`page ${passTheme}`} data-m1="">
+      {header}
       {board === 'ichiban' && ichibanLists.length > 0 && (
         <div className="tabs" role="tablist" aria-label="一番賞達人榜單">
           {ichibanLists.map((l) => (
@@ -467,6 +511,10 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
             {/* 點圖開原圖看細節 */}
             <a href={banner} target="_blank" rel="noreferrer" className={styles.bannerLink} aria-label={`開啟${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖原圖`}>
               <img key={slot} className={styles.banner} src={thumbnailUrl(banner)} onError={imageFallback(thumbnailUrl(banner), banner)} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
+              <span className={styles.bannerCaption}>
+                <span className={styles.bannerCaptionTitle}>{season.name}排名圖</span>
+                <span className="muted">積分與獎勵說明，點開看原圖</span>
+              </span>
             </a>
           </aside>
         )}

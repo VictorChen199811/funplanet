@@ -1,5 +1,5 @@
 import { equipAvatarFrame } from '../services/avatarFrames.js';
-import { equipRankingBar } from '../services/rankingBars.js';
+import { equipRankingBar, setRankingBarCarousel } from '../services/rankingBars.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -312,6 +312,12 @@ membersRouter.put('/me/ranking-bar', handle(async (req, res) => {
   const member = requireMember(req);
   const { barId } = parse(z.object({ barId: z.string().max(80).nullable() }).strict(), req.body);
   res.json(await toMember(await equipRankingBar(member.id, barId)));
+}));
+
+membersRouter.put('/me/ranking-bar-carousel', handle(async (req, res) => {
+  const member = requireMember(req);
+  const { barIds } = parse(z.object({ barIds: z.array(z.string().max(80)).max(100) }).strict(), req.body);
+  res.json(await toMember(await setRankingBarCarousel(member.id, barIds)));
 }));
 
 membersRouter.put(

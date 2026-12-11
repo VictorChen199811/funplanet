@@ -286,7 +286,9 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
   }, [saved, entry]);
   const [participants, setParticipants] = useState<number | null>(null);
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((current) => ({ ...current, [key]: value }));
-  const eventsInSeason = useResource<EventSummary[]>(form.seasonId ? `/staff/events?season=${form.seasonId}` : null);
+  // 賽季選「未歸屬賽季」時，改列沒有賽季的賽事
+  const [unseasoned, setUnseasoned] = useState(() => !entry?.season && !!entry?.event);
+  const eventsInSeason = useResource<EventSummary[]>(unseasoned ? '/staff/events?season=none' : form.seasonId ? `/staff/events?season=${form.seasonId}` : null);
   const finished = (eventsInSeason.data ?? []).filter((event) => event.state === 'finished');
 
   const save = useAction(async () => {
@@ -389,25 +391,35 @@ function Editor({ entry, frames, teams, seasons, onChange }: EditorProps) {
           <div className={styles.source}>
             <label className="field">
               <span className="field-label">賽季</span>
-              <select className="select" value={form.seasonId ?? ''} onChange={(event) => setForm((current) => ({ ...current, seasonId: Number(event.target.value) || null, eventId: null }))}>
+              <select
+                className="select"
+                value={unseasoned ? 'none' : (form.seasonId ?? '')}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setUnseasoned(value === 'none');
+                  setForm((current) => ({ ...current, seasonId: Number(value) || null, eventId: null }));
+                }}
+              >
                 <option value="">（不指定）</option>
                 {seasons.map((season) => <option key={season.id} value={season.id}>{season.name}</option>)}
+                <option value="none">（未歸屬賽季的賽事）</option>
               </select>
             </label>
             <label className="field">
               <span className="field-label">賽事（選填）</span>
-              <select className="select" value={form.eventId ?? ''} disabled={!form.seasonId} onChange={(event) => set('eventId', Number(event.target.value) || null)}>
-                <option value="">{form.seasonId ? '（不指定，整個賽季）' : '請先選賽季'}</option>
+              <select className="select" value={form.eventId ?? ''} disabled={!form.seasonId && !unseasoned} onChange={(event) => set('eventId', Number(event.target.value) || null)}>
+                <option value="">{unseasoned ? '請選擇賽事' : form.seasonId ? '（不指定，整個賽季）' : '請先選賽季'}</option>
                 {finished.map((event) => <option key={event.id} value={event.id}>{event.name}（{dateKey(event.startsAt)}，{event.confirmed} 人）</option>)}
                 {form.eventId && !finished.some((event) => event.id === form.eventId) && <option value={form.eventId}>{saved?.event?.name ?? `賽事 #${form.eventId}`}</option>}
               </select>
             </label>
             <div className={styles.actions}>
-              <button className="btn btn-outline" type="button" disabled={prefill.pending || !form.seasonId} onClick={() => void prefill.run()}>
+              <button className="btn btn-outline" type="button" disabled={prefill.pending || (!form.seasonId && !form.eventId)} onClick={() => void prefill.run()}>
                 {prefill.pending ? '帶入中…' : form.eventId ? '從賽事帶入前三名' : '從賽季排名帶入'}
               </button>
             </div>
             <p className="field-hint">選賽事時帶入該場的前三名；只選賽季時，個人帶入積分第一、戰隊帶入戰隊積分前三名。帶入後仍可修改。</p>
+            {unseasoned && form.category === 'team' && <p className="field-hint">未歸屬賽季的賽事沒有戰隊積分，戰隊類別無法自動帶入，請手動填寫名次。</p>}
             {prefill.error && <ErrorNote message={prefill.error} />}
             {participants !== null && <p className="field-hint">這場共 {participants} 位選手參賽。</p>}
           </div>

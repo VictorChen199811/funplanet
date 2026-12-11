@@ -1,0 +1,18 @@
+/* 輪播：每一條疊在同一個位置，輪到的淡入、上一條淡出 */
+.stack {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+.layer[data-current] {
+  opacity: 1;
+}

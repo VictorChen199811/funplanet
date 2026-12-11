@@ -728,7 +728,7 @@ export interface RosterEntry {
   equippedFrameId?: string | null;
   /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
   titleFrameId?: string | null;
-  rankingBar?: RankingBarImage | null;
+  rankingBar?: WornRankingBar | null;
 }
 
 export interface MyEntry {
@@ -764,7 +764,7 @@ export interface MatchPlayer {
   equippedFrameId?: string | null;
   /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
   titleFrameId?: string | null;
-  rankingBar?: RankingBarImage | null;
+  rankingBar?: WornRankingBar | null;
   entryId: number;
   /** 個人頁 /players/:userId 用；團體賽的隊伍沒有 */
   userId?: number;
@@ -834,7 +834,7 @@ export interface PlayerRanking {
   /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
   titleFrameId: string | null;
   /** 配戴中、且仍啟用的排名條；沒有時整列維持原本樣子 */
-  rankingBar: RankingBarImage | null;
+  rankingBar: WornRankingBar | null;
   instagram: string;
   bio: string;
   points: number;
@@ -995,7 +995,7 @@ export interface BoardRanking {
   equippedFrameId: string | null;
   /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
   titleFrameId: string | null;
-  rankingBar: RankingBarImage | null;
+  rankingBar: WornRankingBar | null;
   instagram: string;
   points: number;
 }
@@ -1017,9 +1017,11 @@ export interface PlayerProfile {
   /** 套用中、而且目前仍持有的成就頭像框；和成就稱號分開設定 */
   titleFrameId: string | null;
   /** 選手配戴中的排名條，簡介頁頭也一起顯示 */
-  rankingBar: RankingBarImage | null;
+  rankingBar: WornRankingBar | null;
   /** 配戴中排名條的 id，用來查出處；沒有配戴時為 null */
   rankingBarId: string | null;
+  /** 配戴中所有排名條的 id，順序和 rankingBar、rankingBar.carousel 相同 */
+  rankingBarIds: string[];
   /** 目前賽季；沒有任何賽季時為 null */
   currentSeasonId: number | null;
   /** 每個有成績的賽季 × 遊戲一筆，新賽季在前；名次與積分和該賽季排行榜一致 */
@@ -1152,6 +1154,11 @@ export interface RankingBarImage {
   animatedUrl: string | null;
 }
 
+/** 選手配戴中的排名條；有設定輪播時，carousel 依序放接在後面播的其他條 */
+export interface WornRankingBar extends RankingBarImage {
+  carousel?: RankingBarImage[];
+}
+
 export interface RankingBarConfig extends RankingBarImage {
   name: string;
   id: string;
@@ -1226,6 +1233,8 @@ export interface Member {
   customTitles: CustomTitleConfig[];
   /** 目前選定的排名條；停用時排名不顯示，這裡仍保留選定 */
   equippedRankingBarId: string | null;
+  /** 輪播中的排名條 id，依播放順序；沒有開輪播時是空陣列 */
+  rankingBarCarousel: string[];
   /** 管理員發送、可自行配戴的排名條 */
   rankingBars: RankingBarConfig[];
   /** 有套用時，頭像改用本賽季戰隊名次框，成就頭像框、稱號與暱稱特效維持不變 */
