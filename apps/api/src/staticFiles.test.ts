@@ -18,7 +18,7 @@ let app: express.Express;
 const noise = (width: number, height: number) =>
   sharp({ create: { width, height, channels: 3, background: '#000', noise: { type: 'gaussian', mean: 128, sigma: 40 } } }).png().toBuffer();
 
-/** 透明底、會移動的方塊動畫，跟上傳的稱號、姓名條一樣有透明邊緣 */
+/** 透明底、會移動的方塊動畫，跟上傳的稱號、背景版一樣有透明邊緣 */
 function animatedGif(width: number, frameHeight: number, frames: number) {
   const pixels = Buffer.alloc(width * frameHeight * frames * 4);
   for (let f = 0; f < frames; f += 1) {

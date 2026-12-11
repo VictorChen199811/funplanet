@@ -44,11 +44,11 @@ setInterval(() => {
   purgeExpiredSessions().catch((err) => console.warn('清除過期登入失敗', err));
 }, 60 * 60 * 1000).unref();
 
-// 賽季結束後自動發放戰隊前三名姓名條
+// 賽季結束後自動發放戰隊前三名背景版
 const awardTeamBars = () => {
   awardEndedSeasonTeamBars()
-    .then((count) => { if (count > 0) console.log(`已發放 ${count} 個賽季的戰隊前三名姓名條`); })
-    .catch((err) => console.warn('發放戰隊前三名姓名條失敗', err));
+    .then((count) => { if (count > 0) console.log(`已發放 ${count} 個賽季的戰隊前三名背景版`); })
+    .catch((err) => console.warn('發放戰隊前三名背景版失敗', err));
 };
 awardTeamBars();
 setInterval(awardTeamBars, 60 * 60 * 1000).unref();
@@ -66,6 +66,6 @@ setInterval(awardRankTitles, 60 * 60 * 1000).unref();
 setTimeout(() => {
   const started = Date.now();
   prewarmAnimatedUploads()
-    .then((count) => { if (count > 0) console.log(`已預先轉好 ${count} 張稱號、姓名條、頭像框縮圖（${Math.round((Date.now() - started) / 1000)} 秒）`); })
+    .then((count) => { if (count > 0) console.log(`已預先轉好 ${count} 張稱號、背景版、頭像框縮圖（${Math.round((Date.now() - started) / 1000)} 秒）`); })
     .catch((err) => console.warn('預先轉換縮圖失敗', err));
 }, 15_000).unref();

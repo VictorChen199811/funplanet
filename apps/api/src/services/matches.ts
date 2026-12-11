@@ -404,7 +404,7 @@ export async function staffNames(ids: (number | null)[]): Promise<Map<number, st
   return new Map(rows.map((r) => [r.id, r.name] as const));
 }
 
-/** 對戰表上顯示的選手資料（頭像、稱號、頭像框、排名條） */
+/** 對戰表上顯示的選手資料（頭像、稱號、頭像框、背景版） */
 export async function playerViews(entryIds: (number | null)[]): Promise<(id: number | null) => MatchPlayer | null> {
   const people = await entriesByIds([...new Set(entryIds.filter((id): id is number => id !== null))]);
   const userIds = [...new Set(people.map((p) => p.userId))];

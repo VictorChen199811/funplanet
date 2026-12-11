@@ -5,7 +5,7 @@ import { CrossTable } from '../components/CrossTable';
 import { roundLabel } from '../components/Board';
 import styles from './AdminBoard.module.css';
 
-/** 後台賽程：和前台一樣排成樹狀圖，但不放頭像、稱號、姓名條等裝飾，只有會員名稱與比分 */
+/** 後台賽程：和前台一樣排成樹狀圖，但不放頭像、稱號、背景版等裝飾，只有會員名稱與比分 */
 
 type MatchHref = (m: MatchView) => string | undefined;
 type HeatHref = (h: HeatView) => string | undefined;

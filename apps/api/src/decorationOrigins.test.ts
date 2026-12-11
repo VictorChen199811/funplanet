@@ -47,9 +47,9 @@ describe('裝飾出處', () => {
   it('買不到的依序判斷：賽季戰隊獎勵、賽事參賽獎勵（不含草稿）、限定', async () => {
     const [season] = await db.insert(seasons).values({ name: '星環賽季', startsAt: new Date('2026-01-01'), endsAt: new Date('2026-03-31') }).returning();
     await db.insert(rankingBars).values([
-      { id: 'award', name: '戰隊冠軍姓名條', staticPath: 'a.png', seasonId: season!.id, teamRank: 1 },
-      { id: 'event-bar', name: '參賽姓名條', staticPath: 'b.png' },
-      { id: 'draft-bar', name: '草稿賽事姓名條', staticPath: 'c.png' },
+      { id: 'award', name: '戰隊冠軍背景版', staticPath: 'a.png', seasonId: season!.id, teamRank: 1 },
+      { id: 'event-bar', name: '參賽背景版', staticPath: 'b.png' },
+      { id: 'draft-bar', name: '草稿賽事背景版', staticPath: 'c.png' },
     ]);
     await db.insert(customTitles).values({ id: 'event-title', name: '參賽稱號', staticPath: 'd.png' });
     await db.insert(venues).values({ id: 'main', name: '道館' });
@@ -60,8 +60,8 @@ describe('裝飾出處', () => {
     ]).returning();
 
     const body = await origins(['bar:award', 'bar:event-bar', 'bar:draft-bar', 'customTitle:event-title', 'bar:missing']);
-    expect(body['bar:award']).toEqual({ kind: 'season', name: '戰隊冠軍姓名條', label: '星環賽季 戰隊冠軍獎勵', href: '/teams' });
-    expect(body['bar:event-bar']).toEqual({ kind: 'event', name: '參賽姓名條', label: '參加《春季盃》獲得', href: `/events/${older!.id}` });
+    expect(body['bar:award']).toEqual({ kind: 'season', name: '戰隊冠軍背景版', label: '星環賽季 戰隊冠軍獎勵', href: '/teams' });
+    expect(body['bar:event-bar']).toEqual({ kind: 'event', name: '參賽背景版', label: '參加《春季盃》獲得', href: `/events/${older!.id}` });
     expect(body['customTitle:event-title']).toEqual({ kind: 'event', name: '參賽稱號', label: '參加《夏季盃》獲得', href: `/events/${newer!.id}` });
     expect(body['bar:draft-bar'].kind).toBe('limited');
     expect(body['bar:missing']).toMatchObject({ kind: 'limited', name: null });

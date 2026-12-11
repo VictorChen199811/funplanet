@@ -1,5 +1,5 @@
 /**
- * 一次性：把內建的頭像框與戰隊姓名條 GIF 轉成動態 WebP，並更新共用設定裡的網址。
+ * 一次性：把內建的頭像框與戰隊背景版 GIF 轉成動態 WebP，並更新共用設定裡的網址。
  * 只有 WebP 比較小時才換；原本的 GIF 保留，給還開著舊版頁面的人用。
  *
  *   pnpm --filter @funplanet/api exec tsx src/scripts/convertBuiltinArt.ts
@@ -14,7 +14,7 @@ const publicDir = fileURLToPath(new URL('../../../web/public/', import.meta.url)
 const sharedDir = fileURLToPath(new URL('../../../../packages/shared/src/', import.meta.url));
 
 const FRAME: WebpSize = { width: 256, height: 256, fit: 'inside' };
-// 姓名條維持原尺寸
+// 背景版維持原尺寸
 const BAR: WebpSize = { width: 100_000, fit: 'inside' };
 
 async function sources(): Promise<{ url: string; size: WebpSize }[]> {

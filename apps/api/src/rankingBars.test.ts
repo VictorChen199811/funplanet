@@ -52,22 +52,22 @@ async function player(name: string) {
   return { agent, id: body.id as number };
 }
 
-describe('排名條', () => {
-  it('姓名條可命名、改名，商城選項同步顯示並拒絕空白或過長名稱', async () => {
+describe('背景版', () => {
+  it('背景版可命名、改名，商城選項同步顯示並拒絕空白或過長名稱', async () => {
     const admin = await login();
-    const created = await admin.post(base).field('name', '  星河姓名條  ').attach('image', png, 'bar.png').expect(201);
+    const created = await admin.post(base).field('name', '  星河背景版  ').attach('image', png, 'bar.png').expect(201);
     remember(created.body);
-    expect(created.body.name).toBe('星河姓名條');
+    expect(created.body.name).toBe('星河背景版');
     const url = `${base}/${created.body.id}`;
     for (const name of ['', '  ', '字'.repeat(41)]) {
       await admin.patch(url).send({ name }).expect(400);
       await admin.post(base).field('name', name).attach('image', png, 'bar.png').expect(400);
     }
-    await admin.patch(url).send({ name: '銀河姓名條' }).expect(200);
+    await admin.patch(url).send({ name: '銀河背景版' }).expect(200);
     const listed = await admin.get(base).expect(200);
-    expect(listed.body.find((bar: { id: string }) => bar.id === created.body.id).name).toBe('銀河姓名條');
+    expect(listed.body.find((bar: { id: string }) => bar.id === created.body.id).name).toBe('銀河背景版');
     const choices = await admin.get('/api/staff/product-decorations').expect(200);
-    expect(choices.body.bars.find((bar: { id: string }) => bar.id === created.body.id).name).toBe('銀河姓名條');
+    expect(choices.body.bars.find((bar: { id: string }) => bar.id === created.body.id).name).toBe('銀河背景版');
     const desk = await login('staff');
     await desk.patch(url).send({ name: '不能改名' }).expect(403);
   });
@@ -96,7 +96,7 @@ describe('排名條', () => {
     const sliver = await sharp({ create: { width: 2400, height: 30, channels: 3, background: 'red' } }).png().toBuffer();
     expect((await admin.post(base).attach('image', sliver, 's.png').expect(400)).body.error).toContain('至少需要寬 240、高 40');
     const tiff = await sharp({ create: { width: 640, height: 96, channels: 3, background: 'red' } }).tiff().toBuffer();
-    expect((await admin.post(base).attach('image', tiff, 'bar.tiff').expect(400)).body.error).toBe('排名條只支援 PNG、JPG、WebP 或 GIF');
+    expect((await admin.post(base).attach('image', tiff, 'bar.tiff').expect(400)).body.error).toBe('背景版只支援 PNG、JPG、WebP 或 GIF');
     expect((await admin.post(base).attach('image', Buffer.from('not an image'), 'bar.png').expect(400)).body.error).toContain('無法讀取圖片');
   });
 
@@ -128,8 +128,8 @@ describe('排名條', () => {
     expect(created.body.staticUrl).toMatch(/\.png$/);
     expect(created.body.animatedUrl).toMatch(/\.gif$/);
 
-    const receiver = await player('排名條收件人');
-    const other = await player('排名條外人');
+    const receiver = await player('背景版收件人');
+    const other = await player('背景版外人');
     const recipients = `${base}/${created.body.id}/recipients`;
     await other.agent.put('/api/members/me/ranking-bar').send({ barId: created.body.id }).expect(400);
     await admin.put(`${recipients}/${receiver.id}`).expect(200);
@@ -139,7 +139,7 @@ describe('排名條', () => {
     expect(worn.body.equippedRankingBarId).toBe(created.body.id);
     expect(worn.body.rankingBars).toHaveLength(1);
 
-    const [season] = await db.insert(seasons).values({ name: '排名條測試', startsAt: new Date(Date.now() - 10000), endsAt: new Date(Date.now() + 86400000) }).returning();
+    const [season] = await db.insert(seasons).values({ name: '背景版測試', startsAt: new Date(Date.now() - 10000), endsAt: new Date(Date.now() + 86400000) }).returning();
     await admin.post(`/api/staff/seasons/${season!.id}/points`).send({ userId: receiver.id, delta: 6, reason: '測試', applyToTeam: false }).expect(201);
     const ranking = await request(app).get(`/api/dojo/rankings?season=${season!.id}`).expect(200);
     expect(ranking.body.find((row: { userId: number }) => row.userId === receiver.id).rankingBar).toEqual({
@@ -158,7 +158,7 @@ describe('排名條', () => {
   });
 });
 
-it('會員可以輪播多條排名條，停用、收回與刪除後接著播剩下的', async () => {
+it('會員可以輪播多條背景版，停用、收回與刪除後接著播剩下的', async () => {
   const admin = await login();
   const receiver = await player('輪播測試');
   const other = await player('輪播外人');
@@ -201,11 +201,11 @@ it('會員可以輪播多條排名條，停用、收回與刪除後接著播剩�
   expect((await profile()).rankingBar).toBeNull();
 });
 
- it('刪除排名條會收回會員持有、清除配戴及圖片，且不可再次操作', async () => {
+ it('刪除背景版會收回會員持有、清除配戴及圖片，且不可再次操作', async () => {
     const admin = await login();
     const { body: decoration } = await admin.post(base).attach('image', gif, 'decoration.gif').expect(201);
     remember(decoration);
-    const receiver = await player('刪除排名條測試');
+    const receiver = await player('刪除背景版測試');
     const target = `${base}/${decoration.id}`;
     await request(app).delete(target).expect(401);
     await (await login('staff')).delete(target).expect(403);
@@ -224,7 +224,7 @@ it('會員可以輪播多條排名條，停用、收回與刪除後接著播剩�
     }
  });
 
-describe('戰隊前三名姓名條', () => {
+describe('戰隊前三名背景版', () => {
   const teamBase = '/api/staff/team-ranking-bars';
   it('預設使用內建圖片，可更換、停用、還原，公開設定同步', async () => {
     const admin = await login();

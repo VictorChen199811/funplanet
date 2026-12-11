@@ -41,7 +41,7 @@ export async function updateTeamRankingBar(staffId: number, rank: TeamFrameRank,
     const bar = toConfig(rank, after);
     await writeAudit(tx, {
       staffId, action: 'team-ranking-bar.update', entityType: 'team-ranking-bar', entityId: String(rank),
-      summary: `更新戰隊姓名條：${bar.name}`, payload: { before, after },
+      summary: `更新戰隊背景版：${bar.name}`, payload: { before, after },
     });
     return { before: before!, bar };
   });
@@ -51,7 +51,7 @@ export async function updateTeamRankingBar(staffId: number, rank: TeamFrameRank,
 const BUILTIN_ROOTS = ['../../../web/dist/', '../../../web/public/'].map((dir) => fileURLToPath(new URL(dir, import.meta.url)));
 const PLACE: Record<TeamFrameRank, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
 
-/** 把目前的姓名條圖片複製一份成新檔，之後後台換圖也不影響已發出的姓名條 */
+/** 把目前的背景版圖片複製一份成新檔，之後後台換圖也不影響已發出的背景版 */
 async function copyImage(url: string): Promise<string> {
   const target = `bar-${randomUUID()}${path.extname(url)}`;
   const sources = url.startsWith('/uploads/')
@@ -64,7 +64,7 @@ async function copyImage(url: string): Promise<string> {
       return target;
     } catch { /* 試下一個位置 */ }
   }
-  throw new Error(`找不到姓名條圖片 ${url}`);
+  throw new Error(`找不到背景版圖片 ${url}`);
 }
 
 async function removeFiles(paths: (string | null)[]) {
@@ -72,7 +72,7 @@ async function removeFiles(paths: (string | null)[]) {
 }
 
 /**
- * 賽季結束後，把當季戰隊前三名的姓名條變成個人姓名條，發給當下仍在該戰隊的隊員。
+ * 賽季結束後，把當季戰隊前三名的背景版變成個人背景版，發給當下仍在該戰隊的隊員。
  * 每個賽季只發一次；停用中的名次不發。
  */
 export async function awardSeasonTeamBars(seasonId: number) {
@@ -92,7 +92,7 @@ export async function awardSeasonTeamBars(seasonId: number) {
       const [season] = await tx.select().from(seasons).where(eq(seasons.id, seasonId)).for('update');
       if (!season || season.teamBarsAwardedAt) return false;
       for (const { bar, staticPath, animatedPath } of copies) {
-        const name = `${season.name} 戰隊${PLACE[bar.rank]}姓名條`.slice(0, 40);
+        const name = `${season.name} 戰隊${PLACE[bar.rank]}背景版`.slice(0, 40);
         const [created] = await tx.insert(rankingBars).values({ id: `bar-${randomUUID()}`, name, staticPath, animatedPath, seasonId, teamRank: bar.rank }).returning();
         const members = await tx.select({ id: users.id }).from(users).where(inArray(users.teamId, ranks.get(bar.rank)!));
         if (members.length) {

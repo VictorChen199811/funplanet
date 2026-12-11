@@ -289,7 +289,7 @@ a.podiumCard:hover {
   composes: rung;
 }
 
-/* 前三名只靠名次數字的金、銀、銅區分，不另加側邊線，排名條才會和其他列同寬 */
+/* 前三名只靠名次數字的金、銀、銅區分，不另加側邊線，背景版才會和其他列同寬 */
 .first {
   composes: top;
 }
@@ -310,7 +310,7 @@ a.podiumCard:hover {
   --name-indent: calc(var(--rank-col) + var(--avatar-col) + var(--col-gap) * 2);
 }
 
-/* 排名條蓋住整面名牌，帳號跟名字在同一張面上 */
+/* 背景版蓋住整面名牌，帳號跟名字在同一張面上 */
 .plate {
   position: relative;
   display: grid;
@@ -350,12 +350,12 @@ a.podiumCard:hover {
   display: block;
   width: 100%;
   height: 100%;
-  /* 與後台姓名條預覽相同：滿版置中鋪滿整列 */
+  /* 與後台背景版預覽相同：滿版置中鋪滿整列 */
   object-fit: cover;
   object-position: center;
 }
 
-/* 個人排名條是上傳的整張圖，常常又亮又花：鋪一層左深右淡的暗幕，文字改白字。
+/* 個人背景版是上傳的整張圖，常常又亮又花：鋪一層左深右淡的暗幕，文字改白字。
    戰隊頒獎台的桂冠是透明底、文字放在中間空白處，不加暗幕。 */
 .onBar .effect::after {
   content: '';
@@ -603,7 +603,7 @@ a.podiumCard:hover {
 }
 
 .points {
-  /* 每列都留同樣的內距，有沒有排名條的分數才會靠右對齊 */
+  /* 每列都留同樣的內距，有沒有背景版的分數才會靠右對齊 */
   padding: 2px var(--space-2);
   border-radius: 6px;
   font-size: var(--fs-lg);
@@ -611,7 +611,7 @@ a.podiumCard:hover {
   color: var(--ink);
 }
 
-/* 分數疊在排名條上時加深底，淺色或花俏的條也看得清楚 */
+/* 分數疊在背景版上時加深底，淺色或花俏的條也看得清楚 */
 .effect ~ .head .points {
   background: rgb(0 0 0 / 0.55);
   color: #fff;
@@ -691,7 +691,7 @@ a.podiumCard:hover {
   margin-top: var(--space-3);
 }
 
-/* 桌面：排行榜維持一列一位，寬度固定為姓名條標準尺寸（和正式環境手機一列相同），置中擺放；
+/* 桌面：排行榜維持一列一位，寬度固定為背景版標準尺寸（和正式環境手機一列相同），置中擺放；
    兩側空間鋪星點、光暈與軌道環裝飾，不留一片空白 */
 @media (min-width: 900px) {
   .ladder {
@@ -699,12 +699,12 @@ a.podiumCard:hover {
     margin-inline: auto;
   }
 
-  /* 整欄等比例放大：頭像、文字、姓名條一起放大，每列維持手機的 380×124（約 3:1） */
+  /* 整欄等比例放大：頭像、文字、背景版一起放大，每列維持手機的 380×124（約 3:1） */
   .officialRanking .ladder {
     zoom: var(--ladder-zoom, 1.2);
   }
 
-  /* 每列墊深色底：背景的軌道環與星點只出現在列表兩側，不穿過沒有姓名條的列 */
+  /* 每列墊深色底：背景的軌道環與星點只出現在列表兩側，不穿過沒有背景版的列 */
   .ladder > li {
     background: #060a16;
   }

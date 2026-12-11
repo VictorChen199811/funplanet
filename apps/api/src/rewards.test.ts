@@ -559,10 +559,10 @@ describe('參賽裝飾', () => {
   it('完賽結算時發給還沒有的選手，不自動套用，並發通知', async () => {
     const admin = await staff('admin');
     const barId = `event-bar-${Date.now()}`;
-    await db.insert(rankingBars).values({ id: barId, name: '週末賽姓名條', staticPath: 'event-bar.png' });
+    await db.insert(rankingBars).values({ id: barId, name: '週末賽背景版', staticPath: 'event-bar.png' });
     const players = await Promise.all(['A', 'B', 'C', 'D'].map(member));
     const ids = await Promise.all(players.map(async (p) => (await p.get('/api/members/me').expect(200)).body.id as number));
-    // A 已經有這條姓名條，不會重複取得也不會收到通知
+    // A 已經有這條背景版，不會重複取得也不會收到通知
     await db.insert(userRankingBars).values({ userId: ids[0]!, barId });
 
     const eventId = await playEvent(admin, players, new Date(), 0, { rankingBarId: barId });
@@ -576,7 +576,7 @@ describe('參賽裝飾', () => {
     expect(await noteTitles(players[1]!)).toContain('獲得裝飾');
 
     const detail = await request(app).get(`/api/dojo/events/${eventId}`).expect(200);
-    expect(detail.body.participationDecoration).toEqual({ kind: 'rankingBar', id: barId, name: '週末賽姓名條', staticUrl: '/uploads/event-bar.png' });
+    expect(detail.body.participationDecoration).toEqual({ kind: 'rankingBar', id: barId, name: '週末賽背景版', staticUrl: '/uploads/event-bar.png' });
   });
 
   it('後台只能設定一個已啟用的裝飾；裝飾停用後仍能修改其他欄位', async () => {
@@ -584,7 +584,7 @@ describe('參賽裝飾', () => {
     const titleId = `event-title-${Date.now()}`;
     const barId = `event-bar2-${Date.now()}`;
     await db.insert(customTitles).values({ id: titleId, name: '參賽稱號', staticPath: 'event-title.png' });
-    await db.insert(rankingBars).values({ id: barId, name: '停用姓名條', staticPath: 'off.png', enabled: false });
+    await db.insert(rankingBars).values({ id: barId, name: '停用背景版', staticPath: 'off.png', enabled: false });
     const base = {
       name: '裝飾賽',
       venueId: 'taipei',
@@ -694,7 +694,7 @@ describe('兌換', () => {
     await admin.delete(`/api/staff/custom-titles/${id}`).expect(200);
   });
 
-  it('正在輪播姓名條時，兌換到的姓名條接在輪播最後', async () => {
+  it('正在輪播背景版時，兌換到的背景版接在輪播最後', async () => {
     const admin = await staff('admin');
     const player = await richPlayer(admin, 12);
     const userId = (await player.get('/api/members/me')).body.id as number;

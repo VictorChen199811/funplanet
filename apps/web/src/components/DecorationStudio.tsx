@@ -17,7 +17,7 @@ const SLOTS = [
   { id: 'frame', label: '頭像框' },
   { id: 'title', label: '成就稱號' },
   { id: 'decoration', label: '裝飾稱號' },
-  { id: 'bar', label: '姓名條' },
+  { id: 'bar', label: '背景版' },
 ] as const;
 
 type SlotId = (typeof SLOTS)[number]['id'];
@@ -43,7 +43,7 @@ interface Choice {
   worn: boolean;
   /** 不能換上的原因；已選定時代表目前不會顯示 */
   blocked?: string;
-  /** 輪播中的姓名條：點一下加入或移出，可以同時選好幾個 */
+  /** 輪播中的背景版：點一下加入或移出，可以同時選好幾個 */
   carousel?: { position: number | null };
   steps: Step[];
 }
@@ -74,7 +74,7 @@ function restoreSteps(slot: SlotId, before: Member): Step[] {
   ];
 }
 
-/** 和排名上相同：輪播時依順序放所有啟用中的姓名條，否則只有配戴的那一條 */
+/** 和排名上相同：輪播時依順序放所有啟用中的背景版，否則只有配戴的那一條 */
 function wornBar(member: Member): WornRankingBar | null {
   const ids = member.rankingBarCarousel.length > 0 ? member.rankingBarCarousel : [member.equippedRankingBarId];
   const [first, ...carousel] = ids.flatMap((id) => member.rankingBars.filter((item) => item.id === id && item.enabled));
@@ -232,7 +232,7 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
     void apply(choice.key, choice.steps, choice.key === 'none' ? `已取下${label}` : `已換上「${choice.name}」`, restoreSteps(slot, member));
   };
 
-  /** 打開時先放入全部可用的姓名條，目前配戴的排第一；關閉時留下第一條 */
+  /** 打開時先放入全部可用的背景版，目前配戴的排第一；關閉時留下第一條 */
   const toggleCarousel = () => {
     const undo = restoreSteps('bar', member);
     if (carousel.length > 0) {
@@ -242,7 +242,7 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
     }
     const ids = usableBars.map((item) => item.id);
     const first = ids.filter((id) => id === member.equippedRankingBarId);
-    void apply('carousel', [wearCarousel([...first, ...ids.filter((id) => !first.includes(id))])], `已開始輪播 ${ids.length} 款姓名條`, undo);
+    void apply('carousel', [wearCarousel([...first, ...ids.filter((id) => !first.includes(id))])], `已開始輪播 ${ids.length} 款背景版`, undo);
   };
 
   const list = choices[slot];
@@ -292,10 +292,10 @@ export function DecorationStudio({ member, onSaved }: { member: Member; onSaved:
           <div className={styles.carousel}>
             <label className="check">
               <input type="checkbox" checked={carousel.length > 0} aria-disabled={Boolean(busyKey) || undefined} aria-describedby="bar-carousel-hint" onChange={toggleCarousel} />
-              輪播多款姓名條
+              輪播多款背景版
             </label>
             <p id="bar-carousel-hint" className={styles.hint}>
-              {carousel.length > 0 ? `每 ${CAROUSEL_SECONDS} 秒換一款。點選姓名條可以加入或移出，新加入的排在最後。` : `開啟後，排名、賽程和個人頁上的姓名條每 ${CAROUSEL_SECONDS} 秒自動換一款。`}
+              {carousel.length > 0 ? `每 ${CAROUSEL_SECONDS} 秒換一款。點選背景版可以加入或移出，新加入的排在最後。` : `開啟後，排名、賽程和個人頁上的背景版每 ${CAROUSEL_SECONDS} 秒自動換一款。`}
             </p>
           </div>
         )}

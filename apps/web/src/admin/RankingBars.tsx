@@ -41,7 +41,7 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
   const [image, setImage] = useState<File | null>(null);
   const imageUrl = useFileUrl(image);
   const create = useAction(async () => {
-    if (!image) throw new Error('請上傳排名條圖片');
+    if (!image) throw new Error('請上傳背景版圖片');
     if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
     const body = new FormData();
     body.append('image', image);
@@ -50,19 +50,19 @@ function CreateBar({ onCreated }: { onCreated: (bar: RankingBarConfig) => void }
   });
   return (
     <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void create.run(); }}>
-      <h2>新增排名條</h2>
+      <h2>新增背景版</h2>
       <Preview bar={imageUrl ? { staticUrl: imageUrl, animatedUrl: null } : null} />
       <fieldset className={frameStyles.fields} disabled={create.pending}>
         <label className="field">
-          <span className="field-label">姓名條名稱</span>
+          <span className="field-label">背景版名稱</span>
           <input className="input" value={name} required maxLength={40} onChange={(event) => setName(event.target.value)} />
         </label>
         <label className="field">
-          <span className="field-label">排名條圖片</span>
+          <span className="field-label">背景版圖片</span>
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" required onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
         </label>
         <p className="field-hint">圖片會鋪滿個人排名的整列。請上傳橫向 PNG、JPG、WebP 或 GIF（建議透明 PNG），寬度要大於高度，最多 2MB。建議 3:1（例如 1200×400），排行榜、選手頁與稱號頁都以 3:1 完整顯示。超過 2400×480 會自動等比例縮小；GIF 會自動產生減少動態效果時使用的靜態圖。</p>
-        <div><button type="submit" className="btn" disabled={!image}>{create.pending ? '建立中…' : '建立排名條'}</button></div>
+        <div><button type="submit" className="btn" disabled={!image}>{create.pending ? '建立中…' : '建立背景版'}</button></div>
       </fieldset>
       {create.error && <ErrorNote message={create.error} />}
     </form>
@@ -78,14 +78,14 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
   const action = useAction(async (kind: 'delete' | 'assets' | 'toggle' | 'name') => {
     const base = `/staff/ranking-bars/${bar.id}`;
     if (kind === 'delete') {
-      if (!(await confirm({ title: '刪除排名條', confirmLabel: '刪除這個排名條', body: `「${bar.name}」刪除後無法復原，已發給會員的這個排名條和配戴設定會一併移除。只想暫時不給用的話，請改用「停用」。` }))) return;
+      if (!(await confirm({ title: '刪除背景版', confirmLabel: '刪除這個背景版', body: `「${bar.name}」刪除後無法復原，已發給會員的這個背景版和配戴設定會一併移除。只想暫時不給用的話，請改用「停用」。` }))) return;
       await del(base);
       onDelete();
       return;
     }
     let result: RankingBarConfig;
     if (kind === 'assets') {
-      if (!image) throw new Error('請先選擇排名條圖片');
+      if (!image) throw new Error('請先選擇背景版圖片');
       if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
       const body = new FormData();
       body.append('image', image);
@@ -95,7 +95,7 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
     } else {
       result = await patch<RankingBarConfig>(base, { enabled: !bar.enabled });
     }
-    onUpdate(result, kind === 'name' ? '姓名條名稱已更新' : kind === 'assets' ? '圖片已更新' : result.enabled ? '排名條已啟用' : '排名條已停用');
+    onUpdate(result, kind === 'name' ? '背景版名稱已更新' : kind === 'assets' ? '圖片已更新' : result.enabled ? '背景版已啟用' : '背景版已停用');
   });
   return (
     <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
@@ -103,19 +103,19 @@ function Editor({ bar, onUpdate, onDelete }: { bar: RankingBarConfig; onUpdate: 
       <p className="field-hint">預覽不受啟用狀態影響。實際排名列會保持名字、頭像與分數在圖片上方。</p>
       <fieldset disabled={action.pending} className={frameStyles.fields}>
         <label className="field">
-          <span className="field-label">姓名條名稱</span>
+          <span className="field-label">背景版名稱</span>
           <input className="input" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
         </label>
         <div><button className="btn" type="button" disabled={!name.trim() || name.trim() === bar.name} onClick={() => void action.run('name')}>儲存名稱</button></div>
         <label className="field">
-          <span className="field-label">更換排名條圖片</span>
+          <span className="field-label">更換背景版圖片</span>
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
         </label>
         <p className="field-hint">橫向 PNG、JPG、WebP 或 GIF，寬度要大於高度，檔案不超過 2MB，建議 3:1（例如 1200×400）。超過 2400×480 會自動等比例縮小。GIF 會保留動畫，系統會自動產生減少動態效果時使用的靜態圖。</p>
         <div className={frameStyles.actions}>
           <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
-          <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用排名條' : '啟用排名條'}</button>
-        <button className="btn btn-outline" type="button" onClick={() => void action.run('delete')}>刪除排名條</button>
+          <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用背景版' : '啟用背景版'}</button>
+        <button className="btn btn-outline" type="button" onClick={() => void action.run('delete')}>刪除背景版</button>
         </div>
       </fieldset>
       <p className="field-hint">停用後暫時無法配戴，已發送資格仍保留。已配戴者的排名列會暫時恢復原本樣子。</p>
@@ -133,7 +133,7 @@ function TeamBarEditor({ bar, onUpdate }: { bar: TeamRankingBarConfig; onUpdate:
     const base = `/staff/team-ranking-bars/${bar.rank}`;
     let result: TeamRankingBarConfig;
     if (kind === 'assets') {
-      if (!image) throw new Error('請先選擇姓名條圖片');
+      if (!image) throw new Error('請先選擇背景版圖片');
       if (image.size > 2 * 1024 * 1024) throw new Error('圖片不可超過 2MB');
       const body = new FormData();
       body.append('image', image);
@@ -143,7 +143,7 @@ function TeamBarEditor({ bar, onUpdate }: { bar: TeamRankingBarConfig; onUpdate:
     } else {
       result = await patch<TeamRankingBarConfig>(base, { enabled: !bar.enabled });
     }
-    onUpdate(result, kind === 'assets' ? '圖片已更新' : kind === 'reset' ? '已還原內建圖片' : result.enabled ? '姓名條已啟用' : '姓名條已停用');
+    onUpdate(result, kind === 'assets' ? '圖片已更新' : kind === 'reset' ? '已還原內建圖片' : result.enabled ? '背景版已啟用' : '背景版已停用');
   });
   return (
     <form className={frameStyles.editor} onSubmit={(event) => { event.preventDefault(); void action.run('assets'); }}>
@@ -151,13 +151,13 @@ function TeamBarEditor({ bar, onUpdate }: { bar: TeamRankingBarConfig; onUpdate:
       <p className="field-hint">預覽不受啟用狀態影響。實際排名列會保持戰隊名稱、隊徽與分數在圖片上方。</p>
       <fieldset disabled={action.pending} className={frameStyles.fields}>
         <label className="field">
-          <span className="field-label">更換姓名條圖片</span>
+          <span className="field-label">更換背景版圖片</span>
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} />
         </label>
         <p className="field-hint">橫向 PNG、JPG、WebP 或 GIF，寬度要大於高度，檔案不超過 2MB，建議 3:1（例如 1200×400）。超過 2400×480 會自動等比例縮小。GIF 會保留動畫，系統會自動產生減少動態效果時使用的靜態圖。</p>
         <div className={frameStyles.actions}>
           <button className="btn" type="submit" disabled={!image}>{action.pending ? '處理中…' : '儲存圖片'}</button>
-          <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用姓名條' : '啟用姓名條'}</button>
+          <button className="btn" type="button" onClick={() => void action.run('toggle')}>{bar.enabled ? '停用背景版' : '啟用背景版'}</button>
           <button className="btn btn-outline btn-small" type="button" disabled={!bar.custom} onClick={() => void action.run('reset')}>還原內建圖片</button>
         </div>
       </fieldset>
@@ -172,8 +172,8 @@ function TeamBars({ onNotice }: { onNotice: (message: string) => void }) {
   const [selected, setSelected] = useState<number | null>(null);
   return (
     <section className="section">
-      <h2 className="section-title">戰隊前三名姓名條</h2>
-      <p className="muted">戰隊排行第 1～3 名自動套用，不需要發送。賽季結束後，系統會把當季的姓名條複製成個人姓名條，自動發給季末仍在前三名戰隊的隊員（停用中的名次不發），發出的姓名條在「賽季姓名條」頁籤管理。發放完成後再換下一季的新圖即可。</p>
+      <h2 className="section-title">戰隊前三名背景版</h2>
+      <p className="muted">戰隊排行第 1～3 名自動套用，不需要發送。賽季結束後，系統會把當季的背景版複製成個人背景版，自動發給季末仍在前三名戰隊的隊員（停用中的名次不發），發出的背景版在「賽季背景版」頁籤管理。發放完成後再換下一季的新圖即可。</p>
       {!resource.data ? (resource.error ? <ErrorNote message={resource.error} onRetry={resource.reload} /> : <Loading />) : (
         <ul className={frameStyles.list}>{resource.data.map((bar) => <li key={bar.rank} className={frameStyles.item}>
           <button type="button" className={frameStyles.row} aria-expanded={selected === bar.rank} aria-controls={`team-bar-editor-${bar.rank}`} onClick={() => { setSelected(selected === bar.rank ? null : bar.rank); onNotice(''); }}>
@@ -204,18 +204,18 @@ export function RankingBars() {
     resource.setData(resource.data!.some((row) => row.id === bar.id) ? resource.data!.map((row) => row.id === bar.id ? bar : row) : [bar, ...resource.data!]);
     setNotice(message);
   };
-  // 賽季結束自動發放的姓名條放在「賽季姓名條」頁籤
+  // 賽季結束自動發放的背景版放在「賽季背景版」頁籤
   const bars = resource.data.filter((bar) => !bar.seasonAward);
   return (
     <>
-      <p className="page-lede">上傳排名條圖片，發送給指定會員。會員配戴後，個人排名的整列會鋪上這張效果。</p>
+      <p className="page-lede">上傳背景版圖片，發送給指定會員。會員配戴後，個人排名的整列會鋪上這張效果。</p>
       <RankingBarPrompt />
       <p role="status" className={notice ? 'notice' : undefined}>{notice}</p>
-      <div className={frameStyles.actions}><button className="btn" type="button" onClick={() => setCreating(!creating)}>{creating ? '取消新增' : '新增排名條'}</button></div>
+      <div className={frameStyles.actions}><button className="btn" type="button" onClick={() => setCreating(!creating)}>{creating ? '取消新增' : '新增背景版'}</button></div>
       {creating && <CreateBar onCreated={(bar) => { onUpdate(bar, '已建立，請選擇會員發送'); setCreating(false); setSelected(bar.id); }} />}
       <section className="section">
-        <h2 className="section-title">排名條</h2>
-        {!bars.length && <p className="muted">尚未建立排名條。</p>}
+        <h2 className="section-title">背景版</h2>
+        {!bars.length && <p className="muted">尚未建立背景版。</p>}
         <ul className={frameStyles.list}>{bars.map((bar) => <li key={bar.id} className={frameStyles.item}>
           <button type="button" className={frameStyles.row} aria-expanded={selected === bar.id} aria-controls={`bar-editor-${bar.id}`} onClick={() => { setSelected(selected === bar.id ? null : bar.id); setNotice(''); }}>
             <img className={styles.thumb} src={bar.staticUrl} alt="" />
@@ -228,7 +228,7 @@ export function RankingBars() {
               <Editor key={`${bar.id}-${bar.updatedAt}`} bar={bar} onUpdate={onUpdate} onDelete={() => {
                 resource.setData(resource.data!.filter((row) => row.id !== bar.id));
                 setSelected(null);
-                setNotice('排名條已刪除');
+                setNotice('背景版已刪除');
               }} />
               <RankingBarRecipients bar={bar} />
             </>}
@@ -242,7 +242,7 @@ export function RankingBars() {
 
 const PLACE: Record<1 | 2 | 3, string> = { 1: '冠軍', 2: '亞軍', 3: '季軍' };
 
-/** 賽季結束後自動發給前三名戰隊隊員的姓名條，依賽季分組，和一般排名條分開以免誤改 */
+/** 賽季結束後自動發給前三名戰隊隊員的背景版，依賽季分組，和一般背景版分開以免誤改 */
 export function SeasonRankingBars() {
   const { config } = useApp();
   const resource = useResource<RankingBarConfig[]>('/staff/ranking-bars');
@@ -267,9 +267,9 @@ export function SeasonRankingBars() {
   };
   return (
     <>
-      <p className="page-lede">賽季結束後，系統自動把當季的戰隊前三名姓名條發給季末仍在該戰隊的隊員。這裡的修改會影響所有已取得的隊員；下一季的新圖請到「排名條」頁籤的戰隊前三名姓名條更換。</p>
+      <p className="page-lede">賽季結束後，系統自動把當季的戰隊前三名背景版發給季末仍在該戰隊的隊員。這裡的修改會影響所有已取得的隊員；下一季的新圖請到「背景版」頁籤的戰隊前三名背景版更換。</p>
       <p role="status" className={notice ? 'notice' : undefined}>{notice}</p>
-      {!awarded.length && <p className="muted">還沒有賽季發放過戰隊姓名條。</p>}
+      {!awarded.length && <p className="muted">還沒有賽季發放過戰隊背景版。</p>}
       {[...groups.entries()].map(([seasonId, bars]) => (
         <section className="section" key={seasonId ?? 'deleted'}>
           <h2 className="section-title">{seasonName(seasonId)}</h2>
@@ -285,7 +285,7 @@ export function SeasonRankingBars() {
                 <Editor key={`${bar.id}-${bar.updatedAt}`} bar={bar} onUpdate={replace} onDelete={() => {
                   resource.setData(resource.data!.filter((row) => row.id !== bar.id));
                   setSelected(null);
-                  setNotice('姓名條已刪除');
+                  setNotice('背景版已刪除');
                 }} />
                 <RankingBarRecipients bar={bar} />
               </>}

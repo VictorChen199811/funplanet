@@ -30,7 +30,7 @@ export const decorationKey = {
   frame: (id: string) => `frame:${id}`,
   /** 裝飾稱號 */
   customTitle: (id: string) => `customTitle:${id}`,
-  /** 姓名條 */
+  /** 背景版 */
   bar: (id: string) => `bar:${id}`,
   /** 成就稱號與它的成就頭像框 */
   title: (id: string) => `title:${id}`,

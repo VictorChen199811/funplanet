@@ -294,7 +294,7 @@ export function TitlesPage() {
         label="稱號"
         aside={
           member && (
-            // 裝飾稱號、頭像框、姓名條統一在「我的 › 裝飾」配戴；這裡只留一個小入口，不搶稱號列表的位置
+            // 裝飾稱號、頭像框、背景版統一在「我的 › 裝飾」配戴；這裡只留一個小入口，不搶稱號列表的位置
             <Link to="/account?tab=style" className={styles.decorLink}>
               我的裝飾
               <span className={styles.decorArrow} aria-hidden="true" />

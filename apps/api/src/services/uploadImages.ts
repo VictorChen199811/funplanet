@@ -147,7 +147,7 @@ export async function thumbnailFile(filename: string, variant: ImageVariant = 't
   return Promise.race([job, slow]).finally(() => clearTimeout(timer));
 }
 
-/** 啟動後在背景把既有的稱號、姓名條、頭像框圖轉好，第一位訪客就不必等 */
+/** 啟動後在背景把既有的稱號、背景版、頭像框圖轉好，第一位訪客就不必等 */
 export async function prewarmAnimatedUploads(): Promise<number> {
   const names = await readdir(env.uploadDir).catch(() => [] as string[]);
   const targets = names.filter((name) => ANIMATED_PREFIXES.has(UPLOAD_NAME.exec(name)?.[1] ?? '') && !ready.has(`thumb/${name}`));
