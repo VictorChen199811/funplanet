@@ -252,8 +252,8 @@ function CheckInView({ event }: { event: DisplayEvent }) {
                     {bar}
                     <DecoAvatar player={e} size={32} />
                     <span className={styles.rosterName}>
-                      {e.name}
-                      <DecoTitles player={e} />
+                      <span className={styles.nameLine}>{e.name}</span>
+                      <DecoTitles player={e} className={styles.lineTitles} />
                     </span>
                     <span className={styles.rosterMark}>{e.checkedIn ? '已報到' : '未報到'}</span>
                   </li>
@@ -590,9 +590,11 @@ function Results({ event, seasonTitle }: { event: DisplayEvent; seasonTitle: str
                       <span className={`${styles.placingRank} num`}>{p.rank}</span>
                       <DecoAvatar player={p} size={28} />
                       <span className={styles.placingName}>
-                        <strong>{p.name}</strong>
-                        <DecoTitles player={p} />
-                        {p.teamName && <span className={styles.rankTeam}>{p.teamName}</span>}
+                        <span className={styles.nameLine}>
+                          <strong>{p.name}</strong>
+                          {p.teamName && <span className={styles.rankTeam}>{p.teamName}</span>}
+                        </span>
+                        <DecoTitles player={p} className={styles.lineTitles} />
                       </span>
                     </li>
                   );

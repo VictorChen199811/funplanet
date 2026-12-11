@@ -306,16 +306,34 @@
 }
 
 .rosterName {
-  /* 名字後面接配戴中的稱號，同一行 */
+  /* 第一行名字，第二行配戴中的稱號（可換行，不被裁掉） */
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-  overflow: hidden;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   font-size: var(--fs-md);
   font-weight: 600;
+}
+
+/* 名字那一行：太長才截斷，稱號另起一行；行高收緊，兩行才放得進排行榜的固定列高 */
+.nameLine {
+  line-height: 1.25;
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* 名字下方的稱號列：放不下就換行，不裁掉 */
+.lineTitles {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .rosterMark {
@@ -539,12 +557,11 @@
 .rankName {
   display: flex;
   min-width: 0;
-  align-items: baseline;
-  gap: var(--space-2);
-  overflow: hidden;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   font-size: var(--fs-md);
   color: var(--starlight);
-  white-space: nowrap;
 }
 
 .rankTeam {

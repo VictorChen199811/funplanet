@@ -25,9 +25,11 @@ function RowBody({ change, rank, points }: { change: DisplayRankChange; rank: nu
       <span className={`${styles.rankNo} num`} data-rank-no="">{rank ?? '—'}</span>
       <DecoAvatar player={change} size={36} />
       <span className={styles.rankName}>
-        <strong>{change.name}</strong>
-        <DecoTitles player={change} />
-        {change.teamName && <span className={styles.rankTeam}>{change.teamName}</span>}
+        <span className={styles.nameLine}>
+          <strong>{change.name}</strong>
+          {change.teamName && <span className={styles.rankTeam}>{change.teamName}</span>}
+        </span>
+        <DecoTitles player={change} className={styles.lineTitles} />
       </span>
       <span className={styles.rankDelta} data-delta="">
         <Delta change={change} />
