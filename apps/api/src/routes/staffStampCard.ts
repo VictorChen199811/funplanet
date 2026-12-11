@@ -3,7 +3,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { handle, idParam, parse } from '../http.js';
-import { createStampTier, deleteStampTier, staffStampCard, updateStampTier } from '../services/stampCard.js';
+import { stampDayStart } from '@funplanet/domain';
+import { createStampTier, deleteStampTier, setStampCardStart, staffStampCard, updateStampTier } from '../services/stampCard.js';
 
 export const staffStampCardRouter = Router();
 
@@ -24,6 +25,23 @@ staffStampCardRouter.get(
   handle(async (req, res) => {
     requireStaff(req, 'admin');
     res.set('cache-control', 'private, no-store').json(await staffStampCard());
+  }),
+);
+
+const settingsSchema = z.object({
+  startsOn: z
+    .string()
+    .refine((v) => stampDayStart(v) !== null, '開始日期格式不正確')
+    .nullable(),
+});
+
+staffStampCardRouter.put(
+  '/stamp-card/settings',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    const { startsOn } = parse(settingsSchema, req.body);
+    await setStampCardStart(staff.id, startsOn);
+    res.json(await staffStampCard());
   }),
 );
 

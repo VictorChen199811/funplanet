@@ -26,7 +26,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate stamp_claims, stamp_tiers, challenge_rewards, challenge_attempts, challenge_milestones, challenge_keepers, challenges, redemptions, products, point_ledger, user_custom_titles, custom_titles, ichiban_draws, board_point_adjustments, audit_logs, notifications, entries, events, sessions, oauth_accounts, users, seasons, staff_accounts, venues restart identity cascade`,
+    sql`truncate stamp_card_settings, stamp_claims, stamp_tiers, challenge_rewards, challenge_attempts, challenge_milestones, challenge_keepers, challenges, redemptions, products, point_ledger, user_custom_titles, custom_titles, ichiban_draws, board_point_adjustments, audit_logs, notifications, entries, events, sessions, oauth_accounts, users, seasons, staff_accounts, venues restart identity cascade`,
   );
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
   const [admin] = await db
@@ -240,5 +240,39 @@ describe('簽到表', () => {
     expect(claimed.body).toMatchObject({ points: 20, card: { count: 1 } });
     await agent.post('/api/members/me/stamp-card/claim').send({ month: empty.body.month, tierId: id }).expect(409);
     expect(await balanceOf(me.body.id)).toBe(20);
+  });
+
+  it('設定開始日期後，之前的消費不算簽到也不能領獎，但門檻可以先設好、選手看得到', async () => {
+    const kid = await person('阿明');
+    await ichiban(kid, '2026-12-05T16:00:00');
+    await claw(kid, '2026-12-19T10:00:00');
+    const id = await tier({ days: 1, points: 50 });
+    const admin = await staff('admin');
+    const desk = await staff('desk');
+    await desk.put('/api/staff/stamp-card/settings').send({ startsOn: '2027-01-01' }).expect(403);
+    await admin.put('/api/staff/stamp-card/settings').send({ startsOn: '2027-02-30' }).expect(400);
+    await admin.put('/api/staff/stamp-card/settings').send({ startsOn: '2027-01-01' }).expect(200);
+
+    const card = await stampCard(kid, null, NOW);
+    expect(card).toMatchObject({ startsOn: '2027-01-01', started: false, count: 0, days: [], claimUntil: null });
+    expect(card.tiers).toMatchObject([{ id, days: 1, claimable: false, claimed: false }]);
+    await expect(claimStampTier(kid, '2026-12', id, NOW)).rejects.toThrow('2027-01-01');
+    expect(await staffStampCard(NOW)).toMatchObject({ startsOn: '2027-01-01', started: false, participants: 0, stamps: 0 });
+
+    // 1 月開始後照常累計，12 月的紀錄也不會變成上個月可補領
+    await ichiban(kid, '2027-01-02T16:00:00');
+    const jan = new Date('2027-01-03T12:00:00+08:00');
+    const started = await stampCard(kid, null, jan);
+    expect(started).toMatchObject({ started: true, count: 1, previousUnclaimed: 0 });
+    expect(started.tiers[0]).toMatchObject({ claimable: true });
+
+    // 開始日期在月中：從那天算起
+    await admin.put('/api/staff/stamp-card/settings').send({ startsOn: '2026-12-10' }).expect(200);
+    expect((await stampCard(kid, null, NOW)).days.map((d) => d.date)).toEqual(['2026-12-19']);
+
+    // 清除後恢復不限
+    const cleared = await admin.put('/api/staff/stamp-card/settings').send({ startsOn: null }).expect(200);
+    expect(cleared.body).toMatchObject({ startsOn: null, started: true });
+    expect((await stampCard(kid, null, NOW)).count).toBe(2);
   });
 });

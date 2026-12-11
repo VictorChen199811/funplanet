@@ -925,6 +925,17 @@ export const stampTiers = pgTable(
   ],
 );
 
+/** 簽到表設定，整站只有一列；startsOn 之前（台北時間）的消費不算簽到，null 代表不限 */
+export const stampCardSettings = pgTable(
+  'stamp_card_settings',
+  {
+    id: integer('id').primaryKey().default(1),
+    startsOn: date('starts_on', { mode: 'string' }),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('stamp_card_settings_single', sql`${t.id} = 1`)],
+);
+
 /**
  * 已領取的簽到獎勵：每人每月每個門檻只領一次；點數入帳 ref_key 是 stamp:<月份>:<門檻 id>:user:<userId>。
  * 簽到本身不存表，從賽事報到、一番賞、夾娃娃機、館主挑戰的紀錄即時算出。

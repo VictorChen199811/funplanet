@@ -24,7 +24,10 @@ function lastClaimDay(until: string): string {
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 }
 
-/** 月曆：有消費紀錄的日子蓋章，今天框起來 */
+/** 「2027-01-01」→「1/1」 */
+const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+
+/** 月曆：有消費紀錄的日子蓋章，今天框起來；開始日期之前的日子和還沒到的日子一樣淡掉 */
 function Calendar({ card }: { card: StampCard }) {
   const [y, m] = card.month.split('-').map(Number) as [number, number];
   const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
@@ -45,7 +48,7 @@ function Calendar({ card }: { card: StampCard }) {
           const date = `${card.month}-${pad(i + 1)}`;
           const activities = stamped.get(date);
           const what = activities?.map((a) => STAMP_ACTIVITY_LABELS[a]).join('、');
-          const state = activities ? 'stamped' : date > card.today ? 'ahead' : 'empty';
+          const state = activities ? 'stamped' : date > card.today || (card.startsOn !== null && date < card.startsOn) ? 'ahead' : 'empty';
           return (
             <li key={date} className={styles.day} data-state={state} data-today={date === card.today ? '' : undefined} title={what}>
               <span className="num">{i + 1}</span>
@@ -124,6 +127,8 @@ export function StampCardPage() {
   };
   const [year, month] = (data?.month ?? '').split('-').map(Number);
   const next = data?.tiers.find((t) => !t.claimed && t.days > data.count);
+  /** 這個月整個在開始日期之前 */
+  const beforeStart = Boolean(data?.startsOn && `${data.month}-31` < data.startsOn);
   const claimable = data?.tiers.filter((t) => t.claimable).length ?? 0;
 
   return (
@@ -148,8 +153,15 @@ export function StampCardPage() {
             </p>
           )}
 
+          {!data.started && data.startsOn && (
+            <p className="notice" role="status">
+              簽到表從 <span className="num">{Number(data.startsOn.slice(0, 4))}</span> 年 <span className="num">{Number(data.startsOn.slice(5, 7))}</span> 月{' '}
+              <span className="num">{Number(data.startsOn.slice(8, 10))}</span> 日開始，在那之前的消費不會蓋章。下面先公布開始後每月可以領的獎勵。
+            </p>
+          )}
+
           <div className={styles.monthBar}>
-            <button type="button" className="btn btn-outline btn-small" aria-label="上個月" disabled={card.loading} onClick={() => go(shiftMonth(data.month, -1))}>
+            <button type="button" className="btn btn-outline btn-small" aria-label="上個月" disabled={card.loading || beforeStart} onClick={() => go(shiftMonth(data.month, -1))}>
               ‹
             </button>
             <h3 className={styles.month} aria-live="polite">
@@ -170,7 +182,7 @@ export function StampCardPage() {
             <span className={`${styles.countValue} num`}>{data.count}</span>
             <span className={styles.countUnit}>天</span>
           </p>
-          {data.current && (
+          {data.current && data.started && (
             <p className={styles.hint} role="status">
               {claimable > 0
                 ? `有 ${claimable} 個獎勵可以領取。`
@@ -194,9 +206,7 @@ export function StampCardPage() {
               <ol className={styles.logList}>
                 {data.days.map((d) => (
                   <li key={d.date}>
-                    <span className="num">
-                      {Number(d.date.slice(5, 7))}/{Number(d.date.slice(8, 10))}
-                    </span>
+                    <span className="num">{shortDate(d.date)}</span>
                     <span>{d.activities.map((a) => STAMP_ACTIVITY_LABELS[a]).join('、')}</span>
                   </li>
                 ))}
@@ -212,7 +222,7 @@ export function StampCardPage() {
           )}
           {claim.error && <ErrorNote message={claim.error} />}
           {data.tiers.length === 0 ? (
-            <p className="muted">{data.current ? '目前還沒有開放簽到獎勵，之後再來看看。' : '這個月沒有簽到獎勵。'}</p>
+            <p className="muted">{data.current || beforeStart ? '目前還沒有開放簽到獎勵，之後再來看看。' : '這個月沒有簽到獎勵。'}</p>
           ) : (
             <>
               {data.claimUntil && !data.current && <p className={styles.hint}>這個月的獎勵可以補領到 {lastClaimDay(data.claimUntil)}。</p>}
@@ -230,7 +240,9 @@ export function StampCardPage() {
                         {claiming === t.id ? '領取中…' : '領取獎勵'}
                       </button>
                     ) : (
-                      <span className={styles.state}>{t.days > data.count ? (data.claimUntil ? `還差 ${t.days - data.count} 天` : '未達標') : '已過期'}</span>
+                      <span className={styles.state}>
+                        {beforeStart && data.startsOn ? `${shortDate(data.startsOn)} 開始` : t.days > data.count ? (data.claimUntil ? `還差 ${t.days - data.count} 天` : '未達標') : '已過期'}
+                      </span>
                     )}
                   </li>
                 ))}
