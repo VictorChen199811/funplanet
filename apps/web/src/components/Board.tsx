@@ -28,6 +28,11 @@ function RowBar({ player }: { player: MatchView['player1'] }) {
 /** 只記勝負的遊戲（逆轉金幣）不顯示比分，完賽後勝方標「勝」 */
 const WinOnly = createContext(false);
 
+/** 在 BoardView 以外單獨放賽程卡時，依遊戲決定是否只顯示勝負 */
+export function WinOnlyScope({ game, children }: { game: EventBoard['game']; children: ReactNode }) {
+  return <WinOnly.Provider value={WIN_ONLY_GAMES.includes(game)}>{children}</WinOnly.Provider>;
+}
+
 /** 卡片本身不是連結時（前台），選手頭像與名字才連到個人頁 */
 const LinkProfiles = createContext(false);
 
@@ -597,8 +602,8 @@ function readStoredZoom(): number | null {
 }
 
 /** 賽程縮放比例；記在瀏覽器裡，下次打開沿用 */
-function useBoardZoom() {
-  const [zoom, setZoomState] = useState(() => readStoredZoom() ?? 1);
+function useBoardZoom(kiosk = false) {
+  const [zoom, setZoomState] = useState(() => (kiosk ? null : readStoredZoom()) ?? 1);
   const setZoom = (update: (prev: number) => number) => {
     setZoomState((prev) => {
       const v = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, update(prev))) * 10) / 10;
@@ -619,9 +624,10 @@ function useBoardZoom() {
  * 桌面寬螢幕、使用者沒自己調過縮放時，把太寬的樹狀賽程縮到放得下（最多縮到 ZOOM_FIT_MIN），
  * 後面的輪次至少露出一部分，不會整欄藏在捲動範圍外。
  */
-function useFitBracket(container: RefObject<HTMLDivElement | null>, fitZoom: (v: number) => void, key: unknown) {
+function useFitBracket(container: RefObject<HTMLDivElement | null>, fitZoom: (v: number) => void, key: unknown, kiosk: boolean) {
   useLayoutEffect(() => {
-    if (readStoredZoom() !== null || !window.matchMedia('(min-width: 900px)').matches) return;
+    // 投屏由外層整張等比縮放，這裡不調
+    if (kiosk || readStoredZoom() !== null || !window.matchMedia('(min-width: 900px)').matches) return;
     const box = container.current?.querySelector<HTMLElement>(`.${styles.bracketScroll}`);
     const ol = box?.querySelector('ol');
     if (!box || !ol) return;
@@ -629,7 +635,7 @@ function useFitBracket(container: RefObject<HTMLDivElement | null>, fitZoom: (v:
     const ratio = (box.clientWidth - pad) / ol.scrollWidth;
     if (ratio >= 1) return;
     fitZoom(Math.max(ZOOM_FIT_MIN, Math.floor(ratio * 10) / 10));
-  }, [key]);
+  }, [key, kiosk]);
 }
 
 function ZoomControls({ zoom, onChange }: { zoom: number; onChange: (update: (prev: number) => number) => void }) {
@@ -654,12 +660,16 @@ interface BoardProps {
   heatHref?: HeatHref;
   /** 看賽程的選手自己的報名，用來在大型賽程裡列出「我的場次」 */
   myEntryIds?: number[];
+  /** 店內投屏：沒有縮放按鈕與捲動，整張賽程照原尺寸排開（由投屏頁等比縮放），大型單淘汰直接顯示完整樹狀圖 */
+  kiosk?: boolean;
 }
 
-function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
+function BoardContent({ board, matchHref, heatHref, myEntryIds, kiosk = false }: BoardProps) {
   if (board.format === 'heats') return <HeatTree heats={board.heats} heatHref={heatHref} />;
   const main = board.matches.filter((m) => m.stage === 'main');
-  if (isEliminationFormat(board.format)) return <Bracket matches={main} matchHref={matchHref} myEntryIds={myEntryIds} />;
+  if (isEliminationFormat(board.format)) {
+    return kiosk ? <BracketTree matches={main} /> : <Bracket matches={main} matchHref={matchHref} myEntryIds={myEntryIds} />;
+  }
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
   const tiebreaks = tiebreakSections(board.matches);
   return (
@@ -699,16 +709,16 @@ function BoardContent({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
   );
 }
 
-export function BoardView({ board, matchHref, heatHref, myEntryIds }: BoardProps) {
-  const [zoom, setZoom, fitZoom] = useBoardZoom();
+export function BoardView({ board, matchHref, heatHref, myEntryIds, kiosk = false }: BoardProps) {
+  const [zoom, setZoom, fitZoom] = useBoardZoom(kiosk);
   const container = useRef<HTMLDivElement>(null);
-  useFitBracket(container, fitZoom, `${board.format}:${board.matches.length}:${board.heats.length}`);
+  useFitBracket(container, fitZoom, `${board.format}:${board.matches.length}:${board.heats.length}`, kiosk);
   if (board.matches.length === 0 && board.heats.length === 0) return <p className="muted">尚未產生賽程。</p>;
   return (
     <WinOnly.Provider value={WIN_ONLY_GAMES.includes(board.game)}>
-      <div ref={container} className={styles.zoomable} style={{ '--board-zoom': zoom } as CSSProperties}>
-        <ZoomControls zoom={zoom} onChange={setZoom} />
-        <BoardContent board={board} matchHref={matchHref} heatHref={heatHref} myEntryIds={myEntryIds} />
+      <div ref={container} className={styles.zoomable} data-kiosk={kiosk ? '' : undefined} style={{ '--board-zoom': zoom } as CSSProperties}>
+        {!kiosk && <ZoomControls zoom={zoom} onChange={setZoom} />}
+        <BoardContent board={board} matchHref={matchHref} heatHref={heatHref} myEntryIds={myEntryIds} kiosk={kiosk} />
       </div>
     </WinOnly.Provider>
   );

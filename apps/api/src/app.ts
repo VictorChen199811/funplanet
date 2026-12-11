@@ -19,6 +19,9 @@ import { staffRewardsRouter } from './routes/staffRewards.js';
 import { staffChallengesRouter } from './routes/staffChallenges.js';
 import { staffStampCardRouter } from './routes/staffStampCard.js';
 import { staffFeaturesRouter } from './routes/staffFeatures.js';
+import { staffDisplaysRouter } from './routes/staffDisplays.js';
+import { displayRouter, displayStreamRouter } from './routes/display.js';
+import { notifyDisplays } from './services/displayBus.js';
 import { createPublicCaches } from './publicCache.js';
 import { uploadsRouter, webStatic } from './staticFiles.js';
 import { getBoard } from './services/matches.js';
@@ -46,6 +49,8 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // 投屏的即時推播要在壓縮之前，事件才會立刻送到電視
+  app.use('/api/display', displayStreamRouter);
   // board 這類 JSON 壓縮後約剩 1/15，輪詢流量大幅下降
   app.use(compression());
   app.use(express.json({ limit: '100kb' }));
@@ -55,7 +60,10 @@ export function createApp() {
   app.use('/api', (req, res, next) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       res.on('finish', () => {
-        if (res.statusCode < 400) caches.clear();
+        if (res.statusCode < 400) {
+          caches.clear();
+          notifyDisplays();
+        }
       });
     }
     next();
@@ -79,10 +87,12 @@ export function createApp() {
     res.set('cache-control', 'no-cache');
     res.json(await caches.config.get('config', getPublicConfig));
   }));
+  // 投屏電視用網址裡的密鑰開啟，不看登入狀態
+  app.use('/api/display', displayRouter);
   app.use('/api', sameOrigin, loadSessions);
   app.use('/api/dojo', publicRouter);
   app.use('/api/members', membersRouter);
-  app.use('/api/staff', staffViewGuard, staffRouter, staffRewardsRouter, staffAvatarFramesRouter, staffCustomTitlesRouter, staffRankingBarsRouter, staffHallOfFameRouter, staffChallengesRouter, staffStampCardRouter, staffFeaturesRouter);
+  app.use('/api/staff', staffViewGuard, staffRouter, staffRewardsRouter, staffAvatarFramesRouter, staffCustomTitlesRouter, staffRankingBarsRouter, staffHallOfFameRouter, staffChallengesRouter, staffStampCardRouter, staffFeaturesRouter, staffDisplaysRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: '找不到此 API' });
   });

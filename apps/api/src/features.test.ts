@@ -43,7 +43,7 @@ async function login(username: string) {
 describe('功能開關', () => {
   it('預設關閉，只有 admin 帳號能查看與切換，並寫入稽核', async () => {
     const config = await request(app).get('/api/dojo/config').expect(200);
-    expect(config.body.features).toEqual({ stampCard: false, shopBundles: false });
+    expect(config.body.features).toEqual({ stampCard: false, shopBundles: false, display: false });
 
     const clerk = await login('clerk');
     await clerk.get('/api/staff/features').expect(403);
@@ -54,40 +54,48 @@ describe('功能開關', () => {
     await boss.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(403);
 
     const admin = await login('admin');
-    expect((await admin.get('/api/staff/features').expect(200)).body).toEqual({ stampCard: false, shopBundles: false, hiddenGames: [] });
-    expect((await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200)).body).toEqual({ stampCard: true, shopBundles: false, hiddenGames: [] });
+    expect((await admin.get('/api/staff/features').expect(200)).body).toEqual({ stampCard: false, shopBundles: false, display: false, hiddenGames: [] });
+    expect((await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200)).body).toEqual({ stampCard: true, shopBundles: false, display: false, hiddenGames: [] });
     await admin.patch('/api/staff/features').send({ key: 'nope', enabled: true }).expect(400);
     // 沒有變化不重複記稽核
     await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200);
-    expect((await request(app).get('/api/dojo/config').expect(200)).body.features).toEqual({ stampCard: true, shopBundles: false });
+    expect((await request(app).get('/api/dojo/config').expect(200)).body.features).toEqual({ stampCard: true, shopBundles: false, display: false });
 
     const logs = await db.select().from(auditLogs);
     expect(logs.map((l) => [l.action, l.summary])).toEqual([['stamp.feature', '開啟簽到表']]);
   });
 
-  it('關閉時前後台都看不到簽到表與組合包，也不能使用', async () => {
-    const admin = await login('admin');
+  it('關閉時前後台都看不到簽到表與組合包，也不能使用；只有站長在後台不受限制', async () => {
+    const admin = await login('admin'); // 站長
+    const boss = await login('boss'); // 其他管理員：照開關
+    const clerk = await login('clerk');
     const categoryId = (await db.insert(productCategories).values({ name: '組合' }).returning())[0]!.id;
-    const make = async (values: Record<string, unknown>, status = 201) =>
-      (await admin.post('/api/staff/products').send({ cost: 1, active: true, categoryId, ...values }).expect(status)).body.id as number;
-    const a = await make({ name: 'A' });
-    // 關閉時後台也不能建立組合包
-    await make({ name: '組', bundleItems: [{ productId: a, quantity: 2 }] }, 404);
-    await admin.get('/api/staff/stamp-card').expect(404);
-    await admin.post('/api/staff/stamp-card/tiers').send({ days: 3, points: 5 }).expect(404);
+    const make = async (as: typeof admin, values: Record<string, unknown>, status = 201) =>
+      (await as.post('/api/staff/products').send({ cost: 1, active: true, categoryId, ...values }).expect(status)).body.id as number;
+    const a = await make(boss, { name: 'A' });
+    // 關閉時其他管理員不能建立組合包、看不到簽到表；工作人員看不到店內投屏
+    await make(boss, { name: '組', bundleItems: [{ productId: a, quantity: 2 }] }, 404);
+    await boss.get('/api/staff/stamp-card').expect(404);
+    await boss.post('/api/staff/stamp-card/tiers').send({ days: 3, points: 5 }).expect(404);
+    await clerk.get('/api/staff/displays').expect(404);
 
-    await admin.patch('/api/staff/features').send({ key: 'shopBundles', enabled: true }).expect(200);
-    const bundle = await make({ name: '組', bundleItems: [{ productId: a, quantity: 2 }] });
-    await admin.patch('/api/staff/features').send({ key: 'shopBundles', enabled: false }).expect(200);
-    expect((await admin.get('/api/staff/products').expect(200)).body.map((p: { id: number }) => p.id)).toEqual([a]);
-    await admin.patch(`/api/staff/products/${bundle}`).send({ cost: 2 }).expect(404);
-    await admin.patch(`/api/staff/products/${a}`).send({ bundleItems: [{ productId: bundle, quantity: 2 }] }).expect(404);
+    // 站長不受開關限制：功能關閉時仍可先在後台設定
+    const bundle = await make(admin, { name: '組', bundleItems: [{ productId: a, quantity: 2 }] });
+    await admin.get('/api/staff/stamp-card').expect(200);
+    await admin.get('/api/staff/displays').expect(200);
+    expect((await admin.get('/api/staff/products').expect(200)).body.map((p: { id: number }) => p.id).sort()).toEqual([a, bundle]);
+    await admin.patch(`/api/staff/products/${bundle}`).send({ cost: 2 }).expect(200);
 
+    // 其他人仍看不到、也改不到站長先建好的組合包
+    expect((await boss.get('/api/staff/products').expect(200)).body.map((p: { id: number }) => p.id)).toEqual([a]);
+    await boss.patch(`/api/staff/products/${bundle}`).send({ cost: 3 }).expect(404);
+    await boss.patch(`/api/staff/products/${a}`).send({ bundleItems: [{ productId: bundle, quantity: 2 }] }).expect(404);
+
+    // 會員前台只看開關本身，站長先設定好的東西不會提早出現
     const player = request.agent(app);
     await player.post('/api/members/dev-login').send({ name: '阿光' }).expect(200);
     const me = (await player.get('/api/members/me').expect(200)).body;
     await admin.post('/api/staff/points/adjust').send({ userId: me.id, delta: 10, reason: '測試' }).expect(201);
-
     await player.get('/api/members/me/stamp-card').expect(404);
     await player.post('/api/members/me/stamp-card/claim').send({ month: '2026-12', tierId: 1 }).expect(404);
     expect((await player.get('/api/members/shop').expect(200)).body.products.map((p: { id: number }) => p.id)).toEqual([a]);
@@ -95,9 +103,9 @@ describe('功能開關', () => {
 
     await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200);
     await admin.patch('/api/staff/features').send({ key: 'shopBundles', enabled: true }).expect(200);
-    await admin.get('/api/staff/stamp-card').expect(200);
+    await boss.get('/api/staff/stamp-card').expect(200);
     await player.get('/api/members/me/stamp-card').expect(200);
-    expect((await admin.get('/api/staff/products').expect(200)).body.map((p: { id: number }) => p.id).sort()).toEqual([a, bundle]);
+    expect((await boss.get('/api/staff/products').expect(200)).body.map((p: { id: number }) => p.id).sort()).toEqual([a, bundle]);
     expect((await player.get('/api/members/shop').expect(200)).body.products.map((p: { id: number }) => p.id)).toEqual([a, bundle]);
     await player.post('/api/members/shop/redeem').send({ productId: bundle }).expect(201);
   });

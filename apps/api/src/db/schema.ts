@@ -64,6 +64,7 @@ export const featureFlags = pgTable('feature_flags', {
   id: integer('id').primaryKey().default(1),
   stampCard: boolean('stamp_card').notNull().default(false),
   shopBundles: boolean('shop_bundles').notNull().default(false),
+  display: boolean('display').notNull().default(false),
   /** 前台不顯示的遊戲 */
   hiddenGames: text('hidden_games').array().$type<Game[]>().notNull().default(sql`'{}'::text[]`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1149,4 +1150,19 @@ export const hallOfFamePeople = pgTable(
     contributionRank: integer('contribution_rank'),
   },
   (t) => [index('hall_of_fame_people_placing_idx').on(t.placingId, t.position), index('hall_of_fame_people_user_idx').on(t.userId)],
+);
+
+/** 店內投屏的電視：用後台產生的網址開啟，網址裡的密鑰只存 sha256 */
+export const displayScreens = pgTable(
+  'display_screens',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    /** 指定固定顯示的賽事；null 表示自動挑今天的賽事 */
+    pinnedEventId: integer('pinned_event_id').references(() => events.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    lastSeenAt: ts('last_seen_at'),
+  },
+  (t) => [uniqueIndex('display_screens_token_idx').on(t.tokenHash)],
 );

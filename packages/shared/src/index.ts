@@ -4,6 +4,7 @@ export * from './hallOfFame.js';
 export * from './decorationOrigins.js';
 export * from './challenges.js';
 export * from './stampCard.js';
+export * from './display.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team', 'team_round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
@@ -418,18 +419,20 @@ export interface StaffSiteNotice extends SiteNotice {
 }
 
 /** 可以在儀表板開關的功能（只有 admin 帳號） */
-export const FEATURE_KEYS = ['stampCard', 'shopBundles'] as const;
+export const FEATURE_KEYS = ['stampCard', 'shopBundles', 'display'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export type FeatureFlags = Record<FeatureKey, boolean>;
 
 export const FEATURE_LABELS: Record<FeatureKey, string> = {
   stampCard: '簽到表',
   shopBundles: '商城組合包',
+  display: '店內投屏',
 };
 
 export const FEATURE_HINTS: Record<FeatureKey, string> = {
   stampCard: '關閉時前台與後台都不會出現簽到表。',
   shopBundles: '關閉時商城與後台都不會出現組合包，也不能兌換；已兌換的兌換券照常領取或取消。',
+  display: '在店裡的電視顯示報到、目前對戰、賽程與排名。關閉時投屏網址全部失效，後台也不會出現。',
 };
 
 export interface PublicConfig {
@@ -2032,6 +2035,11 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'stamp.settings.update': '設定簽到表開始日期',
   'product.bundles.feature': '開關商城組合包',
   'event.game-visibility': '開關前台顯示的遊戲',
+  'event.display.feature': '開關店內投屏',
+  'event.display.create': '新增投屏螢幕',
+  'event.display.update': '修改投屏螢幕',
+  'event.display.rotate': '重新產生投屏網址',
+  'event.display.delete': '刪除投屏螢幕',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */

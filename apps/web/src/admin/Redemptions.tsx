@@ -8,6 +8,7 @@ import { formatDateTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import scan from './Scan.module.css';
 import styles from './rewards.module.css';
+import { useStaffFeatures } from './staff';
 
 type Outcome = { kind: 'ok'; result: StaffRedemption } | { kind: 'error'; message: string };
 
@@ -45,7 +46,7 @@ export function CancelButton({ redemption, onDone }: { redemption: StaffRedempti
 }
 
 export function Redemptions() {
-  const bundles = useApp().config.features.shopBundles;
+  const bundles = useStaffFeatures().shopBundles;
   const [status, setStatus] = useState<RedemptionStatus>('pending');
   const list = useResource<StaffRedemption[]>(`/staff/redemptions?status=${status}`, { pollMs: status === 'pending' ? 15000 : undefined });
   const [manual, setManual] = useState('');

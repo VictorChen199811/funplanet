@@ -15,6 +15,7 @@ import { useApp } from '../lib/app';
 import { useAction, useResource } from '../lib/hooks';
 import { Accounts } from './Accounts';
 import { Dashboard } from './Dashboard';
+import { Displays } from './Displays';
 import { AuditReport } from './AuditReport';
 import { EventForm } from './EventForm';
 import { ManageEvent } from './ManageEvent';
@@ -39,7 +40,7 @@ import { Leaderboards, LeaderboardsIndex, StaffBoards } from './StaffBoards';
 import { Ichiban, IchibanDraws, IchibanSettingsPage } from './Ichiban';
 import { SeasonSettings, Settings, VenueSettings } from './Settings';
 import { SiteNoticeSettings } from './SiteNotice';
-import { StaffContext, useStaff } from './staff';
+import { StaffContext, staffSees, useStaff } from './staff';
 import { StaffViewBanner } from './StaffViewBanner';
 import { Teams } from './Teams';
 import styles from './admin.module.css';
@@ -278,6 +279,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/admin', label: '今日賽事', role: 'referee', end: true },
       { to: '/admin/referee', label: '判分', role: 'referee' },
       { to: '/admin/challenges', label: '館主挑戰', role: 'staff', keeper: true },
+      { to: '/admin/displays', label: '店內投屏', role: 'staff', feature: 'display' },
     ],
   },
   // 選手本人與他們的戰隊
@@ -360,7 +362,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { me, setMe, can } = useStaff();
   const { config } = useApp();
   const { pathname } = useLocation();
-  const visible = (n: NavItem) => (can(n.role) || (n.keeper === true && me.keeperChallengeIds.length > 0)) && (!n.owner || canViewDashboard(me)) && (!n.feature || config.features[n.feature]);
+  const visible = (n: NavItem) => (can(n.role) || (n.keeper === true && me.keeperChallengeIds.length > 0)) && (!n.owner || canViewDashboard(me)) && (!n.feature || staffSees(config.features, me)[n.feature]);
   const logout = useAction(() => post('/staff/auth/logout'));
   const groups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) })).filter((group) => group.items.length > 0);
   const current = activeGroupIndex(groups, pathname);
@@ -422,6 +424,8 @@ function Shell({ children }: { children: ReactNode }) {
             {groups[current]?.items.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end} className={styles.navLink}>
                 {n.label}
+                {/* 功能關閉、只有站長看得到時標示出來 */}
+                {n.feature && !config.features[n.feature] && <span className={styles.navOff}>未開放</span>}
               </NavLink>
             ))}
           </div>
@@ -577,7 +581,8 @@ export default function AdminApp() {
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />
           <Route path="ledger" element={<Navigate to="/admin/shop/ledger" replace />} />
           <Route path="missions" element={<Guard role="staff"><Missions /></Guard>} />
-          {config.features.stampCard && <Route path="stamp-card" element={<Guard role="admin"><StampCardAdmin /></Guard>} />}
+          {staffSees(config.features, me).display && <Route path="displays" element={<Guard role="staff"><Displays /></Guard>} />}
+          {staffSees(config.features, me).stampCard && <Route path="stamp-card" element={<Guard role="admin"><StampCardAdmin /></Guard>} />}
           <Route path="challenges" element={<ChallengeGuard><ChallengesAdmin /></ChallengeGuard>}>
             <Route index element={<ChallengeRecord />} />
             <Route path="settings" element={<Guard role="admin"><ChallengeSettings /></Guard>} />
