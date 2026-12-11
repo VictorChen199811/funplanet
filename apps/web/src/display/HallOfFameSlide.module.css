@@ -1,0 +1,115 @@
+/* 投屏的名人堂畫面：左邊紀念照片，右邊項目與前三名 */
+.slide {
+  display: grid;
+  grid-template-columns: 25rem minmax(0, 1fr);
+  gap: var(--space-7);
+  align-items: center;
+  height: 100%;
+}
+
+.photo {
+  width: 25rem;
+}
+
+.info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.meta {
+  margin-top: var(--space-2);
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+
+.title {
+  margin-top: var(--space-1);
+  font-size: var(--fs-2xl);
+  line-height: 1.15;
+  color: var(--starlight);
+  overflow-wrap: anywhere;
+}
+
+.champion,
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.placing {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.others .placing {
+  flex: 1 1 0;
+}
+
+.medal {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.placing[data-medal='1'] .medal {
+  color: var(--gold);
+}
+
+.placing[data-medal='2'] .medal {
+  color: var(--silver-deep);
+}
+
+.placing[data-medal='3'] .medal {
+  color: var(--bronze-deep);
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.person {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+}
+
+.personText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.personName {
+  font-size: var(--fs-lg);
+  color: var(--starlight);
+}
+
+.placing[data-lead] .personName,
+.placing[data-lead] .teamName {
+  font-size: var(--fs-2xl);
+  line-height: 1.15;
+}
+
+.teamName {
+  font-size: var(--fs-lg);
+  color: var(--starlight);
+}
+
+.members {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.titles {
+  font-size: var(--fs-sm);
+}

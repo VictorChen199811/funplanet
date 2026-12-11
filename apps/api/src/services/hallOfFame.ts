@@ -18,7 +18,7 @@ import {
   type HallOfFamePrefill,
   type HallOfFameStaffEntry,
 } from '@funplanet/shared';
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, ne } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
 import {
   entries,
@@ -259,6 +259,17 @@ async function toStaffEntries(rows: EntryRow[], ex: Executor = db): Promise<Hall
       updatedAt: row.updatedAt.toISOString(),
     };
   });
+}
+
+/** 達成日期在 since（YYYY-MM-DD）之後、已公開的項目，新的在前；投屏輪播用 */
+export async function recentHallOfFame(since: string, limit: number): Promise<HallOfFameDetail[]> {
+  const rows = await db
+    .select()
+    .from(hallOfFameEntries)
+    .where(and(eq(hallOfFameEntries.published, true), gte(hallOfFameEntries.achievedOn, since)))
+    .orderBy(...newestFirst)
+    .limit(limit);
+  return (await toStaffEntries(rows)).map(({ published: _published, updatedAt: _updatedAt, ...detail }) => detail);
 }
 
 /** 前台只看得到已公開的項目 */
