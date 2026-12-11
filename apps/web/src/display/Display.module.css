@@ -279,26 +279,26 @@
 }
 
 .rosterBox {
-  min-height: 0;
-}
-
-/* 分頁時上方留一行給頁碼 */
-.rosterBox[data-paged] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-2);
+  min-height: 0;
 }
 
 .rosterPage {
+  min-height: 1.5em;
   justify-self: end;
   font-size: var(--fs-sm);
   color: var(--muted);
 }
 
+/* 固定 4 欄 × 8 列鋪滿右欄：卡片拉長，人少時也維持同樣大小 */
 .roster {
   display: grid;
-  grid-template-columns: repeat(var(--columns, 4), 13rem);
+  grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 8), minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
+  height: 100%;
 }
 
 /* 還沒報到：虛線外框、淡字；報到後換成實框卡片 */
@@ -306,6 +306,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  min-height: 0;
+  overflow: hidden;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px dashed var(--line);
