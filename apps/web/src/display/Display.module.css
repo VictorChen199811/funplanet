@@ -1,0 +1,812 @@
+/*
+ * 店內投屏：以 1280×720 排版，整張等比放大到電視。
+ * 外層加了 data-cosmos 與選手證主題，所有顏色都是前台星空主題的 token：
+ * 離子藍（--accent）是主色、星光白是字、金銀銅只給名次、紅色只代表進行中。
+ */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  /* 底色交給 body 的星空漸層（body:has([data-cosmos])），這裡只補上星點 */
+  background-image:
+    var(--night-star),
+    var(--night-star),
+    var(--night-star);
+  background-repeat: no-repeat;
+  background-size: 8px 8px, 5px 5px, 6px 6px;
+  background-position: 7% 12%, 93% 38%, 18% 88%;
+}
+
+/* 一陣子沒動滑鼠就藏起游標，電視上不會有箭頭停在畫面中間 */
+.screen[data-idle] {
+  cursor: none;
+}
+
+.stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  color: var(--text);
+  transform-origin: center;
+}
+
+/* ---------- 標題列 ---------- */
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-6);
+  margin: 0 var(--space-6);
+  padding: var(--space-5) 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.headerMain {
+  min-width: 0;
+}
+
+.eyebrow {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: var(--muted);
+}
+
+.eventName {
+  overflow: hidden;
+  margin-top: var(--space-1);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--starlight);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.headerSide {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* 階段標籤：和前台頁籤同一種切角外框；進行中改成紅框 */
+.phase {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  border: 1.5px solid var(--line-2);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--starlight);
+  clip-path: var(--chamfer-sm);
+}
+
+.phase[data-phase='running'] {
+  border-color: var(--live);
+  color: var(--live);
+}
+
+.pager {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.clock {
+  font-size: var(--fs-2xl);
+  line-height: 1;
+  color: var(--accent);
+  text-shadow: 0 2px 24px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.liveMark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--live);
+}
+
+.liveDot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 10px var(--live);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ---------- 共用 ---------- */
+
+/* 換場動畫的容器：撐滿內容區，讓裡面的版面照常排 */
+.scene {
+  height: 100%;
+}
+
+/* GSAP 數字跳動時要能縮放 */
+.countUp {
+  display: inline-block;
+}
+
+.body {
+  /* 沒有標題列（網址失效、載入中）時也佔滿下面那一列，訊息才會置中 */
+  grid-row: 2;
+  position: relative;
+  min-height: 0;
+  padding: var(--space-5) var(--space-6);
+}
+
+.empty {
+  font-size: var(--fs-lg);
+  color: var(--muted);
+}
+
+.note {
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+
+.offline {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.fullscreen {
+  position: fixed !important;
+  right: var(--space-5);
+  bottom: var(--space-5);
+}
+
+.fitBox {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.fitContent {
+  position: absolute;
+  left: 50%;
+  width: max-content;
+}
+
+.fitBox[data-align='center'] .fitContent {
+  top: 50%;
+  transform-origin: center;
+}
+
+.fitBox[data-align='start'] .fitContent {
+  top: 0;
+  transform-origin: top center;
+}
+
+/* ---------- 報到 ---------- */
+
+.checkIn {
+  display: grid;
+  grid-template-columns: 22rem minmax(0, 1fr);
+  gap: var(--space-6);
+  height: 100%;
+}
+
+.checkInHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-right: var(--space-6);
+  border-right: 1px solid var(--line);
+}
+
+.checkInCount {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* 已報到人數：和首頁大標題同一種寬體離子藍大字 */
+.big {
+  font-size: 7rem;
+  line-height: 0.9;
+  color: var(--accent);
+  text-shadow: 0 2px 30px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.of {
+  font-size: var(--fs-2xl);
+  line-height: 1;
+  color: var(--starlight);
+}
+
+.unit {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--starlight);
+}
+
+.meter {
+  height: var(--space-2);
+  overflow: hidden;
+  background: var(--wash);
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 50%, transparent);
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+
+.rosterBox {
+  min-height: 0;
+}
+
+.roster {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 4), 13rem);
+  gap: var(--space-2) var(--space-3);
+}
+
+/* 還沒報到：虛線外框、淡字；報到後換成實框卡片 */
+.rosterItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--line);
+  color: var(--dim);
+  clip-path: var(--chamfer-sm);
+  transition: background-color 400ms ease, border-color 400ms ease, color 400ms ease;
+}
+
+.rosterItem[data-checked] {
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--starlight);
+}
+
+/* 剛報到：亮成離子藍一陣子，讓人一眼看到自己報到成功 */
+.rosterItem[data-fresh] {
+  border-color: var(--accent-soft);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.rosterName {
+  /* 名字後面接配戴中的稱號，同一行 */
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rosterMark {
+  font-size: var(--fs-xs);
+}
+
+/* ---------- 進行中 ---------- */
+
+/* 左欄是目前對戰，右欄整個高度給賽程；樹狀賽程通常是直長的 */
+.running {
+  display: grid;
+  grid-template-columns: 24rem minmax(0, 1fr);
+  gap: var(--space-5);
+  height: 100%;
+}
+
+.now {
+  min-height: 0;
+  overflow: hidden;
+  padding-right: var(--space-5);
+  border-right: 1px solid var(--line);
+}
+
+.nowWrap {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.bouts {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* 進行中的場次：和首頁「現在」同樣的淡紅底細紅框 */
+.bout {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--live) 45%, transparent);
+  background: color-mix(in srgb, var(--live) 7%, transparent);
+}
+
+.boutHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.boutSide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  font-size: var(--fs-md);
+  color: var(--starlight);
+}
+
+.boutScore {
+  font-family: var(--wide-font);
+  font-size: var(--fs-2xl);
+  font-variation-settings: 'wdth' 125;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--starlight);
+}
+
+.nowMore,
+.nowEmpty {
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+
+.nowEmpty {
+  padding: var(--space-4) 0;
+}
+
+.nowHeats {
+  font-size: var(--fs-md);
+}
+
+.schedule {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.scheduleSplit {
+  display: grid;
+  grid-template-columns: max-content 26rem;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.scheduleRound,
+.scheduleStandings {
+  min-width: 0;
+}
+
+.standingsTitle {
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--starlight);
+}
+
+/* ---------- 結束 ---------- */
+
+.finished {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-7);
+  height: 100%;
+}
+
+.finished[data-split] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.placings,
+.season {
+  min-height: 0;
+}
+
+/* 頒獎台：DOM 依名次排列（讀屏順序正確），畫面上排成 2・1・3，冠軍最高 */
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.podiumStep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  text-align: center;
+  clip-path: var(--chamfer);
+}
+
+.podiumStep[data-podium='1'] {
+  order: 2;
+  padding-top: var(--space-6);
+  border-color: var(--gold);
+  background: var(--gold-wash);
+}
+
+.podiumStep[data-podium='2'] {
+  order: 1;
+  padding-top: var(--space-5);
+}
+
+.podiumStep[data-podium='3'] {
+  order: 3;
+}
+
+.podiumRank {
+  font-size: var(--fs-2xl);
+  line-height: 1;
+}
+
+.podiumName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--fs-lg);
+  color: var(--starlight);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-medal='1'] .podiumRank,
+[data-medal='1'] > .rankNo {
+  color: var(--gold-deep);
+}
+
+[data-medal='2'] .podiumRank,
+[data-medal='2'] > .rankNo {
+  color: var(--silver-deep);
+}
+
+[data-medal='3'] .podiumRank,
+[data-medal='3'] > .rankNo {
+  color: var(--bronze-deep);
+}
+
+.placingList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-4);
+}
+
+.finished:not([data-split]) .placingList {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.placing {
+  display: grid;
+  grid-template-columns: 2rem auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.placingRank {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+
+.placingName,
+.rankName {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow: hidden;
+  font-size: var(--fs-md);
+  color: var(--starlight);
+  white-space: nowrap;
+}
+
+.rankTeam {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+/* ---------- 排行榜變化 ---------- */
+
+/* 每一列絕對定位在自己的格子，名次改變時由 GSAP 移動 */
+.rankList {
+  --row: 3.25rem;
+  position: relative;
+  height: calc(var(--row) * var(--rows, 10));
+  overflow: hidden;
+}
+
+.rankRow {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 3rem auto minmax(0, 1fr) 7rem 6rem;
+  align-items: center;
+  gap: var(--space-3);
+  height: calc(var(--row) - var(--space-1));
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  clip-path: var(--chamfer-sm);
+  /* 靜態名單用 --slot 排位置；動畫時由 GSAP 直接設定 y，不用 CSS transition 以免和 GSAP 互相拉扯 */
+  transform: translateY(calc(var(--row) * var(--slot, 0)));
+  will-change: transform, opacity;
+}
+
+.rankNo {
+  font-family: var(--wide-font);
+  font-size: var(--fs-lg);
+  font-variation-settings: 'wdth' 125;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--starlight);
+  text-align: center;
+}
+
+.rankPoints {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--starlight);
+  text-align: right;
+}
+
+.rankDelta {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: right;
+}
+
+/* 升降：往上用主色離子藍，往下與跌出用淡字；紅色保留給進行中 */
+.deltaUp {
+  color: var(--accent);
+}
+
+.deltaDown,
+.deltaSame,
+.deltaOut {
+  color: var(--dim);
+}
+
+/* 新進榜算是榮譽，用恆星金切角標籤 */
+.deltaNew {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--gold);
+  background: var(--gold-wash);
+  color: var(--gold-deep);
+  clip-path: var(--chamfer-sm);
+}
+
+/* ---------- 沒有賽事、失效、載入中 ---------- */
+
+.idle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26rem;
+  align-items: center;
+  gap: var(--space-6);
+  height: 100%;
+}
+
+.idleText {
+  display: grid;
+  gap: var(--space-2);
+  order: -1;
+}
+
+.idleWord {
+  margin-top: var(--space-3);
+  font-size: var(--fs-2xl);
+  line-height: 1;
+  color: var(--starlight);
+}
+
+.idlePunch {
+  font-size: 8rem;
+  line-height: 0.92;
+  color: var(--accent);
+  text-shadow: 0 2px 30px color-mix(in srgb, var(--accent) 25%, transparent);
+  white-space: nowrap;
+}
+
+.idleName {
+  margin-top: var(--space-4);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--starlight);
+}
+
+.idleTime,
+.idleLabel {
+  font-size: var(--fs-lg);
+  color: var(--muted);
+}
+
+.idlePlanet {
+  height: 22rem;
+  opacity: 0.9;
+}
+
+/* ---------- 冠亞戰、季殿戰 ---------- */
+
+/* 打到冠亞戰、季殿戰時賽程樹收起來，兩場比賽放大；冠亞戰比較寬 */
+.finals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  height: 100%;
+}
+
+.finals[data-count='2'] {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+.finalCard {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  padding: var(--space-5);
+  border: 1.5px solid var(--line-2);
+  background: var(--panel);
+  clip-path: var(--chamfer);
+}
+
+/* 冠亞戰是金框；季殿戰維持主題外框 */
+.finalCard[data-kind='final'] {
+  border-color: var(--gold);
+  background:
+    radial-gradient(ellipse at 50% 0%, var(--gold-wash), transparent 70%),
+    var(--panel);
+}
+
+.finalCard[data-status='live'] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--live) 45%, transparent);
+}
+
+.finalHead {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.finalStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  clip-path: var(--chamfer-sm);
+}
+
+.finalStatus[data-status='live'] {
+  border-color: var(--live);
+  color: var(--live);
+}
+
+.finalVs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* 兩邊從頂端對齊，頭像才會在同一高度；VS 自己置中 */
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.finalSide {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+/* 稱號置中排在名字下方（頒獎台、冠亞戰） */
+.centerTitles {
+  justify-content: center;
+}
+
+/* 稱號列固定一行高，沒有稱號也佔位 */
+.finalTitleRow {
+  display: flex;
+  min-height: calc(var(--fs-xl) * 1.4);
+  align-items: center;
+  justify-content: center;
+}
+
+/* 冠亞戰大卡上稱號跟著放大 */
+.finalTitles {
+  font-size: var(--fs-xl);
+}
+
+.finalName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--fs-xl);
+  color: var(--starlight);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.finalScore {
+  margin-top: var(--space-2);
+  font-size: 6rem;
+  line-height: 0.9;
+  color: var(--starlight);
+}
+
+/* 分出勝負後勝方亮金色 */
+.finalSide[data-won] .finalScore,
+.finalSide[data-won] .finalName {
+  color: var(--gold-deep);
+}
+
+.vs {
+  align-self: center;
+  font-size: var(--fs-2xl);
+  color: var(--accent);
+  text-shadow: 0 2px 24px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.finals[data-count='2'] .finalCard[data-kind='third'] .finalScore {
+  font-size: 4.5rem;
+}
+
+.finals[data-count='2'] .finalCard[data-kind='third'] .finalName {
+  font-size: var(--fs-lg);
+}
+
+/* ---------- Remotion 動畫 ---------- */
+
+/* 終結特效蓋在整個投屏上（含標題列）；Player 依這一層的大小等比縮放 */
+.fxLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* 排行榜變化在內容區播放，標題列照常顯示 */
+.clipBox {
+  position: relative;
+  height: 100%;
+}

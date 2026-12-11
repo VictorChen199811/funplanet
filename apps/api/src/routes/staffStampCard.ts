@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { handle, idParam, parse } from '../http.js';
 import { stampDayStart } from '@funplanet/domain';
-import { requireFeature } from '../services/features.js';
+import { requireFeatureFor } from '../services/features.js';
 import { createStampTier, deleteStampTier, setStampCardStart, staffStampCard, updateStampTier } from '../services/stampCard.js';
 
 export const staffStampCardRouter = Router();
@@ -19,9 +19,9 @@ const tierSchema = z.object({
   productId: z.number().int().positive().nullable().default(null),
 });
 
-/* 簽到表的獎勵設定：只有管理員；功能關閉時整個不存在 */
-staffStampCardRouter.use('/stamp-card', handle(async (_req, _res, next) => {
-  await requireFeature('stampCard');
+/* 簽到表的獎勵設定：只有管理員；功能關閉時站長仍可先設定，會員那邊照樣看不到 */
+staffStampCardRouter.use('/stamp-card', handle(async (req, _res, next) => {
+  await requireFeatureFor('stampCard', requireStaff(req, 'admin'));
   next();
 }));
 

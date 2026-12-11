@@ -298,8 +298,8 @@ const productSchema = z.object({
 staffRewardsRouter.get(
   '/products',
   handle(async (req, res) => {
-    requireStaff(req, 'staff');
-    res.json(await listStaffProducts());
+    const staff = requireStaff(req, 'staff');
+    res.json(await listStaffProducts(staff));
   }),
 );
 
@@ -307,8 +307,8 @@ staffRewardsRouter.post(
   '/products',
   handle(async (req, res) => {
     const staff = requireStaff(req, 'staff');
-    const row = await createProduct(staff.id, parse(productSchema, req.body));
-    res.status(201).json((await listStaffProducts()).find((p) => p.id === row.id));
+    const row = await createProduct(staff.id, parse(productSchema, req.body), staff);
+    res.status(201).json((await listStaffProducts(staff)).find((p) => p.id === row.id));
   }),
 );
 
@@ -320,8 +320,8 @@ staffRewardsRouter.patch(
     const raw = (req.body ?? {}) as Record<string, unknown>;
     const body = parse(productSchema.partial(), req.body);
     const input = Object.fromEntries(Object.entries(body).filter(([k]) => k in raw));
-    await updateProduct(staff.id, id, input);
-    res.json((await listStaffProducts()).find((p) => p.id === id));
+    await updateProduct(staff.id, id, input, staff);
+    res.json((await listStaffProducts(staff)).find((p) => p.id === id));
   }),
 );
 
@@ -334,12 +334,12 @@ staffRewardsRouter.post(
     const id = idParam(req);
     const file = req.file;
     if (!file) throw badRequest('請選擇圖片');
-    const { before } = await updateProduct(staff.id, id, { imagePath: file.filename }).catch(async (err) => {
+    const { before } = await updateProduct(staff.id, id, { imagePath: file.filename }, staff).catch(async (err) => {
       await unlink(file.path).catch(() => {});
       throw err;
     });
     if (before.imagePath) await unlink(path.join(env.uploadDir, before.imagePath)).catch(() => {});
-    res.json((await listStaffProducts()).find((p) => p.id === id));
+    res.json((await listStaffProducts(staff)).find((p) => p.id === id));
   }),
 );
 

@@ -26,6 +26,25 @@
   gap: var(--space-3);
 }
 
+/* 店內投屏：不捲動、不淡出，整張賽程照原尺寸排開，由投屏頁等比縮放到放得下 */
+.zoomable[data-kiosk] {
+  grid-template-columns: max-content;
+  width: max-content;
+}
+
+.zoomable[data-kiosk] .bracketScroll {
+  overflow: visible;
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  mask-image: none;
+}
+
+.zoomable[data-kiosk] .stickyHead {
+  position: static;
+  margin: 0;
+  padding: var(--space-2) 0;
+}
+
 .zoom {
   display: flex;
   justify-content: flex-end;

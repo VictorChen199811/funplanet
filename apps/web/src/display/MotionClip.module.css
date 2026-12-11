@@ -1,0 +1,27 @@
+/* 轉播字卡動畫：填滿外框，1920×1080 的 iframe 等比縮放置中 */
+.box {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* 壓暗背後的賽程，字卡才讀得清楚 */
+  background: color-mix(in srgb, var(--night) 55%, transparent);
+  animation: dim 200ms ease both;
+}
+
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+
+.frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: transparent;
+  /* 和 iframe 內文件的配色一致，瀏覽器才不會替它畫上白底（投屏外層是深色配色） */
+  color-scheme: normal;
+  transform-origin: top left;
+}

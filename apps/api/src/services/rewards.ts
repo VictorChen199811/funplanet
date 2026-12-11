@@ -32,7 +32,7 @@ import { db, type Executor, type Tx } from '../db/client.js';
 import { type RedemptionBundleSnapshot, avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, events, missionCodes, missions, pointLedger, productCategories, products, redemptions, staffAccounts, users } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
-import { featureEnabled } from './features.js';
+import { featureEnabled, featureEnabledFor } from './features.js';
 import { logoUrl } from './config.js';
 import { takeOffRankingBar, wearRedeemedRankingBar } from './rankingBars.js';
 import { createNotifications, sendPush, type NotificationInput } from './notify.js';
@@ -696,9 +696,9 @@ function toShopProduct(p: ProductView, items?: Map<number, ProductView>): ShopPr
   };
 }
 
-export async function listStaffProducts(): Promise<StaffProduct[]> {
-  const [all, bundlesOn] = await Promise.all([productRows().orderBy(desc(products.active), asc(products.sort), asc(products.id)), featureEnabled('shopBundles')]);
-  // 組合包功能關閉時，後台也看不到組合包
+export async function listStaffProducts(staff?: { username: string }): Promise<StaffProduct[]> {
+  const [all, bundlesOn] = await Promise.all([productRows().orderBy(desc(products.active), asc(products.sort), asc(products.id)), featureEnabledFor('shopBundles', staff)]);
+  // 組合包功能關閉時，後台也看不到組合包（站長除外）
   const rows = bundlesOn ? all : all.filter((r) => !r.bundleItems);
   const items = new Map(rows.map((r) => [r.id, r]));
   const stats = await db
@@ -815,9 +815,9 @@ async function checkProductCategory(tx: Tx, p: Pick<ProductInput, 'active' | 'vo
   if (!c.enabled) throw badRequest(`分類「${c.name}」已停用，請選擇其他分類`);
 }
 
-export async function createProduct(staffId: number, input: ProductInput) {
+export async function createProduct(staffId: number, input: ProductInput, staff?: { username: string }) {
   return db.transaction(async (tx) => {
-    if (input.bundleItems && !(await featureEnabled('shopBundles', tx))) throw notFound('找不到此 API');
+    if (input.bundleItems && !(await featureEnabledFor('shopBundles', staff, tx))) throw notFound('找不到此 API');
     input = checkProductUse(input);
     await checkProductCategory(tx, input, true);
     await lockProductDecoration(tx, input);
@@ -835,11 +835,11 @@ export async function createProduct(staffId: number, input: ProductInput) {
   });
 }
 
-export async function updateProduct(staffId: number, id: number, input: Partial<ProductInput> & { imagePath?: string | null }) {
+export async function updateProduct(staffId: number, id: number, input: Partial<ProductInput> & { imagePath?: string | null }, staff?: { username: string }) {
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
     if (!before) throw notFound('找不到這個商品');
-    if ((before.bundleItems || input.bundleItems) && !(await featureEnabled('shopBundles', tx))) throw notFound('找不到這個商品');
+    if ((before.bundleItems || input.bundleItems) && !(await featureEnabledFor('shopBundles', staff, tx))) throw notFound('找不到這個商品');
     if (before.voucherOnly && input.active === true && input.voucherOnly !== false) throw badRequest('只供發券的商品不會上架到商城');
     const merged = checkProductUse({ ...before, ...input });
     if (merged.voucherOnly) Object.assign(input, { active: false, cost: 0, perUserLimit: null });

@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Spin Finish — Ion Blue / 2.5s -->
+<html lang="en" data-theme="ion" data-bg="stage"
+  data-composition-variables='[
+    {"id":"winnerName","type":"string","label":"勝方選手","default":"KAITO SHIN","maxLength":18},
+    {"id":"opponentName","type":"string","label":"敗方選手","default":"LEON VALE","maxLength":18},
+    {"id":"scoreBefore","type":"number","label":"勝方原比分","default":3,"min":0,"max":9},
+    {"id":"scoreAfter","type":"number","label":"勝方新比分","default":4,"min":0,"max":9},
+    {"id":"opponentScore","type":"number","label":"敗方比分","default":2,"min":0,"max":9},
+    {"id":"points","type":"number","label":"得分","default":1,"min":1,"max":3},
+    {"id":"matchLabel","type":"string","label":"場次","default":"MATCH 07 · GRAND FINAL"},
+    {"id":"eventName","type":"string","label":"賽事名稱","default":"BX OPEN SERIES 2026"},
+    {"id":"eventLogo","type":"string","label":"賽事 Logo 路徑","default":""},
+    {"id":"transparent","type":"boolean","label":"透明背景","default":false}
+  ]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>Spin Finish — Ion Blue</title>
+  <link rel="stylesheet" href="assets/bx/tokens.css" />
+  <link rel="stylesheet" href="assets/bx/finish.css" />
+  <script src="assets/lib/gsap.min.js"></script>
+</head>
+<body>
+  <div id="root" class="bx-root" data-composition-id="spin-finish" data-start="0" data-duration="2.5"
+       data-width="1920" data-height="1080" data-fps="60">
+    <div id="stage-fx" class="clip" data-start="0" data-duration="2.5" data-track-index="0" data-layout-allow-overflow></div>
+    <div id="hud" class="clip" data-start="0" data-duration="2.5" data-track-index="1" data-layout-allow-overlap data-layout-allow-overflow></div>
+  </div>
+
+  <script type="module">
+    import { runFinish } from "./assets/bx/finish.js";
+
+    runFinish({
+      id: "spin-finish", duration: 2.5, theme: "ion", impact: "light", points: 1,
+      varDefaults: { scoreBefore: 3, scoreAfter: 4 },
+      word: "SPIN", jp: "スピン・フィニッシュ",
+      signature: "spin",
+      onReady(tl) {
+        window.__timelines = window.__timelines || {};
+        window.__timelines["spin-finish"] = tl;
+      },
+    });
+  </script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { FEATURE_LABELS, GAME_LABELS, GAMES, type FeatureFlags, type FeatureKey, type FeatureSettings, type Game } from '@funplanet/shared';
+import { FEATURE_LABELS, GAME_LABELS, GAMES, type FeatureFlags, type FeatureKey, type FeatureSettings, type Game, canViewDashboard } from '@funplanet/shared';
 import { db, type Executor } from '../db/client.js';
 import { featureFlags } from '../db/schema.js';
 import { badRequest, notFound } from '../http.js';
@@ -7,6 +7,7 @@ import { writeAudit } from './audit.js';
 const AUDIT_ACTIONS: Record<FeatureKey, string> = {
   stampCard: 'stamp.feature',
   shopBundles: 'product.bundles.feature',
+  display: 'event.display.feature',
 };
 
 async function readRow(ex: Executor) {
@@ -17,7 +18,7 @@ async function readRow(ex: Executor) {
 /** 目前的功能開關；還沒有設定列時全部視為關閉 */
 export async function readFeatures(ex: Executor = db): Promise<FeatureFlags> {
   const row = await readRow(ex);
-  return { stampCard: row?.stampCard ?? false, shopBundles: row?.shopBundles ?? false };
+  return { stampCard: row?.stampCard ?? false, shopBundles: row?.shopBundles ?? false, display: row?.display ?? false };
 }
 
 /** 後台關掉、前台不顯示的遊戲；照 GAMES 的順序，略過已經不存在的遊戲 */
@@ -39,6 +40,22 @@ export async function featureEnabled(key: FeatureKey, ex: Executor = db) {
 /** 功能關閉時當作不存在 */
 export async function requireFeature(key: FeatureKey, ex: Executor = db) {
   if (!(await featureEnabled(key, ex))) throw notFound(`${FEATURE_LABELS[key]}目前沒有開放`);
+}
+
+/** 判斷是不是站長只需要帳號名稱（和儀表板同一個判斷） */
+type StaffWho = { username: string } | undefined;
+
+/**
+ * 後台用：站長不受功能開關限制，功能關閉時仍可在後台看到與設定（例如上線前先布置）；
+ * 其他帳號（包含其他管理員）照開關。前台會員與投屏電視仍只看開關本身。
+ * 站長以其他身分檢視後台時，傳進來的是被檢視的帳號，所以也照開關。
+ */
+export async function featureEnabledFor(key: FeatureKey, staff: StaffWho, ex: Executor = db) {
+  return (staff !== undefined && canViewDashboard(staff)) || featureEnabled(key, ex);
+}
+
+export async function requireFeatureFor(key: FeatureKey, staff: StaffWho, ex: Executor = db) {
+  if (!(await featureEnabledFor(key, staff, ex))) throw notFound(`${FEATURE_LABELS[key]}目前沒有開放`);
 }
 
 export async function setFeature(staffId: number, key: FeatureKey, enabled: boolean): Promise<FeatureSettings> {

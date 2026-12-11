@@ -1,0 +1,71 @@
+/* Finish 共用版面：舞台層、衝擊格、主標、得分牌、比分條。所有 Finish 共用，確保品牌一致。 */
+#stage-fx, #hud { position: absolute; inset: 0; }
+#shakeStage, #shakeHud { position: absolute; inset: 0; }
+#fx { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+/* 背景層：巨大鏤空字，提供空間深度與速度參考（只在舞台版出現） */
+#bgWord { position: absolute; right: -120px; top: 150px; white-space: nowrap; pointer-events: none;
+  font-family: var(--bx-font-display); font-weight: 900; font-stretch: 125%; font-size: 660px; line-height: 0.86;
+  color: transparent; -webkit-text-stroke: 3px color-mix(in srgb, var(--c-core) 42%, transparent); text-transform: uppercase;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 40%); mask-image: linear-gradient(90deg, transparent 0%, #000 40%); }
+#bgLines { position: absolute; inset: 0; }
+#beam { position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(900px 260px at var(--bx-cx, 700px) var(--bx-cy, 560px), color-mix(in srgb, var(--c-core) 38%, transparent), transparent 70%); }
+#svgfx { position: absolute; inset: 0; overflow: visible; }
+.vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(1400px 820px at 55% 52%, transparent 55%, rgba(0,0,0,0.72) 100%);
+}
+#flash { position: absolute; inset: 0; background: #fff8e6; opacity: 0; }
+/* 衝擊格：負片 + 高反差 → 乘上主題色，得到「黑色剪影 × 金色底」的作畫衝擊格 */
+#impactFrame { position: absolute; inset: 0; opacity: 0; backdrop-filter: grayscale(1) invert(1) contrast(4) brightness(1.08); }
+#impactTint { position: absolute; inset: 0; opacity: 0; background: var(--c-core); mix-blend-mode: multiply; }
+
+/* ---------- HUD layout ---------- */
+#plate {
+  left: 118px; top: 346px; width: 1150px; height: 414px;
+  clip-path: polygon(64px 0, 100% 0, calc(100% - 64px) 100%, 0 100%, 0 64px);
+  background:
+    linear-gradient(90deg, rgba(5,6,8,0.92) 0%, rgba(10,12,16,0.82) 62%, rgba(10,12,16,0) 100%);
+}
+#plate::after { left: 64px; right: 30%; }
+#plateEdge { position: absolute; left: 118px; top: 346px; width: 10px; height: 414px; background: var(--c-core);
+  clip-path: polygon(0 64px, 100% 54px, 100% 100%, 0 100%); }
+#hero { position: absolute; left: 172px; top: 376px; white-space: nowrap;
+  filter: drop-shadow(0 8px 0 rgba(0,0,0,0.6)); }
+#heroChars { position: relative; display: inline-block; }
+#heroDepth { transform-origin: 0 0; }
+#finishRow { position: absolute; left: 176px; top: 660px; height: 74px; display: flex; align-items: center; gap: 28px; }
+#pts { position: relative; width: 196px; height: 74px; }
+#ptsBg { position: absolute; inset: 0;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+#ptsText { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
+  color: #140a00; font-family: var(--bx-font-display); font-weight: 900; font-stretch: 110%; }
+#ptsNum { font-size: 60px; line-height: 1; display: inline-block; }
+#ptsUnit { font-size: 22px; letter-spacing: 0.18em; line-height: 1; font-family: var(--bx-font-mono); font-weight: 700; }
+#finishWord { font-size: 84px; letter-spacing: 0.3em; line-height: 1; display: inline-block; white-space: nowrap; }
+#heroRule { position: absolute; left: 176px; top: 772px; width: 860px; height: 3px;
+  background: linear-gradient(90deg, var(--c-core), var(--c-core) 40%, transparent); transform-origin: 0 50%; }
+#jp { position: absolute; left: 176px; top: 248px; font-size: 22px; letter-spacing: 0.62em; white-space: nowrap; }
+#matchLine { position: absolute; left: 176px; top: 300px; display: flex; align-items: center; gap: 18px; }
+#matchRule { width: 56px; height: 3px; background: var(--c-core); transform-origin: 0 50%; }
+#matchText { color: var(--bx-steel-100); }
+#eventText { position: absolute; left: 176px; top: 796px; font-size: 24px; color: var(--bx-steel-100); text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
+
+/* scoreboard */
+#score { position: absolute; left: 192px; top: 872px; width: 1060px; height: 104px; }
+#scoreBg { position: absolute; inset: 0;
+  clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%, 0 22px);
+  background: linear-gradient(180deg, rgba(22,26,33,0.95), rgba(8,10,13,0.96)); }
+#scoreWin { position: absolute; left: 0; top: 0; width: 600px; height: 104px;
+  clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%, 0 22px);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c-core) 30%, transparent), transparent 85%); }
+#logoBox { position: absolute; left: 18px; top: 14px; width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; }
+#logoImg { width: 76px; height: 76px; object-fit: contain; display: none; }
+#winName { position: absolute; left: 116px; top: 0; height: 104px; line-height: 104px; font-size: 40px; max-width: 360px; overflow: hidden; }
+#winScore { position: absolute; left: 500px; top: 14px; color: var(--c-core); }
+#scoreDash { position: absolute; left: 586px; top: 26px; width: 3px; height: 52px; background: var(--bx-steel-500); }
+#oppScore { position: absolute; left: 612px; top: 14px; color: var(--bx-steel-300); }
+#oppName { position: absolute; left: 700px; top: 0; height: 104px; line-height: 104px; font-size: 32px; color: var(--bx-steel-300); max-width: 330px; overflow: hidden; }
+#winRoll { display: block; }
+#winRoll > span { display: block; height: 76px; line-height: 76px; }
+#winTag { position: absolute; left: 116px; top: -30px; color: var(--c-core); }

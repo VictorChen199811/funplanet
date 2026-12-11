@@ -1,4 +1,5 @@
-:global(body:has([data-cosmos])) {
+/* 嵌在別的頁面裡的星空區塊（例如後台的投屏動畫預覽）加 data-cosmos-inset，不改整頁背景 */
+:global(body:has([data-cosmos]:not([data-cosmos-inset]))) {
   background:
     radial-gradient(ellipse 72% 42% at 100% -8%, rgb(48 78 160 / 42%), transparent 58%),
     radial-gradient(ellipse 48% 36% at 0% 100%, rgb(16 96 120 / 32%), transparent 54%),

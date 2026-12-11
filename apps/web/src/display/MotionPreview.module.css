@@ -1,0 +1,36 @@
+/* 轉播字卡動畫預覽框：16:9，裡面是縮小的 1920×1080 畫面 */
+.frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--night);
+  color-scheme: dark;
+}
+
+/* 透明背景時用深色棋盤格代表直播畫面，看得出哪裡是透明的 */
+.checker {
+  background:
+    repeating-conic-gradient(var(--night-line) 0 25%, transparent 0 50%) 0 0 / var(--space-6) var(--space-6),
+    var(--night);
+}
+
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: transparent;
+  /* 和 iframe 內文件的配色一致，透明背景時瀏覽器才不會替它畫上白底 */
+  color-scheme: normal;
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+.hint {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  font-size: var(--fs-xl);
+  color: var(--night-muted);
+}

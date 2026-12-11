@@ -42,3 +42,7 @@ Thumbs.db
 
 # 本機輸出產物
 output
+
+# 轉播字卡動畫（motion/）：影片輸出很大，用 motion/tools/render-all.sh 重新產生
+motion/renders
+motion/.hyperframes

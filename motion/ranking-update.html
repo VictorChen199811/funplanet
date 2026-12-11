@@ -1,0 +1,312 @@
+<!doctype html>
+<!-- Ranking Update — Titanium Silver / 7.0s -->
+<html lang="en" data-theme="titanium" data-bg="stage"
+  data-composition-variables='[
+    {"id":"title","type":"string","label":"標題","default":"RANKING UPDATE"},
+    {"id":"roundLabel","type":"string","label":"場次說明","default":"AFTER MATCH 07 · GRAND FINAL"},
+    {"id":"eventName","type":"string","label":"賽事名稱","default":"BX OPEN SERIES 2026"},
+    {"id":"eventLogo","type":"string","label":"賽事 Logo 路徑","default":""},
+    {"id":"leaderboard","type":"string","label":"排行榜 JSON","default":"[{\"name\":\"KAITO SHIN\",\"prevRank\":4,\"rank\":2,\"prevPoints\":38,\"points\":44},{\"name\":\"RIN ASAKURA\",\"prevRank\":1,\"rank\":1,\"prevPoints\":46,\"points\":48},{\"name\":\"LEON VALE\",\"prevRank\":2,\"rank\":3,\"prevPoints\":42,\"points\":42},{\"name\":\"MIO HAYASE\",\"prevRank\":3,\"rank\":4,\"prevPoints\":40,\"points\":41},{\"name\":\"DANTE KURO\",\"prevRank\":5,\"rank\":5,\"prevPoints\":35,\"points\":37},{\"name\":\"YUNA SORA\",\"prevRank\":7,\"rank\":6,\"prevPoints\":31,\"points\":36},{\"name\":\"ARATA MINE\",\"prevRank\":6,\"rank\":7,\"prevPoints\":33,\"points\":33},{\"name\":\"SORA ITO\",\"prevRank\":8,\"rank\":8,\"prevPoints\":28,\"points\":30}]"},
+    {"id":"transparent","type":"boolean","label":"透明背景","default":false}
+  ]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>Ranking Update — Titanium Silver</title>
+  <link rel="stylesheet" href="assets/bx/tokens.css" />
+  <script src="assets/lib/gsap.min.js"></script>
+  <style>
+    #stage, #hud { position: absolute; inset: 0; }
+    #fx { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+    #svgfx { position: absolute; inset: 0; overflow: visible; }
+    #shakeHud { position: absolute; inset: 0; }
+    .vignette { position: absolute; inset: 0; background: radial-gradient(1400px 820px at 60% 45%, transparent 50%, rgba(0,0,0,0.75) 100%); }
+    .glow-right { position: absolute; inset: 0;
+      background: radial-gradient(700px 560px at 1600px 520px, rgba(160,180,205,0.14), transparent 70%); }
+    /* 背景巨大鏤空名次：焦點選手的新名次 */
+    #bgRank { position: absolute; left: 1300px; top: 210px; white-space: nowrap;
+      font-family: var(--bx-font-display); font-weight: 900; font-stretch: 100%; font-size: 680px; line-height: 0.86;
+      color: transparent; -webkit-text-stroke: 3px rgba(200,210,225,0.3); }
+
+    /* header */
+    #hdrLine { position: absolute; left: 192px; top: 112px; display: flex; align-items: center; gap: 18px; }
+    #hdrRule { width: 56px; height: 3px; background: var(--c-core); transform-origin: 0 50%; }
+    #hdrLabel { color: var(--bx-steel-100); font-size: 24px; }
+    #hdrPlate { position: absolute; left: 150px; top: 150px; width: 1140px; height: 150px;
+      clip-path: polygon(40px 0, 100% 0, calc(100% - 40px) 100%, 0 100%, 0 40px);
+      background: linear-gradient(90deg, rgba(5,6,8,0.9), rgba(10,12,16,0.75) 70%, rgba(10,12,16,0)); }
+    #hdrEdge { position: absolute; left: 150px; top: 150px; width: 8px; height: 150px; background: var(--c-core); }
+    #title { position: absolute; left: 192px; top: 172px; white-space: nowrap; filter: drop-shadow(0 6px 0 rgba(0,0,0,0.6)); }
+    #titleChars { position: relative; display: inline-block; }
+    #titleSheen, #titleDepth { font-size: inherit; }
+    #jp { position: absolute; left: 196px; top: 312px; font-size: 22px; letter-spacing: 0.6em; }
+
+    /* table */
+    #table { position: absolute; left: 192px; top: 372px; width: 1100px; height: 620px; }
+    .row { position: absolute; left: 0; top: 0; width: 1100px; height: var(--row-h, 68px); }
+    .row .bg { position: absolute; inset: 0;
+      clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%, 0 16px);
+      background: linear-gradient(90deg, rgba(24,28,35,0.94), rgba(12,14,18,0.9)); }
+    .row.lead .bg { background: linear-gradient(90deg, #f4f6f9 0%, #c4ccd6 40%, #8c96a4 100%); }
+    .row .hi { position: absolute; inset: 0; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%, 0 16px);
+      background: linear-gradient(90deg, rgba(255,255,255,0.55), rgba(255,255,255,0)); opacity: 0; }
+    .row .rank { position: absolute; left: 22px; top: 0; width: 78px; height: var(--row-h, 68px); line-height: var(--row-h, 68px);
+      font-family: var(--bx-font-display); font-weight: 900; font-size: 44px; font-variant-numeric: tabular-nums; color: var(--bx-ink); }
+    .row.lead .rank, .row.lead .name, .row.lead .pts { color: #0c0f13; }
+    .row .delta { position: absolute; left: 104px; top: calc(var(--row-h, 68px) / 2 - 15px); width: 74px; height: 30px; line-height: 30px; text-align: center;
+      font-family: var(--bx-font-mono); font-weight: 700; font-size: 20px; letter-spacing: 0.04em; }
+    .row .delta.up { color: #0c0f13; background: var(--bx-ink); }
+    .row .delta.down { color: var(--bx-steel-300); border: 2px solid var(--bx-steel-500); line-height: 26px; }
+    .row .delta.same { color: var(--bx-steel-500); }
+    .row .name { position: absolute; left: 204px; top: 0; height: var(--row-h, 68px); line-height: var(--row-h, 68px); max-width: 560px; overflow: hidden; white-space: nowrap;
+      font-family: var(--bx-font-display); font-weight: 800; font-stretch: 110%; font-size: 32px; text-transform: uppercase; color: var(--bx-ink); }
+    .row .bar { position: absolute; left: 790px; top: calc(var(--row-h, 68px) / 2 - 3px); width: 150px; height: 6px; background: rgba(255,255,255,0.08); }
+    .row .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--bx-steel-300); transform-origin: 0 50%; }
+    .row.lead .bar { background: rgba(0,0,0,0.15); } .row.lead .bar i { background: #0c0f13; }
+    .row .pts { position: absolute; right: 34px; top: 0; height: var(--row-h, 68px); line-height: var(--row-h, 68px); text-align: right;
+      font-family: var(--bx-font-display); font-weight: 900; font-size: 40px; font-variant-numeric: tabular-nums; color: var(--bx-ink); }
+    .row .gain { position: absolute; right: 132px; top: 0; height: var(--row-h, 68px); line-height: var(--row-h, 68px); font-family: var(--bx-font-mono); font-size: 20px; color: var(--bx-steel-300); }
+    #colHead { position: absolute; left: 192px; top: 340px; width: 1100px; height: 24px; }
+    #colHead span { position: absolute; top: 0; font-size: 16px; }
+
+    /* spotlight */
+    #spot { position: absolute; left: 1380px; top: 520px; width: 440px; height: 250px; }
+    #spotBg { position: absolute; inset: 0; clip-path: polygon(28px 0, 100% 0, 100% calc(100% - 28px), calc(100% - 28px) 100%, 0 100%, 0 28px);
+      background: linear-gradient(180deg, rgba(22,26,33,0.95), rgba(8,10,13,0.96)); }
+    #spotEdge { position: absolute; left: 28px; right: 0; top: 0; height: 3px; background: var(--c-core); }
+    #spotTag { position: absolute; left: 34px; top: 26px; color: var(--c-core); font-size: 18px; }
+    #spotRank { position: absolute; left: 30px; top: 58px; font-size: 128px; line-height: 1; }
+    #spotDelta { position: absolute; left: 232px; top: 78px; height: 44px; line-height: 44px; padding: 0 14px; background: var(--bx-ink); color: #0c0f13;
+      font-family: var(--bx-font-mono); font-weight: 700; font-size: 26px; }
+    #spotName { position: absolute; left: 34px; top: 190px; max-width: 380px; white-space: nowrap; overflow: hidden;
+      font-family: var(--bx-font-display); font-weight: 800; font-stretch: 110%; font-size: 30px; text-transform: uppercase; }
+    #eventText { position: absolute; left: 1380px; top: 800px; font-size: 22px; color: var(--bx-steel-300); }
+    #flash { position: absolute; inset: 0; background: #ffffff; opacity: 0; }
+  </style>
+</head>
+<body>
+  <div id="root" class="bx-root" data-composition-id="ranking-update" data-start="0" data-duration="7"
+       data-width="1920" data-height="1080" data-fps="60">
+    <div id="stage" class="clip" data-start="0" data-duration="7" data-track-index="0" data-layout-allow-overflow>
+      <div class="bx-stage-bg"></div>
+      <div class="glow-right bx-stage-only"></div>
+      <div id="bgRank" class="bx-stage-only" data-layout-ignore aria-hidden="true">2</div>
+      <canvas id="fx" width="1920" height="1080"></canvas>
+      <div class="vignette bx-stage-only"></div>
+    </div>
+    <div id="hud" class="clip" data-start="0" data-duration="7" data-track-index="1" data-layout-allow-overlap data-layout-allow-overflow>
+      <div id="shakeHud">
+        <div id="hdrLine"><div id="hdrRule"></div><div id="hdrLabel" class="bx-label" data-var-text="roundLabel">AFTER MATCH 07 · GRAND FINAL</div></div>
+        <div id="hdrPlate"></div><div id="hdrEdge"></div>
+        <div id="title">
+          <div id="titleDepth" class="bx-metal-depth" data-layout-ignore aria-hidden="true">RANKING UPDATE</div>
+          <div id="titleChars">RANKING UPDATE</div>
+          <div id="titleSheen" class="bx-sheen" data-layout-allow-occlusion>RANKING UPDATE</div>
+        </div>
+        <div id="jp" class="bx-jp" data-layout-ignore>ランキング更新</div>
+        <div id="colHead">
+          <span class="bx-micro" style="left:22px">RANK</span>
+          <span class="bx-micro" style="left:204px">PLAYER</span>
+          <span class="bx-micro" style="right:34px">PTS</span>
+        </div>
+        <div id="table"></div>
+        <div id="spot">
+          <div id="spotBg"></div><div id="spotEdge"></div>
+          <div id="spotTag" class="bx-label">RANK UP</div>
+          <div id="spotRank" class="bx-metal">#2</div>
+          <div id="spotDelta">▲ 2</div>
+          <div id="spotName"></div>
+        </div>
+        <div id="eventText" class="bx-label" data-var-text="eventName">BX OPEN SERIES 2026</div>
+        <svg id="svgfx" width="1920" height="1080" viewBox="0 0 1920 1080"></svg>
+      </div>
+      <div id="flash" data-layout-allow-occlusion></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { getVars, parseJSONVar, applyBackgroundMode, registerComposition, cameraShake, clamp, lerp, range, ease,
+             splitChars, fitText, loadImage, buildReady, hash01 } from "./assets/bx/core.js";
+    import { THEMES, RHYTHM, PRESETS } from "./assets/bx/presets.js";
+    import { SVGFX } from "./assets/bx/svgfx.js";
+    import { FX2D } from "./assets/bx/fx2d.js";
+
+    const ID = "ranking-update", DUR = 7.0, theme = THEMES.titanium;
+    const ROW_GAP = 8, MAX_ROWS = 10, TABLE_H = 620;
+    let ROW_H = 68, SLOT = ROW_H + ROW_GAP; // 超過 8 列時壓縮列高，讓前 10 名放得下
+    // 節拍（秒）
+    const B = { title: 0.12, rows: 0.55, count: 1.75, sort: 2.55, sortDur: 0.8, land: 3.35, spot: 3.55, exit: 6.25 };
+
+    const vars = getVars({
+      title: "RANKING UPDATE", roundLabel: "AFTER MATCH 07 · GRAND FINAL", eventName: "BX OPEN SERIES 2026",
+      eventLogo: "", leaderboard: "[]", transparent: false,
+    });
+    const alpha = applyBackgroundMode(vars);
+
+    async function build() {
+      await document.fonts.ready;
+      const $ = (id) => document.getElementById(id);
+
+      // ---------- 資料 ----------
+      let data = parseJSONVar(vars.leaderboard, []);
+      data = data.slice(0, MAX_ROWS).map((d, i) => ({
+        // prevRank 為 null 表示賽前不在榜上（新進榜）
+        name: String(d.name ?? "PLAYER"), rank: +d.rank || i + 1, prevRank: d.prevRank == null ? null : +d.prevRank,
+        points: +d.points || 0, prevPoints: +(d.prevPoints ?? d.points) || 0,
+      }));
+      // 舊順序 → 槽位；新順序 → 槽位（以名次排序後的位置，容許不連續名次）
+      ROW_H = Math.min(68, Math.floor(TABLE_H / Math.max(1, data.length)) - ROW_GAP); SLOT = ROW_H + ROW_GAP;
+      document.documentElement.style.setProperty("--row-h", ROW_H + "px");
+      const pr = (d) => d.prevRank ?? 99; // 新進榜的人排在舊名單最後面，從榜外往上滑
+      const byPrev = [...data].sort((a, b) => pr(a) - pr(b) || a.rank - b.rank);
+      const byNew = [...data].sort((a, b) => a.rank - b.rank);
+      data.forEach((d) => { d.slot0 = byPrev.indexOf(d); d.slot1 = byNew.indexOf(d); d.move = pr(d) === 99 ? MAX_ROWS + 1 - d.rank : d.prevRank - d.rank; d.isNew = d.prevRank == null; });
+      if (!data.length) data.push({ name: "—", rank: 1, prevRank: 1, points: 0, prevPoints: 0, slot0: 0, slot1: 0, move: 0 });
+      const climber = [...data].sort((a, b) => b.move - a.move || a.rank - b.rank)[0];
+      const maxPts = Math.max(1, ...data.map((d) => d.points));
+
+      // ---------- 版面 ----------
+      $("hdrLabel").textContent = vars.roundLabel;
+      $("eventText").textContent = vars.eventName;
+      for (const id of ["titleDepth", "titleChars", "titleSheen"]) $(id).textContent = vars.title;
+      const tChars = splitChars($("titleChars"));
+      tChars.forEach((c) => c.classList.add("bx-metal"));
+      const tSize = fitText($("titleChars"), 1060, 112, 60);
+      tChars.forEach((c) => (c.style.fontSize = tSize + "px"));
+      for (const id of ["titleDepth", "titleSheen"]) $(id).style.fontSize = tSize + "px";
+
+      const table = $("table");
+      const rows = data.map((d, i) => {
+        const el = document.createElement("div");
+        el.className = "row";
+        el.id = "row" + i;
+        const dcls = d.move > 0 ? "up" : d.move < 0 ? "down" : "same";
+        const dtxt = d.isNew ? "NEW" : d.move > 0 ? `▲ ${d.move}` : d.move < 0 ? `▼ ${-d.move}` : "—";
+        el.innerHTML = `<div class="bg"></div><div class="hi"></div>
+          <div class="rank"></div><div class="delta ${dcls}">${dtxt}</div>
+          <div class="name"></div><div class="bar"><i></i></div><div class="gain"></div><div class="pts"></div>`;
+        el.querySelector(".name").textContent = d.name;
+        table.appendChild(el);
+        fitText(el.querySelector(".name"), 560, 32, 18);
+        return { el, d, rank: el.querySelector(".rank"), pts: el.querySelector(".pts"), gain: el.querySelector(".gain"),
+                 bar: el.querySelector(".bar i"), delta: el.querySelector(".delta"), hi: el.querySelector(".hi") };
+      });
+      const lead = rows.find((r) => r.d.slot1 === 0);
+
+      // 焦點卡
+      $("spotName").textContent = climber.name;
+      $("spotRank").textContent = "#" + climber.rank;
+      $("spotDelta").textContent = climber.isNew ? "NEW" : climber.move > 0 ? `▲ ${climber.move}` : "—";
+      $("spotTag").textContent = climber.isNew ? "NEW ENTRY" : climber.move > 0 ? "RANK UP" : "TOP SCORER";
+      fitText($("spotName"), 380, 30, 18);
+
+      $("bgRank").textContent = climber.rank;
+      const project = (x, y) => ({ x: x * 100, y: -y * 100, s: 100 }); // 1 單位 = 100 px，y 朝上
+
+      // ---------- 特效 ----------
+      const svg = new SVGFX($("svgfx"), theme);
+      const fx = new FX2D($("fx"), { project, theme });
+      // 名次落定時，沿該列的水平斬痕
+      const landY = 372 + climber.slot1 * SLOT + ROW_H / 2;
+      svg.slash({ at: B.land, dur: 0.28, useReal: true, width: 10, hold: 0.3, from: () => ({ x: 150, y: landY }), to: () => ({ x: 1330, y: landY }) });
+      // 3D 陀螺落地揚起的細碎火花
+      fx.sparks({ at: B.land, span: 0.02, count: 70, origin: [1300 / 100, -landY / 100, 0], dir: [1, 0.5, 0], spread: 1.0, preset: PRESETS.sparks.impact, seed: 801, speedMul: 0.9, color: [235, 240, 248] })
+        .flash({ at: B.land, dur: 0.22, origin: [1300 / 100, -landY / 100, 0], radius: 220, streak: 900, streakAngle: 0, color: [235, 240, 248] });
+      const shakes = [
+        { at: B.title + RHYTHM.slamIn, amp: 8, rot: 0.2, decay: 12, freq: 24, seed: 81, dir: [1, 0.2] },
+        { at: B.land, amp: 12, rot: 0.3, decay: 10, freq: 22, seed: 82, dir: [0.2, 1] },
+      ];
+
+      // ---------- GSAP 時間軸 ----------
+      const tl = gsap.timeline({ paused: true });
+      gsap.set(tChars, { opacity: 0 });
+      gsap.set(["#titleDepth", "#titleSheen", "#jp", "#hdrLabel", "#colHead", "#spot", "#eventText"], { opacity: 0 });
+      gsap.set(["#hdrPlate", "#hdrEdge"], { clipPath: "inset(0% 100% 0% 0%)" });
+      gsap.set("#hdrRule", { scaleX: 0 });
+      rows.forEach((r) => gsap.set(r.el, { y: r.d.slot0 * SLOT, opacity: 0 }));
+
+      // 標題：機械刷入 → 逐字撞入 → 掃光
+      tl.fromTo(["#hdrPlate", "#hdrEdge"], { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: RHYTHM.plateWipe, ease: "expo.out" }, B.title - 0.04);
+      tChars.forEach((c, i) => tl.fromTo(c, { opacity: 0, scale: 1.9, x: -60 - i * 6, filter: "blur(12px)", transformOrigin: "50% 60%" },
+        { opacity: 1, scale: 1, x: 0, filter: "blur(0px)", duration: RHYTHM.slamIn, ease: "expo.out" }, B.title + i * RHYTHM.stagger));
+      tl.fromTo("#titleDepth", { opacity: 0, x: 0, y: 0 }, { opacity: 1, x: 5, y: 7, duration: 0.16, ease: "power3.out" }, B.title + 0.2)
+        .fromTo("#titleSheen", { opacity: 1, backgroundPosition: "130% 0" }, { opacity: 1, backgroundPosition: "-30% 0", duration: 0.7, ease: "power2.inOut" }, B.title + 0.35)
+        .fromTo("#hdrRule", { scaleX: 0 }, { scaleX: 1, duration: 0.24, ease: "expo.out" }, B.title + 0.2)
+        .fromTo("#hdrLabel", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.22, ease: "power3.out" }, B.title + 0.26)
+        .fromTo("#jp", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.3, ease: "expo.out" }, B.title + 0.32)
+        .fromTo("#colHead", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, B.rows);
+
+      // 列：依舊名次由上而下刷入（每列 60ms）
+      rows.forEach((r) => {
+        const at = B.rows + r.d.slot0 * 0.06;
+        tl.fromTo(r.el, { opacity: 0, x: -70, clipPath: "inset(0% 100% 0% 0%)" },
+          { opacity: 1, x: 0, clipPath: "inset(0% 0% 0% 0%)", duration: 0.42, ease: "expo.out" }, at);
+      });
+      // 排序：所有列同時移到新槽位；爬升者被「抽出」到前景再插回
+      rows.forEach((r) => {
+        if (r.d.slot0 === r.d.slot1) return;
+        const climb = r.d === climber;
+        tl.fromTo(r.el, { y: r.d.slot0 * SLOT }, { y: r.d.slot1 * SLOT, duration: B.sortDur, ease: climb ? "power3.inOut" : "power2.inOut" }, B.sort + (climb ? 0 : 0.08));
+        if (climb) {
+          tl.fromTo(r.el, { x: 0, scale: 1 }, { x: 36, scale: 1.035, duration: 0.24, ease: "power2.out" }, B.sort - 0.06)
+            .to(r.el, { x: 0, scale: 1, duration: 0.28, ease: "expo.out" }, B.land - 0.02);
+        }
+      });
+      // 焦點卡 + 事件名
+      tl.fromTo("#spot", { opacity: 0, y: 40, clipPath: "inset(0% 0% 100% 0%)" }, { opacity: 1, y: 0, clipPath: "inset(0% 0% 0% 0%)", duration: 0.3, ease: "expo.out" }, B.spot)
+        .fromTo("#spotRank", { scale: 1.8, filter: "blur(10px)", transformOrigin: "0% 60%" }, { scale: 1, filter: "blur(0px)", duration: 0.14, ease: "expo.out" }, B.spot + 0.08)
+        .fromTo("#spotDelta", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.2, ease: "expo.out" }, B.spot + 0.16)
+        .fromTo("#eventText", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, B.spot + 0.3);
+
+      // 退場
+      rows.forEach((r) => tl.to(r.el, { x: -60, opacity: 0, clipPath: "inset(0% 0% 0% 100%)", duration: 0.26, ease: "power3.in" }, B.exit + 0.1 + (MAX_ROWS - r.d.slot1) * 0.03));
+      tl.to(tChars, { x: 80, opacity: 0, filter: "blur(8px)", duration: 0.22, ease: "power3.in", stagger: { each: 0.01, from: "end" } }, B.exit)
+        .to(["#titleDepth", "#titleSheen", "#jp", "#hdrLabel", "#colHead", "#eventText"], { opacity: 0, duration: 0.16, ease: "power2.in" }, B.exit)
+        .to(["#hdrPlate", "#hdrEdge"], { clipPath: "inset(0% 0% 0% 100%)", duration: 0.26, ease: "power3.in" }, B.exit + 0.08)
+        .to("#hdrRule", { scaleX: 0, transformOrigin: "100% 50%", duration: 0.16, ease: "power3.in" }, B.exit)
+        .to("#spot", { y: 50, opacity: 0, duration: 0.24, ease: "power3.in" }, B.exit + 0.12);
+
+      // ---------- render(t)：數字、名次、3D 皆由時間決定 ----------
+      const shakeHud = $("shakeHud"), fxc = $("fx"), flash = $("flash"), bgRank = $("bgRank");
+      const countK = (t, d) => ease.p3inOut(range(t, B.count + d.slot0 * 0.05, B.count + 0.55 + d.slot0 * 0.05));
+      function render(t) {
+        // 數字：積分滾動、名次在排序落定時切換
+        for (const r of rows) {
+          const k = countK(t, r.d);
+          const pts = Math.round(lerp(r.d.prevPoints, r.d.points, k));
+          r.pts.textContent = pts;
+          const gain = r.d.points - r.d.prevPoints;
+          r.gain.textContent = gain > 0 && t > B.count ? `+${gain}` : "";
+          r.gain.style.opacity = clamp(range(t, B.count, B.count + 0.2));
+          r.bar.style.transform = `scaleX(${lerp(r.d.prevPoints, r.d.points, k) / maxPts})`;
+          const sorted = t >= B.land - 0.12;
+          r.rank.textContent = sorted ? r.d.rank : (r.d.prevRank ?? "—");
+          r.rank.style.filter = Math.abs(t - (B.land - 0.12)) < 0.05 ? "blur(3px)" : "none";
+          r.delta.style.opacity = clamp(range(t, B.land, B.land + 0.15));
+          // 積分增加的閃光（一次）＋ 爬升者在排序中持續高亮
+          const pulse = gain > 0 ? Math.max(0, 1 - Math.abs(t - (B.count + 0.1 + r.d.slot0 * 0.05)) / 0.18) * 0.7 : 0;
+          const climbHi = r.d === climber ? clamp(range(t, B.sort - 0.1, B.sort + 0.1)) * (1 - range(t, B.land + 0.1, B.land + 0.6)) : 0;
+          r.hi.style.opacity = Math.max(pulse, climbHi);
+          const isLead = t >= B.land - 0.12 ? r === lead : r.d.slot0 === 0;
+          r.el.classList.toggle("lead", isLead);
+          r.el.style.zIndex = r.d === climber ? 10 : 1;
+        }
+        const s = cameraShake(t, shakes);
+        fx.draw(t, t);
+        svg.draw(t, t);
+        shakeHud.style.transform = `translate(${s.x * 0.4}px, ${s.y * 0.4}px)`;
+        flash.style.opacity = t >= B.land && t < B.land + 1 / 60 ? (alpha ? 0.12 : 0.18) : 0;
+        const vis = clamp(range(t, 0, 0.5)) * (1 - ease.p2in(range(t, DUR - 0.55, DUR - 0.05)));
+        fxc.style.opacity = vis;
+        // 背景名次：落定瞬間出現、極慢漂移
+        bgRank.style.opacity = clamp(range(t, B.land, B.land + 0.3)) * (1 - range(t, DUR - 0.6, DUR - 0.3));
+        bgRank.style.transform = `translate(${-(t - B.land) * 14 + s.x * 1.3}px, ${s.y * 1.3}px)`;
+      }
+      registerComposition({ id: ID, tl, duration: DUR, render });
+      window.__timelines = window.__timelines || {};
+      window.__timelines["ranking-update"] = tl;
+    }
+    buildReady(ID, build());
+  </script>
+</body>
+</html>
