@@ -85,17 +85,15 @@ export function App() {
               </Suspense>
             }
           />
-          {/* 店內投屏：電視用後台產生的網址開啟，不套前台外框；功能關閉時沒有這一頁 */}
-          {config.data.features.display && (
-            <Route
-              path="/display/:token"
-              element={
-                <Suspense fallback={<BootOverlay><p className={styles.bootText}>正在載入投屏</p></BootOverlay>}>
-                  <DisplayApp />
-                </Suspense>
-              }
-            />
-          )}
+          {/* 店內投屏：電視用後台產生的網址開啟，不套前台外框；功能關閉時由伺服器擋下，只有站長登入的瀏覽器能預覽 */}
+          <Route
+            path="/display/:token"
+            element={
+              <Suspense fallback={<BootOverlay><p className={styles.bootText}>正在載入投屏</p></BootOverlay>}>
+                <DisplayApp />
+              </Suspense>
+            }
+          />
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="events" element={<Navigate to="/" replace />} />
