@@ -87,6 +87,27 @@
   white-space: nowrap;
 }
 
+/* 手機：兩行大字會吃掉近四分之一屏，收成同一行的小標，讓內容進第一屏；字太長時自然換行 */
+@media (max-width: 639px) {
+  .hero {
+    margin-bottom: var(--space-4);
+  }
+
+  .heroHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .heroWord,
+  .heroPunch {
+    font-size: clamp(20px, 6.4vw, 30px);
+    line-height: 1.1;
+  }
+}
+
 .heroTitle {
   margin-top: var(--space-4);
   font-size: var(--fs-lg);

@@ -1,4 +1,4 @@
-import { shiftStampMonth, stampClaimDeadline, stampDate, stampMonth, stampMonthWindow, tiersForMonth, type StampMonthWindow } from '@funplanet/domain';
+import { shiftStampMonth, stampActiveWindow, stampClaimDeadline, stampDate, stampMonth, stampMonthWindow, stampStarted, tiersForMonth, type StampMonthWindow } from '@funplanet/domain';
 import {
   DECORATION_KIND_LABELS,
   STAMP_ACTIVITIES,
@@ -15,7 +15,7 @@ import {
 } from '@funplanet/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { boardPointAdjustments, challengeAttempts, entries, events, ichibanDraws, products, redemptions, stampClaims, stampTiers } from '../db/schema.js';
+import { boardPointAdjustments, challengeAttempts, entries, events, ichibanDraws, products, redemptions, stampCardSettings, stampClaims, stampTiers } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { giveDecoration, loadDecoration } from './eventDecorations.js';
@@ -56,12 +56,38 @@ function stampRows(w: StampMonthWindow, userId: number | null) {
         and ${challengeAttempts.createdAt} >= ${from} and ${challengeAttempts.createdAt} < ${to}${mine(challengeAttempts.userId)}`;
 }
 
-/** 這位選手這個月有蓋章的日子，由早到晚 */
-async function stampDays(ex: Executor, userId: number, w: StampMonthWindow): Promise<StampDay[]> {
+/** 這位選手這個月有蓋章的日子，由早到晚；w 是 null（整個月在開始日期之前）時沒有 */
+async function stampDays(ex: Executor, userId: number, w: StampMonthWindow | null): Promise<StampDay[]> {
+  if (!w) return [];
   const result = await ex.execute<{ day: string; activity: StampActivity }>(sql`select to_char(s.day, 'YYYY-MM-DD') as day, s.activity from (${stampRows(w, userId)}) s order by s.day`);
   const byDay = new Map<string, Set<StampActivity>>();
   for (const r of result.rows) byDay.set(r.day, (byDay.get(r.day) ?? new Set()).add(r.activity));
   return [...byDay].map(([date, set]) => ({ date, activities: STAMP_ACTIVITIES.filter((a) => set.has(a)) }));
+}
+
+/* ---------- 開始日期 ---------- */
+
+/** 簽到表開始的日期（台北時間 YYYY-MM-DD）；沒設定時是 null，代表不限 */
+async function stampStartsOn(ex: Executor): Promise<string | null> {
+  const [row] = await ex.select({ startsOn: stampCardSettings.startsOn }).from(stampCardSettings);
+  return row?.startsOn ?? null;
+}
+
+/** 設定或清除開始日期；獎勵門檻可以在開始前先設好 */
+export async function setStampCardStart(staffId: number, startsOn: string | null) {
+  await db.transaction(async (tx) => {
+    await tx.insert(stampCardSettings).values({ id: 1 }).onConflictDoNothing();
+    const [before] = await tx.select().from(stampCardSettings).for('update');
+    await tx.update(stampCardSettings).set({ startsOn, updatedAt: new Date() }).where(eq(stampCardSettings.id, 1));
+    await writeAudit(tx, {
+      staffId,
+      action: 'stamp.settings.update',
+      entityType: 'stamp_card_settings',
+      entityId: '1',
+      summary: startsOn ? `簽到表開始日期設為 ${startsOn}` : '取消簽到表開始日期',
+      payload: { before: before?.startsOn ?? null, after: startsOn },
+    });
+  });
 }
 
 /* ---------- 門檻 ---------- */
@@ -122,8 +148,9 @@ async function claimsOf(ex: Executor, userId: number, month: string) {
 }
 
 /** 這個月達標、還沒領、而且還能領的門檻數 */
-async function unclaimedIn(ex: Executor, userId: number, month: string, now: Date, all: TierView[]): Promise<number> {
-  const w = stampMonthWindow(month);
+async function unclaimedIn(ex: Executor, userId: number, month: string, now: Date, all: TierView[], startsOn: string | null): Promise<number> {
+  const month0 = stampMonthWindow(month);
+  const w = month0 && stampActiveWindow(month0, startsOn);
   if (!w || !stampClaimDeadline(month, now, STAMP_CLAIM_GRACE_DAYS)) return 0;
   const tiers = tiersForMonth(all, month);
   if (tiers.length === 0) return 0;
@@ -135,11 +162,13 @@ async function unclaimedIn(ex: Executor, userId: number, month: string, now: Dat
 export async function stampCard(userId: number, monthInput: string | null, now = new Date(), ex: Executor = db): Promise<StampCard> {
   const thisMonth = stampMonth(now);
   const month = monthInput ?? thisMonth;
-  const w = windowOf(month, now);
+  const startsOn = await stampStartsOn(ex);
+  const w = stampActiveWindow(windowOf(month, now), startsOn);
   const [days, claims, rows] = await Promise.all([stampDays(ex, userId, w), claimsOf(ex, userId, month), ex.select().from(stampTiers)]);
   const all = await tierViews(ex, rows);
   const done = new Set(claims.map((c) => c.tierId));
-  const until = stampClaimDeadline(month, now, STAMP_CLAIM_GRACE_DAYS);
+  // 開始日期之前的月份沒有獎勵可領，但門檻照樣列出來讓選手先看到
+  const until = w ? stampClaimDeadline(month, now, STAMP_CLAIM_GRACE_DAYS) : null;
   // 停用的門檻不再開放，但這個月已經領過的仍然列出來
   const shown = new Set([...tiersForMonth(all, month).map((t) => t.id), ...done]);
   return {
@@ -152,13 +181,17 @@ export async function stampCard(userId: number, monthInput: string | null, now =
       .filter((t) => shown.has(t.id))
       .map((t) => ({ ...rewardOf(t), claimed: done.has(t.id), claimable: until !== null && !t.disabled && !done.has(t.id) && t.days <= days.length })),
     claimUntil: until?.toISOString() ?? null,
-    previousUnclaimed: month === thisMonth ? await unclaimedIn(ex, userId, shiftStampMonth(month, -1), now, all) : 0,
+    previousUnclaimed: month === thisMonth ? await unclaimedIn(ex, userId, shiftStampMonth(month, -1), now, all, startsOn) : 0,
+    startsOn,
+    started: stampStarted(now, startsOn),
   };
 }
 
 /** 選手自己領一個門檻的獎勵；每人每月每個門檻只領一次 */
 export async function claimStampTier(userId: number, month: string, tierId: number, now = new Date()): Promise<StampClaimResult> {
-  const w = windowOf(month, now);
+  const startsOn = await stampStartsOn(db);
+  const w = stampActiveWindow(windowOf(month, now), startsOn);
+  if (!w) throw badRequest(`簽到表從 ${startsOn} 開始，這個月份沒有獎勵`);
   if (!stampClaimDeadline(month, now, STAMP_CLAIM_GRACE_DAYS)) throw badRequest('這個月份的獎勵已經過了領取期限');
   const granted = await db.transaction(async (tx) => {
     const [row] = await tx.select().from(stampTiers).where(eq(stampTiers.id, tierId)).for('share');
@@ -206,12 +239,15 @@ export async function claimStampTier(userId: number, month: string, tierId: numb
 
 export async function staffStampCard(now = new Date(), ex: Executor = db): Promise<StaffStampCard> {
   const month = stampMonth(now);
-  const w = stampMonthWindow(month)!;
+  const startsOn = await stampStartsOn(ex);
+  const w = stampActiveWindow(stampMonthWindow(month)!, startsOn);
   const [rows, counts, holders, claimed] = await Promise.all([
     ex.select().from(stampTiers),
-    ex.execute<{ days: number; people: number }>(
-      sql`select t.days::int as days, count(*)::int as people from (select s.user_id, count(distinct s.day) as days from (${stampRows(w, null)}) s group by s.user_id) t group by t.days`,
-    ),
+    w
+      ? ex.execute<{ days: number; people: number }>(
+          sql`select t.days::int as days, count(*)::int as people from (select s.user_id, count(distinct s.day) as days from (${stampRows(w, null)}) s group by s.user_id) t group by t.days`,
+        )
+      : { rows: [] as { days: number; people: number }[] },
     ex
       .select({ tierId: stampClaims.tierId, n: sql<number>`count(*)::int` })
       .from(stampClaims)
@@ -236,6 +272,8 @@ export async function staffStampCard(now = new Date(), ex: Executor = db): Promi
     participants: spread.reduce((sum, s) => sum + s.people, 0),
     stamps: spread.reduce((sum, s) => sum + s.days * s.people, 0),
     tiers,
+    startsOn,
+    started: stampStarted(now, startsOn),
   };
 }
 

@@ -19,6 +19,23 @@ function hiddenToday(version: string) {
   }
 }
 
+/** 「知道了」只關掉這次瀏覽：同一個分頁重新整理不再跳，下次開啟才會再看到 */
+function dismissedThisVisit(version: string) {
+  try {
+    return sessionStorage.getItem(SEEN_KEY) === version;
+  } catch {
+    return false;
+  }
+}
+
+function rememberThisVisit(version: string) {
+  try {
+    sessionStorage.setItem(SEEN_KEY, version);
+  } catch {
+    /* 寫不進時，這次關掉即可 */
+  }
+}
+
 function rememberToday(version: string) {
   try {
     localStorage.setItem(SEEN_KEY, JSON.stringify({ updatedAt: version, day: taipeiToday() }));
@@ -33,16 +50,16 @@ export function EntranceNotice() {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const version = notice?.updatedAt ?? '';
-  const [open, setOpen] = useState(() => Boolean(notice && !hiddenToday(notice.updatedAt)));
+  const [open, setOpen] = useState(() => Boolean(notice && !hiddenToday(notice.updatedAt) && !dismissedThisVisit(notice.updatedAt)));
   const closeRef = useRef<(forToday?: boolean) => void>(() => {});
   closeRef.current = (forToday = false) => {
-    if (forToday && version) rememberToday(version);
+    if (version) (forToday ? rememberToday : rememberThisVisit)(version);
     setOpen(false);
   };
 
   useEffect(() => {
     if (!notice) return;
-    setOpen(!hiddenToday(notice.updatedAt));
+    setOpen(!hiddenToday(notice.updatedAt) && !dismissedThisVisit(notice.updatedAt));
   }, [notice]);
 
   useEffect(() => {

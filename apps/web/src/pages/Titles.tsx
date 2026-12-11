@@ -129,7 +129,7 @@ function TitleRow({
         </p>
         {signedIn && title.target > 1 && <Rail title={title} />}
         <div className={styles.actions}>
-          <button type="button" className="btn-link" onClick={() => onPreview(title)} aria-haspopup="dialog">預覽外觀</button>
+          <button type="button" className="btn btn-outline btn-small" onClick={() => onPreview(title)} aria-haspopup="dialog">預覽外觀</button>
           {signedIn && title.unlocked && <TitleControls title={title} equipped={equipped} replacing={replacing} busy={busy} onEquip={onEquip} frame={frame} />}
         </div>
       </div>

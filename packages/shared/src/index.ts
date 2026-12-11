@@ -2029,6 +2029,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'stamp.tier.update': '修改簽到獎勵',
   'stamp.tier.delete': '刪除簽到獎勵',
   'stamp.feature': '開關簽到表',
+  'stamp.settings.update': '設定簽到表開始日期',
   'product.bundles.feature': '開關商城組合包',
   'event.game-visibility': '開關前台顯示的遊戲',
 };

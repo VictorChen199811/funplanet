@@ -14,6 +14,56 @@
   display: block;
 }
 
+/* 縮圖旁的說明只在手機的縮圖列出現 */
+.bannerCaption {
+  display: none;
+}
+
+/* 手機：整張海報會佔掉一整屏，改排在前三名與「你的排名」後面，收成一列縮圖，點開看原圖 */
+@media (max-width: 899px) {
+  .hero {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .bannerAside {
+    order: 1;
+    margin: var(--space-5) 0 0;
+  }
+
+  .bannerLink {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 72px;
+    padding: var(--space-2);
+    border: 1px solid var(--line);
+    text-decoration: none;
+  }
+
+  .banner {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  .bannerCaption {
+    display: grid;
+    min-width: 0;
+    font-size: var(--fs-xs);
+    line-height: 1.5;
+  }
+
+  .bannerCaptionTitle {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
 .seasonHead {
   display: flex;
   flex-wrap: wrap;

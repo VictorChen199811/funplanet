@@ -153,6 +153,11 @@
   color: var(--starlight);
 }
 
+.address {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
 .facts {
   display: flex;
   flex-wrap: wrap;

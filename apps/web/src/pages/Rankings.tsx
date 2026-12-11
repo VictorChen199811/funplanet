@@ -495,6 +495,10 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
             {/* 點圖開原圖看細節 */}
             <a href={banner} target="_blank" rel="noreferrer" className={styles.bannerLink} aria-label={`開啟${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖原圖`}>
               <img key={slot} className={styles.banner} src={thumbnailUrl(banner)} onError={imageFallback(thumbnailUrl(banner), banner)} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
+              <span className={styles.bannerCaption}>
+                <span className={styles.bannerCaptionTitle}>{season.name}排名圖</span>
+                <span className="muted">積分與獎勵說明，點開看原圖</span>
+              </span>
             </a>
           </aside>
         )}
