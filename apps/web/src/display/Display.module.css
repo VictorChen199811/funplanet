@@ -213,8 +213,8 @@
 
 .checkIn {
   display: grid;
-  grid-template-columns: 22rem minmax(0, 1fr);
-  gap: var(--space-6);
+  grid-template-columns: 20rem minmax(0, 1fr);
+  gap: var(--space-5);
   height: 100%;
 }
 
@@ -297,19 +297,20 @@
   display: grid;
   grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
   grid-template-rows: repeat(var(--rows, 8), minmax(0, 1fr));
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2);
   height: 100%;
 }
 
 /* 還沒報到：虛線外框、淡字；報到後換成實框卡片 */
 .rosterItem {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   min-height: 0;
   overflow: hidden;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-1);
+  /* 內距收緊：頭像框（含外框約 47）放得進 8 列的固定列高，左右多留寬度給稱號 */
+  padding: var(--space-1);
   border: 1px dashed var(--line);
   color: var(--dim);
   clip-path: var(--chamfer-sm);
@@ -360,8 +361,36 @@
   line-height: 1.2;
 }
 
-.rosterMark {
+/* 報到名單：人名縮小一級、和報到狀態同一行，把卡片寬度留給稱號 */
+.rosterItem .rosterName {
+  font-size: var(--fs-sm);
+}
+
+.rosterTop {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* 稱號完整顯示：字級小一級，每個稱號不截斷，放不下就換到下一行（兩行仍放得進卡片） */
+.rosterName .lineTitles {
+  row-gap: 2px;
   font-size: var(--fs-xs);
+}
+
+.rosterName .lineTitles > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.rosterMark {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 /* ---------- 進行中 ---------- */

@@ -299,12 +299,14 @@ function CheckInView({ event }: { event: DisplayEvent }) {
                 return (
                   <li key={e.entryId} className={`${styles.rosterItem} ${barHost}`} data-entry={e.entryId} data-checked={e.checkedIn ? '' : undefined} data-fresh={fresh.has(e.entryId) ? '' : undefined}>
                     {bar}
-                    <DecoAvatar player={e} size={32} />
+                    <DecoAvatar player={e} size={28} />
                     <span className={styles.rosterName}>
-                      <span className={styles.nameLine}>{e.name}</span>
+                      <span className={styles.rosterTop}>
+                        <span className={styles.nameLine}>{e.name}</span>
+                        <span className={styles.rosterMark}>{e.checkedIn ? '已報到' : '未報到'}</span>
+                      </span>
                       <DecoTitles player={e} className={styles.lineTitles} />
                     </span>
-                    <span className={styles.rosterMark}>{e.checkedIn ? '已報到' : '未報到'}</span>
                   </li>
                 );
               })}
