@@ -841,20 +841,31 @@ function useFinishQueue(events: DisplayEvent[], shownId: number | null) {
 
 /** 名人堂每一筆停留的時間 */
 const HALL_OF_FAME_MS = 12_000;
+/** 只有一場賽事時，每隔這麼久插一筆名人堂 */
+const SINGLE_EVENT_MS = 120_000;
 
 type Slide = { kind: 'event'; event: DisplayEvent } | { kind: 'hof'; entry: DisplayHallOfFame } | { kind: 'idle' };
 
 /**
  * 輪播內容：
  * - 好幾場賽事時，每輪完一次所有賽事後插一筆近期名人堂（依序換下一筆）
+ * - 只有一場賽事時，賽事停 2 分鐘後插一筆名人堂（依序換下一筆）
  * - 沒有賽事時，待機畫面與每一筆近期名人堂輪流
- * - 只有一場賽事時不插入，讓正在進行的賽事一直在畫面上
+ * 有任何賽事正在比賽中時不插名人堂，比賽畫面不被打斷；報到中與結束後照常輪播。
+ * 排名動畫或得分特效播放中也不切換，所以不會在動畫途中插入。
  */
 function slidesOf(events: DisplayEvent[], hof: DisplayHallOfFame[], cycle: number): Slide[] {
   if (events.length === 0) return [{ kind: 'idle' }, ...hof.map((entry) => ({ kind: 'hof' as const, entry }))];
   const list: Slide[] = events.map((event) => ({ kind: 'event', event }));
-  if (events.length >= 2 && hof.length > 0) list.push({ kind: 'hof', entry: hof[cycle % hof.length]! });
+  const racing = events.some((e) => e.phase === 'running');
+  if (hof.length > 0 && !racing) list.push({ kind: 'hof', entry: hof[cycle % hof.length]! });
   return list;
+}
+
+/** 每一頁停留多久：名人堂 12 秒；只有一場賽事時賽事停 2 分鐘，否則 20 秒 */
+function slideMs(slide: Slide | undefined, events: DisplayEvent[]): number {
+  if (slide?.kind === 'hof') return HALL_OF_FAME_MS;
+  return events.length === 1 ? SINGLE_EVENT_MS : ROTATE_MS;
 }
 
 /** 輪播的步數（一直往上加）；每一頁停留的時間由 msAt 決定，排名動畫或得分特效播放中不切換 */
@@ -884,7 +895,7 @@ export default function DisplayApp() {
   const [fx, nextFx] = useFinishQueue(events, shownId);
   // 輪播頁數只看賽事數與名人堂筆數，不受「這一輪插哪一筆名人堂」影響
   const slideCount = slidesOf(events, hof, 0).length;
-  const step = useRotation(slideCount, busy || fx !== null, (i) => (slidesOf(events, hof, 0)[i]?.kind === 'hof' ? HALL_OF_FAME_MS : ROTATE_MS));
+  const step = useRotation(slideCount, busy || fx !== null, (i) => slideMs(slidesOf(events, hof, 0)[i], events));
   const slide = slidesOf(events, hof, Math.floor(step / Math.max(1, slideCount)))[step % Math.max(1, slideCount)] ?? { kind: 'idle' };
   const event = slide.kind === 'event' ? slide.event : null;
   const index = event ? events.indexOf(event) : 0;
