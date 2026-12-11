@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { auditLogs, featureFlags, productCategories, staffAccounts, venues } from './db/schema.js';
+import { auditLogs, events, featureFlags, productCategories, staffAccounts, venues } from './db/schema.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -15,12 +15,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // 測試資料庫共用：別讓這裡關掉的遊戲影響其他測試
+  await db.delete(featureFlags);
   await pool.end();
 });
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate point_ledger, redemptions, products, product_categories, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts, venues restart identity cascade`,
+    sql`truncate events, point_ledger, redemptions, products, product_categories, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts, venues restart identity cascade`,
   );
   await db.delete(featureFlags);
   await db.insert(venues).values({ id: 'taipei', name: '台北' });
@@ -52,8 +54,8 @@ describe('功能開關', () => {
     await boss.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(403);
 
     const admin = await login('admin');
-    expect((await admin.get('/api/staff/features').expect(200)).body).toEqual({ stampCard: false, shopBundles: false });
-    expect((await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200)).body).toEqual({ stampCard: true, shopBundles: false });
+    expect((await admin.get('/api/staff/features').expect(200)).body).toEqual({ stampCard: false, shopBundles: false, hiddenGames: [] });
+    expect((await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200)).body).toEqual({ stampCard: true, shopBundles: false, hiddenGames: [] });
     await admin.patch('/api/staff/features').send({ key: 'nope', enabled: true }).expect(400);
     // 沒有變化不重複記稽核
     await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200);
@@ -98,5 +100,33 @@ describe('功能開關', () => {
     expect((await admin.get('/api/staff/products').expect(200)).body.map((p: { id: number }) => p.id).sort()).toEqual([a, bundle]);
     expect((await player.get('/api/members/shop').expect(200)).body.products.map((p: { id: number }) => p.id)).toEqual([a, bundle]);
     await player.post('/api/members/shop/redeem').send({ productId: bundle }).expect(201);
+  });
+
+  it('後台關掉的遊戲不出現在前台賽事列表，至少要留一種遊戲', async () => {
+    const formatOptions = { seeding: 'registration' as const, thirdPlaceMatch: false, swissRounds: 3, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 };
+    await db.insert(events).values([
+      { name: '陀螺賽', venueId: 'taipei', startsAt: new Date(), capacity: 8, state: 'registration', formatOptions },
+      { name: '寶可夢骰賽', venueId: 'taipei', startsAt: new Date(), capacity: 8, state: 'registration', formatOptions, game: 'pokemon_dice' },
+    ]);
+    const names = async () => (await request(app).get('/api/dojo/events').expect(200)).body.map((e: { name: string }) => e.name).sort();
+    expect(await names()).toEqual(['寶可夢骰賽', '陀螺賽']);
+
+    const clerk = await login('clerk');
+    await clerk.patch('/api/staff/features/games').send({ game: 'pokemon_dice', visible: false }).expect(403);
+    const admin = await login('admin');
+    await admin.patch('/api/staff/features/games').send({ game: 'nope', visible: false }).expect(400);
+    expect((await admin.patch('/api/staff/features/games').send({ game: 'pokemon_dice', visible: false }).expect(200)).body.hiddenGames).toEqual(['pokemon_dice']);
+    expect((await request(app).get('/api/dojo/config').expect(200)).body.hiddenGames).toEqual(['pokemon_dice']);
+    expect(await names()).toEqual(['陀螺賽']);
+
+    await admin.patch('/api/staff/features/games').send({ game: 'mini4wd', visible: false }).expect(200);
+    await admin.patch('/api/staff/features/games').send({ game: 'coin', visible: false }).expect(200);
+    // 最後一種不能關
+    await admin.patch('/api/staff/features/games').send({ game: 'beyblade', visible: false }).expect(400);
+
+    await admin.patch('/api/staff/features/games').send({ game: 'pokemon_dice', visible: true }).expect(200);
+    expect(await names()).toEqual(['寶可夢骰賽', '陀螺賽']);
+    const logs = await db.select().from(auditLogs);
+    expect(logs.map((l) => l.summary)).toEqual(['前台隱藏寶可夢骰', '前台隱藏四驅車', '前台隱藏逆轉金幣', '前台顯示寶可夢骰']);
   });
 });

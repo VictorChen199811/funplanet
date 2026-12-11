@@ -64,6 +64,8 @@ export const featureFlags = pgTable('feature_flags', {
   id: integer('id').primaryKey().default(1),
   stampCard: boolean('stamp_card').notNull().default(false),
   shopBundles: boolean('shop_bundles').notNull().default(false),
+  /** 前台不顯示的遊戲 */
+  hiddenGames: text('hidden_games').array().$type<Game[]>().notNull().default(sql`'{}'::text[]`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [check('feature_flags_single', sql`${t.id} = 1`)]);
 

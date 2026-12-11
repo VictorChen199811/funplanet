@@ -8,13 +8,14 @@ export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'hea
 export type EventFormat = (typeof EVENT_FORMATS)[number];
 
 /** 賽事的遊戲種類；各遊戲有各自的賽季排行榜 */
-export const GAMES = ['beyblade', 'mini4wd', 'coin'] as const;
+export const GAMES = ['beyblade', 'mini4wd', 'coin', 'pokemon_dice'] as const;
 export type Game = (typeof GAMES)[number];
 
 export const GAME_LABELS: Record<Game, string> = {
   beyblade: '戰鬥陀螺',
   mini4wd: '四驅車',
   coin: '逆轉金幣',
+  pokemon_dice: '寶可夢骰',
 };
 
 /** 各遊戲可用的賽制；第一個是預設值 */
@@ -22,13 +23,20 @@ export const GAME_FORMATS: Record<Game, readonly EventFormat[]> = {
   beyblade: ['single_elimination', 'swiss', 'round_robin', 'team', 'team_round_robin'],
   mini4wd: ['heats'],
   coin: ['single_elimination'],
+  pokemon_dice: ['single_elimination', 'swiss', 'round_robin'],
 };
 
 /** 目前已經可以開賽、記錄成績的遊戲 */
 export const PLAYABLE_GAMES: readonly Game[] = GAMES;
 
 /** 每場只記勝負、不計得分的遊戲 */
-export const WIN_ONLY_GAMES: readonly Game[] = ['coin'];
+export const WIN_ONLY_GAMES: readonly Game[] = ['coin', 'pokemon_dice'];
+
+/** 前台要顯示的遊戲：照 GAMES 的順序，去掉後台關掉的；全部關掉時仍顯示第一個，頁面才有東西可看 */
+export function visibleGames(hidden: readonly Game[]): Game[] {
+  const shown = GAMES.filter((g) => !hidden.includes(g));
+  return shown.length ? shown : [GAMES[0]];
+}
 
 /** 以隊伍為單位對戰的賽制：團體賽（隊伍單淘汰）與團體循環賽 */
 export function isTeamFormat(format: EventFormat): boolean {
@@ -438,6 +446,13 @@ export interface PublicConfig {
   pushPublicKey: string | null;
   /** 管理員開關的功能 */
   features: FeatureFlags;
+  /** 後台關掉、前台不顯示的遊戲 */
+  hiddenGames: Game[];
+}
+
+/** 後台功能開關頁讀寫的設定 */
+export interface FeatureSettings extends FeatureFlags {
+  hiddenGames: Game[];
 }
 
 export interface FormatOptions {
@@ -2015,6 +2030,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'stamp.tier.delete': '刪除簽到獎勵',
   'stamp.feature': '開關簽到表',
   'product.bundles.feature': '開關商城組合包',
+  'event.game-visibility': '開關前台顯示的遊戲',
 };
 
 /** 動作屬於哪一類；不認得的動作回傳 null */

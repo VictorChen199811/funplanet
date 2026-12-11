@@ -785,7 +785,7 @@ export function ManageEvent() {
           {formatDay(e.startsAt)} {formatTime(e.startsAt)}
         </span>
         <span>
-          {GAME_LABELS[e.game]}　{e.game === 'beyblade' && `${FORMAT_LABELS[e.format]}　先得 ${e.formatOptions.pointsToWin} 分　`}{e.game === 'coin' && `${FORMAT_LABELS[e.format]}　`}{e.format === 'heats' && `${FORMAT_LABELS.heats}　每組 ${e.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE} 人．前 ${e.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE} 名晉級　`}{formatFee(e.entryFee)}
+          {GAME_LABELS[e.game]}　{e.game === 'beyblade' && `${FORMAT_LABELS[e.format]}　先得 ${e.formatOptions.pointsToWin} 分　`}{(e.game === 'coin' || e.game === 'pokemon_dice') && `${FORMAT_LABELS[e.format]}（只記勝負）　`}{e.format === 'heats' && `${FORMAT_LABELS.heats}　每組 ${e.formatOptions.heatSize ?? DEFAULT_HEAT_SIZE} 人．前 ${e.formatOptions.heatAdvance ?? DEFAULT_HEAT_ADVANCE} 名晉級　`}{formatFee(e.entryFee)}
           {e.formatOptions.maxEntries > 1 && `　買命：每${isTeamFormat(e.format) ? '隊' : '人'}最多 ${e.formatOptions.maxEntries} 次`}
           {isTeamFormat(e.format) && `　每隊 ${e.formatOptions.teamSize ?? DEFAULT_TEAM_SIZE} 人`}
         </span>

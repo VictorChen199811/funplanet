@@ -1,9 +1,9 @@
-import { FEATURE_KEYS, canViewDashboard } from '@funplanet/shared';
+import { FEATURE_KEYS, GAMES, canViewDashboard } from '@funplanet/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { forbidden, handle, parse } from '../http.js';
-import { readFeatures, setFeature } from '../services/features.js';
+import { readFeatureSettings, setFeature, setGameVisible } from '../services/features.js';
 
 export const staffFeaturesRouter = Router();
 
@@ -18,7 +18,7 @@ staffFeaturesRouter.get(
   '/features',
   handle(async (req, res) => {
     requireOwner(req);
-    res.set('cache-control', 'private, no-store').json(await readFeatures());
+    res.set('cache-control', 'private, no-store').json(await readFeatureSettings());
   }),
 );
 
@@ -28,5 +28,15 @@ staffFeaturesRouter.patch(
     const staff = requireOwner(req);
     const body = parse(z.object({ key: z.enum(FEATURE_KEYS), enabled: z.boolean() }), req.body);
     res.json(await setFeature(staff.id, body.key, body.enabled));
+  }),
+);
+
+/* 前台顯示的遊戲：關掉的遊戲在前台的賽事列表、排行榜、戰績都不出現；後台照常可以建立與管理 */
+staffFeaturesRouter.patch(
+  '/features/games',
+  handle(async (req, res) => {
+    const staff = requireOwner(req);
+    const body = parse(z.object({ game: z.enum(GAMES), visible: z.boolean() }), req.body);
+    res.json(await setGameVisible(staff.id, body.game, body.visible));
   }),
 );
