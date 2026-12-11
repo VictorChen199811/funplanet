@@ -213,8 +213,8 @@
 
 .checkIn {
   display: grid;
-  grid-template-columns: 22rem minmax(0, 1fr);
-  gap: var(--space-6);
+  grid-template-columns: 20rem minmax(0, 1fr);
+  gap: var(--space-5);
   height: 100%;
 }
 
@@ -297,7 +297,7 @@
   display: grid;
   grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
   grid-template-rows: repeat(var(--rows, 8), minmax(0, 1fr));
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2);
   height: 100%;
 }
 
@@ -309,7 +309,8 @@
   min-height: 0;
   overflow: hidden;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  /* 上下內距收緊：頭像框（含外框約 47）放得進 8 列的固定列高 */
+  padding: var(--space-1) var(--space-2);
   border: 1px dashed var(--line);
   color: var(--dim);
   clip-path: var(--chamfer-sm);
@@ -360,8 +361,24 @@
   line-height: 1.2;
 }
 
+/* 報到名單的稱號固定一行：卡片高度固定，換行會被裁掉，放不下就以「…」截斷 */
+.rosterName .lineTitles {
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.rosterName .lineTitles > * {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .rosterMark {
   font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 
 /* ---------- 進行中 ---------- */
