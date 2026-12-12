@@ -13,7 +13,7 @@ import {
   type EventBoard,
   type MatchView,
 } from '@funplanet/shared';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { BoardView, RoundsList, Standings, WinOnlyScope } from '../components/Board';
 import { LiveCourts } from '../components/LiveCourt';
@@ -40,8 +40,12 @@ const ROTATE_MS = 20_000;
 const IDLE_MS = 3000;
 /** 剛報到的人亮起多久 */
 const FRESH_MS = 15_000;
-/** 現在對戰最多並排幾場 */
-const MAX_BOUTS = 4;
+/** 現在對戰最多顯示幾場，更多的只列場數 */
+const MAX_BOUTS = 8;
+/** 超過這麼多場就排成兩欄，LIVE 欄加寬 */
+const COLUMNS_AFTER = 2;
+/** 超過這麼多場就換成緊湊卡片 */
+const COMPACT_AFTER = 4;
 
 function useStageScale() {
   const read = () => Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
@@ -320,7 +324,7 @@ function CheckInView({ event }: { event: DisplayEvent }) {
 
 /* ---------- 進行中 ---------- */
 
-function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
+function Bout({ match, winOnly, avatar }: { match: MatchView; winOnly: boolean; avatar: number }) {
   return (
     <li className={styles.bout} data-bout={match.id}>
       <p className={styles.boutHead}>
@@ -332,7 +336,7 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
         { player: match.player2, score: match.score2 },
       ].map((side, i) => (
         <div key={i} className={styles.boutSide}>
-          <MatchIdentity player={side.player} avatar={36} fit />
+          <MatchIdentity player={side.player} avatar={avatar} fit />
           {!winOnly && (side.player ? <CountUp value={side.score} className={`${styles.boutScore} num`} /> : <span className={`${styles.boutScore} num`}>–</span>)}
         </div>
       ))}
@@ -340,9 +344,50 @@ function Bout({ match, winOnly }: { match: MatchView; winOnly: boolean }) {
   );
 }
 
+/**
+ * 場次卡片排不進 LIVE 欄的高度時，整份清單等比縮小（電視上沒有人能捲動）。
+ * 縮小時同步把寬度放大成 1/縮放比例，縮完仍然剛好填滿欄寬。
+ */
+function useFitHeight() {
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const outer = box.current;
+    const inner = list.current;
+    if (!outer || !inner) return;
+    const apply = (scale: number) => {
+      inner.style.width = scale < 1 ? `${100 / scale}%` : '';
+      inner.style.transform = scale < 1 ? `scale(${scale})` : '';
+    };
+    const fit = () => {
+      const room = outer.clientHeight;
+      if (room === 0) return;
+      apply(1);
+      let scale = Math.min(1, room / inner.offsetHeight);
+      // 加寬後卡片可能變矮，再量一次取剛好放得下的比例
+      if (scale < 1) {
+        apply(scale);
+        scale = Math.min(1, room / inner.offsetHeight);
+      }
+      apply(scale);
+    };
+    fit();
+    const observer = new ResizeObserver(() => fit());
+    observer.observe(outer);
+    // 稱號、背景版圖片載入後卡片會長高
+    inner.addEventListener('load', fit, true);
+    return () => {
+      observer.disconnect();
+      inner.removeEventListener('load', fit, true);
+    };
+  });
+  return [box, list] as const;
+}
+
 function NowPlaying({ board }: { board: EventBoard }) {
   const winOnly = WIN_ONLY_GAMES.includes(board.game);
   const root = useRef<HTMLDivElement>(null);
+  const [fitBox, fitList] = useFitHeight();
   const seen = useRef<Set<number> | null>(null);
   const liveKey = board.matches
     .filter((m) => m.status === 'live' && !m.isBye)
@@ -374,13 +419,17 @@ function NowPlaying({ board }: { board: EventBoard }) {
     return <p className={styles.nowEmpty}>{ready.length > 0 ? `下一場等待裁判，共 ${ready.length} 場。` : '等待下一輪對手確定。'}</p>;
   }
   const shown = live.slice(0, MAX_BOUTS);
+  // 三場以上排成兩欄（外層 LIVE 欄同時加寬）；五場以上換成緊湊卡片，還放不下就整份等比縮小
+  const compact = shown.length > COMPACT_AFTER;
   return (
     <div ref={root} className={styles.nowWrap}>
-      <ul className={styles.bouts}>
-        {shown.map((m) => (
-          <Bout key={m.id} match={m} winOnly={winOnly} />
-        ))}
-      </ul>
+      <div ref={fitBox} className={styles.boutsBox}>
+        <ul ref={fitList} className={styles.bouts} data-compact={compact ? '' : undefined} data-columns={shown.length > COLUMNS_AFTER ? 2 : 1}>
+          {shown.map((m) => (
+            <Bout key={m.id} match={m} winOnly={winOnly} avatar={compact ? 28 : 36} />
+          ))}
+        </ul>
+      </div>
       {(live.length > shown.length || ready.length > 0) && (
         <p className={styles.nowMore}>
           {live.length > shown.length && <>另有 <span className="num">{live.length - shown.length}</span> 場比賽中　</>}
@@ -589,8 +638,9 @@ function RunningView({ event }: { event: DisplayEvent }) {
   if (!board) return null;
   const finals = finalsOf(board);
   if (finals) return <FinalsView finals={finals} board={board} />;
+  const live = board.matches.filter((m) => m.status === 'live' && !m.isBye).length;
   return (
-    <div className={styles.running}>
+    <div className={styles.running} data-wide={live > COLUMNS_AFTER ? '' : undefined}>
       <section className={styles.now} aria-label="目前對戰" data-enter="">
         <PassSectionHead
           en="Live"

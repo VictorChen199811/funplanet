@@ -403,7 +403,15 @@
   height: 100%;
 }
 
+/* 同時超過 4 場：LIVE 排成兩欄，賽程樹由 FitBox 縮進剩下的寬度 */
+.running[data-wide] {
+  grid-template-columns: 46rem minmax(0, 1fr);
+}
+
 .now {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
   min-height: 0;
   overflow: hidden;
   padding-right: var(--space-5);
@@ -412,12 +420,46 @@
 
 .nowWrap {
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--space-3);
+  min-height: 0;
+}
+
+/* 卡片清單的可用高度；放不下時由 useFitHeight 等比縮小清單 */
+.boutsBox {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.boutsBox > .bouts {
+  transform-origin: top left;
 }
 
 .bouts {
   display: grid;
   gap: var(--space-3);
+}
+
+.bouts[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 三場以上：卡片收緊、頭像與比分縮小，四場排得進一欄的高度 */
+.bouts[data-compact] {
+  gap: var(--space-2);
+}
+
+.bouts[data-compact] .bout {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.bouts[data-compact] .boutSide {
+  font-size: var(--fs-sm);
+}
+
+.bouts[data-compact] .boutScore {
+  font-size: var(--fs-xl);
 }
 
 /* 進行中的場次：和首頁「現在」同樣的淡紅底細紅框 */
