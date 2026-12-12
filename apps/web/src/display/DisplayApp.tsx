@@ -24,7 +24,8 @@ import { formatDay, formatTime } from '../lib/format';
 import { FitBox } from './FitBox';
 import { gsap, prefersReducedMotion, TV_EASE, useGSAP } from './motion';
 import { RankList } from './RankChanges';
-import { FinishMotion, RankMotion } from './MotionClip';
+import { AdvanceMotion, FinishMotion, RankMotion } from './MotionClip';
+import { findAdvances, type DisplayAdvance } from './advance';
 import { DecoAvatar, decoBar, DecoTitles } from './Decorated';
 import { HallOfFameSlide } from './HallOfFameSlide';
 import { useDisplayFeed } from './useDisplayFeed';
@@ -819,25 +820,39 @@ const FX_FRESH_MS = 60_000;
 /** 一次湧進很多分時只播最新幾個，不讓特效排隊排太久 */
 const FX_MAX_QUEUE = 3;
 
+/** 特效佇列的一筆：得分的終結字卡，或一場淘汰賽打完的晉級字卡 */
+type Fx = { kind: 'score'; id: string; score: DisplayScore } | { kind: 'advance'; id: string; advance: DisplayAdvance };
+
 /**
- * 找出畫面上這場賽事新進來的得分，排進特效佇列。
- * 第一次看到某場賽事時只記下目前最新的一分，不重播已經發生的得分。
+ * 找出畫面上這場賽事新進來的得分與剛打完的淘汰賽，排進特效佇列。
+ * 同一次更新裡先播最後一分的終結字卡，再播晉級字卡。
+ * 第一次看到某場賽事時只記下目前的狀態，不重播已經發生的得分與晉級。
  */
-function useFinishQueue(events: DisplayEvent[], shownId: number | null) {
+function useFxQueue(events: DisplayEvent[], shownId: number | null) {
   const seen = useRef(new Map<number, number>());
-  const [queue, setQueue] = useState<DisplayScore[]>([]);
+  const boards = useRef(new Map<number, EventBoard>());
+  const [queue, setQueue] = useState<Fx[]>([]);
   useEffect(() => {
-    const fresh: DisplayScore[] = [];
+    const scores: Fx[] = [];
+    const advances: Fx[] = [];
     for (const e of events) {
       const latest = e.scores[0]?.id ?? 0;
       const last = seen.current.get(e.event.id);
       seen.current.set(e.event.id, Math.max(last ?? 0, latest));
-      if (last === undefined || e.event.id !== shownId) continue;
-      fresh.push(...e.scores.filter((s) => s.id > last && Date.now() - Date.parse(s.createdAt) < FX_FRESH_MS));
+      const prevBoard = boards.current.get(e.event.id);
+      if (e.board) boards.current.set(e.event.id, e.board);
+      if (e.event.id !== shownId) continue;
+      if (last !== undefined) {
+        const fresh = e.scores.filter((s) => s.id > last && Date.now() - Date.parse(s.createdAt) < FX_FRESH_MS).sort((a, b) => a.id - b.id);
+        scores.push(...fresh.slice(-FX_MAX_QUEUE).map((score) => ({ kind: 'score' as const, id: `s${score.id}`, score })));
+      }
+      if (prevBoard && e.board) {
+        advances.push(...findAdvances(prevBoard, e.board).slice(-FX_MAX_QUEUE).map((advance) => ({ kind: 'advance' as const, id: `a${advance.id}`, advance })));
+      }
     }
+    const fresh = [...scores, ...advances];
     if (fresh.length === 0) return;
-    fresh.sort((a, b) => a.id - b.id);
-    setQueue((q) => [...q, ...fresh].slice(-FX_MAX_QUEUE));
+    setQueue((q) => [...q.filter((f) => !fresh.some((n) => n.id === f.id)), ...fresh].slice(-(FX_MAX_QUEUE * 2)));
   }, [events, shownId]);
   const next = useCallback(() => setQueue((q) => q.slice(1)), []);
   return [queue[0] ?? null, next] as const;
@@ -896,7 +911,7 @@ export default function DisplayApp() {
   const events = feed.data?.events ?? [];
   const hof = feed.data?.hallOfFame ?? [];
   const [shownId, setShownId] = useState<number | null>(null);
-  const [fx, nextFx] = useFinishQueue(events, shownId);
+  const [fx, nextFx] = useFxQueue(events, shownId);
   // 輪播頁數只看賽事數與名人堂筆數，不受「這一輪插哪一筆名人堂」影響
   const slideCount = slidesOf(events, hof, 0).length;
   const step = useRotation(slideCount, busy || fx !== null, (i) => slideMs(slidesOf(events, hof, 0)[i], events));
@@ -947,7 +962,11 @@ export default function DisplayApp() {
         <main className={styles.body}>{body}</main>
         {fx && (
           <div className={styles.fxLayer}>
-            <FinishMotion key={fx.id} score={fx} eventName={event?.event.name ?? ''} onDone={nextFx} />
+            {fx.kind === 'score' ? (
+              <FinishMotion key={fx.id} score={fx.score} eventName={event?.event.name ?? ''} onDone={nextFx} />
+            ) : (
+              <AdvanceMotion key={fx.id} advance={fx.advance} eventName={event?.event.name ?? ''} onDone={nextFx} />
+            )}
           </div>
         )}
         {feed.offline && feed.data && <p className={styles.offline}>連線中斷，重新連線中…</p>}

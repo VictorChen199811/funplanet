@@ -11,6 +11,7 @@
 | Over Finish | `over-finish.html` | Aurora Green | 2.0s | medium | 字從縱深高速推到眼前；火花與斬痕朝右上方越界飛出 |
 | Burst Finish | `burst-finish.html` | Nebula Purple | 2.5s | heavy | 先一次試探擊 → 散落的字收合成字 → 六道放射斬 + 碎片爆裂 |
 | Ranking Update | `ranking-update.html` | Titanium Silver | 7.0s | — | 依資料自動計算名次升降、積分滾動、重新排序 |
+| Advance（晉級／冠軍） | `advance.html` | Titanium Silver（冠軍 Stellar Gold） | 3.4s | medium（冠軍 ultimate） | 一排箭頭推進、字斜切衝入；晉級列「NEXT ››› 下一輪」與往右延伸的軌道。`champion: true` 換成冠軍字卡 |
 
 輸出：1920×1080、60 fps。`renders/` 內有 MP4，以及透明背景的 MOV（ProRes 4444）與 WebM（VP9 alpha）。
 

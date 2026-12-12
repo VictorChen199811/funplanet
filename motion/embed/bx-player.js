@@ -3,7 +3,7 @@
 //
 //   import { mountBX } from "/motion/embed/bx-player.js";
 //   const p = await mountBX(document.querySelector("#overlay"), {
-//     comp: "xtreme-finish",                // xtreme-finish | spin-finish | over-finish | burst-finish | ranking-update
+//     comp: "xtreme-finish",                // xtreme-finish | spin-finish | over-finish | burst-finish | ranking-update | advance
 //     vars: { winnerName: "KAITO", scoreBefore: 1, scoreAfter: 4 },
 //     alpha: true,                          // 透明背景，疊在直播畫面上
 //     onEnd: () => p.destroy(),
@@ -18,6 +18,7 @@ const FILES = {
   "over-finish": "over-finish.html",
   "burst-finish": "burst-finish.html",
   "ranking-update": "ranking-update.html",
+  advance: "advance.html",
 };
 
 export async function mountBX(container, { comp = "xtreme-finish", vars = {}, alpha = false, base = new URL("../", import.meta.url).href, onEnd } = {}) {

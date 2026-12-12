@@ -1,0 +1,280 @@
+<!doctype html>
+<!-- Advance — Titanium Silver（冠軍時 Stellar Gold）/ 3.4s：一場比賽打完，勝方晉級下一輪 -->
+<html lang="en" data-theme="titanium" data-bg="stage"
+  data-composition-variables='[
+    {"id":"winnerName","type":"string","label":"勝方選手","default":"KAITO SHIN","maxLength":18},
+    {"id":"opponentName","type":"string","label":"敗方選手","default":"LEON VALE","maxLength":18},
+    {"id":"winnerScore","type":"number","label":"勝方比分","default":4,"min":0,"max":99},
+    {"id":"opponentScore","type":"number","label":"敗方比分","default":2,"min":0,"max":99},
+    {"id":"showScore","type":"boolean","label":"顯示比分","default":true},
+    {"id":"matchLabel","type":"string","label":"這一場","default":"八強"},
+    {"id":"nextLabel","type":"string","label":"晉級到","default":"準決賽"},
+    {"id":"champion","type":"boolean","label":"冠軍戰","default":false},
+    {"id":"eventName","type":"string","label":"賽事名稱","default":"BX OPEN SERIES 2026"},
+    {"id":"transparent","type":"boolean","label":"透明背景","default":false}
+  ]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>Advance — Titanium Silver</title>
+  <link rel="stylesheet" href="assets/bx/tokens.css" />
+  <link rel="stylesheet" href="assets/bx/finish.css" />
+  <script src="assets/lib/gsap.min.js"></script>
+  <style>
+    /* 晉級字卡沿用 Finish 版面，只換掉得分牌與比分條的內容 */
+    #ptsText { gap: 0; }
+    #nextTag { font-family: var(--bx-font-mono); font-weight: 700; font-size: 28px; letter-spacing: 0.24em; line-height: 1; }
+    #nextWord { font-size: 84px; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; }
+    #arrows { display: flex; gap: 6px; }
+    #arrows i { display: block; width: 26px; height: 52px; background: var(--c-core);
+      clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%, 55% 50%); }
+    #winScore, #oppScore { height: 76px; line-height: 76px; }
+    #score.noScore #winScore, #score.noScore #oppScore, #score.noScore #scoreDash { display: none; }
+  </style>
+</head>
+<body>
+  <div id="root" class="bx-root" data-composition-id="advance" data-start="0" data-duration="3.4"
+       data-width="1920" data-height="1080" data-fps="60">
+    <div id="stage-fx" class="clip" data-start="0" data-duration="3.4" data-track-index="0" data-layout-allow-overflow>
+      <div class="bx-stage-bg"></div>
+      <div id="beam" class="bx-stage-only"></div>
+      <div id="shakeStage">
+        <div id="bgWord" class="bx-stage-only" data-layout-ignore aria-hidden="true">NEXT</div>
+        <canvas id="fx" width="1920" height="1080"></canvas>
+        <svg id="svgfx" width="1920" height="1080" viewBox="0 0 1920 1080"></svg>
+      </div>
+      <div class="vignette bx-stage-only"></div>
+    </div>
+    <div id="hud" class="clip" data-start="0" data-duration="3.4" data-track-index="1" data-layout-allow-overlap data-layout-allow-overflow>
+      <div id="shakeHud">
+        <div id="plate" class="bx-plate"></div>
+        <div id="plateEdge"></div>
+        <div id="jp" class="bx-jp" data-layout-ignore>勝ち上がり</div>
+        <div id="matchLine"><div id="matchRule"></div><div id="matchText" class="bx-label" data-var-text="matchLabel">八強</div></div>
+        <div id="hero">
+          <div id="heroDepth" class="bx-metal-depth" data-layout-ignore aria-hidden="true">ADVANCE</div>
+          <div id="heroChars">ADVANCE</div>
+          <div id="heroSheen" class="bx-sheen" data-layout-allow-occlusion>ADVANCE</div>
+        </div>
+        <div id="finishRow">
+          <div id="pts"><div id="ptsBg" class="bx-plate--accent"></div>
+            <div id="ptsText"><span id="nextTag">NEXT</span></div></div>
+          <div id="arrows" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div id="nextWord" class="bx-steel-text" data-var-text="nextLabel">準決賽</div>
+        </div>
+        <div id="heroRule"></div>
+        <div id="eventText" class="bx-micro" data-var-text="eventName">BX OPEN SERIES 2026</div>
+        <div id="score" class="bx-score">
+          <div id="scoreBg"></div><div id="scoreWin"></div>
+          <div id="winTag" class="bx-micro" data-layout-ignore>WINNER</div>
+          <div id="logoBox">
+            <svg id="logoMark" width="64" height="64" viewBox="0 0 64 64"><path d="M6 10 L24 10 L32 24 L40 10 L58 10 L41 32 L58 54 L40 54 L32 40 L24 54 L6 54 L23 32 Z" fill="var(--c-core)"/></svg></div>
+          <div id="winName" class="name" data-var-text="winnerName">KAITO SHIN</div>
+          <div id="winScore" class="digits">4</div>
+          <div id="scoreDash"></div>
+          <div id="oppScore" class="digits">2</div>
+          <div id="oppName" class="name" data-var-text="opponentName">LEON VALE</div>
+        </div>
+        <svg id="hudfx" width="1920" height="1080" viewBox="0 0 1920 1080" style="position:absolute;inset:0;overflow:visible"></svg>
+      </div>
+      <div id="impactFrame" data-layout-allow-occlusion></div>
+      <div id="impactTint" data-layout-allow-occlusion></div>
+      <div id="flash" data-layout-allow-occlusion></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { getVars, applyBackgroundMode, registerComposition, makeTimeWarp, cameraShake,
+             clamp, lerp, range, ease, hash01, splitChars, fitText, buildReady } from "./assets/bx/core.js";
+    import { THEMES, IMPACT, RHYTHM, PRESETS } from "./assets/bx/presets.js";
+    import { FX2D } from "./assets/bx/fx2d.js";
+    import { SVGFX } from "./assets/bx/svgfx.js";
+
+    const ID = "advance", DUR = 3.4;
+    const vars = getVars({
+      winnerName: "KAITO SHIN", opponentName: "LEON VALE", winnerScore: 4, opponentScore: 2, showScore: true,
+      matchLabel: "八強", nextLabel: "準決賽", champion: false, eventName: "BX OPEN SERIES 2026", transparent: false,
+    });
+    const alpha = applyBackgroundMode(vars);
+    const champion = vars.champion === true || vars.champion === "true";
+    const showScore = !(vars.showScore === false || vars.showScore === "false");
+    // 晉級用鈦銀；冠軍戰換成金色、更重的打擊
+    const themeKey = champion ? "stellar" : "titanium";
+    document.documentElement.dataset.theme = themeKey;
+    const theme = THEMES[themeKey];
+    const IMP = IMPACT[champion ? "ultimate" : "medium"];
+    const WORD = champion ? "CHAMPION" : "ADVANCE";
+
+    // 粒子座標：1 單位 = 100 px，y 朝上
+    const U = 100;
+    const project = (x, y) => ({ x: x * U, y: -y * U, s: U });
+    const at = (sx, sy, z = 0) => [sx / U, -sy / U, z];
+
+    async function build() {
+      await document.fonts.ready;
+      const $ = (id) => document.getElementById(id);
+
+      // ---------- 字卡資料與版面 ----------
+      for (const id of ["heroDepth", "heroChars", "heroSheen"]) $(id).textContent = WORD;
+      $("bgWord").textContent = champion ? "WIN" : "NEXT";
+      $("jp").textContent = champion ? "優勝" : "勝ち上がり";
+      $("matchText").textContent = vars.matchLabel;
+      $("eventText").textContent = vars.eventName;
+      $("nextTag").textContent = champion ? "TITLE" : "NEXT";
+      $("nextWord").textContent = champion ? "冠軍" : vars.nextLabel;
+      $("winName").textContent = vars.winnerName;
+      $("oppName").textContent = vars.opponentName;
+      $("winScore").textContent = vars.winnerScore;
+      $("oppScore").textContent = vars.opponentScore;
+      if (!showScore) $("score").classList.add("noScore");
+      fitText($("winName"), showScore ? 360 : 520, 40, 22);
+      fitText($("oppName"), 330, 32, 18);
+      fitText($("nextWord"), 760, 84, 44);
+
+      const chars = splitChars($("heroChars"));
+      chars.forEach((c) => c.classList.add("bx-metal"));
+      const heroSize = fitText($("heroChars"), 1340, 300, 140);
+      for (const id of ["heroDepth", "heroSheen"]) $(id).style.fontSize = heroSize + "px";
+      chars.forEach((c) => (c.style.fontSize = heroSize + "px"));
+      const heroRect = $("heroChars").getBoundingClientRect();
+      const rowRect = $("finishRow").getBoundingClientRect();
+      const contentW = Math.max(heroRect.width, rowRect.width);
+      const plateW = Math.round(contentW + 190);
+      $("plate").style.width = plateW + "px";
+      $("heroRule").style.width = Math.round(plateW * 0.75) + "px";
+      const C = { x: heroRect.left + heroRect.width / 2, y: heroRect.top + heroRect.height / 2 };
+      document.documentElement.style.setProperty("--bx-cx", C.x + "px");
+      document.documentElement.style.setProperty("--bx-cy", C.y + "px");
+      const arrows = [...$("arrows").children];
+      const railY = rowRect.top + rowRect.height / 2;
+
+      // ---------- 時間 ----------
+      // 0 → TI：一排箭頭由左往右推進，字以「往前衝」的斜切姿勢逐字滑入
+      // TI：最後一個字落地 = 撞擊；REL 之後：晉級列、往右延伸的軌道（通往下一輪）、比分條
+      const TI = 0.6, HS = IMP.hitStop, REL = TI + HS, SLAM = 0.13;
+      const simTime = makeTimeWarp([{ at: TI, hold: HS }]);
+      const fx = new FX2D($("fx"), { project, theme });
+      const svg = new SVGFX($("svgfx"), theme);
+      const hud = new SVGFX($("hudfx"), theme);
+
+      // 蓄力：五道箭頭從畫面左側高速推到主標中心
+      const NS = "http://www.w3.org/2000/svg";
+      const chevG = document.createElementNS(NS, "g"); svg.svg.appendChild(chevG);
+      const chevs = [0, 1, 2, 3, 4].map((i) => {
+        const p = document.createElementNS(NS, "polygon");
+        p.setAttribute("fill", i % 2 ? theme.core : theme.hi);
+        chevG.appendChild(p); return p;
+      });
+      svg.custom((t) => {
+        const vis = clamp(range(t, 0, 0.08)) * (1 - range(t, TI - 0.04, TI + 0.02));
+        chevG.setAttribute("opacity", vis);
+        if (vis <= 0) return;
+        chevs.forEach((p, i) => {
+          const k = ease.p3in(clamp(range(t, i * 0.05, TI - 0.02)));
+          const x = lerp(-260 - i * 150, C.x + 200 - i * 110, k);
+          const h = 260 - i * 30, w = 120;
+          const y = C.y;
+          p.setAttribute("points", `${x - w},${y - h / 2} ${x - w * 0.55},${y - h / 2} ${x},${y} ${x - w * 0.55},${y + h / 2} ${x - w},${y + h / 2} ${x - w * 0.45},${y}`);
+          p.setAttribute("opacity", lerp(0.85, 0.3, i / 4));
+        });
+      });
+      svg.focusLines({ at: TI, dur: HS + 0.06, center: () => C, count: 64, seed: 91, inner: 330, outer: 1800, color: theme.hi })
+         .shockwave({ at: REL, dur: 0.48, useReal: true, center: () => C, r0: 80, r1: 1300, width0: 44, width1: 1.2, squash: 0.28 })
+         .shockwave({ at: REL + 0.07, dur: 0.58, useReal: true, center: () => C, r0: 40, r1: 860, width0: 16, width1: 1, squash: 0.28, color: theme.hi });
+      // 晉級軌道：從晉級列往右延伸出畫面，像籤表上通往下一格的線
+      hud.slash({ at: REL + 0.22, dur: 0.34, useReal: true, width: 12, hold: 0.4, from: () => ({ x: rowRect.right - 40, y: railY }), to: () => ({ x: 1990, y: railY }) });
+      fx.sparks({ at: TI - 0.28, span: 0.26, count: 90, origin: (b) => at(lerp(-60, C.x, ease.p3in(range(b, TI - 0.28, TI))), C.y + 40), dir: [-1, 0.4, 0.2], spread: 0.6, preset: PRESETS.sparks.rail, seed: 901, speedMul: 1.4 })
+        .sparks({ at: TI, span: 0.012, count: IMP.sparks, origin: at(C.x + 280, C.y), dir: [1, 0.35, 0.2], spread: 1.0, preset: PRESETS.sparks.impact, seed: 902, speedMul: 1.3 })
+        .flash({ at: TI, dur: 0.28, origin: at(C.x, C.y), radius: 480, streak: 1500, streakAngle: 0, color: theme.spark })
+        .sparks({ at: REL + 0.5, span: 0.02, count: 60, origin: at(1880, railY), dir: [-0.5, 1, 0], spread: 0.9, preset: PRESETS.sparks.impact, seed: 903, speedMul: 0.8 })
+        .flash({ at: REL + 0.5, dur: 0.22, origin: at(1880, railY), radius: 260, streak: 640, streakAngle: Math.PI / 2, color: theme.spark });
+      if (champion) {
+        fx.shards({ at: TI, count: IMP.shards, origin: at(C.x, C.y), dir: [0, 1, 0], spread: 2.2, speed: [8, 24], size: [7, 20], drag: 1.3, gravity: 14, seed: 905,
+            colors: { face: theme.hi, edge: "#ffffff", dark: theme.deep } })
+          .sparks({ at: TI + 0.1, span: 1.6, count: 70, origin: (b) => at(C.x + (hash01(Math.floor(b * 997), 5) - 0.5) * 1100, C.y + 180), dir: [0, 1, 0], spread: 1, preset: PRESETS.sparks.ember, seed: 906, alpha: 0.75 });
+      }
+      const shakes = [
+        { at: REL, amp: IMP.shake, rot: 0.8, decay: IMP.shakeDecay, freq: 19, seed: 91, dir: [1, 0.15] },
+        { at: REL + 0.5, amp: 6, rot: 0.2, decay: 10, freq: 22, seed: 92, dir: [1, 0] },
+      ];
+
+      // ---------- GSAP 時間軸 ----------
+      const tl = gsap.timeline({ paused: true });
+      gsap.set(["#plate", "#plateEdge"], { clipPath: "inset(0% 100% 0% 0%)" });
+      gsap.set(chars, { opacity: 0 });
+      gsap.set(["#heroDepth", "#heroSheen", "#nextWord", "#jp", "#matchText", "#eventText", "#pts", "#score"], { opacity: 0 });
+      gsap.set(arrows, { opacity: 0 });
+      gsap.set(["#heroRule", "#matchRule"], { scaleX: 0 });
+
+      // 主標：斜切姿勢由左側衝入，最後一個字剛好在 TI 落地
+      const n = chars.length;
+      chars.forEach((c, i) => {
+        const start = TI - SLAM - (n - 1 - i) * RHYTHM.stagger * 2;
+        tl.fromTo(c, { x: -260 - i * 28, skewX: -28, scaleX: 1.4, filter: "blur(16px)", opacity: 0, transformOrigin: "0% 60%" },
+          { x: 0, skewX: 0, scaleX: 1, filter: "blur(0px)", opacity: 1, duration: SLAM, ease: "expo.out" }, start);
+      });
+      tl.fromTo("#plate", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: RHYTHM.plateWipe, ease: "expo.out" }, REL)
+        .fromTo("#plateEdge", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.14, ease: "expo.out" }, REL + 0.03)
+        .fromTo("#heroChars", { x: 0, scale: 1.05, transformOrigin: "50% 50%" }, { x: 16, scale: 1, duration: 0.06, ease: "power2.out" }, REL)
+        .to("#heroChars", { x: 0, duration: 0.32, ease: "elastic.out(1, 0.55)" }, REL + 0.06)
+        .fromTo("#heroDepth", { opacity: 0, x: 0, y: 0 }, { opacity: 1, x: 8, y: 11, duration: 0.16, ease: "power3.out" }, REL + 0.08)
+        .fromTo("#pts", { opacity: 0, clipPath: "inset(0% 100% 0% 0%)" }, { opacity: 1, clipPath: "inset(0% 0% 0% 0%)", duration: 0.14, ease: "power4.out" }, REL + 0.12)
+        .fromTo("#nextTag", { scale: 1.8 }, { scale: 1, duration: 0.16, ease: "expo.out" }, REL + 0.12);
+      // 箭頭一個接一個點亮，然後晉級到的輪次從右側撞入
+      arrows.forEach((a, i) => tl.fromTo(a, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.12, ease: "expo.out" }, REL + 0.16 + i * 0.05));
+      tl.fromTo("#nextWord", { opacity: 0, x: 140, scaleX: 1.3, transformOrigin: "0% 50%", filter: "blur(10px)" },
+          { opacity: 1, x: 0, scaleX: 1, filter: "blur(0px)", duration: 0.2, ease: "expo.out" }, REL + 0.3)
+        .fromTo("#heroRule", { scaleX: 0 }, { scaleX: 1, duration: 0.34, ease: "expo.out" }, REL + 0.18)
+        .fromTo("#heroSheen", { opacity: 1, backgroundPosition: "130% 0" }, { opacity: 1, backgroundPosition: "-30% 0", duration: RHYTHM.sheen, ease: "power2.inOut" }, REL + 0.3)
+        .fromTo("#matchRule", { scaleX: 0 }, { scaleX: 1, duration: 0.22, ease: "expo.out" }, REL + 0.3)
+        .fromTo("#matchText", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.2, ease: "power3.out" }, REL + 0.34)
+        .fromTo("#jp", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.3, ease: "expo.out" }, REL + 0.3)
+        .fromTo("#eventText", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power2.out" }, REL + 0.44)
+        .fromTo("#score", { opacity: 0, y: 46, clipPath: "inset(0% 100% 0% 0%)" },
+          { opacity: 1, y: 0, clipPath: "inset(0% 0% 0% 0%)", duration: 0.26, ease: "expo.out" }, REL + 0.4)
+        .fromTo("#scoreWin", { opacity: 0.3 }, { opacity: 1, duration: 0.1, ease: "power2.out" }, REL + 0.66)
+        .to("#scoreWin", { opacity: 0.6, duration: 0.4, ease: "power2.out" }, REL + 0.76);
+
+      // 退場：整組往右推出（往下一輪去）
+      const X = DUR - 0.58;
+      tl.to(chars, { x: 140, opacity: 0, filter: "blur(10px)", duration: 0.2, ease: "power3.in", stagger: { each: 0.012, from: "end" } }, X + 0.04)
+        .to(["#heroDepth", "#heroSheen"], { opacity: 0, duration: 0.12, ease: "power2.in" }, X + 0.04)
+        .to("#finishRow", { x: 120, opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" }, X)
+        .to(["#heroRule", "#matchRule"], { scaleX: 0, transformOrigin: "100% 50%", duration: 0.18, ease: "power3.in" }, X)
+        .to(["#matchText", "#eventText", "#jp"], { opacity: 0, duration: 0.14, ease: "power2.in" }, X)
+        .to(["#plate", "#plateEdge"], { clipPath: "inset(0% 0% 0% 100%)", duration: 0.24, ease: "power3.in" }, X + 0.1)
+        .to("#score", { y: 60, opacity: 0, duration: 0.22, ease: "power3.in" }, X + 0.06);
+
+      // ---------- render(t)：粒子、向量、震動、定格閃光、背景層 ----------
+      const shakeHud = $("shakeHud"), shakeStage = $("shakeStage"), flash = $("flash");
+      const impactFrame = $("impactFrame"), impactTint = $("impactTint"), beam = $("beam"), bgWord = $("bgWord");
+      const fxCanvas = $("fx"), svgEl = $("svgfx"), hudEl = $("hudfx");
+      function render(t) {
+        const tau = simTime(t);
+        fx.draw(tau, t);
+        svg.draw(t, tau);
+        hud.draw(t, tau);
+        const sh = cameraShake(t, shakes);
+        shakeHud.style.transform = `translate(${sh.x}px, ${sh.y}px) rotate(${sh.r * 0.4}deg)`;
+        shakeStage.style.transform = `translate(${sh.x * 1.3}px, ${sh.y * 1.3}px) rotate(${sh.r * 0.6}deg)`;
+        // 背景鏤空字：往右（前進方向）慢慢漂移，撞擊時被推一下
+        const push = t < REL ? 0 : 70 * ease.expoOut(range(t, REL, REL + 0.5));
+        bgWord.style.transform = `translateX(${t * 30 + push}px)`;
+        bgWord.style.opacity = clamp(range(t, REL - 0.02, REL + 0.25)) * (1 - range(t, DUR - 0.5, DUR - 0.2));
+        beam.style.opacity = t < TI ? 0 : Math.exp(-(t - TI) * 2.4) * 0.9 + 0.12 * (1 - range(t, DUR - 0.5, DUR - 0.2));
+        const f = Math.floor((t - TI) * 60 + 1e-6);
+        const inStop = t >= TI && t < REL;
+        flash.style.opacity = inStop && f === 0 ? (alpha ? 0.5 : 0.9) : (t >= REL && t < REL + 1 / 60 ? 0.22 : 0);
+        const imp = !alpha && inStop && f >= 1 && f < IMP.flashFrames ? 1 : 0;
+        impactFrame.style.opacity = imp; impactTint.style.opacity = imp;
+        const out = 1 - ease.p2in(range(t, DUR - 0.38, DUR - 0.04));
+        fxCanvas.style.opacity = out; svgEl.style.opacity = out; hudEl.style.opacity = out;
+      }
+      registerComposition({ id: ID, tl, duration: DUR, render });
+      window.__timelines = window.__timelines || {};
+      window.__timelines["advance"] = tl;
+    }
+    buildReady(ID, build());
+  </script>
+</body>
+</html>
