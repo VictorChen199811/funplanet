@@ -35,12 +35,6 @@
   background: var(--white);
 }
 
-.headBare {
-  justify-content: flex-end;
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
 .title {
   margin: 0;
   font-size: var(--fs-lg);
@@ -60,4 +54,22 @@
 /* 標題很長時不要把關閉按鈕擠成直排 */
 .head > button {
   flex: none;
+}
+
+/* 只放一張圖：標題列收成零高度、跟著捲動，關閉按鈕靠右浮在圖上。
+   按鈕不用 position 定位，因為選手證主題會把 .btn 設成 position: relative */
+.bare .head {
+  justify-content: flex-end;
+  height: 0;
+  padding: 0 var(--space-3);
+  border-bottom: 0;
+  background: none;
+}
+
+.bare .head > button {
+  margin-top: var(--space-3);
+}
+
+.bare .body {
+  padding: 0;
 }
