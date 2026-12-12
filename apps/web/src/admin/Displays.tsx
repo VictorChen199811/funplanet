@@ -103,7 +103,7 @@ function ScreenRow({ screen, events, onChanged, onUrl }: { screen: DisplayScreen
             if (await update.run({ pinnedEventId: e.target.value === '' ? null : Number(e.target.value) })) onChanged();
           }}
         >
-          <option value="">自動：今天報到中、進行中的賽事（多場輪流）</option>
+          <option value="">自動：有進行中的賽事就固定顯示，否則顯示今天報到中的賽事</option>
           {pinnedMissing && <option value={screen.pinnedEventId!}>{screen.pinnedEventName ?? `賽事 #${screen.pinnedEventId}`}</option>}
           {events.map((e) => (
             <option key={e.id} value={e.id}>
@@ -111,7 +111,9 @@ function ScreenRow({ screen, events, onChanged, onUrl }: { screen: DisplayScreen
             </option>
           ))}
         </select>
-        <span className="field-hint">自動模式在今天沒有進行中的賽事時，顯示今天最後結束的那場；都沒有時顯示下一場賽事。</span>
+        <span className="field-hint">
+          只列出還沒結束的賽事。自動模式有多場進行中時在這幾場之間輪流；沒有進行中也沒有報到中的賽事時，顯示今天最後結束的那場，都沒有時顯示下一場賽事。
+        </span>
       </label>
       {update.error && <ErrorNote message={update.error} />}
 
