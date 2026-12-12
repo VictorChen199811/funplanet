@@ -7,12 +7,15 @@ export function FormDialog({
   onClose,
   children,
   wide = false,
+  hideTitle = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  /** 只放圖片之類不需要標題的內容：標題只留給螢幕報讀器，畫面上只剩關閉按鈕 */
+  hideTitle?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -42,8 +45,8 @@ export function FormDialog({
         if (event.target === event.currentTarget) onCloseRef.current();
       }}
     >
-      <div className={styles.head}>
-        <h2 id={titleId} className={styles.title}>
+      <div className={hideTitle ? `${styles.head} ${styles.headBare}` : styles.head}>
+        <h2 id={titleId} className={hideTitle ? 'visually-hidden' : styles.title}>
           {title}
         </h2>
         <button type="button" className="btn btn-outline btn-small" onClick={() => onCloseRef.current()}>

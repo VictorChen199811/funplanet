@@ -35,6 +35,12 @@
   background: var(--white);
 }
 
+.headBare {
+  justify-content: flex-end;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
 .title {
   margin: 0;
   font-size: var(--fs-lg);

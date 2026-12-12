@@ -502,7 +502,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
                 <span className="muted">積分與獎勵說明，點開看大圖</span>
               </span>
             </button>
-            <FormDialog wide open={bannerOpen} title={`${season.name}${kind === 'players' ? '個人' : '戰隊'}排名圖`} onClose={() => setBannerOpen(false)}>
+            <FormDialog wide hideTitle open={bannerOpen} title={`${season.name}${kind === 'players' ? '個人' : '戰隊'}排名圖`} onClose={() => setBannerOpen(false)}>
               <img className={styles.bannerFull} src={banner} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
             </FormDialog>
           </aside>
