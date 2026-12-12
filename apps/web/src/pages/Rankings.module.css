@@ -12,6 +12,20 @@
 
 .bannerLink {
   display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.bannerFull {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 /* 縮圖旁的說明只在手機的縮圖列出現 */

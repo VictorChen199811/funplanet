@@ -50,3 +50,8 @@
 .body :global(.section-title) {
   margin-bottom: var(--space-3);
 }
+
+/* 標題很長時不要把關閉按鈕擠成直排 */
+.head > button {
+  flex: none;
+}

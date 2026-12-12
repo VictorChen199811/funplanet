@@ -2,6 +2,7 @@ import { GAME_LABELS, ICHIBAN_LIST_LABELS, visibleGames, parseGame, parseIchiban
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { FormDialog } from '../components/FormDialog';
 import { teamRankFrame } from '../components/teamFrames';
 import { useTeamRankingBar } from '../components/teamRankingBars';
 import { HallOfFamePhoto } from '../components/HallOfFamePhoto';
@@ -344,6 +345,7 @@ function HallOfFameBanner({ category }: { category: HallOfFameCategory }) {
 export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
   const { config, member, memberLoading } = useApp();
   const [query, setQuery] = useState('');
+  const [bannerOpen, setBannerOpen] = useState(false);
   const [search, setSearch] = useSearchParams();
   // 賽季放在網址上：從選手頁按上一頁回來，還是同一個賽季
   const askedSeason = Number(search.get('season'));
@@ -492,14 +494,17 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       <div className={styles.hero} data-banner={banner ? '' : undefined}>
         {banner && season && (
           <aside className={styles.bannerAside}>
-            {/* 點圖開原圖看細節 */}
-            <a href={banner} target="_blank" rel="noreferrer" className={styles.bannerLink} aria-label={`開啟${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖原圖`}>
+            {/* 點圖在站內對話框看大圖；不直接開原圖網址，否則手機上沒有返回的地方 */}
+            <button type="button" className={styles.bannerLink} onClick={() => setBannerOpen(true)} aria-label={`放大${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`}>
               <img key={slot} className={styles.banner} src={thumbnailUrl(banner)} onError={imageFallback(thumbnailUrl(banner), banner)} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
               <span className={styles.bannerCaption}>
                 <span className={styles.bannerCaptionTitle}>{season.name}排名圖</span>
-                <span className="muted">積分與獎勵說明，點開看原圖</span>
+                <span className="muted">積分與獎勵說明，點開看大圖</span>
               </span>
-            </a>
+            </button>
+            <FormDialog wide open={bannerOpen} title={`${season.name}${kind === 'players' ? '個人' : '戰隊'}排名圖`} onClose={() => setBannerOpen(false)}>
+              <img className={styles.bannerFull} src={banner} alt={`${season.name}的${kind === 'players' ? '個人' : '戰隊'}排名圖`} />
+            </FormDialog>
           </aside>
         )}
         <div className={styles.heroSide}>
