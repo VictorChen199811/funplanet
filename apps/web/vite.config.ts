@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react';
-import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
@@ -44,7 +44,8 @@ function motionAssets(): Plugin {
     writeBundle(options) {
       const out = join(options.dir ?? 'dist', 'motion');
       for (const entry of ['assets', 'embed']) cpSync(join(MOTION_DIR, entry), join(out, entry), { recursive: true });
-      for (const f of ['index.html', 'spin-finish.html', 'over-finish.html', 'burst-finish.html', 'ranking-update.html']) cpSync(join(MOTION_DIR, f), join(out, f));
+      // 每一支字卡都是根目錄的一個 .html；新增字卡不用再改這裡
+      for (const f of readdirSync(MOTION_DIR)) if (MOTION_PUBLIC.test(`/${f}`)) cpSync(join(MOTION_DIR, f), join(out, f));
     },
   };
 }
