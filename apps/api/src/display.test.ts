@@ -88,6 +88,9 @@ describe('店內投屏：後台管理', () => {
     const { clerk, id, token } = await createScreen();
     await clerk.post('/api/staff/displays').send({ name: ' ' }).expect(400);
     const event = await insertEvent();
+    // 已結束、已取消的賽事不列進可選的賽事
+    await insertEvent({ name: '已結束', state: 'finished' });
+    await insertEvent({ name: '已取消', state: 'cancelled' });
     const list = await clerk.get('/api/staff/displays').expect(200);
     expect(list.body.screens).toHaveLength(1);
     expect(list.body.screens[0]).not.toHaveProperty('url');
@@ -175,7 +178,7 @@ describe('店內投屏：名人堂輪播', () => {
 });
 
 describe('店內投屏：顯示內容', () => {
-  it('自動挑今天報到或進行中的賽事；沒有時顯示今天最後結束的那場；後台指定時只顯示那場', async () => {
+  it('自動挑賽事：有進行中的只顯示進行中的，否則今天報到中的；都沒有時顯示今天最後結束的那場；後台指定時只顯示那場', async () => {
     const { clerk, id, token } = await createScreen();
     const next = await insertEvent({ name: '下週賽', state: 'registration', startsAt: new Date(Date.now() + 7 * 24 * HOUR) });
     let snap = await snapshot(token);
@@ -189,10 +192,18 @@ describe('店內投屏：顯示內容', () => {
     expect(snap.next).toBeNull();
 
     await insertEvent({ name: '草稿', state: 'draft' });
-    const running = await insertEvent({ name: '晚場', state: 'running' });
     const checking = await insertEvent({ name: '新手賽', state: 'check_in' });
+    const checking2 = await insertEvent({ name: '親子賽', state: 'check_in' });
     snap = await snapshot(token);
-    expect(snap.events.map((e) => e.event.id).sort()).toEqual([running.id, checking.id].sort());
+    expect(snap.events.map((e) => e.event.id).sort()).toEqual([checking.id, checking2.id].sort());
+
+    // 有進行中的賽事時固定顯示進行中的，不輪播到報到中的賽事
+    const running = await insertEvent({ name: '晚場', state: 'running' });
+    snap = await snapshot(token);
+    expect(snap.events.map((e) => e.event.id)).toEqual([running.id]);
+    const running2 = await insertEvent({ name: '雙打賽', state: 'running' });
+    snap = await snapshot(token);
+    expect(snap.events.map((e) => e.event.id).sort()).toEqual([running.id, running2.id].sort());
 
     await clerk.patch(`/api/staff/displays/${id}`).send({ pinnedEventId: done.id }).expect(200);
     snap = await snapshot(token);

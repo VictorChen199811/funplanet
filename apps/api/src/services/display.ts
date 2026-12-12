@@ -70,7 +70,10 @@ export async function touchScreen(id: number) {
     .where(and(eq(displayScreens.id, id), or(isNull(displayScreens.lastSeenAt), lt(displayScreens.lastSeenAt, sql`now() - interval '1 minute'`))));
 }
 
-/** 投屏要顯示的賽事：後台指定的那場；否則今天還在報到或進行中的賽事；都沒有時是今天最後結束的那場 */
+/**
+ * 投屏要顯示的賽事：後台指定的那場；否則有進行中的賽事就只顯示進行中的（不輪播到報到中的賽事）；
+ * 沒有進行中時是今天還在報到的賽事；都沒有時是今天最後結束的那場
+ */
 async function pickEvents(screen: ScreenRow, now: Date): Promise<EventSummary[]> {
   if (screen.pinnedEventId !== null) {
     try {
@@ -83,6 +86,8 @@ async function pickEvents(screen: ScreenRow, now: Date): Promise<EventSummary[]>
   const list = await listEvents({ from: new Date(Math.min(today.from.getTime(), now.getTime() - ACTIVE_WINDOW_MS)), to: today.to });
   const isToday = (e: EventSummary) => new Date(e.startsAt) >= today.from;
   const active = list.filter((e) => (e.state === 'check_in' || e.state === 'running') || (e.state === 'registration' && isToday(e)));
+  const running = active.filter((e) => e.state === 'running');
+  if (running.length > 0) return running;
   if (active.length > 0) return active;
   const finished = list.filter((e) => e.state === 'finished' && isToday(e));
   return finished.length > 0 ? [finished[finished.length - 1]!] : [];
@@ -339,10 +344,10 @@ function toScreen(screen: ScreenRow, eventName: string | null): DisplayScreen {
   };
 }
 
-/** 可以指定給投屏的賽事：還沒結束的，加上最近一週結束的 */
+/** 可以指定給投屏的賽事：還沒結束、也沒取消的（已經指定、後來結束的那場由後台另外帶出） */
 export async function pinnableEvents(now = new Date()): Promise<EventSummary[]> {
   const list = await listEvents({ from: new Date(now.getTime() - 7 * DAY_MS) });
-  return list.filter((e) => e.state !== 'cancelled');
+  return list.filter((e) => e.state !== 'cancelled' && e.state !== 'finished');
 }
 
 async function withUrl(screen: DisplayScreen, token: string): Promise<DisplayScreenWithUrl> {
