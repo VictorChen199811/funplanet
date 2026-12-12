@@ -1,5 +1,6 @@
 import type { DisplayRankChange, DisplayScore, FinishType } from '@funplanet/shared';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { DisplayAdvance } from './advance';
 import { prefersReducedMotion } from './motion';
 import styles from './MotionClip.module.css';
 
@@ -125,4 +126,20 @@ export function RankMotion({ changes, title, eventName, onDone }: { changes: Dis
     .map((c) => ({ name: c.name, prevRank: c.before, rank: c.after, prevPoints: c.beforePoints, points: c.afterPoints }));
   const vars = { title: 'RANKING UPDATE', roundLabel: title, eventName, leaderboard: JSON.stringify(leaderboard) };
   return <MotionFrame file="ranking-update.html" seconds={7} vars={vars} onDone={onDone} />;
+}
+
+/** 一場淘汰賽打完：勝方晉級下一輪；冠軍戰打完改成冠軍字卡 */
+export function AdvanceMotion({ advance, eventName, onDone }: { advance: DisplayAdvance; eventName: string; onDone: () => void }) {
+  const vars = {
+    winnerName: advance.winnerName,
+    opponentName: advance.opponentName,
+    winnerScore: advance.winnerScore,
+    opponentScore: advance.opponentScore,
+    showScore: advance.showScore,
+    matchLabel: advance.matchLabel,
+    nextLabel: advance.nextLabel ?? '',
+    champion: advance.champion,
+    eventName: eventName || 'FUNPLANET',
+  };
+  return <MotionFrame file="advance.html" seconds={3.4} vars={vars} onDone={onDone} />;
 }

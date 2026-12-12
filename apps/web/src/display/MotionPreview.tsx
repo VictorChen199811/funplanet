@@ -15,7 +15,9 @@ const CLIPS = [
   { id: 'over-finish', file: 'over-finish.html', label: '擊飛', seconds: 2 },
   { id: 'burst-finish', file: 'burst-finish.html', label: '爆裂', seconds: 2.5 },
   { id: 'ranking-update', file: 'ranking-update.html', label: '排行榜變化', seconds: 7 },
-] as const;
+  { id: 'advance', file: 'advance.html', label: '晉級', seconds: 3.4, vars: { matchLabel: '八強', nextLabel: '準決賽' } },
+  { id: 'champion', file: 'advance.html', label: '冠軍', seconds: 3.4, vars: { matchLabel: '決賽', champion: true } },
+] as const satisfies readonly { id: string; file: string; label: string; seconds: number; vars?: Record<string, unknown> }[];
 
 type ClipId = (typeof CLIPS)[number]['id'];
 
@@ -53,7 +55,7 @@ export default function MotionPreview() {
   const current = CLIPS.find((c) => c.id === clip);
   const src = current
     ? `/motion/${current.file}?${new URLSearchParams({
-        vars: JSON.stringify({ winnerName: winner, opponentName: opponent }),
+        vars: JSON.stringify({ ...('vars' in current ? current.vars : {}), winnerName: winner, opponentName: opponent }),
         ...(alpha ? { alpha: '1' } : {}),
         run: String(run),
       })}`
