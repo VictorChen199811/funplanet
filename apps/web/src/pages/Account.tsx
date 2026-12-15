@@ -11,6 +11,7 @@ import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { TitleBadge } from '../components/TitleBadge';
 import { api, del, patch, post } from '../lib/api';
 import { useApp } from '../lib/app';
+import { awaitingCheckIn, CHECK_IN_POLL_MS, isPendingCheckIn } from '../lib/checkInPoll';
 import { formatDay, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { homeScreenDismissed, isStandalone, rememberHomeScreenDismissed, useMediaQuery } from '../lib/homeScreenInstall';
@@ -271,7 +272,10 @@ export function AccountPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const tab = accountTab(params.get('tab'));
-  const entries = useResource<MemberEntry[]>(member?.profileComplete ? '/members/me/entries' : null);
+  // 等著報到的選手：櫃台掃碼後不用重新整理就看到「已報到」
+  const entries = useResource<MemberEntry[]>(member?.profileComplete ? '/members/me/entries' : null, {
+    pollMs: (list) => (list?.some((x) => awaitingCheckIn(x.eventState, x.startsAt) && isPendingCheckIn(x)) ? CHECK_IN_POLL_MS : undefined),
+  });
   const logout = useAction(() => post('/members/logout'));
   const next = safeNext(params.get('next'));
   const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
