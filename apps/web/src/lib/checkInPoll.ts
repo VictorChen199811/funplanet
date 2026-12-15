@@ -3,6 +3,9 @@ import type { EntryStatus, EventState } from '@funplanet/shared';
 /** 等報到期間多久重抓一次自己的報名狀態 */
 export const CHECK_IN_POLL_MS = 10_000;
 
+/** 報名期間賽事頁多久重抓一次名單與剩餘名額；報名可能開放好幾天，比等報到時慢一點 */
+export const REGISTRATION_POLL_MS = 15_000;
+
 /** 開賽前多久開始輪詢：報名可能開放好幾天，只有比賽當天才需要盯著報到狀態 */
 const WINDOW_MS = 12 * 60 * 60 * 1000;
 

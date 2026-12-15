@@ -11,7 +11,7 @@ import { ErrorNote, Loading, SeatTrack, seatInfo, StatusMark, teamsTaken } from 
 import liveStyles from '../components/LiveCourt.module.css';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
-import { awaitingCheckIn, CHECK_IN_POLL_MS, isPendingCheckIn } from '../lib/checkInPoll';
+import { awaitingCheckIn, CHECK_IN_POLL_MS, isPendingCheckIn, REGISTRATION_POLL_MS } from '../lib/checkInPoll';
 import { formatDay, formatFee, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { DrawShow } from '../components/DrawShow';
@@ -439,9 +439,14 @@ function RosterTable({ rows, caption, waitlisted = false }: { rows: RosterRow[];
 export function EventPage() {
   const { id } = useParams();
   const { config } = useApp();
-  // 等著報到的選手：櫃台掃碼後不用重新整理就看到「已完成報到」
+  // 等著報到的選手：櫃台掃碼後不用重新整理就看到「已完成報到」。
+  // 報名期間：名單與剩餘名額跟著別人的報名、取消更新，不會看著有名額、按下去才發現是候補
   const event = useResource<EventDetail>(id ? `/dojo/events/${id}` : null, {
-    pollMs: (d) => (d && awaitingCheckIn(d.state, d.startsAt) && d.myEntries.some((x) => isPendingCheckIn(x)) ? CHECK_IN_POLL_MS : undefined),
+    pollMs: (d) => {
+      if (!d) return undefined;
+      if (awaitingCheckIn(d.state, d.startsAt) && d.myEntries.some((x) => isPendingCheckIn(x))) return CHECK_IN_POLL_MS;
+      return d.state === 'registration' ? REGISTRATION_POLL_MS : undefined;
+    },
   });
   const live = event.data?.state === 'running';
   const board = useResource<EventBoard>(id && event.data && (live || event.data.state === 'finished') ? `/dojo/events/${id}/board` : null, {
