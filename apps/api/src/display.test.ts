@@ -39,6 +39,40 @@ beforeEach(async () => {
   ]);
 });
 
+describe('後台：即時推播', () => {
+  it('沒登入連不上', async () => {
+    await request(app).get('/api/staff/stream').expect(401);
+  });
+
+  it('工作人員連上後收到 hello，別人報到就收到 changed', async () => {
+    const event = await insertEvent();
+    const user = await insertUser('阿光');
+    const [entry] = await db.insert(entries).values({ eventId: event.id, userId: user.id, status: 'confirmed' }).returning();
+    const signIn = await request(app).post('/api/staff/auth/login').send({ username: 'clerk', password: PASSWORD }).expect(200);
+    const cookie = (signIn.headers['set-cookie'] as unknown as string[]).map((c) => c.split(';')[0]).join('; ');
+
+    const server = app.listen(0);
+    const { port } = server.address() as AddressInfo;
+    let body = '';
+    const req = http.get(`http://127.0.0.1:${port}/api/staff/stream`, { headers: { cookie } });
+    try {
+      const res = await new Promise<http.IncomingMessage>((resolve) => req.on('response', resolve));
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toContain('text/event-stream');
+      res.on('data', (chunk: Buffer) => {
+        body += chunk.toString();
+      });
+      await expect.poll(() => body, { timeout: 5000 }).toContain('event: hello');
+      const ref = await login('ref');
+      await ref.post(`/api/staff/entries/${entry!.id}/check-in`).expect(200);
+      await expect.poll(() => body, { timeout: 5000 }).toContain('event: changed');
+    } finally {
+      req.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
 async function login(username: string) {
   const agent = request.agent(app);
   await agent.post('/api/staff/auth/login').send({ username, password: PASSWORD }).expect(200);

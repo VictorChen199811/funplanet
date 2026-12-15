@@ -9,6 +9,7 @@ import { ErrorNote, Loading, StatusMark } from '../components/marks';
 import { api, del, post } from '../lib/api';
 import { formatDay, formatFee, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
+import { useLiveReload } from '../lib/useLiveReload';
 import { useStaff } from './staff';
 import styles from './admin.module.css';
 
@@ -720,7 +721,9 @@ export function ManageEvent() {
   const { id } = useParams();
   const { me, can, canCheckIn } = useStaff();
   const [showCancelled, setShowCancelled] = useState(false);
+  // 名單即時更新：別台裝置報到、報名、取消都會馬上反映；輪詢只是推播斷線時的保底
   const res = useResource<StaffEventDetail>(`/staff/events/${id}`, { pollMs: 10000 });
+  useLiveReload(res.reload);
   const exportRoster = useAction(async () => {
     const text = await api<string>(`/staff/events/${id}/roster.txt`);
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));

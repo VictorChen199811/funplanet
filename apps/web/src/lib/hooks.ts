@@ -10,12 +10,15 @@ export interface Resource<T> {
   setData: (value: T) => void;
 }
 
+/** 固定間隔，或依目前資料決定要不要輪詢（回傳 undefined 表示不輪詢） */
+export type PollMs<T> = number | ((data: T | undefined) => number | undefined);
+
 /**
  * 讀取一個 API；path 為 null 時不發請求。
  * pollMs 有值時定期更新，分頁在背景時暫停。
  */
-export function useResource<T>(path: string | null, options: { pollMs?: number } = {}): Resource<T> {
-  const [data, setData] = useState<T>();
+export function useResource<T>(path: string | null, options: { pollMs?: PollMs<T> } = {}): Resource<T> {
+  const [data, setState] = useState<T>();
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(path !== null);
@@ -23,6 +26,13 @@ export function useResource<T>(path: string | null, options: { pollMs?: number }
   const pending = useRef<{ path: string; signal?: AbortSignal } | null>(null);
   const latest = useRef(0);
   current.current = path;
+  const pollMs = typeof options.pollMs === 'function' ? options.pollMs(data) : options.pollMs;
+
+  /** 操作的回應直接寫回畫面；還在路上的請求是更早送出的，回來時不能蓋掉這份較新的資料 */
+  const setData = useCallback((value: T) => {
+    latest.current++;
+    setState(value);
+  }, []);
 
   /** poll 為 true 時，若同路徑請求還在跑就略過；reload 一律重抓，只採用最新一次的結果 */
   const load = useCallback(
@@ -35,7 +45,7 @@ export function useResource<T>(path: string | null, options: { pollMs?: number }
       try {
         const result = await api<T>(path, { signal });
         if (current.current !== path || seq !== latest.current) return;
-        setData(result);
+        setState(result);
         setError(null);
         setStatus(200);
       } catch (err) {
@@ -62,17 +72,17 @@ export function useResource<T>(path: string | null, options: { pollMs?: number }
   }, [path, load]);
 
   useEffect(() => {
-    if (!path || !options.pollMs) return;
+    if (!path || !pollMs) return;
     const tick = () => {
       if (document.visibilityState === 'visible') void load(undefined, true);
     };
-    const id = window.setInterval(tick, options.pollMs);
+    const id = window.setInterval(tick, pollMs);
     document.addEventListener('visibilitychange', tick);
     return () => {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [path, options.pollMs, load]);
+  }, [path, pollMs, load]);
 
   const reload = useCallback(() => load(), [load]);
   return { data, error, status, loading, reload, setData };

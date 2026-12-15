@@ -21,6 +21,7 @@ import { staffStampCardRouter } from './routes/staffStampCard.js';
 import { staffFeaturesRouter } from './routes/staffFeatures.js';
 import { staffDisplaysRouter } from './routes/staffDisplays.js';
 import { displayRouter, displayStreamRouter } from './routes/display.js';
+import { staffStreamRouter } from './routes/staffStream.js';
 import { notifyDisplays } from './services/displayBus.js';
 import { createPublicCaches } from './publicCache.js';
 import { uploadsRouter, webStatic } from './staticFiles.js';
@@ -53,6 +54,7 @@ export function createApp() {
   app.use(cookieParser());
   // 投屏的即時推播要在壓縮之前，事件才會立刻送到電視
   app.use('/api/display', displayStreamRouter);
+  app.use('/api/staff/stream', staffStreamRouter);
   // board 這類 JSON 壓縮後約剩 1/15，輪詢流量大幅下降
   app.use(compression());
   app.use(express.json({ limit: '100kb' }));

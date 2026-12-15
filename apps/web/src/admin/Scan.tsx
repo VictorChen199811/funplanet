@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 import { ScannerCamera } from '../components/ScannerCamera';
 import { errorMessage, post } from '../lib/api';
 import { useResource } from '../lib/hooks';
+import { useLiveReload } from '../lib/useLiveReload';
 import styles from './Scan.module.css';
 
 type Outcome = { kind: 'ok'; result: CheckInResult } | { kind: 'error'; message: string };
@@ -12,7 +13,9 @@ const REPEAT_MS = 4000;
 
 export function Scan() {
   const { id } = useParams();
-  const event = useResource<EventSummary>(`/staff/events/${id}`);
+  // 另一個櫃台也在掃碼時，已報到人數要跟著更新
+  const event = useResource<EventSummary>(`/staff/events/${id}`, { pollMs: 5000 });
+  useLiveReload(event.reload);
   const [manual, setManual] = useState('');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
