@@ -46,16 +46,12 @@ async function staff(username = 'admin') {
 
 const formatOptions = { seeding: 'registration' as const, thirdPlaceMatch: false, swissRounds: 3, pointsToWin: 4, placings: null, playoffSize: null, maxEntries: 1 };
 
-/** 登入的會員：參加過一場已結束的賽事，有 points 點 */
-async function bettor(admin: Agent, name: string, { points = 100, veteran = true } = {}) {
+/** 登入的會員，有 points 點 */
+async function bettor(admin: Agent, name: string, { points = 100 } = {}) {
   const agent = request.agent(app);
   await agent.post('/api/members/dev-login').send({ name }).expect(200);
   const id = (await agent.get('/api/members/me').expect(200)).body.id as number;
   if (points) await admin.post('/api/staff/points/adjust').send({ userId: id, delta: points, reason: '測試' }).expect(201);
-  if (veteran) {
-    const [past] = await db.insert(events).values({ name: '舊賽事', venueId: 'home', startsAt: new Date(), state: 'finished', formatOptions }).returning();
-    await db.insert(entries).values({ eventId: past!.id, userId: id, status: 'confirmed' });
-  }
   return { agent, id };
 }
 
@@ -197,14 +193,14 @@ describe('單場下注', () => {
     await bet(a.agent, e.id, m2!, m2!.player1EntryId, 10);
   });
 
-  it('小孩、工作人員、沒參賽過的人、自己與自家小孩的場次都不能下注；第一次要聲明成年', async () => {
+  it('小孩、自己與自家小孩的場次不能下注，工作人員與沒參賽過的人可以；第一次要聲明成年', async () => {
     const admin = await staff();
     const e = await running(admin);
     const [m1, m2] = await games(e.id);
     const ownerOf = async (entryId: number) => (await db.select().from(entries).where(eq(entries.id, entryId)))[0]!.userId;
 
-    const rookie = await bettor(admin, '新人', { veteran: false });
-    await bet(rookie.agent, e.id, m1!, m1!.player1EntryId, 5, 403);
+    const rookie = await bettor(admin, '新人');
+    await bet(rookie.agent, e.id, m1!, m1!.player1EntryId, 5);
 
     const parent = await bettor(admin, '家長');
     await db.insert(guardianships).values({ guardianUserId: parent.id, childUserId: await ownerOf(m1!.player1EntryId!) });
@@ -219,9 +215,9 @@ describe('單場下注', () => {
     const clerk = await bettor(admin, '店員');
     await db.insert(oauthAccounts).values({ provider: 'google', subject: 'g-1', userId: clerk.id });
     await db.update(staffAccounts).set({ googleSub: 'g-1' }).where(eq(staffAccounts.username, 'desk'));
-    await bet(clerk.agent, e.id, m1!, m1!.player1EntryId, 5, 403);
+    await bet(clerk.agent, e.id, m1!, m1!.player1EntryId, 5);
     await request(app).post(`/api/members/events/${e.id}/bets`).send({ matchId: m1!.id, entryId: m1!.player1EntryId, amount: 5 }).expect(401);
-    expect(await db.select().from(pointLedger).where(eq(pointLedger.source, 'bet'))).toHaveLength(1);
+    expect(await db.select().from(pointLedger).where(eq(pointLedger.source, 'bet'))).toHaveLength(3);
   });
 
   it('總開關、單場開關、管理員權限，以及和指定冠亞戰對手互斥', async () => {

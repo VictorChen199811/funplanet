@@ -2,7 +2,7 @@ import { GAME_LABELS, isOwnerAccount, PODIUM_PICKS, settleBets, settlePodium, ty
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type Executor, type Tx } from '../db/client.js';
-import { entries, events, guardianships, matchBets, matches, oauthAccounts, podiumBets, staffAccounts, users } from '../db/schema.js';
+import { entries, events, guardianships, matchBets, matches, podiumBets, users } from '../db/schema.js';
 import { badRequest, forbidden, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
 import { entriesByIds, getEventRow, lockEvent } from './events.js';
@@ -82,21 +82,7 @@ async function blockedReason(ex: Executor, userId: number): Promise<string | nul
     .from(guardianships)
     .where(and(eq(guardianships.childUserId, userId), isNull(guardianships.revokedAt)))
     .limit(1);
-  if (child) return '小孩帳號不能下注';
-  const [staff] = await ex
-    .select({ id: staffAccounts.id })
-    .from(staffAccounts)
-    .innerJoin(oauthAccounts, and(eq(oauthAccounts.provider, 'google'), eq(oauthAccounts.subject, staffAccounts.googleSub)))
-    .where(and(eq(oauthAccounts.userId, userId), eq(staffAccounts.active, true), isNull(staffAccounts.deletedAt)))
-    .limit(1);
-  if (staff) return '工作人員不能下注';
-  const [played] = await ex
-    .select({ id: entries.id })
-    .from(entries)
-    .innerJoin(events, eq(entries.eventId, events.id))
-    .where(and(eq(entries.userId, userId), eq(entries.status, 'confirmed'), eq(events.state, 'finished')))
-    .limit(1);
-  return played ? null : '至少參加過一場已結束的賽事才能下注';
+  return child ? '小孩帳號不能下注' : null;
 }
 
 /** 自己與自己管理的小孩 */
