@@ -1,4 +1,5 @@
 import type {
+  BetStatus,
   BundleItemInput,
   RedemptionBundleItem,
   EntryStatus,
@@ -65,6 +66,10 @@ export const featureFlags = pgTable('feature_flags', {
   stampCard: boolean('stamp_card').notNull().default(false),
   shopBundles: boolean('shop_bundles').notNull().default(false),
   display: boolean('display').notNull().default(false),
+  betting: boolean('betting').notNull().default(false),
+  /** 下注上限：每人每場、每人每日（台北時間） */
+  betMatchLimit: integer('bet_match_limit').notNull().default(50),
+  betDailyLimit: integer('bet_daily_limit').notNull().default(200),
   /** 前台不顯示的遊戲 */
   hiddenGames: text('hidden_games').array().$type<Game[]>().notNull().default(sql`'{}'::text[]`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -150,6 +155,8 @@ export const users = pgTable('users', {
   /** 點數商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
   pointBalance: integer('point_balance').notNull().default(0),
   profileCompletedAt: ts('profile_completed_at'),
+  /** 第一次下注時自己聲明已滿 18 歲的時間 */
+  adultConfirmedAt: ts('adult_confirmed_at'),
   createdAt: createdAt(),
 });
 
@@ -263,6 +270,8 @@ export const events = pgTable(
     rosterBuiltAt: ts('roster_built_at'),
     /** 站長帳號 admin 指定的兩位會員（user id），開賽時分在單淘汰籤表的不同半區；只有站長帳號 admin 看得到 */
     finalPair: jsonb('final_pair').$type<[number, number] | null>(),
+    /** 這場開放下注（單場勝方、前三名）；和 finalPair 互斥 */
+    bettingEnabled: boolean('betting_enabled').notNull().default(false),
     finalizedAt: ts('finalized_at'),
     /** 前台這場賽事頁最上方的圖片 */
     coverPath: text('cover_path'),
@@ -378,10 +387,78 @@ export const matches = pgTable(
     lockedByStaffId: integer('locked_by_staff_id').references(() => staffAccounts.id),
     lockedAt: ts('locked_at'),
     judgedByStaffId: integer('judged_by_staff_id').references(() => staffAccounts.id),
+    /** 裁判第一次接手的時間；之後放棄判分也不再開放下注 */
+    bettingClosedAt: ts('betting_closed_at'),
     completedAt: ts('completed_at'),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('matches_position_idx').on(t.eventId, t.stage, t.bracket, t.round, t.slot)],
+);
+
+/**
+ * 單場下注。點數異動都在 point_ledger（bet:<id>:stake／payout／refund）；
+ * 記下下注當時的兩位選手，之後對戰組合變了就退款。
+ * 三個 entry id 不設外鍵：撤回賽程後選手取消再重新報名，會刪掉舊的報名。
+ */
+export const matchBets = pgTable(
+  'match_bets',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id),
+    /** 賽程撤回後場次會刪除，下注紀錄保留 */
+    matchId: integer('match_id').references(() => matches.id, { onDelete: 'set null' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    player1EntryId: integer('player1_entry_id').notNull(),
+    player2EntryId: integer('player2_entry_id').notNull(),
+    /** 押誰贏 */
+    entryId: integer('entry_id').notNull(),
+    amount: integer('amount').notNull(),
+    status: text('status').$type<BetStatus>().notNull().default('open'),
+    /** 派彩或退回的點數，含本金 */
+    payout: integer('payout').notNull().default(0),
+    createdAt: createdAt(),
+    settledAt: ts('settled_at'),
+  },
+  (t) => [
+    uniqueIndex('match_bets_open_idx').on(t.matchId, t.userId).where(sql`${t.status} = 'open'`),
+    index('match_bets_event_idx').on(t.eventId),
+    index('match_bets_user_idx').on(t.userId, t.createdAt),
+    check('match_bets_amount_positive', sql`${t.amount} > 0`),
+    check('match_bets_pick_in_match', sql`${t.entryId} in (${t.player1EntryId}, ${t.player2EntryId})`),
+  ],
+);
+
+/** 猜前三名。押的是會員，買命時任一條命進前三名都算中；點數異動是 podium:<id>:stake／payout／refund */
+export const podiumBets = pgTable(
+  'podium_bets',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    /** 押哪一位會員進前三名 */
+    pickUserId: integer('pick_user_id')
+      .notNull()
+      .references(() => users.id),
+    amount: integer('amount').notNull(),
+    status: text('status').$type<BetStatus>().notNull().default('open'),
+    /** 派彩或退回的點數，含本金 */
+    payout: integer('payout').notNull().default(0),
+    createdAt: createdAt(),
+    settledAt: ts('settled_at'),
+  },
+  (t) => [
+    uniqueIndex('podium_bets_open_idx').on(t.eventId, t.userId, t.pickUserId).where(sql`${t.status} = 'open'`),
+    index('podium_bets_user_idx').on(t.userId, t.createdAt),
+    check('podium_bets_amount_positive', sql`${t.amount} > 0`),
+  ],
 );
 
 /** 分組晉級（四驅車）的一組；開賽時整棵樹一次建好 */

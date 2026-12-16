@@ -1,9 +1,11 @@
 import type { AvatarFrameConfig } from './avatarFrames.js';
+import type { BetLimits } from './betting.js';
 export * from './avatarFrames.js';
 export * from './hallOfFame.js';
 export * from './decorationOrigins.js';
 export * from './challenges.js';
 export * from './stampCard.js';
+export * from './betting.js';
 export * from './display.js';
 export const EVENT_FORMATS = ['single_elimination', 'swiss', 'round_robin', 'heats', 'team', 'team_round_robin'] as const;
 export type EventFormat = (typeof EVENT_FORMATS)[number];
@@ -419,7 +421,7 @@ export interface StaffSiteNotice extends SiteNotice {
 }
 
 /** 可以在儀表板開關的功能（只有 admin 帳號） */
-export const FEATURE_KEYS = ['stampCard', 'shopBundles', 'display'] as const;
+export const FEATURE_KEYS = ['stampCard', 'shopBundles', 'display', 'betting'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export type FeatureFlags = Record<FeatureKey, boolean>;
 
@@ -427,12 +429,14 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   stampCard: '簽到表',
   shopBundles: '商城組合包',
   display: '店內投屏',
+  betting: '賽事下注',
 };
 
 export const FEATURE_HINTS: Record<FeatureKey, string> = {
   stampCard: '關閉時前台與後台都不會出現簽到表。',
   shopBundles: '關閉時商城與後台都不會出現組合包，也不能兌換；已兌換的兌換券照常領取或取消。',
   display: '在店裡的電視顯示報到、目前對戰、賽程與排名。關閉時投屏網址全部失效，後台也不會出現。',
+  betting: '會員用商城點數猜單場勝方與賽事前三名，猜中的人依下注比例分獎池。開啟後還要到每場賽事個別開放；關閉後不能再下注，已下注的照常結算。',
 };
 
 export interface PublicConfig {
@@ -454,7 +458,7 @@ export interface PublicConfig {
 }
 
 /** 後台功能開關頁讀寫的設定 */
-export interface FeatureSettings extends FeatureFlags {
+export interface FeatureSettings extends FeatureFlags, BetLimits {
   hiddenGames: Game[];
 }
 
@@ -734,6 +738,8 @@ export interface EventDetail extends EventSummary {
   participationDecoration: EventDecoration | null;
   description: string;
   prizes: EventPrize[];
+  /** 這場開放下注（還要看功能總開關） */
+  bettingEnabled: boolean;
   formatOptions: FormatOptions;
   publicRoster: boolean;
   roster: RosterEntry[];
@@ -1797,7 +1803,7 @@ export interface IssueVoucherInput {
   note: string;
 }
 
-export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge', 'stamp'] as const;
+export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge', 'stamp', 'bet', 'bet_payout', 'bet_refund'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
@@ -1809,6 +1815,9 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   benefit: '福利',
   challenge: '館主挑戰',
   stamp: '簽到表',
+  bet: '下注',
+  bet_payout: '下注派彩',
+  bet_refund: '下注退點',
 };
 
 /* ---------- 福利：一次發點數或裝飾給一群會員 ---------- */
@@ -1964,6 +1973,9 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'event.late-entry': '現場補報',
   'event.replace-entry': '替換賽程選手',
+  'event.betting': '開關單場賽事下注',
+  'event.betting.feature': '開關賽事下注',
+  'event.betting.limits': '修改下注上限',
   'event.draw': '賽事抽獎',
   'event.draw.clear': '清除抽獎結果',
   'event.finished-score.delete': '賽事結束後刪除判分紀錄',

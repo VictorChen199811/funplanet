@@ -1,0 +1,90 @@
+.list {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.market {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.side + .side {
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--line);
+}
+
+.side button {
+  margin-top: var(--space-2);
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.odds {
+  font-size: var(--fs-lg);
+}
+
+.mine {
+  margin: 0;
+  font-weight: 600;
+}
+
+.more {
+  margin-top: var(--space-4);
+}
+
+.heading {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--fs-md);
+}
+
+.players {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(var(--space-8), auto);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 60px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.player > :nth-child(3) {
+  justify-self: end;
+}
+
+.who {
+  display: grid;
+}
+
+@media (min-width: 900px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

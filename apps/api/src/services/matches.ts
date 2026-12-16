@@ -68,6 +68,7 @@ import { clearSquadAnchors, lockSquadsForStart, squadsByAnchor, type SquadSide }
 import { claimLife } from './entries.js';
 import { finalPairEntries } from './finalPair.js';
 import { writeAudit } from './audit.js';
+import { refundChangedBets, refundInvalidPodium, settleEventBets } from './bets.js';
 import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
 type MatchRow = typeof matches.$inferSelect;
@@ -209,6 +210,7 @@ export async function startEvent(eventId: number) {
     }
     if (inserts.length) await tx.insert(matches).values(inserts);
     await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date(), formatOptions: opts }).where(eq(events.id, eventId));
+    await refundInvalidPodium(tx, eventId);
   });
 }
 
@@ -221,6 +223,7 @@ export async function reopenCheckIn(eventId: number) {
     const played = rows.some((m) => !m.isBye && (m.winnerEntryId !== null || m.score1 + m.score2 > 0));
     if (played || (await heatsStarted(tx, eventId))) throw badRequest('已有場次開始判分，無法重新開放報到');
     await tx.delete(matches).where(eq(matches.eventId, eventId));
+    await refundChangedBets(tx, event);
     await deleteHeats(tx, eventId);
     await clearSquadAnchors(tx, eventId);
     await tx.update(entries).set({ status: 'confirmed' }).where(and(eq(entries.eventId, eventId), eq(entries.status, 'no_show')));
@@ -599,7 +602,7 @@ export async function takeMatch(matchId: number, staff: StaffUser) {
     }
     await tx
       .update(matches)
-      .set({ lockedByStaffId: staff.id, lockedAt: new Date(), status: 'live', updatedAt: new Date() })
+      .set({ lockedByStaffId: staff.id, lockedAt: new Date(), status: 'live', bettingClosedAt: m.bettingClosedAt ?? new Date(), updatedAt: new Date() })
       .where(eq(matches.id, matchId));
     if (!starting) return [];
     if (isTeamFormat(event.format)) return squadStartNotices(tx, event, m);
@@ -745,6 +748,7 @@ export async function deleteScore(matchId: number, scoreId: number, staff: Staff
         .set({ winnerEntryId: null, status: 'live', lockedByStaffId: staff.id, lockedAt: new Date(), completedAt: null, updatedAt: new Date() })
         .where(eq(matches.id, matchId));
       if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+      await refundChangedBets(tx, event);
     }
     await retally(tx, m);
   });
@@ -818,6 +822,7 @@ export async function reopenMatch(matchId: number, staff: StaffUser) {
       })
       .where(eq(matches.id, matchId));
     if (isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+    await refundChangedBets(tx, event);
   });
 }
 
@@ -854,6 +859,7 @@ export async function cancelMatch(matchId: number, staff: StaffUser) {
       })
       .where(eq(matches.id, matchId));
     if (done && isElimination(event, m.stage)) await propagateElimination(tx, event, m.stage);
+    await refundChangedBets(tx, event);
   });
 }
 
@@ -914,6 +920,7 @@ export async function finishEvent(eventId: number) {
 async function closeEvent(tx: Tx, event: EventRow, players: number[]): Promise<NotificationInput[]> {
   await tx.update(events).set({ state: 'finished', finalizedAt: new Date() }).where(eq(events.id, event.id));
   const items = [
+    ...(await settleEventBets(tx, event)),
     ...titleNotices(await grantTitles(tx, players)),
     ...participationNotices(event, await grantParticipationPoints(tx, event, players)),
     ...decorationNotices(event, await grantEventDecoration(tx, event, players)),
@@ -1028,6 +1035,8 @@ export async function addLateEntry(eventId: number, userId: number, staff: Staff
       await tx.insert(matches).values(plan.add.map((m) => newMatch(eventId, { stage: 'main', bracket: m.bracket, round: m.round, slot: m.slot, isBye: m.isBye })));
     }
     await propagateElimination(tx, event, 'main');
+    await refundChangedBets(tx, event);
+    await refundInvalidPodium(tx, eventId);
 
     const [opponentName] = await entriesByIds([plan.opponent], tx);
     const vs = opponentName?.name ?? '輪空位的選手';
@@ -1184,6 +1193,8 @@ export async function replaceEntry(eventId: number, outgoingEntryId: number, use
       await tx.update(heats).set({ seats, updatedAt: now }).where(eq(heats.id, h.id));
     }
     await tx.update(entries).set({ status: 'no_show' }).where(eq(entries.id, outgoingEntryId));
+    await refundChangedBets(tx, event);
+    await refundInvalidPodium(tx, eventId);
 
     const [outName] = await entriesByIds([outgoingEntryId], tx);
     await writeAudit(tx, {

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireStaff } from '../auth/session.js';
 import { forbidden, handle, parse } from '../http.js';
-import { readFeatureSettings, setFeature, setGameVisible } from '../services/features.js';
+import { readFeatureSettings, setBetLimits, setFeature, setGameVisible } from '../services/features.js';
 
 export const staffFeaturesRouter = Router();
 
@@ -28,6 +28,15 @@ staffFeaturesRouter.patch(
     const staff = requireOwner(req);
     const body = parse(z.object({ key: z.enum(FEATURE_KEYS), enabled: z.boolean() }), req.body);
     res.json(await setFeature(staff.id, body.key, body.enabled));
+  }),
+);
+
+staffFeaturesRouter.patch(
+  '/features/bet-limits',
+  handle(async (req, res) => {
+    const staff = requireOwner(req);
+    const limit = z.number().int('上限必須是整數').min(1, '上限至少 1 點').max(10000, '上限最多 10000 點');
+    res.json(await setBetLimits(staff.id, parse(z.object({ betMatchLimit: limit, betDailyLimit: limit }), req.body)));
   }),
 );
 

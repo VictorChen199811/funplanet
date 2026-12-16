@@ -1,6 +1,6 @@
 import type { Dashboard, DashboardPeriod, DashboardTrend, DashboardTrendPoint } from '@funplanet/shared';
 import { taipeiWeekStart } from '@funplanet/domain';
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, sql, type AnyColumn } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { entries, events, ichibanDraws, pointLedger, products, redemptions, users } from '../db/schema.js';
 import { notFound } from '../http.js';
@@ -182,7 +182,7 @@ async function trend(from: Date, to: Date): Promise<DashboardTrend> {
     await db
       .select({ day: dayOf(pointLedger.createdAt), value: sql<number>`sum(${pointLedger.delta})::int` })
       .from(pointLedger)
-      .where(and(gt(pointLedger.delta, 0), ne(pointLedger.source, 'refund'), gte(pointLedger.createdAt, from), lt(pointLedger.createdAt, to)))
+      .where(and(gt(pointLedger.delta, 0), notInArray(pointLedger.source, ['refund', 'bet_payout', 'bet_refund']), gte(pointLedger.createdAt, from), lt(pointLedger.createdAt, to)))
       .groupBy(dayOf(pointLedger.createdAt)),
   );
   return { unit, points };
@@ -237,7 +237,7 @@ export async function dashboard(period: DashboardPeriod, now = new Date()): Prom
   const [points] = await db
     .select({
       // 退款是把兌換掉的點數還回去，不算新發出的點數
-      issued: sql<number>`coalesce(sum(${pointLedger.delta}) filter (where ${pointLedger.delta} > 0 and ${pointLedger.source} <> 'refund'), 0)::int`,
+      issued: sql<number>`coalesce(sum(${pointLedger.delta}) filter (where ${pointLedger.delta} > 0 and ${pointLedger.source} not in ('refund', 'bet_payout', 'bet_refund')), 0)::int`,
       redeemed: sql<number>`coalesce(-sum(${pointLedger.delta}) filter (where ${pointLedger.source} in ('redemption', 'refund')), 0)::int`,
     })
     .from(pointLedger)

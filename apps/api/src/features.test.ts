@@ -43,7 +43,7 @@ async function login(username: string) {
 describe('功能開關', () => {
   it('預設關閉，只有 admin 帳號能查看與切換，並寫入稽核', async () => {
     const config = await request(app).get('/api/dojo/config').expect(200);
-    expect(config.body.features).toEqual({ stampCard: false, shopBundles: false, display: false });
+    expect(config.body.features).toEqual({ stampCard: false, shopBundles: false, display: false, betting: false });
 
     const clerk = await login('clerk');
     await clerk.get('/api/staff/features').expect(403);
@@ -54,12 +54,12 @@ describe('功能開關', () => {
     await boss.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(403);
 
     const admin = await login('admin');
-    expect((await admin.get('/api/staff/features').expect(200)).body).toEqual({ stampCard: false, shopBundles: false, display: false, hiddenGames: [] });
-    expect((await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200)).body).toEqual({ stampCard: true, shopBundles: false, display: false, hiddenGames: [] });
+    expect((await admin.get('/api/staff/features').expect(200)).body).toEqual({ stampCard: false, shopBundles: false, display: false, betting: false, hiddenGames: [], betMatchLimit: 50, betDailyLimit: 200 });
+    expect((await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200)).body).toEqual({ stampCard: true, shopBundles: false, display: false, betting: false, hiddenGames: [], betMatchLimit: 50, betDailyLimit: 200 });
     await admin.patch('/api/staff/features').send({ key: 'nope', enabled: true }).expect(400);
     // 沒有變化不重複記稽核
     await admin.patch('/api/staff/features').send({ key: 'stampCard', enabled: true }).expect(200);
-    expect((await request(app).get('/api/dojo/config').expect(200)).body.features).toEqual({ stampCard: true, shopBundles: false, display: false });
+    expect((await request(app).get('/api/dojo/config').expect(200)).body.features).toEqual({ stampCard: true, shopBundles: false, display: false, betting: false });
 
     const logs = await db.select().from(auditLogs);
     expect(logs.map((l) => [l.action, l.summary])).toEqual([['stamp.feature', '開啟簽到表']]);
