@@ -1,12 +1,13 @@
 import type { EventBets, StaffEventBets } from '@funplanet/shared';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { hashPassword } from './auth/crypto.js';
 import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
-import { entries, events, featureFlags, guardianships, matchBets, matches, notifications, oauthAccounts, pointLedger, staffAccounts, users, venues } from './db/schema.js';
+import { entries, events, featureFlags, guardianships, matchBets, matches, notifications, oauthAccounts, podiumBets, pointLedger, staffAccounts, users, venues } from './db/schema.js';
+import { cancelEntry, staffAddEntry } from './services/entries.js';
 import { verifyLedger } from './services/rewards.js';
 
 const app = createApp();
@@ -24,7 +25,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`truncate match_bets, guardianships, events, point_ledger, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts, venues restart identity cascade`,
+    sql`truncate match_bets, podium_bets, guardianships, events, point_ledger, audit_logs, notifications, sessions, oauth_accounts, users, staff_accounts, venues restart identity cascade`,
   );
   await db.delete(featureFlags);
   await db.insert(featureFlags).values({ id: 1, betting: true });
@@ -250,5 +251,140 @@ describe('單場下注', () => {
     await a.agent.get(`/api/members/events/${closed.id}/bets`).expect(404);
     await bet(a.agent, closed.id, m!, m!.player1EntryId, 5, 404);
     await boss.get(`/api/staff/events/${closed.id}/bets`).expect(404);
+  });
+});
+
+describe('猜前三名', () => {
+  /** 報到中、已開放下注；players 位都報到了 */
+  async function checkIn(admin: Agent, players = 5) {
+    const people = await db.insert(users).values(Array.from({ length: players }, (_, i) => ({ displayName: `選手${i + 1}`, memberNo: `P${i + 1}` }))).returning();
+    const [event] = await db.insert(events).values({ name: '週六賽', venueId: 'home', startsAt: new Date(), state: 'check_in', capacity: 8, formatOptions }).returning();
+    await db.insert(entries).values(people.map((p) => ({ eventId: event!.id, userId: p.id, status: 'confirmed' as const, checkedInAt: new Date() })));
+    await admin.put(`/api/staff/events/${event!.id}/betting`).send({ enabled: true }).expect(200);
+    return { id: event!.id, people };
+  }
+  const guess = (agent: Agent, eventId: number, userId: number, amount: number, status = 201) =>
+    agent.post(`/api/members/events/${eventId}/podium-bets`).send({ userId, amount, adult: true }).expect((r) => expect(r.status, JSON.stringify(r.body)).toBe(status));
+  const podiumRows = () => db.select().from(podiumBets).orderBy(asc(podiumBets.id));
+  const entryOf = async (eventId: number, userId: number) => (await db.select().from(entries).where(and(eq(entries.eventId, eventId), eq(entries.userId, userId))))[0]!;
+  /** 打完整場，每場由先報名的選手獲勝 */
+  async function playOut(admin: Agent, eventId: number) {
+    for (let m; (m = (await games(eventId)).find((x) => x.winnerEntryId === null && x.player1EntryId && x.player2EntryId)); ) await win(admin, m.id, Math.min(m.player1EntryId!, m.player2EntryId!));
+    await admin.post(`/api/staff/events/${eventId}/finish`).expect(200);
+  }
+
+  it('報到開始就能押，第一場被接手後截止，完賽照名次派彩', async () => {
+    const admin = await staff();
+    const [a, b, c] = [await bettor(admin, '甲'), await bettor(admin, '乙'), await bettor(admin, '丙')];
+    const e = await checkIn(admin);
+    const id = (n: number) => e.people[n - 1]!.id;
+    const view = (await guess(a.agent, e.id, id(1), 20)).body as EventBets;
+    expect(view.podium).toMatchObject({ open: true, own: false, mine: [{ userId: id(1), amount: 20, status: 'open' }] });
+    expect(view.podium!.players).toHaveLength(5);
+    await guess(b.agent, e.id, id(1), 10);
+    await admin.post(`/api/staff/events/${e.id}/start`).expect(200);
+    await guess(b.agent, e.id, id(2), 10); // 開賽後、第一場接手前還能押
+    await guess(c.agent, e.id, id(5), 30);
+
+    const first = (await games(e.id)).find((m) => m.status === 'ready')!;
+    await admin.post(`/api/staff/matches/${first.id}/take`).expect(200);
+    await guess(c.agent, e.id, id(4), 5, 400);
+    await playOut(admin, e.id);
+
+    const top = new Set((await db.select().from(entries).where(eq(entries.eventId, e.id))).filter((x) => x.finalRank !== null && x.finalRank <= 3).map((x) => x.userId));
+    expect(top.size).toBe(3);
+    expect([top.has(id(1)), top.has(id(2)), top.has(id(5))]).toEqual([true, true, false]);
+    // 5 號的 30 點分兩份：1 號那份 15 點依 20:10 分，2 號那份 15 點
+    expect((await podiumRows()).map((r) => [r.status, r.payout])).toEqual([['won', 30], ['won', 15], ['won', 25], ['lost', 0]]);
+    expect([await balance(a.id), await balance(b.id), await balance(c.id)]).toEqual([110, 120, 70]);
+    expect((await verifyLedger()).ok).toBe(true);
+    expect(await db.select().from(notifications).where(eq(notifications.title, '下注已結算'))).toHaveLength(3);
+    const report = (await admin.get(`/api/staff/events/${e.id}/bets`).expect(200)).body as StaffEventBets;
+    expect(report.bets.filter((r) => r.kind === 'podium')).toHaveLength(4);
+    const after = (await a.agent.get(`/api/members/events/${e.id}/bets`).expect(200)).body as EventBets;
+    expect(after.podium).toMatchObject({ open: false, mine: [{ status: 'won', payout: 30 }] });
+  });
+
+  it('最多押 3 位、同一位不能重複、合計受每場上限，和單場共用每日上限', async () => {
+    const admin = await staff();
+    const a = await bettor(admin, '甲');
+    const e = await checkIn(admin);
+    const id = (n: number) => e.people[n - 1]!.id;
+    await admin.patch('/api/staff/features/bet-limits').send({ betMatchLimit: 30, betDailyLimit: 35 }).expect(200);
+    const twice = await Promise.all([1, 1].map((n) => a.agent.post(`/api/members/events/${e.id}/podium-bets`).send({ userId: id(n), amount: 10, adult: true })));
+    expect(twice.map((r) => r.status).sort()).toEqual([201, 400]);
+    await guess(a.agent, e.id, id(2), 21, 400);
+    await guess(a.agent, e.id, id(2), 10);
+    await guess(a.agent, e.id, id(3), 5);
+    await guess(a.agent, e.id, id(4), 5, 400);
+    await guess(a.agent, e.id, 99999, 1, 400);
+    await admin.post(`/api/staff/events/${e.id}/start`).expect(200);
+    const m = (await games(e.id)).find((x) => x.status === 'ready')!;
+    await bet(a.agent, e.id, m, m.player1EntryId, 11, 400);
+    await bet(a.agent, e.id, m, m.player1EntryId, 10);
+    expect(await balance(a.id)).toBe(65);
+  });
+
+  it('參賽者與自家小孩參賽的家長不能押；押完才參賽的退點', async () => {
+    const admin = await staff();
+    const [player, parent, late] = [await bettor(admin, '參賽者'), await bettor(admin, '家長'), await bettor(admin, '後來報名')];
+    const e = await checkIn(admin);
+    const join = (userId: number) => db.insert(entries).values({ eventId: e.id, userId, status: 'confirmed', checkedInAt: new Date() });
+    await join(player.id);
+    await db.insert(guardianships).values({ guardianUserId: parent.id, childUserId: e.people[0]!.id });
+    await guess(player.agent, e.id, e.people[1]!.id, 5, 403);
+    await guess(parent.agent, e.id, e.people[1]!.id, 5, 403);
+    await guess(late.agent, e.id, e.people[1]!.id, 5);
+    await join(late.id);
+    await admin.post(`/api/staff/events/${e.id}/start`).expect(200);
+    expect(await balance(late.id)).toBe(100);
+    expect((await podiumRows()).map((r) => r.status)).toEqual(['refunded']);
+  });
+
+  it('沒上場、被換下的選手與賽事取消都退點；撤回賽程時保留', async () => {
+    const admin = await staff();
+    const a = await bettor(admin, '甲');
+    const e = await checkIn(admin);
+    const id = (n: number) => e.people[n - 1]!.id;
+    for (const n of [1, 2, 3]) await guess(a.agent, e.id, id(n), 10);
+    await db.update(entries).set({ checkedInAt: null }).where(eq(entries.id, (await entryOf(e.id, id(1))).id));
+    await admin.post(`/api/staff/events/${e.id}/start`).expect(200);
+    expect(await balance(a.id)).toBe(80);
+    const [sub] = await db.insert(users).values({ displayName: '替補', memberNo: 'S1' }).returning();
+    await admin.post(`/api/staff/events/${e.id}/replace-entry`).send({ outgoingEntryId: (await entryOf(e.id, id(2))).id, userId: sub!.id }).expect((r) => expect(r.status).toBeLessThan(300));
+    expect(await balance(a.id)).toBe(90);
+    await admin.post(`/api/staff/events/${e.id}/reopen-check-in`).expect(200);
+    expect(await balance(a.id)).toBe(90);
+    await admin.post(`/api/staff/events/${e.id}/state`).send({ state: 'cancelled' }).expect(200);
+    expect(await balance(a.id)).toBe(100);
+    expect((await podiumRows()).every((r) => r.status === 'refunded')).toBe(true);
+    expect((await verifyLedger()).ok).toBe(true);
+  });
+
+  it('不公開名單的賽事報到時不露出選手；有人下注後不能指定冠亞戰對手', async () => {
+    const admin = await staff();
+    const a = await bettor(admin, '甲');
+    const e = await checkIn(admin);
+    await db.update(events).set({ publicRoster: false }).where(eq(events.id, e.id));
+    expect(((await request(app).get(`/api/members/events/${e.id}/bets`).expect(200)).body as EventBets).podium).toBeNull();
+    await guess(a.agent, e.id, e.people[0]!.id, 5, 400);
+    await db.update(events).set({ publicRoster: true }).where(eq(events.id, e.id));
+    await guess(a.agent, e.id, e.people[0]!.id, 5);
+    await admin.put(`/api/staff/events/${e.id}/betting`).send({ enabled: false }).expect(200);
+    await admin.put(`/api/staff/events/${e.id}/final-pair`).send({ userIds: [e.people[0]!.id, e.people[1]!.id] }).expect(400);
+  });
+
+  it('單場下注退點後，選手取消再重新加入不會被舊下注擋住', async () => {
+    const admin = await staff();
+    const a = await bettor(admin, '甲');
+    const e = await running(admin);
+    const [m] = await games(e.id);
+    await bet(a.agent, e.id, m!, m!.player1EntryId, 5);
+    await admin.post(`/api/staff/events/${e.id}/reopen-check-in`).expect(200);
+    const [entry] = await db.select().from(entries).where(eq(entries.id, m!.player1EntryId!));
+    await cancelEntry(entry!.id, { staff: true });
+    await staffAddEntry(e.id, entry!.userId, false);
+    expect(await balance(a.id)).toBe(100);
+    await admin.get(`/api/staff/events/${e.id}/bets`).expect(200);
   });
 });

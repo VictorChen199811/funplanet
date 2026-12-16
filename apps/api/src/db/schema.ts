@@ -270,7 +270,7 @@ export const events = pgTable(
     rosterBuiltAt: ts('roster_built_at'),
     /** 站長帳號 admin 指定的兩位會員（user id），開賽時分在單淘汰籤表的不同半區；只有站長帳號 admin 看得到 */
     finalPair: jsonb('final_pair').$type<[number, number] | null>(),
-    /** 這場開放單場下注；和 finalPair 互斥 */
+    /** 這場開放下注（單場勝方、前三名）；和 finalPair 互斥 */
     bettingEnabled: boolean('betting_enabled').notNull().default(false),
     finalizedAt: ts('finalized_at'),
     /** 前台這場賽事頁最上方的圖片 */
@@ -398,6 +398,7 @@ export const matches = pgTable(
 /**
  * 單場下注。點數異動都在 point_ledger（bet:<id>:stake／payout／refund）；
  * 記下下注當時的兩位選手，之後對戰組合變了就退款。
+ * 三個 entry id 不設外鍵：撤回賽程後選手取消再重新報名，會刪掉舊的報名。
  */
 export const matchBets = pgTable(
   'match_bets',
@@ -411,16 +412,10 @@ export const matchBets = pgTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id),
-    player1EntryId: integer('player1_entry_id')
-      .notNull()
-      .references(() => entries.id),
-    player2EntryId: integer('player2_entry_id')
-      .notNull()
-      .references(() => entries.id),
+    player1EntryId: integer('player1_entry_id').notNull(),
+    player2EntryId: integer('player2_entry_id').notNull(),
     /** 押誰贏 */
-    entryId: integer('entry_id')
-      .notNull()
-      .references(() => entries.id),
+    entryId: integer('entry_id').notNull(),
     amount: integer('amount').notNull(),
     status: text('status').$type<BetStatus>().notNull().default('open'),
     /** 派彩或退回的點數，含本金 */
@@ -434,6 +429,35 @@ export const matchBets = pgTable(
     index('match_bets_user_idx').on(t.userId, t.createdAt),
     check('match_bets_amount_positive', sql`${t.amount} > 0`),
     check('match_bets_pick_in_match', sql`${t.entryId} in (${t.player1EntryId}, ${t.player2EntryId})`),
+  ],
+);
+
+/** 猜前三名。押的是會員，買命時任一條命進前三名都算中；點數異動是 podium:<id>:stake／payout／refund */
+export const podiumBets = pgTable(
+  'podium_bets',
+  {
+    id: serial('id').primaryKey(),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    /** 押哪一位會員進前三名 */
+    pickUserId: integer('pick_user_id')
+      .notNull()
+      .references(() => users.id),
+    amount: integer('amount').notNull(),
+    status: text('status').$type<BetStatus>().notNull().default('open'),
+    /** 派彩或退回的點數，含本金 */
+    payout: integer('payout').notNull().default(0),
+    createdAt: createdAt(),
+    settledAt: ts('settled_at'),
+  },
+  (t) => [
+    uniqueIndex('podium_bets_open_idx').on(t.eventId, t.userId, t.pickUserId).where(sql`${t.status} = 'open'`),
+    index('podium_bets_user_idx').on(t.userId, t.createdAt),
+    check('podium_bets_amount_positive', sql`${t.amount} > 0`),
   ],
 );
 

@@ -68,7 +68,7 @@ import { clearSquadAnchors, lockSquadsForStart, squadsByAnchor, type SquadSide }
 import { claimLife } from './entries.js';
 import { finalPairEntries } from './finalPair.js';
 import { writeAudit } from './audit.js';
-import { refundChangedBets, settleEventBets } from './bets.js';
+import { refundChangedBets, refundInvalidPodium, settleEventBets } from './bets.js';
 import { createHeats, deleteHeats, heatParticipants, heatResults, heatsStarted, heatViews, loadHeats } from './heats.js';
 
 type MatchRow = typeof matches.$inferSelect;
@@ -210,6 +210,7 @@ export async function startEvent(eventId: number) {
     }
     if (inserts.length) await tx.insert(matches).values(inserts);
     await tx.update(events).set({ state: 'running', rosterBuiltAt: new Date(), formatOptions: opts }).where(eq(events.id, eventId));
+    await refundInvalidPodium(tx, eventId);
   });
 }
 
@@ -1035,6 +1036,7 @@ export async function addLateEntry(eventId: number, userId: number, staff: Staff
     }
     await propagateElimination(tx, event, 'main');
     await refundChangedBets(tx, event);
+    await refundInvalidPodium(tx, eventId);
 
     const [opponentName] = await entriesByIds([plan.opponent], tx);
     const vs = opponentName?.name ?? '輪空位的選手';
@@ -1192,6 +1194,7 @@ export async function replaceEntry(eventId: number, outgoingEntryId: number, use
     }
     await tx.update(entries).set({ status: 'no_show' }).where(eq(entries.id, outgoingEntryId));
     await refundChangedBets(tx, event);
+    await refundInvalidPodium(tx, eventId);
 
     const [outName] = await entriesByIds([outgoingEntryId], tx);
     await writeAudit(tx, {

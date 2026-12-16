@@ -436,7 +436,7 @@ export const FEATURE_HINTS: Record<FeatureKey, string> = {
   stampCard: '關閉時前台與後台都不會出現簽到表。',
   shopBundles: '關閉時商城與後台都不會出現組合包，也不能兌換；已兌換的兌換券照常領取或取消。',
   display: '在店裡的電視顯示報到、目前對戰、賽程與排名。關閉時投屏網址全部失效，後台也不會出現。',
-  betting: '會員用商城點數猜單場勝方，猜中的人依下注比例分獎池。開啟後還要到每場賽事個別開放；關閉後不能再下注，已下注的照常結算。',
+  betting: '會員用商城點數猜單場勝方與賽事前三名，猜中的人依下注比例分獎池。開啟後還要到每場賽事個別開放；關閉後不能再下注，已下注的照常結算。',
 };
 
 export interface PublicConfig {
@@ -738,7 +738,7 @@ export interface EventDetail extends EventSummary {
   participationDecoration: EventDecoration | null;
   description: string;
   prizes: EventPrize[];
-  /** 這場開放單場下注（還要看功能總開關） */
+  /** 這場開放下注（還要看功能總開關） */
   bettingEnabled: boolean;
   formatOptions: FormatOptions;
   publicRoster: boolean;

@@ -520,7 +520,7 @@ export function EventPage() {
         </div>
       )}
 
-      {config.features.betting && e.bettingEnabled && (live || e.state === 'finished') && <BetPanel eventId={e.id} state={e.state} />}
+      {config.features.betting && e.bettingEnabled && (live || e.state === 'check_in' || e.state === 'finished') && <BetPanel eventId={e.id} state={e.state} />}
 
       {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
 

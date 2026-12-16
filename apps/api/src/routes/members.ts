@@ -30,7 +30,7 @@ import { setTeamFrame } from '../services/teamFrames.js';
 import { challengeLog, listChallenges } from '../services/challenges.js';
 import { claimStampTier, stampCard } from '../services/stampCard.js';
 import { requireFeature } from '../services/features.js';
-import { eventBets, placeBet } from '../services/bets.js';
+import { eventBets, placeBet, placePodiumBet } from '../services/bets.js';
 import { equipTitle, equipTitleFrame } from '../services/titles.js';
 
 const OAUTH_STATE_COOKIE = 'fp_oauth_state';
@@ -621,7 +621,7 @@ membersRouter.post(
   }),
 );
 
-/* 單場下注：沒登入也看得到賠率；小孩帳號、工作人員等限制由 placeBet 檢查 */
+/* 下注：沒登入也看得到賠率；小孩帳號、工作人員等限制由 placeBet 檢查 */
 membersRouter.get(
   '/events/:id/bets',
   handle(async (req, res) => {
@@ -643,6 +643,22 @@ membersRouter.post(
       req.body,
     );
     res.status(201).json(await placeBet(member.id, idParam(req), body));
+  }),
+);
+
+membersRouter.post(
+  '/events/:id/podium-bets',
+  handle(async (req, res) => {
+    const member = requireMember(req);
+    const body = parse(
+      z.object({
+        userId: z.number().int().positive(),
+        amount: z.number().int('下注點數必須是整數').min(1, '至少下注 1 點').max(10000),
+        adult: z.boolean().default(false),
+      }),
+      req.body,
+    );
+    res.status(201).json(await placePodiumBet(member.id, idParam(req), body));
   }),
 );
 

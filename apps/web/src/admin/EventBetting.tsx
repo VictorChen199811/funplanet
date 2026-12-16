@@ -5,10 +5,10 @@ import { useApp } from '../lib/app';
 import { formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 
-/** 只有管理員：開關這場的單場下注，並查看每一筆下注 */
+/** 只有管理員：開關這場的下注，並查看每一筆下注 */
 export function EventBetting({ e }: { e: StaffEventDetail }) {
   const { config } = useApp();
-  const res = useResource<StaffEventBets>(`/staff/events/${e.id}/bets`, { pollMs: e.state === 'running' ? 10000 : undefined });
+  const res = useResource<StaffEventBets>(`/staff/events/${e.id}/bets`, { pollMs: e.state === 'running' || e.state === 'check_in' ? 10000 : undefined });
   const save = useAction((enabled: boolean) => put<StaffEventBets>(`/staff/events/${e.id}/betting`, { enabled }));
   const data = res.data;
   if (!data) return res.error ? <ErrorNote message={res.error} onRetry={res.reload} /> : null;
@@ -19,7 +19,7 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
   return (
     <section className="section" aria-labelledby="event-betting">
       <h2 id="event-betting" className="section-title">
-        單場下注
+        賽事下注
       </h2>
       <div className="stack">
         {!ended && (
@@ -37,14 +37,14 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
               開放這場下注
             </label>
             <span className="field-hint">
-              會員用商城點數猜單場勝方，裁判接手後截止，完賽時結算。關閉後不能再下注，已下注的照常結算。
+              會員用商城點數猜前三名與單場勝方。前三名在報到開始後開放、第一場被裁判接手後截止；單場在裁判接手該場後截止。都在完賽時結算。關閉後不能再下注，已下注的照常結算。
               {!config.features.betting && '目前功能總開關關閉，會員看不到；請先到儀表板開啟「賽事下注」。'}
             </span>
           </div>
         )}
         {save.error && <ErrorNote message={save.error} />}
         {data.bets.length === 0 ? (
-          <p className="muted">還沒有人下注。對戰組合確定後，會員才能在賽事頁下注。</p>
+          <p className="muted">還沒有人下注。開始報到後，會員就能在賽事頁猜前三名。</p>
         ) : (
           <details>
             <summary>
@@ -55,7 +55,7 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
                 <thead>
                   <tr>
                     <th scope="col">會員</th>
-                    <th scope="col">對戰</th>
+                    <th scope="col">項目</th>
                     <th scope="col">押誰</th>
                     <th scope="col">點數</th>
                     <th scope="col">結果</th>
@@ -64,20 +64,24 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
                 </thead>
                 <tbody>
                   {data.bets.map((b) => (
-                    <tr key={b.id}>
+                    <tr key={`${b.kind}-${b.id}`}>
                       <td data-label="會員">
-                        {b.userName} <span className="muted num">{b.memberNo}</span>
+                        <span>
+                          {b.userName} <span className="muted num">{b.memberNo}</span>
+                        </span>
                       </td>
-                      <td data-label="對戰">
-                        {b.player1} 對 {b.player2}
+                      <td data-label="項目">
+                        {b.kind === 'podium' ? '進前三名' : `${b.player1} 對 ${b.player2}`}
                       </td>
                       <td data-label="押誰">{b.pick}</td>
                       <td data-label="點數" className="num">
                         {b.amount}
                       </td>
                       <td data-label="結果">
-                        {BET_STATUS_LABELS[b.status]}
-                        {b.payout > 0 && <span className="num">，拿回 {b.payout} 點</span>}
+                        <span className="num">
+                          {BET_STATUS_LABELS[b.status]}
+                          {b.payout > 0 && `，拿回 ${b.payout} 點`}
+                        </span>
                       </td>
                       <td data-label="時間" className="num">
                         {formatTime(b.createdAt)}

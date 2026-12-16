@@ -1,4 +1,4 @@
-/* 單場下注：獎池制浮動賠率，館方不抽成 */
+/* 下注（單場勝方、前三名）：獎池制浮動賠率，館方不抽成 */
 
 export const BET_STATUSES = ['open', 'won', 'lost', 'refunded'] as const;
 export type BetStatus = (typeof BET_STATUSES)[number];
@@ -28,6 +28,75 @@ export function settleBets<T extends { entryId: number; amount: number }>(bets: 
   return bets.map((bet) =>
     bet.entryId === winnerEntryId ? { bet, status: 'won', payout: betPayout(bet.amount, total, side) } : { bet, status: 'lost', payout: 0 },
   );
+}
+
+/* ---------- 猜前三名 ---------- */
+
+/** 每人在一場賽事最多押幾位會進前三名。每場至少分出前 4 名（rankedPlaces），所以前三名固定 3 位 */
+export const PODIUM_PICKS = 3;
+
+/** 猜中拿回本金，再分沒猜中的點數：進前三名且有人押的選手各分一等份，同一位選手的份依下注比例分 */
+function podiumPayout(amount: number, side: number, losing: number, shares: number): number {
+  return amount + Math.floor((amount * losing) / (side * shares));
+}
+
+/**
+ * 押中時每 1 點拿回幾點的範圍（含本金）；還沒有人押這位選手時是 null。
+ * 實際值要看另外幾位是誰：最熱門的人一起進前三名時最低，最冷門的人進時最高。
+ */
+export function podiumOdds(side: number, others: readonly number[]): { min: number; max: number } | null {
+  if (side <= 0) return null;
+  const sorted = [...others].sort((a, b) => a - b);
+  const total = sorted.reduce((sum, n) => sum + n, 0);
+  const seats = Math.min(2, sorted.length);
+  const odds = (placed: number[]) => {
+    const backed = placed.filter((n) => n > 0);
+    return 1 + (total - backed.reduce((sum, n) => sum + n, 0)) / (side * (backed.length + 1));
+  };
+  return { min: odds(sorted.slice(sorted.length - seats)), max: odds(sorted.slice(0, seats)) };
+}
+
+/** 全部猜中或全部沒猜中就沒有輸贏可分，全部退回 */
+export function settlePodium<T extends { pickUserId: number; amount: number }>(
+  bets: readonly T[],
+  placed: ReadonlySet<number>,
+): { bet: T; status: Exclude<BetStatus, 'open'>; payout: number }[] {
+  const sides = new Map<number, number>();
+  let losing = 0;
+  for (const b of bets) {
+    if (placed.has(b.pickUserId)) sides.set(b.pickUserId, (sides.get(b.pickUserId) ?? 0) + b.amount);
+    else losing += b.amount;
+  }
+  if (sides.size === 0 || losing === 0) return bets.map((bet) => ({ bet, status: 'refunded', payout: bet.amount }));
+  return bets.map((bet) => {
+    const side = sides.get(bet.pickUserId);
+    return side === undefined ? { bet, status: 'lost', payout: 0 } : { bet, status: 'won', payout: podiumPayout(bet.amount, side, losing, sides.size) };
+  });
+}
+
+export interface PodiumPlayer {
+  userId: number;
+  name: string;
+  /** 目前押這位進前三名的總點數 */
+  pool: number;
+}
+
+export interface MyPodiumBet {
+  id: number;
+  userId: number;
+  name: string;
+  amount: number;
+  status: BetStatus;
+  payout: number;
+}
+
+export interface PodiumMarket {
+  /** 報到開始後開放，裁判接手第一場後截止 */
+  open: boolean;
+  /** 自己或自家小孩參加這場，不能猜前三名 */
+  own: boolean;
+  players: PodiumPlayer[];
+  mine: MyPodiumBet[];
 }
 
 export interface BetLimits {
@@ -65,6 +134,8 @@ export interface BetMarket {
 
 export interface EventBets {
   markets: BetMarket[];
+  /** 猜前三名；還沒開放時是 null */
+  podium: PodiumMarket | null;
   limits: BetLimits;
   /** 以下在沒登入時是 null */
   viewer: {
@@ -79,12 +150,14 @@ export interface EventBets {
 
 export interface StaffBet {
   id: number;
+  kind: 'match' | 'podium';
   matchId: number | null;
   userId: number;
   memberNo: string;
   userName: string;
-  player1: string;
-  player2: string;
+  /** 猜前三名時兩位選手都是 null */
+  player1: string | null;
+  player2: string | null;
   pick: string;
   amount: number;
   status: BetStatus;

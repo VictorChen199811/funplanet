@@ -39,7 +39,7 @@ import { assertEventDecoration } from '../services/eventDecorations.js';
 import { dashboard } from '../services/dashboard.js';
 import { keeperChallengeIds } from '../services/challenges.js';
 import { getFinalPair, setFinalPair } from '../services/finalPair.js';
-import { setEventBetting, staffEventBets } from '../services/bets.js';
+import { refundAllPodium, setEventBetting, staffEventBets } from '../services/bets.js';
 import { requireFeatureFor } from '../services/features.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
@@ -590,6 +590,7 @@ staffRouter.post(
         throw badRequest(`無法從「${STATE_LABELS[event.state]}」改為「${STATE_LABELS[state]}」`);
       }
       const [updated] = await tx.update(events).set({ state }).where(eq(events.id, id)).returning();
+      if (state === 'cancelled' || state === 'draft') await refundAllPodium(tx, event, state === 'cancelled' ? '賽事取消，退回下注' : '賽事暫停開放，退回下注');
       if (state === 'cancelled') {
         const active = await tx
           .select()
@@ -664,7 +665,7 @@ staffRouter.put(
   }),
 );
 
-/* ---------- 單場下注（只有管理員） ---------- */
+/* ---------- 下注（只有管理員） ---------- */
 
 staffRouter.get(
   '/events/:id/bets',
