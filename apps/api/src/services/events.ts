@@ -196,6 +196,7 @@ export async function getEventDetailBase(id: number, options: { includeDrafts?: 
       participationDecoration,
       description: event.description,
       prizes: event.prizes.flatMap((prize) => (prize.name ? [{ name: prize.name }] : [])),
+      bettingEnabled: event.bettingEnabled,
       formatOptions: event.formatOptions,
       publicRoster: event.publicRoster,
       roster,

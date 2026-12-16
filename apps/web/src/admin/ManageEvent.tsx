@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { AdminBoard } from './AdminBoard';
 import { EventDraw } from './EventDraw';
+import { EventBetting } from './EventBetting';
 import { FinalPair } from './FinalPair';
 import { Squads } from './Squads';
 import { ErrorNote, Loading, StatusMark } from '../components/marks';
@@ -10,7 +11,7 @@ import { api, del, post } from '../lib/api';
 import { formatDay, formatFee, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { useLiveReload } from '../lib/useLiveReload';
-import { useStaff } from './staff';
+import { useStaff, useStaffFeatures } from './staff';
 import styles from './admin.module.css';
 
 interface PlayerHit {
@@ -720,6 +721,7 @@ function EventPhotos({ e, canEdit, onChange }: { e: StaffEventDetail; canEdit: b
 export function ManageEvent() {
   const { id } = useParams();
   const { me, can, canCheckIn } = useStaff();
+  const features = useStaffFeatures();
   const [showCancelled, setShowCancelled] = useState(false);
   // 名單即時更新：別台裝置報到、報名、取消都會馬上反映；輪詢只是推播斷線時的保底
   const res = useResource<StaffEventDetail>(`/staff/events/${id}`, { pollMs: 10000 });
@@ -828,6 +830,8 @@ export function ManageEvent() {
           {isTeamFormat(e.format) && e.state !== 'cancelled' && <Squads e={e} onChange={res.setData} />}
 
           {isOwnerAccount(me) && e.format === 'single_elimination' && e.state !== 'cancelled' && e.state !== 'finished' && <FinalPair e={e} />}
+
+          {can('admin') && features.betting && <EventBetting e={e} />}
 
           {can('referee') && ['draft', 'registration', 'check_in'].includes(e.state) && (
             <section className="section">

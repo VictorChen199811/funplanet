@@ -39,6 +39,8 @@ import { assertEventDecoration } from '../services/eventDecorations.js';
 import { dashboard } from '../services/dashboard.js';
 import { keeperChallengeIds } from '../services/challenges.js';
 import { getFinalPair, setFinalPair } from '../services/finalPair.js';
+import { setEventBetting, staffEventBets } from '../services/bets.js';
+import { requireFeatureFor } from '../services/features.js';
 import { addEventPhotos, deleteEventPhoto, eventEntries, eventSeats, getEventRow, getStaffEventDetail, listEvents, lockEvent } from '../services/events.js';
 import {
   addLateEntry,
@@ -659,6 +661,26 @@ staffRouter.put(
     requireOwner(req);
     const body = parse(z.object({ userIds: z.tuple([z.number().int().positive(), z.number().int().positive()]).nullable() }), req.body);
     res.json(await setFinalPair(idParam(req), body.userIds));
+  }),
+);
+
+/* ---------- 單場下注（只有管理員） ---------- */
+
+staffRouter.get(
+  '/events/:id/bets',
+  handle(async (req, res) => {
+    await requireFeatureFor('betting', requireStaff(req, 'admin'));
+    res.json(await staffEventBets(idParam(req)));
+  }),
+);
+
+staffRouter.put(
+  '/events/:id/betting',
+  handle(async (req, res) => {
+    const staff = requireStaff(req, 'admin');
+    await requireFeatureFor('betting', staff);
+    const { enabled } = parse(z.object({ enabled: z.boolean() }), req.body);
+    res.json(await setEventBetting(staff, idParam(req), enabled));
   }),
 );
 

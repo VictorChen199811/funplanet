@@ -2,6 +2,7 @@ import { isTeamFormat, FORMAT_LABELS, DECORATION_KIND_LABELS, DEFAULT_HEAT_ADVAN
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
+import { BetPanel } from '../components/BetPanel';
 import { BoardView } from '../components/Board';
 import { Nickname } from '../components/Nickname';
 import { TitleBadge } from '../components/TitleBadge';
@@ -518,6 +519,8 @@ export function EventPage() {
           </div>
         </div>
       )}
+
+      {config.features.betting && e.bettingEnabled && (live || e.state === 'finished') && <BetPanel eventId={e.id} state={e.state} />}
 
       {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
 
