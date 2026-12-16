@@ -279,7 +279,7 @@ describe('猜前三名', () => {
     const e = await checkIn(admin);
     const id = (n: number) => e.people[n - 1]!.id;
     const view = (await guess(a.agent, e.id, id(1), 20)).body as EventBets;
-    expect(view.podium).toMatchObject({ open: true, own: false, mine: [{ userId: id(1), amount: 20, status: 'open' }] });
+    expect(view.podium).toMatchObject({ open: true, mine: [{ userId: id(1), amount: 20, status: 'open' }] });
     expect(view.podium!.players).toHaveLength(5);
     await guess(b.agent, e.id, id(1), 10);
     await admin.post(`/api/staff/events/${e.id}/start`).expect(200);
@@ -325,20 +325,18 @@ describe('猜前三名', () => {
     expect(await balance(a.id)).toBe(65);
   });
 
-  it('參賽者與自家小孩參賽的家長不能押；押完才參賽的退點', async () => {
+  it('參賽者可以押自己或別人，家長可以押自家小孩；開賽後照樣保留', async () => {
     const admin = await staff();
-    const [player, parent, late] = [await bettor(admin, '參賽者'), await bettor(admin, '家長'), await bettor(admin, '後來報名')];
+    const [player, parent] = [await bettor(admin, '參賽者'), await bettor(admin, '家長')];
     const e = await checkIn(admin);
-    const join = (userId: number) => db.insert(entries).values({ eventId: e.id, userId, status: 'confirmed', checkedInAt: new Date() });
-    await join(player.id);
+    await db.insert(entries).values({ eventId: e.id, userId: player.id, status: 'confirmed', checkedInAt: new Date() });
     await db.insert(guardianships).values({ guardianUserId: parent.id, childUserId: e.people[0]!.id });
-    await guess(player.agent, e.id, e.people[1]!.id, 5, 403);
-    await guess(parent.agent, e.id, e.people[1]!.id, 5, 403);
-    await guess(late.agent, e.id, e.people[1]!.id, 5);
-    await join(late.id);
+    await guess(player.agent, e.id, player.id, 5);
+    await guess(player.agent, e.id, e.people[1]!.id, 5);
+    await guess(parent.agent, e.id, e.people[0]!.id, 5);
     await admin.post(`/api/staff/events/${e.id}/start`).expect(200);
-    expect(await balance(late.id)).toBe(100);
-    expect((await podiumRows()).map((r) => r.status)).toEqual(['refunded']);
+    expect((await podiumRows()).map((r) => r.status)).toEqual(['open', 'open', 'open']);
+    expect(await balance(player.id)).toBe(90);
   });
 
   it('沒上場、被換下的選手與賽事取消都退點；撤回賽程時保留', async () => {

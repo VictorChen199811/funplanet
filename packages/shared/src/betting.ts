@@ -93,8 +93,6 @@ export interface MyPodiumBet {
 export interface PodiumMarket {
   /** 報到開始後開放，裁判接手第一場後截止 */
   open: boolean;
-  /** 自己或自家小孩參加這場，不能猜前三名 */
-  own: boolean;
   players: PodiumPlayer[];
   mine: MyPodiumBet[];
 }

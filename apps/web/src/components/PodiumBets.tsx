@@ -37,7 +37,7 @@ function mineText(bet: MyPodiumBet): string {
 export function Podium({ podium, limit, canBet, onPick }: { podium: PodiumMarket; limit: number; canBet: boolean; onPick: (userId: number) => void }) {
   const [all, setAll] = useState(false);
   const placed = new Set(podium.mine.filter((b) => b.status === 'open').map((b) => b.userId));
-  const offer = podium.open && canBet && !podium.own && placed.size < PODIUM_PICKS;
+  const offer = podium.open && canBet && placed.size < PODIUM_PICKS;
   const players = [...podium.players].sort((a, b) => b.pool - a.pool);
   const shown = all ? players : players.slice(0, FIRST_SHOWN);
   const settled = podium.mine.some((b) => b.status === 'won' || b.status === 'lost');
@@ -52,7 +52,6 @@ export function Podium({ podium, limit, canBet, onPick }: { podium: PodiumMarket
       ) : (
         !settled && podium.players.length > 0 && <p className="muted">已截止下注。</p>
       )}
-      {podium.own && <p className="notice">你或自家小孩參加這場賽事，不能猜前三名。</p>}
       {podium.open && players.length === 0 && <p className="muted">還沒有選手報到。選手報到後會出現在這裡。</p>}
       {podium.mine.map((b) => (
         <p key={b.id} className={styles.mine}>

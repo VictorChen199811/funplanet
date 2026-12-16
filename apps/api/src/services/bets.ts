@@ -51,18 +51,7 @@ async function podiumPlayers(ex: Executor, event: EventRow): Promise<{ userId: n
     .orderBy(asc(entries.userId));
 }
 
-/** 自己或自家小孩有報名這場（開賽後只看賽程上的人）：能影響名次，不能猜前三名 */
-async function familyPlays(ex: Executor, event: EventRow, family: ReadonlySet<number>): Promise<boolean> {
-  if (event.state === 'running') return (await podiumPlayers(ex, event)).some((p) => family.has(p.userId));
-  const [row] = await ex
-    .select({ id: entries.id })
-    .from(entries)
-    .where(and(eq(entries.eventId, event.id), inArray(entries.userId, [...family]), inArray(entries.status, ['confirmed', 'waitlisted'])))
-    .limit(1);
-  return row !== undefined;
-}
-
-async function podiumMarket(event: EventRow, rows: MatchRow[], userId: number | null, family: ReadonlySet<number>): Promise<PodiumMarket | null> {
+async function podiumMarket(event: EventRow, rows: MatchRow[], userId: number | null): Promise<PodiumMarket | null> {
   const open = acceptsPodium(event, rows);
   const bets = await db
     .select({ bet: podiumBets, name: users.displayName })
@@ -81,7 +70,6 @@ async function podiumMarket(event: EventRow, rows: MatchRow[], userId: number | 
   }
   return {
     open,
-    own: open && userId !== null && (await familyPlays(db, event, family)),
     players: [...pools.values()],
     mine: mine.map(({ bet, name }) => ({ id: bet.id, userId: bet.pickUserId, name, amount: bet.amount, status: bet.status, payout: bet.payout })),
   };
@@ -161,7 +149,7 @@ export async function eventBets(eventId: number, userId: number | null): Promise
     });
   }
 
-  const podium = await podiumMarket(event, rows, userId, family);
+  const podium = await podiumMarket(event, rows, userId);
   if (userId === null) return { markets, podium, limits, viewer: null };
   const [user] = await db.select({ balance: users.pointBalance, adult: users.adultConfirmedAt }).from(users).where(eq(users.id, userId));
   return {
@@ -222,7 +210,7 @@ export async function placeBet(userId: number, eventId: number, input: { matchId
   return eventBets(eventId, userId);
 }
 
-/** 猜前三名：一次押一位，每人最多押 3 位，合計不超過每場上限 */
+/** 猜前三名：參賽者也能押（包括押自己）。一次押一位，每人最多押 3 位，合計不超過每場上限 */
 export async function placePodiumBet(userId: number, eventId: number, input: { userId: number; amount: number; adult: boolean }): Promise<EventBets> {
   await db.transaction(async (tx) => {
     await requireFeature('betting', tx);
@@ -235,7 +223,6 @@ export async function placePodiumBet(userId: number, eventId: number, input: { u
     if (!user) throw notFound('找不到這位選手');
     const blocked = await blockedReason(tx, userId);
     if (blocked) throw forbidden(blocked);
-    if (await familyPlays(tx, event, await familyIds(tx, userId))) throw forbidden('你或自家小孩參加這場賽事，不能猜前三名');
     const pick = (await podiumPlayers(tx, event)).find((p) => p.userId === input.userId);
     if (!pick) throw badRequest('這位選手目前不在參賽名單，請重新選擇');
     await confirmAdult(tx, user, input.adult);
@@ -298,17 +285,15 @@ const openPodiumBets = (tx: Tx, eventId: number) =>
     .where(and(eq(podiumBets.eventId, eventId), eq(podiumBets.status, 'open')))
     .orderBy(asc(podiumBets.id));
 
-/** 開賽或賽程名單變動後：押的選手沒上場、或下注的人（自家小孩）自己參賽，前三名下注退點；呼叫前要已經鎖住賽事 */
+/** 開賽或賽程名單變動後，押的選手沒上場就退點；呼叫前要已經鎖住賽事 */
 export async function refundInvalidPodium(tx: Tx, eventId: number) {
   const bets = await openPodiumBets(tx, eventId);
   if (bets.length === 0) return;
   const event = await getEventRow(eventId, tx);
   const playing = new Set((await podiumPlayers(tx, event)).map((p) => p.userId));
-  await lockBettors(tx, bets);
-  for (const bet of bets) {
-    if (!playing.has(bet.pickUserId)) await closeBet(tx, event, bet, 'refunded', bet.amount, '押的選手沒有上場，退回下注');
-    else if ([...(await familyIds(tx, bet.userId))].some((id) => playing.has(id))) await closeBet(tx, event, bet, 'refunded', bet.amount, '你或自家小孩參賽，退回前三名下注');
-  }
+  const missing = bets.filter((b) => !playing.has(b.pickUserId));
+  await lockBettors(tx, missing);
+  for (const bet of missing) await closeBet(tx, event, bet, 'refunded', bet.amount, '押的選手沒有上場，退回下注');
 }
 
 /** 賽事取消或退回草稿：前三名下注全數退點 */
