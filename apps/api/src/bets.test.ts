@@ -1,4 +1,4 @@
-import type { EventBets, StaffEventBets } from '@funplanet/shared';
+import type { BettingSummary, EventBets, StaffEventBets } from '@funplanet/shared';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -110,6 +110,16 @@ describe('單場下注', () => {
     expect(notes.map((n) => n.userId).sort()).toEqual([a.id, b.id, c.id].sort());
     const report = (await admin.get(`/api/staff/events/${e.id}/bets`).expect(200)).body as StaffEventBets;
     expect(report.bets).toHaveLength(4);
+
+    // 統計不含退點的 5 點；昨天以前的下注不算進今日
+    const summary = async () => (await admin.get('/api/staff/bets/summary?period=today').expect(200)).body as BettingSummary;
+    const s = await summary();
+    expect(s).toMatchObject({ count: 3, bettors: 3, staked: 60, payout: 60, profit: 30, open: 0, refunded: 5 });
+    expect(s.members.map((m) => [m.id, m.staked, m.payout, m.net, m.won, m.settled])).toEqual([[a.id, 20, 40, 20, 1, 1], [b.id, 10, 20, 10, 1, 1], [c.id, 30, 0, -30, 0, 1]]);
+    expect(s.events).toMatchObject([{ id: e.id, bettors: 3, staked: 60, payout: 60, open: 0 }]);
+    await db.update(matchBets).set({ createdAt: sql`now() - interval '2 days'` }).where(eq(matchBets.userId, c.id));
+    expect(await summary()).toMatchObject({ count: 2, staked: 30 });
+    await (await staff('boss')).get('/api/staff/bets/summary').expect(403);
   });
 
   it('裁判接手就截止，放棄判分後也不再開放', async () => {
@@ -281,6 +291,10 @@ describe('猜前三名', () => {
     await admin.post(`/api/staff/events/${e.id}/start`).expect(200);
     await guess(b.agent, e.id, id(2), 10); // 開賽後、第一場接手前還能押
     await guess(c.agent, e.id, id(5), 30);
+    // 還沒結算的不算淨輸贏
+    const waiting = (await admin.get('/api/staff/bets/summary').expect(200)).body as BettingSummary;
+    expect(waiting).toMatchObject({ count: 4, bettors: 3, staked: 70, payout: 0, open: 70 });
+    expect(waiting.members.every((m) => m.net === 0 && m.settled === 0)).toBe(true);
 
     const first = (await games(e.id)).find((m) => m.status === 'ready')!;
     await admin.post(`/api/staff/matches/${first.id}/take`).expect(200);

@@ -8,7 +8,7 @@ import styles from './Dashboard.module.css';
 import { TrendChart } from './TrendChart';
 import { FeatureSettings } from './Features';
 
-const num = (n: number) => n.toLocaleString('zh-TW');
+export const num = (n: number) => n.toLocaleString('zh-TW');
 
 function percent(part: number, whole: number) {
   return whole === 0 ? '—' : `${Math.round((part / whole) * 100)}%`;
@@ -18,7 +18,7 @@ function daysSince(iso: string) {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
 }
 
-function Stat({ label, value, note, to }: { label: string; value: string; note?: string; to?: string }) {
+export function Stat({ label, value, note, to }: { label: string; value: string; note?: string; to?: string }) {
   const body = (
     <>
       <span className={styles.statLabel}>{label}</span>
