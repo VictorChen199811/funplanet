@@ -1,6 +1,6 @@
 import { isTeamFormat, FORMAT_LABELS, DECORATION_KIND_LABELS, DEFAULT_HEAT_ADVANCE, DEFAULT_HEAT_SIZE, DEFAULT_TEAM_SIZE, ENTRY_STATUS_LABELS, eventFormatLabel, GAME_LABELS, WIN_ONLY_GAMES, prizePlace, rankedPlaces, type EventBoard, type EventDetail, type EventPhoto, type EventPrize, type MyEntry } from '@funplanet/shared';
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { Avatar } from '../components/Avatar';
 import { BetPanel } from '../components/BetPanel';
 import { BoardView } from '../components/Board';
@@ -439,6 +439,7 @@ function RosterTable({ rows, caption, waitlisted = false }: { rows: RosterRow[];
 
 export function EventPage() {
   const { id } = useParams();
+  const [params] = useSearchParams();
   const { config } = useApp();
   // 等著報到的選手：櫃台掃碼後不用重新整理就看到「已完成報到」。
   // 報名期間：名單與剩餘名額跟著別人的報名、取消更新，不會看著有名額、按下去才發現是候補
@@ -450,7 +451,10 @@ export function EventPage() {
     },
   });
   const live = event.data?.state === 'running';
-  const board = useResource<EventBoard>(id && event.data && (live || event.data.state === 'finished') ? `/dojo/events/${id}/board` : null, {
+  const canBet = config.features.betting && Boolean(event.data?.bettingEnabled) && (live || event.data?.state === 'check_in' || event.data?.state === 'finished');
+  const betting = canBet && params.get('tab') === 'bets';
+  // 「猜誰贏」頁籤看不到賽程，不用一直更新
+  const board = useResource<EventBoard>(id && event.data && !betting && (live || event.data.state === 'finished') ? `/dojo/events/${id}/board` : null, {
     pollMs: live ? 3000 : undefined,
   });
   if (!id) return <Navigate to="/" replace />;
@@ -506,124 +510,139 @@ export function EventPage() {
         </div>
       </div>
 
-      {live && (
-        <div className={styles.now} aria-live="polite" aria-label="場上比分">
-          <div className={liveStyles.band}>
-            <LiveCourts
-              matches={board.data?.matches ?? []}
-              heats={board.data?.heats}
-              loading={!board.data && board.loading}
-              winOnly={WIN_ONLY_GAMES.includes(e.game)}
-              layout="row"
-            />
-          </div>
-        </div>
+      {canBet && (
+        <nav className={`tabs ${styles.tabs}`} aria-label="賽事內容">
+          <Link to={`/events/${e.id}`} className="tab" aria-current={betting ? undefined : 'page'} replace>
+            賽況
+          </Link>
+          <Link to={`/events/${e.id}?tab=bets`} className="tab" aria-current={betting ? 'page' : undefined} replace>
+            猜誰贏
+          </Link>
+        </nav>
       )}
 
-      {config.features.betting && e.bettingEnabled && (live || e.state === 'check_in' || e.state === 'finished') && <BetPanel eventId={e.id} state={e.state} />}
-
-      {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
-
-      <DrawShow eventId={e.id} state={e.state} />
-
-      {live && (
-        <section className={`section ${styles.board}`} aria-labelledby="board-title">
-          <div className={styles.boardHead}>
-            <PassSectionHead id="board-title" en="Live" zh="即時賽程" />
-            <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>
-          </div>
-          {board.data ? (
-            <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} />
-          ) : board.error ? (
-            <ErrorNote message={board.error} />
-          ) : (
-            <Loading label="正在載入賽程" />
+      {betting ? (
+        <BetPanel eventId={e.id} state={e.state} />
+      ) : (
+        <>
+          {live && (
+            <div className={styles.now} aria-live="polite" aria-label="場上比分">
+              <div className={liveStyles.band}>
+                <LiveCourts
+                  matches={board.data?.matches ?? []}
+                  heats={board.data?.heats}
+                  loading={!board.data && board.loading}
+                  winOnly={WIN_ONLY_GAMES.includes(e.game)}
+                  layout="row"
+                />
+              </div>
+            </div>
           )}
-        </section>
-      )}
 
-      {ranked.length > 0 && (
-        <section className="section">
-          <PassSectionHead en="Results" zh="名次" />
-          <ol className={rankStyles.ladder}>
-            {ranked.map((r) => (
-              <Rung
-                key={r.entryId}
-                rank={r.finalRank!}
-                avatar={<Avatar src={r.avatarUrl ?? null} name={r.name} size={44} titleFrameId={r.titleFrameId} customFrameId={r.equippedFrameId} frame={teamRankFrame(r.teamFrameRank)} />}
-                name={<Nickname name={r.name} title={r.title ?? null} />}
-                achievement={r.title && <TitleBadge title={r.title} />}
-                decoration={r.decorationTitle && <TitleBadge title={r.decorationTitle} />}
-                sub={squadOf.get(r.entryId) ?? r.teamName}
-                points={r.points ?? 0}
-                href={r.userId ? `/players/${r.userId}` : undefined}
-                bar={r.rankingBar}
-                uniform
-              />
-            ))}
-          </ol>
-        </section>
-      )}
+          {e.photos.length > 0 && <ActivityPhotos name={e.name} photos={e.photos} />}
 
-      {e.state === 'finished' && (
-        <details className={`section ${styles.board}`}>
-          <summary className={`section-title ${styles.summary}`}>
-            <span className={passWide}>Bracket</span> 賽程結果
-          </summary>
-          {board.data ? <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
-        </details>
-      )}
+          <DrawShow eventId={e.id} state={e.state} />
 
-      {e.prizes.length > 0 && (
-        <section className="section" aria-labelledby="prizes-title">
-          <PassSectionHead id="prizes-title" en="Prizes" zh="獎項" />
-          <PrizeList prizes={e.prizes} />
-        </section>
-      )}
-
-      <div className={styles.columns}>
-        <section className="section">
-          <PassSectionHead en="Format" zh="賽制" />
-          <p>{formatRule(e)}</p>
-          {e.description && (
-            <>
-              <h3 className={styles.subTitle}>說明</h3>
-              <p className={styles.pre}>{e.description}</p>
-            </>
+          {live && (
+            <section className={`section ${styles.board}`} aria-labelledby="board-title">
+              <div className={styles.boardHead}>
+                <PassSectionHead id="board-title" en="Live" zh="即時賽程" />
+                <span className="muted">每 3 秒更新{board.error ? '，連線中斷，顯示上次收到的比分' : ''}</span>
+              </div>
+              {board.data ? (
+                <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} />
+              ) : board.error ? (
+                <ErrorNote message={board.error} />
+              ) : (
+                <Loading label="正在載入賽程" />
+              )}
+            </section>
           )}
-        </section>
 
-        {e.publicRoster && e.state !== 'finished' && (
-          <section className="section">
-            <PassSectionHead en="Entries" zh="報名名單" />
-            {e.squads.length > 0 && (
-              <>
-                <h3 className={styles.subTitle}>隊伍 {e.squads.length} 隊</h3>
-                <ul className={styles.squads}>
-                  {e.squads.map((squad) => (
-                    <li key={squad.id}>
-                      <strong>{squad.name}</strong>
-                      <span className="muted">{squad.members.map((m) => m.name).join('、')}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
+          {ranked.length > 0 && (
+            <section className="section">
+              <PassSectionHead en="Results" zh="名次" />
+              <ol className={rankStyles.ladder}>
+                {ranked.map((r) => (
+                  <Rung
+                    key={r.entryId}
+                    rank={r.finalRank!}
+                    avatar={<Avatar src={r.avatarUrl ?? null} name={r.name} size={44} titleFrameId={r.titleFrameId} customFrameId={r.equippedFrameId} frame={teamRankFrame(r.teamFrameRank)} />}
+                    name={<Nickname name={r.name} title={r.title ?? null} />}
+                    achievement={r.title && <TitleBadge title={r.title} />}
+                    decoration={r.decorationTitle && <TitleBadge title={r.decorationTitle} />}
+                    sub={squadOf.get(r.entryId) ?? r.teamName}
+                    points={r.points ?? 0}
+                    href={r.userId ? `/players/${r.userId}` : undefined}
+                    bar={r.rankingBar}
+                    uniform
+                  />
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {e.state === 'finished' && (
+            <details className={`section ${styles.board}`}>
+              <summary className={`section-title ${styles.summary}`}>
+                <span className={passWide}>Bracket</span> 賽程結果
+              </summary>
+              {board.data ? <BoardView board={board.data} myEntryIds={e.myEntries.map((x) => x.id)} /> : board.error ? <ErrorNote message={board.error} /> : <Loading label="正在載入賽程" />}
+            </details>
+          )}
+
+          {e.prizes.length > 0 && (
+            <section className="section" aria-labelledby="prizes-title">
+              <PassSectionHead id="prizes-title" en="Prizes" zh="獎項" />
+              <PrizeList prizes={e.prizes} />
+            </section>
+          )}
+
+          <div className={styles.columns}>
+            <section className="section">
+              <PassSectionHead en="Format" zh="賽制" />
+              <p>{formatRule(e)}</p>
+              {e.description && (
+                <>
+                  <h3 className={styles.subTitle}>說明</h3>
+                  <p className={styles.pre}>{e.description}</p>
+                </>
+              )}
+            </section>
+
+            {e.publicRoster && e.state !== 'finished' && (
+              <section className="section">
+                <PassSectionHead en="Entries" zh="報名名單" />
+                {e.squads.length > 0 && (
+                  <>
+                    <h3 className={styles.subTitle}>隊伍 {e.squads.length} 隊</h3>
+                    <ul className={styles.squads}>
+                      {e.squads.map((squad) => (
+                        <li key={squad.id}>
+                          <strong>{squad.name}</strong>
+                          <span className="muted">{squad.members.map((m) => m.name).join('、')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {confirmed.length === 0 && waitlist.length === 0 && <p className="muted">還沒有人報名。</p>}
+                {confirmed.length > 0 && (
+                  <RosterTable rows={confirmed} caption="已確認報名" />
+                )}
+                {waitlist.length > 0 && (
+                  <>
+                    <h3 className={styles.subTitle}>
+                      {ENTRY_STATUS_LABELS.waitlisted} {waitlist.length} 人
+                    </h3>
+                    <RosterTable rows={waitlist} caption={ENTRY_STATUS_LABELS.waitlisted} waitlisted />
+                  </>
+                )}
+              </section>
             )}
-            {confirmed.length === 0 && waitlist.length === 0 && <p className="muted">還沒有人報名。</p>}
-            {confirmed.length > 0 && (
-              <RosterTable rows={confirmed} caption="已確認報名" />
-            )}
-            {waitlist.length > 0 && (
-              <>
-                <h3 className={styles.subTitle}>
-                  {ENTRY_STATUS_LABELS.waitlisted} {waitlist.length} 人
-                </h3>
-                <RosterTable rows={waitlist} caption={ENTRY_STATUS_LABELS.waitlisted} waitlisted />
-              </>
-            )}
-          </section>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

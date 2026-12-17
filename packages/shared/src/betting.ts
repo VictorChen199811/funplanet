@@ -18,6 +18,8 @@ export const BET_STATUS_LABELS: Record<BetStatus, string> = {
 export interface WinRecord {
   won: number;
   played: number;
+  /** 進過幾次前三名；同一場賽事用多條命參賽只算一次 */
+  podiums: number;
 }
 
 /** 單場賠率的上下限。賠率的單位是百分之一倍，含本金：143 就是 1.43 倍 */
@@ -28,12 +30,21 @@ export const MATCH_ODDS_MAX = 1000;
 const PRIOR = 5;
 
 /**
+ * 每次前三名多算幾勝。2026 年 12 月用正式環境 4,756 場歷史對戰回測：加 1 勝時準確率和不加差不多，加越多越不準
+ *（偏袒參賽場數多的人），調高前請先重新回測。
+ */
+const PODIUM_WINS = 1;
+
+const weightedWins = (r: WinRecord) => r.won + r.podiums * PODIUM_WINS + PRIOR;
+const weightedLosses = (r: WinRecord) => r.played - r.won + PRIOR;
+
+/**
  * 押 player 打贏 opponent 的賠率，單位是百分之一倍。
- * 用兩人的勝率估計這場的勝率 p = a(1−b) ÷ (a(1−b) + b(1−a))，賠率是 1 ÷ p；全程用整數比，不會有浮點誤差。
+ * 用兩人加權後的勝率估計這場的勝率 p = a(1−b) ÷ (a(1−b) + b(1−a))，賠率是 1 ÷ p；全程用整數比，不會有浮點誤差。
  */
 export function matchOdds(player: WinRecord, opponent: WinRecord): number {
-  const against = (opponent.won + PRIOR) * (player.played - player.won + PRIOR);
-  const forIt = (player.won + PRIOR) * (opponent.played - opponent.won + PRIOR);
+  const against = weightedWins(opponent) * weightedLosses(player);
+  const forIt = weightedWins(player) * weightedLosses(opponent);
   return Math.min(MATCH_ODDS_MAX, Math.max(MATCH_ODDS_MIN, 100 + Math.floor((100 * against) / forIt)));
 }
 
@@ -121,8 +132,10 @@ export interface BetSide {
   name: string;
   /** 目前押這一方的總點數 */
   pool: number;
-  /** 現在下注的賠率，依雙方歷史勝率計算，單位是百分之一倍 */
+  /** 現在下注的賠率，依雙方歷史勝率與前三名次數計算，單位是百分之一倍 */
   odds: number;
+  /** 算賠率用的戰績：這場賽事之前、已結束的戰鬥陀螺個人賽 */
+  record: WinRecord;
 }
 
 export interface MyBet {

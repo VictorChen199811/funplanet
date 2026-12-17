@@ -143,6 +143,10 @@ describe('單場下注', () => {
       const market = ((await a.agent.get(`/api/members/events/${e.id}/bets`).expect(200)).body as EventBets).markets.find((m) => m.matchId === m1!.id)!;
       return [market.player1.odds, market.player2.odds];
     };
+    const records = async () => {
+      const market = ((await a.agent.get(`/api/members/events/${e.id}/bets`).expect(200)).body as EventBets).markets.find((m) => m.matchId === m1!.id)!;
+      return [market.player1.record, market.player2.record];
+    };
     // 進行中、之後才開賽與其他遊戲的場次都不算
     await history(5, { state: 'running' });
     await history(5, { startsAt: new Date(Date.now() + 86_400_000) });
@@ -152,14 +156,25 @@ describe('單場下注', () => {
     await history(5);
     expect(await odds()).toEqual([150, 300]);
 
+    // 兩條命都進前三名只算一次，第 4 名與還沒結束的賽事不算：11 勝 5 敗
+    const podium = async (ranks: number[], state: 'finished' | 'running' = 'finished') => {
+      const [old] = await db.insert(events).values({ name: '舊賽事', venueId: 'home', startsAt: new Date(Date.now() - 86_400_000), state, formatOptions }).returning();
+      await db.insert(entries).values(ranks.map((finalRank, i) => ({ eventId: old!.id, userId: strong, life: i + 1, status: 'confirmed' as const, finalRank })));
+    };
+    await podium([1, 3]);
+    await podium([4]);
+    await podium([1], 'running');
+    expect(await odds()).toEqual([145, 320]);
+    expect(await records()).toEqual([{ won: 5, played: 5, podiums: 1 }, { won: 0, played: 0, podiums: 0 }]);
+
     await bet(a.agent, e.id, m1!, m1!.player1EntryId, 15);
     await history(20);
-    expect((await odds())[0]).toBeLessThan(150);
+    expect((await odds())[0]).toBeLessThan(145);
     await bet(b.agent, e.id, m1!, m1!.player2EntryId, 10);
     for (let m; (m = (await games(e.id)).find((x) => x.winnerEntryId === null && x.player1EntryId && x.player2EntryId)); ) await win(admin, m.id, m.player1EntryId!);
     await admin.post(`/api/staff/events/${e.id}/finish`).expect(200);
-    expect((await db.select().from(matchBets).orderBy(asc(matchBets.id))).map((r) => [r.status, r.odds, r.payout])).toEqual([['won', 150, 22], ['lost', 700, 0]]);
-    expect([await balance(a.id), await balance(b.id)]).toEqual([107, 90]);
+    expect((await db.select().from(matchBets).orderBy(asc(matchBets.id))).map((r) => [r.status, r.odds, r.payout])).toEqual([['won', 145, 21], ['lost', 720, 0]]);
+    expect([await balance(a.id), await balance(b.id)]).toEqual([106, 90]);
     expect((await verifyLedger()).ok).toBe(true);
   });
 

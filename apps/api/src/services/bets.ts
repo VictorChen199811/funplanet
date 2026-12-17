@@ -98,29 +98,27 @@ async function familyIds(ex: Executor, userId: number): Promise<Set<number>> {
 const acceptsBets = (event: EventRow, m: typeof matches.$inferSelect) =>
   event.state === 'running' && event.bettingEnabled && supports(event) && !m.isBye && m.status === 'ready' && m.bettingClosedAt === null && m.player1EntryId !== null && m.player2EntryId !== null;
 
-/** 在這場賽事之前、已結束的戰鬥陀螺個人賽戰績，不含輪空。不算進行中的賽事，賠率才不會因為更正比分而變動 */
+/** 在這場賽事之前、已結束的戰鬥陀螺個人賽戰績與前三名次數，場次不含輪空。不算進行中的賽事，賠率才不會因為更正比分而變動 */
 async function winRecords(ex: Executor, event: EventRow, userIds: number[]): Promise<(userId: number | undefined) => WinRecord> {
-  const rows = userIds.length
-    ? await ex
-        .select({ userId: entries.userId, played: sql<number>`count(*)::int`, won: sql<number>`(count(*) filter (where ${matches.winnerEntryId} = ${entries.id}))::int` })
-        .from(entries)
-        .innerJoin(events, eq(entries.eventId, events.id))
-        .innerJoin(matches, and(eq(matches.eventId, events.id), sql`${entries.id} in (${matches.player1EntryId}, ${matches.player2EntryId})`))
-        .where(
-          and(
-            inArray(entries.userId, userIds),
-            eq(events.state, 'finished'),
-            eq(events.game, 'beyblade'),
-            inArray(events.format, FORMATS),
-            lt(events.startsAt, event.startsAt),
-            eq(matches.isBye, false),
-            isNotNull(matches.winnerEntryId),
-          ),
-        )
-        .groupBy(entries.userId)
-    : [];
-  const byUser = new Map(rows.map((r) => [r.userId, { won: r.won, played: r.played }]));
-  return (userId) => byUser.get(userId ?? -1) ?? { won: 0, played: 0 };
+  const none: WinRecord = { won: 0, played: 0, podiums: 0 };
+  if (userIds.length === 0) return () => none;
+  const past = and(inArray(entries.userId, userIds), eq(events.state, 'finished'), eq(events.game, 'beyblade'), inArray(events.format, FORMATS), lt(events.startsAt, event.startsAt));
+  const games = await ex
+    .select({ userId: entries.userId, played: sql<number>`count(*)::int`, won: sql<number>`(count(*) filter (where ${matches.winnerEntryId} = ${entries.id}))::int` })
+    .from(entries)
+    .innerJoin(events, eq(entries.eventId, events.id))
+    .innerJoin(matches, and(eq(matches.eventId, events.id), sql`${entries.id} in (${matches.player1EntryId}, ${matches.player2EntryId})`))
+    .where(and(past, eq(matches.isBye, false), isNotNull(matches.winnerEntryId)))
+    .groupBy(entries.userId);
+  const podiums = await ex
+    .select({ userId: entries.userId, podiums: sql<number>`count(distinct ${entries.eventId})::int` })
+    .from(entries)
+    .innerJoin(events, eq(entries.eventId, events.id))
+    .where(and(past, lte(entries.finalRank, 3)))
+    .groupBy(entries.userId);
+  const byUser = new Map<number, WinRecord>();
+  for (const { userId, ...r } of [...games, ...podiums]) byUser.set(userId, { ...none, ...byUser.get(userId), ...r });
+  return (userId) => byUser.get(userId ?? -1) ?? none;
 }
 
 export async function eventBets(eventId: number, userId: number | null): Promise<EventBets> {
@@ -147,11 +145,13 @@ export async function eventBets(eventId: number, userId: number | null): Promise
     const mine = here.find((b) => b.userId === userId) ?? null;
     const open = acceptsBets(event, m);
     if (!open && !mine && (event.state !== 'running' || pooled.length === 0)) continue;
+    const recordOf = (id: number) => record(people.get(id)?.userId);
     const side = (id: number, other: number) => ({
       entryId: id,
       name: people.get(id)?.name ?? '',
       pool: pooled.reduce((sum, b) => sum + (b.entryId === id ? b.amount : 0), 0),
-      odds: matchOdds(record(people.get(id)?.userId), record(people.get(other)?.userId)),
+      odds: matchOdds(recordOf(id), recordOf(other)),
+      record: recordOf(id),
     });
     markets.push({
       matchId: m.id,
