@@ -8,6 +8,7 @@ import { formatDate } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { Stat, num } from './Dashboard';
 import styles from './Dashboard.module.css';
+import { MemberLedger } from './MemberLedger';
 
 /** 下注上限：調整後只影響之後的下注 */
 function BetLimitsForm({ limits, onSaved }: { limits: BetLimits; onSaved: (next: FeatureSettings) => void }) {
@@ -48,6 +49,7 @@ const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 
 function MemberTable({ members }: { members: BettingSummary['members'] }) {
   const [all, setAll] = useState(false);
+  const [picked, setPicked] = useState<{ id: number; name: string } | null>(null);
   return (
     <>
       <div className="table-scroll table-stack">
@@ -66,7 +68,10 @@ function MemberTable({ members }: { members: BettingSummary['members'] }) {
               <tr key={m.id}>
                 <td data-label="會員">
                   <span>
-                    {m.name} <span className="muted num">{m.memberNo}</span>
+                    <button type="button" className="btn btn-outline btn-small" aria-haspopup="dialog" aria-label={`查看 ${m.name} 的點數異動紀錄`} onClick={() => setPicked(m)}>
+                      {m.name}
+                    </button>{' '}
+                    <span className="muted num">{m.memberNo}</span>
                   </span>
                 </td>
                 <td data-label="下注" className="num">
@@ -91,7 +96,8 @@ function MemberTable({ members }: { members: BettingSummary['members'] }) {
           {all ? '收合' : `顯示全部 ${num(members.length)} 人`}
         </button>
       )}
-      <p className={styles.incomeNote}>依淨輸贏排序。淨輸贏是獲得點數減去已結算的下注，等待結算的不算。</p>
+      <p className={styles.incomeNote}>依淨輸贏排序。淨輸贏是獲得點數減去已結算的下注，等待結算的不算。點會員名稱可以查看點數異動紀錄。</p>
+      <MemberLedger member={picked} onClose={() => setPicked(null)} />
     </>
   );
 }
