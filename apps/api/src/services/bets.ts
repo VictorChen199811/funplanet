@@ -1,10 +1,11 @@
-import { GAME_LABELS, isOwnerAccount, PODIUM_PICKS, settleBets, settlePodium, type BetMarket, type EventBets, type PodiumMarket, type StaffBet, type StaffEventBets, type StaffRole } from '@funplanet/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { GAME_LABELS, isOwnerAccount, PODIUM_PICKS, settleBets, settlePodium, type BetMarket, type BettingSummary, type DashboardPeriod, type EventBets, type PodiumMarket, type StaffBet, type StaffEventBets, type StaffRole } from '@funplanet/shared';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { alias, unionAll } from 'drizzle-orm/pg-core';
 import { db, type Executor, type Tx } from '../db/client.js';
 import { entries, events, guardianships, matchBets, matches, podiumBets, users } from '../db/schema.js';
 import { badRequest, forbidden, notFound } from '../http.js';
 import { writeAudit } from './audit.js';
+import { periodRange } from './dashboard.js';
 import { entriesByIds, getEventRow, lockEvent } from './events.js';
 import { readBetLimits, requireFeature } from './features.js';
 import type { NotificationInput } from './notify.js';
@@ -380,6 +381,54 @@ export async function staffEventBets(eventId: number): Promise<StaffEventBets> {
     enabled: event.bettingEnabled,
     supported: supports(event),
     bets: bets.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  };
+}
+
+/** 單場與前三名合計的下注統計，依下注時間；退點的下注只計入 refunded */
+export async function bettingSummary(period: DashboardPeriod, now = new Date()): Promise<BettingSummary> {
+  const { from, to, seasonName } = await periodRange(period, now);
+  const pick = (t: typeof matchBets | typeof podiumBets) =>
+    db
+      .select({ eventId: t.eventId, userId: t.userId, amount: t.amount, status: t.status, payout: t.payout })
+      .from(t)
+      .where(and(gte(t.createdAt, from), lt(t.createdAt, to)));
+  const b = unionAll(pick(matchBets), pick(podiumBets)).as('b');
+  const live = sql`${b.status} <> 'refunded'`;
+  const settled = sql`${b.status} in ('won', 'lost')`;
+  const won = sql`${b.status} = 'won'`;
+  const sum = (value: unknown, where: unknown) => sql<number>`coalesce(sum(${value}) filter (where ${where}), 0)::int`;
+  const count = (where: unknown) => sql<number>`(count(*) filter (where ${where}))::int`;
+  const bettors = sql<number>`(count(distinct ${b.userId}) filter (where ${live}))::int`;
+  const staked = sum(b.amount, live);
+  const payout = sum(b.payout, won);
+  const open = sum(b.amount, sql`${b.status} = 'open'`);
+  const net = sql<number>`(${payout} - ${sum(b.amount, settled)})::int`;
+
+  const [total] = await db
+    .select({ count: count(live), bettors, staked, payout, profit: sql<number>`(${payout} - ${sum(b.amount, won)})::int`, open, refunded: sum(b.amount, sql`${b.status} = 'refunded'`) })
+    .from(b);
+  const members = await db
+    .select({ id: users.id, name: users.displayName, memberNo: users.memberNo, staked, payout, net, won: count(won), settled: count(settled) })
+    .from(b)
+    .innerJoin(users, eq(b.userId, users.id))
+    .where(live)
+    .groupBy(users.id)
+    .orderBy(desc(net), desc(staked), asc(users.id));
+  const byEvent = await db
+    .select({ id: events.id, name: events.name, startsAt: events.startsAt, bettors, staked, payout, open })
+    .from(b)
+    .innerJoin(events, eq(b.eventId, events.id))
+    .where(live)
+    .groupBy(events.id)
+    .orderBy(desc(events.startsAt), desc(events.id));
+  return {
+    period,
+    seasonName,
+    from: from.toISOString(),
+    to: to.toISOString(),
+    ...total!,
+    members,
+    events: byEvent.map((e) => ({ ...e, startsAt: e.startsAt.toISOString() })),
   };
 }
 

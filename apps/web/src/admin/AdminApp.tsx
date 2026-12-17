@@ -33,6 +33,7 @@ import { ProductCategories } from './ProductCategories';
 import { Products } from './Products';
 import { Redemptions } from './Redemptions';
 import { Shop, ShopIndex } from './Shop';
+import { Betting } from './Betting';
 import { RefereeList } from './RefereeList';
 import { Scan } from './Scan';
 import { SeasonPoints } from './SeasonPoints';
@@ -576,6 +577,7 @@ export default function AdminApp() {
             <Route path="vouchers" element={<IssuedVouchers />} />
             <Route path="ledger" element={<PointLedger />} />
             <Route path="benefits" element={<Guard role="admin"><Benefits /></Guard>} />
+            <Route path="betting" element={<OwnerGuard><Betting /></OwnerGuard>} />
           </Route>
           <Route path="redemptions" element={<Navigate to="/admin/shop/redemptions" replace />} />
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />

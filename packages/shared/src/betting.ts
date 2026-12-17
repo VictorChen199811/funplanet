@@ -1,3 +1,5 @@
+import type { DashboardPeriod } from './index.js';
+
 /* 下注（單場勝方、前三名）：獎池制浮動賠率，館方不抽成 */
 
 export const BET_STATUSES = ['open', 'won', 'lost', 'refunded'] as const;
@@ -168,4 +170,26 @@ export interface StaffEventBets {
   /** 這場的遊戲與賽制能不能下注 */
   supported: boolean;
   bets: StaffBet[];
+}
+
+/** 後台的下注統計；期間依下注時間計算，點數都不含已退點的下注（refunded 除外） */
+export interface BettingSummary {
+  period: DashboardPeriod;
+  seasonName: string | null;
+  from: string;
+  to: string;
+  count: number;
+  bettors: number;
+  staked: number;
+  /** 猜中派彩，含本金 */
+  payout: number;
+  /** 猜中派彩扣掉本金 */
+  profit: number;
+  /** 等待結算的點數 */
+  open: number;
+  refunded: number;
+  /** net：獲得點數減去已結算的下注；依 net 由高到低 */
+  members: { id: number; name: string; memberNo: string; staked: number; payout: number; net: number; won: number; settled: number }[];
+  /** 依開賽時間由新到舊 */
+  events: { id: number; name: string; startsAt: string; bettors: number; staked: number; payout: number; open: number }[];
 }
