@@ -1,6 +1,6 @@
 import type { DashboardPeriod } from './index.js';
 
-/* 下注（單場勝方、前三名）：與莊家（館方）對賭。賠率依下注比例浮動、至少 2 倍，猜錯的點數歸莊家，猜中由莊家賠付 */
+/* 下注（單場勝方、前三名）：與莊家（館方）對賭，猜錯的點數歸莊家，猜中由莊家賠付 */
 
 export const BET_STATUSES = ['open', 'won', 'lost', 'refunded'] as const;
 export type BetStatus = (typeof BET_STATUSES)[number];
@@ -12,26 +12,34 @@ export const BET_STATUS_LABELS: Record<BetStatus, string> = {
   refunded: '已退點',
 };
 
-/** 最低賠率（含本金），單場與前三名共用；浮動賠率高於它時才用浮動賠率，不足的由莊家補 */
-export const MIN_ODDS = 2;
+/* ---------- 單場勝方 ---------- */
 
-/** 猜中時每押 1 點拿回幾點（含本金）；這一方還沒有人押時是最低賠率 */
-export function betOdds(total: number, side: number): number {
-  return side > 0 ? Math.max(MIN_ODDS, total / side) : MIN_ODDS;
+/** 選手過去的戰績 */
+export interface WinRecord {
+  won: number;
+  played: number;
 }
 
-/** 猜中拿回的點數（含本金），不足 1 點捨去，零頭歸莊家 */
-export function betPayout(amount: number, total: number, side: number): number {
-  return Math.max(amount * MIN_ODDS, Math.floor((amount * total) / side));
+/** 單場賠率的上下限。賠率的單位是百分之一倍，含本金：143 就是 1.43 倍 */
+export const MATCH_ODDS_MIN = 110;
+export const MATCH_ODDS_MAX = 1000;
+
+/** 每人先加 5 勝 5 敗，場次少的人勝率才不會忽高忽低；沒有戰績的人就是 50% */
+const PRIOR = 5;
+
+/**
+ * 押 player 打贏 opponent 的賠率，單位是百分之一倍。
+ * 用兩人的勝率估計這場的勝率 p = a(1−b) ÷ (a(1−b) + b(1−a))，賠率是 1 ÷ p；全程用整數比，不會有浮點誤差。
+ */
+export function matchOdds(player: WinRecord, opponent: WinRecord): number {
+  const against = (opponent.won + PRIOR) * (player.played - player.won + PRIOR);
+  const forIt = (player.won + PRIOR) * (opponent.played - opponent.won + PRIOR);
+  return Math.min(MATCH_ODDS_MAX, Math.max(MATCH_ODDS_MIN, 100 + Math.floor((100 * against) / forIt)));
 }
 
-/** 猜中由莊家依賠率賠付，猜錯歸莊家 */
-export function settleBets<T extends { entryId: number; amount: number }>(bets: readonly T[], winnerEntryId: number): { bet: T; status: 'won' | 'lost'; payout: number }[] {
-  const total = bets.reduce((sum, b) => sum + b.amount, 0);
-  const side = bets.reduce((sum, b) => sum + (b.entryId === winnerEntryId ? b.amount : 0), 0);
-  return bets.map((bet) =>
-    bet.entryId === winnerEntryId ? { bet, status: 'won', payout: betPayout(bet.amount, total, side) } : { bet, status: 'lost', payout: 0 },
-  );
+/** 單場猜中拿回的點數（含本金），不足 1 點捨去 */
+export function betPayout(amount: number, odds: number): number {
+  return Math.floor((amount * odds) / 100);
 }
 
 /* ---------- 猜前三名 ---------- */
@@ -39,9 +47,12 @@ export function settleBets<T extends { entryId: number; amount: number }>(bets: 
 /** 每人在一場賽事最多押幾位會進前三名。每場至少分出前 4 名（rankedPlaces），所以前三名固定 3 位 */
 export const PODIUM_PICKS = 3;
 
+/** 前三名的最低賠率（含本金）；浮動賠率高於它時才用浮動賠率，不足的由莊家補 */
+export const PODIUM_MIN_ODDS = 2;
+
 /** 猜中拿回本金，再分沒猜中的點數：進前三名且有人押的選手各分一等份，同一位選手的份依下注比例分。合計不到最低賠率時補到最低賠率 */
 function podiumPayout(amount: number, side: number, losing: number, shares: number): number {
-  return Math.max(amount * MIN_ODDS, amount + Math.floor((amount * losing) / (side * shares)));
+  return Math.max(amount * PODIUM_MIN_ODDS, amount + Math.floor((amount * losing) / (side * shares)));
 }
 
 /**
@@ -55,7 +66,7 @@ export function podiumOdds(side: number, others: readonly number[]): { min: numb
   const seats = Math.min(2, sorted.length);
   const odds = (placed: number[]) => {
     const backed = placed.filter((n) => n > 0);
-    return Math.max(MIN_ODDS, 1 + (total - backed.reduce((sum, n) => sum + n, 0)) / (side * (backed.length + 1)));
+    return Math.max(PODIUM_MIN_ODDS, 1 + (total - backed.reduce((sum, n) => sum + n, 0)) / (side * (backed.length + 1)));
   };
   return { min: odds(sorted.slice(sorted.length - seats)), max: odds(sorted.slice(0, seats)) };
 }
@@ -110,12 +121,16 @@ export interface BetSide {
   name: string;
   /** 目前押這一方的總點數 */
   pool: number;
+  /** 現在下注的賠率，依雙方歷史勝率計算，單位是百分之一倍 */
+  odds: number;
 }
 
 export interface MyBet {
   id: number;
   entryId: number;
   amount: number;
+  /** 下注時鎖定的賠率，單位是百分之一倍；改版前就結算的是 null */
+  odds: number | null;
   status: BetStatus;
   payout: number;
 }
@@ -161,6 +176,8 @@ export interface StaffBet {
   player2: string | null;
   pick: string;
   amount: number;
+  /** 單場下注鎖定的賠率，單位是百分之一倍；猜前三名是 null */
+  odds: number | null;
   status: BetStatus;
   payout: number;
   createdAt: string;

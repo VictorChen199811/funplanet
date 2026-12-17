@@ -1,26 +1,38 @@
-import { betOdds, betPayout, podiumOdds, settleBets, settlePodium } from '@funplanet/shared';
+import { betPayout, matchOdds, podiumOdds, settlePodium } from '@funplanet/shared';
 import { describe, expect, it } from 'vitest';
 
 describe('單場下注的賠率', () => {
-  it('賠率是總下注除以該方下注，至少 2 倍', () => {
-    expect(betOdds(300, 200)).toBe(2);
-    expect(betOdds(300, 100)).toBe(3);
-    expect([betOdds(300, 0), betOdds(300, 300), betOdds(0, 0)]).toEqual([2, 2, 2]);
-    expect(betPayout(50, 300, 100)).toBe(150);
-    expect(betPayout(50, 300, 200)).toBe(100);
+  const none = { won: 0, played: 0 };
+  const record = (won: number, played: number) => ({ won, played });
+
+  it('勝率相同就是 2 倍，包括雙方都沒有戰績', () => {
+    expect(matchOdds(none, none)).toBe(200);
+    expect(matchOdds(record(12, 20), record(12, 20))).toBe(200);
   });
 
-  it('猜中的人依賠率派彩，零頭捨去', () => {
-    const bets = [{ entryId: 1, amount: 1 }, { entryId: 1, amount: 2 }, { entryId: 2, amount: 7 }];
-    const done = settleBets(bets, 1);
-    expect(done.map((d) => [d.status, d.payout])).toEqual([['won', 3], ['won', 6], ['lost', 0]]);
-    expect(done.reduce((n, d) => n + d.payout, 0)).toBeLessThanOrEqual(10);
+  it('勝率高的賠率低，依兩人勝率換算', () => {
+    // (30+5)/(40+10) = 70%，對上沒有戰績的 50%：1 ÷ 0.7 與 1 ÷ 0.3
+    expect(matchOdds(record(30, 40), none)).toBe(142);
+    expect(matchOdds(none, record(30, 40))).toBe(333);
   });
 
-  it('只有一方有人押時，猜中拿回兩倍，猜錯歸莊家', () => {
-    const bets = [{ entryId: 1, amount: 5 }, { entryId: 1, amount: 8 }];
-    expect(settleBets(bets, 1).map((d) => [d.status, d.payout])).toEqual([['won', 10], ['won', 16]]);
-    expect(settleBets(bets, 2).map((d) => [d.status, d.payout])).toEqual([['lost', 0], ['lost', 0]]);
+  it('只打過一場就贏的人，賠率不會大幅偏離', () => {
+    expect(matchOdds(record(1, 1), none)).toBe(183);
+  });
+
+  it('限制在 1.1 到 10 倍', () => {
+    expect(matchOdds(record(100, 100), record(0, 100))).toBe(110);
+    expect(matchOdds(record(0, 100), record(100, 100))).toBe(1000);
+  });
+
+  it('不到上下限時，兩邊都押不會穩賺', () => {
+    for (const [a, b] of [[record(30, 40), none], [record(9, 20), record(14, 17)], [record(3, 9), record(2, 8)]] as const)
+      expect(100 / matchOdds(a, b) + 100 / matchOdds(b, a)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('派彩含本金，零頭捨去', () => {
+    expect(betPayout(50, 142)).toBe(71);
+    expect(betPayout(1, 199)).toBe(1);
   });
 });
 

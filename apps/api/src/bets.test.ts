@@ -77,7 +77,7 @@ async function win(admin: Agent, matchId: number, entryId: number) {
 }
 
 describe('單場下注', () => {
-  it('浮動賠率：下注立即扣點，完賽才依比例派彩，帳本對得上', async () => {
+  it('雙方都沒有戰績時是 2 倍：下注立即扣點，完賽才派彩，帳本對得上', async () => {
     const admin = await staff();
     const [a, b, c] = [await bettor(admin, '甲'), await bettor(admin, '乙'), await bettor(admin, '丙')];
     const e = await running(admin);
@@ -85,7 +85,7 @@ describe('單場下注', () => {
     await bet(a.agent, e.id, m1!, m1!.player1EntryId, 20);
     await bet(b.agent, e.id, m1!, m1!.player1EntryId, 10);
     const view = (await bet(c.agent, e.id, m1!, m1!.player2EntryId, 30)).body as EventBets;
-    expect(view.markets.find((m) => m.matchId === m1!.id)).toMatchObject({ open: true, player1: { pool: 30 }, player2: { pool: 30 }, mine: { amount: 30, status: 'open' } });
+    expect(view.markets.find((m) => m.matchId === m1!.id)).toMatchObject({ open: true, player1: { pool: 30, odds: 200 }, player2: { pool: 30, odds: 200 }, mine: { amount: 30, odds: 200, status: 'open' } });
     expect(view.viewer).toMatchObject({ balance: 70, usedToday: 30, needsAdult: false, blocked: null });
     // 沒登入也看得到賠率，看不到別人押多少
     const guest = (await request(app).get(`/api/members/events/${e.id}/bets`).expect(200)).body as EventBets;
@@ -122,16 +122,44 @@ describe('單場下注', () => {
     await (await staff('boss')).get('/api/staff/bets/summary').expect(403);
   });
 
-  it('只有一方有人押時，猜中由莊家賠付兩倍', async () => {
+  it('賠率依過去的戰績計算，下注時鎖定；之後的戰績不影響派彩', async () => {
     const admin = await staff();
-    const a = await bettor(admin, '甲');
+    const [a, b] = [await bettor(admin, '甲'), await bettor(admin, '乙')];
     const e = await running(admin);
     const [m1] = await games(e.id);
-    await bet(a.agent, e.id, m1!, m1!.player1EntryId, 20);
+    const userOf = async (entryId: number) => (await db.select().from(entries).where(eq(entries.id, entryId)))[0]!.userId;
+    const strong = await userOf(m1!.player1EntryId!);
+    const [other] = await db.insert(users).values({ displayName: '陪練', memberNo: 'X1' }).returning();
+    /** strong 對陪練連勝 wins 場的舊賽事 */
+    const history = async (wins: number, values: Partial<typeof events.$inferInsert> = {}) => {
+      const [old] = await db.insert(events).values({ name: '舊賽事', venueId: 'home', startsAt: new Date(Date.now() - 86_400_000), state: 'finished', format: 'round_robin', formatOptions, ...values }).returning();
+      const [x, y] = await db.insert(entries).values([strong, other!.id].map((userId) => ({ eventId: old!.id, userId, status: 'confirmed' as const }))).returning();
+      await db.insert(matches).values(
+        Array.from({ length: wins }, (_, i) => ({ eventId: old!.id, round: 1, slot: i, player1EntryId: x!.id, player2EntryId: y!.id, winnerEntryId: x!.id, status: 'done' as const })),
+      );
+      await db.insert(matches).values({ eventId: old!.id, round: 2, slot: 0, player1EntryId: x!.id, winnerEntryId: x!.id, isBye: true, status: 'done' });
+    };
+    const odds = async () => {
+      const market = ((await a.agent.get(`/api/members/events/${e.id}/bets`).expect(200)).body as EventBets).markets.find((m) => m.matchId === m1!.id)!;
+      return [market.player1.odds, market.player2.odds];
+    };
+    // 進行中、之後才開賽與其他遊戲的場次都不算
+    await history(5, { state: 'running' });
+    await history(5, { startsAt: new Date(Date.now() + 86_400_000) });
+    await history(5, { game: 'mini4wd' });
+    expect(await odds()).toEqual([200, 200]);
+    // 5 勝 0 敗加上 5 勝 5 敗，是 10/15；輪空不算
+    await history(5);
+    expect(await odds()).toEqual([150, 300]);
+
+    await bet(a.agent, e.id, m1!, m1!.player1EntryId, 15);
+    await history(20);
+    expect((await odds())[0]).toBeLessThan(150);
+    await bet(b.agent, e.id, m1!, m1!.player2EntryId, 10);
     for (let m; (m = (await games(e.id)).find((x) => x.winnerEntryId === null && x.player1EntryId && x.player2EntryId)); ) await win(admin, m.id, m.player1EntryId!);
     await admin.post(`/api/staff/events/${e.id}/finish`).expect(200);
-    expect(await balance(a.id)).toBe(120);
-    expect((await db.select().from(matchBets)).map((r) => [r.status, r.payout])).toEqual([['won', 40]]);
+    expect((await db.select().from(matchBets).orderBy(asc(matchBets.id))).map((r) => [r.status, r.odds, r.payout])).toEqual([['won', 150, 22], ['lost', 700, 0]]);
+    expect([await balance(a.id), await balance(b.id)]).toEqual([107, 90]);
     expect((await verifyLedger()).ok).toBe(true);
   });
 

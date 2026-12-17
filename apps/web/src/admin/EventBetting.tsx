@@ -58,6 +58,7 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
                     <th scope="col">項目</th>
                     <th scope="col">押誰</th>
                     <th scope="col">點數</th>
+                    <th scope="col">賠率</th>
                     <th scope="col">結果</th>
                     <th scope="col">時間</th>
                   </tr>
@@ -76,6 +77,9 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
                       <td data-label="押誰">{b.pick}</td>
                       <td data-label="點數" className="num">
                         {b.amount}
+                      </td>
+                      <td data-label="賠率" className="num">
+                        {b.odds === null ? '浮動' : `${(b.odds / 100).toFixed(2)} 倍`}
                       </td>
                       <td data-label="結果">
                         <span className="num">
