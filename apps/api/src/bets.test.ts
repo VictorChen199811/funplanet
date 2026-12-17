@@ -96,30 +96,43 @@ describe('單場下注', () => {
     expect(await balance(a.id)).toBe(80); // 打完那場還不派彩
     await win(admin, m2!.id, m2!.player1EntryId!);
     const final = (await games(e.id)).find((m) => m.round === 2)!;
-    await bet(a.agent, e.id, final, final.player1EntryId, 5); // 只有一方有人押
+    await bet(a.agent, e.id, final, final.player1EntryId, 5); // 只有一方有人押，猜錯歸莊家
     await win(admin, final.id, final.player2EntryId!);
     // 有名次賽時一併打完
     for (const m of (await games(e.id)).filter((x) => x.winnerEntryId === null)) await win(admin, m.id, m.player1EntryId!);
     await admin.post(`/api/staff/events/${e.id}/finish`).expect(200);
 
-    expect([await balance(a.id), await balance(b.id), await balance(c.id)]).toEqual([120, 110, 70]);
+    expect([await balance(a.id), await balance(b.id), await balance(c.id)]).toEqual([115, 110, 70]);
     const rows = await db.select().from(matchBets).orderBy(asc(matchBets.id));
-    expect(rows.map((r) => [r.status, r.payout])).toEqual([['won', 40], ['won', 20], ['lost', 0], ['refunded', 5]]);
+    expect(rows.map((r) => [r.status, r.payout])).toEqual([['won', 40], ['won', 20], ['lost', 0], ['lost', 0]]);
     expect((await verifyLedger()).ok).toBe(true);
     const notes = await db.select().from(notifications).where(eq(notifications.title, '下注已結算'));
     expect(notes.map((n) => n.userId).sort()).toEqual([a.id, b.id, c.id].sort());
     const report = (await admin.get(`/api/staff/events/${e.id}/bets`).expect(200)).body as StaffEventBets;
     expect(report.bets).toHaveLength(4);
 
-    // 統計不含退點的 5 點；昨天以前的下注不算進今日
+    // 昨天以前的下注不算進今日
     const summary = async () => (await admin.get('/api/staff/bets/summary?period=today').expect(200)).body as BettingSummary;
     const s = await summary();
-    expect(s).toMatchObject({ count: 3, bettors: 3, staked: 60, payout: 60, profit: 30, open: 0, refunded: 5 });
-    expect(s.members.map((m) => [m.id, m.staked, m.payout, m.net, m.won, m.settled])).toEqual([[a.id, 20, 40, 20, 1, 1], [b.id, 10, 20, 10, 1, 1], [c.id, 30, 0, -30, 0, 1]]);
-    expect(s.events).toMatchObject([{ id: e.id, bettors: 3, staked: 60, payout: 60, open: 0 }]);
+    expect(s).toMatchObject({ count: 4, bettors: 3, staked: 65, payout: 60, profit: 30, open: 0, refunded: 0 });
+    expect(s.members.map((m) => [m.id, m.staked, m.payout, m.net, m.won, m.settled])).toEqual([[a.id, 25, 40, 15, 1, 2], [b.id, 10, 20, 10, 1, 1], [c.id, 30, 0, -30, 0, 1]]);
+    expect(s.events).toMatchObject([{ id: e.id, bettors: 3, staked: 65, payout: 60, open: 0 }]);
     await db.update(matchBets).set({ createdAt: sql`now() - interval '2 days'` }).where(eq(matchBets.userId, c.id));
-    expect(await summary()).toMatchObject({ count: 2, staked: 30 });
+    expect(await summary()).toMatchObject({ count: 3, staked: 35 });
     await (await staff('boss')).get('/api/staff/bets/summary').expect(403);
+  });
+
+  it('只有一方有人押時，猜中由莊家賠付兩倍', async () => {
+    const admin = await staff();
+    const a = await bettor(admin, '甲');
+    const e = await running(admin);
+    const [m1] = await games(e.id);
+    await bet(a.agent, e.id, m1!, m1!.player1EntryId, 20);
+    for (let m; (m = (await games(e.id)).find((x) => x.winnerEntryId === null && x.player1EntryId && x.player2EntryId)); ) await win(admin, m.id, m.player1EntryId!);
+    await admin.post(`/api/staff/events/${e.id}/finish`).expect(200);
+    expect(await balance(a.id)).toBe(120);
+    expect((await db.select().from(matchBets)).map((r) => [r.status, r.payout])).toEqual([['won', 40]]);
+    expect((await verifyLedger()).ok).toBe(true);
   });
 
   it('裁判接手就截止，放棄判分後也不再開放', async () => {
@@ -304,15 +317,15 @@ describe('猜前三名', () => {
     const top = new Set((await db.select().from(entries).where(eq(entries.eventId, e.id))).filter((x) => x.finalRank !== null && x.finalRank <= 3).map((x) => x.userId));
     expect(top.size).toBe(3);
     expect([top.has(id(1)), top.has(id(2)), top.has(id(5))]).toEqual([true, true, false]);
-    // 5 號的 30 點分兩份：1 號那份 15 點依 20:10 分，2 號那份 15 點
-    expect((await podiumRows()).map((r) => [r.status, r.payout])).toEqual([['won', 30], ['won', 15], ['won', 25], ['lost', 0]]);
-    expect([await balance(a.id), await balance(b.id), await balance(c.id)]).toEqual([110, 120, 70]);
+    // 5 號的 30 點分兩份：1 號那份不到 2 倍，補到 2 倍；2 號分到 15 點，是 2.5 倍
+    expect((await podiumRows()).map((r) => [r.status, r.payout])).toEqual([['won', 40], ['won', 20], ['won', 25], ['lost', 0]]);
+    expect([await balance(a.id), await balance(b.id), await balance(c.id)]).toEqual([120, 125, 70]);
     expect((await verifyLedger()).ok).toBe(true);
     expect(await db.select().from(notifications).where(eq(notifications.title, '下注已結算'))).toHaveLength(3);
     const report = (await admin.get(`/api/staff/events/${e.id}/bets`).expect(200)).body as StaffEventBets;
     expect(report.bets.filter((r) => r.kind === 'podium')).toHaveLength(4);
     const after = (await a.agent.get(`/api/members/events/${e.id}/bets`).expect(200)).body as EventBets;
-    expect(after.podium).toMatchObject({ open: false, mine: [{ status: 'won', payout: 30 }] });
+    expect(after.podium).toMatchObject({ open: false, mine: [{ status: 'won', payout: 40 }] });
   });
 
   it('最多押 3 位、同一位不能重複、合計受每場上限，和單場共用每日上限', async () => {

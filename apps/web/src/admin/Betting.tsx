@@ -172,9 +172,12 @@ function Summary() {
             <Stat label="會員獲得點數" value={num(d.payout)} note="猜中派彩，含本金" />
             <Stat label="猜中淨賺" value={num(d.profit)} note="派彩扣掉本金" />
             <Stat label="等待結算" value={num(d.open)} note="完賽時結算" />
-            <Stat label="已退點" value={num(d.refunded)} note="對戰變更、取消或分不出輸贏" />
+            <Stat label="已退點" value={num(d.refunded)} note="對戰變更、沒上場或取消" />
             <Stat label="下注人數" value={num(d.bettors)} note="每人只算一次" />
           </ul>
+          <p className={styles.incomeNote}>
+            莊家淨輸贏 <strong className="num">{signed(d.staked - d.open - d.payout)}</strong> 點，是已結算的下注減去派彩。
+          </p>
           <h3 className={styles.groupTitle}>會員</h3>
           {d.members.length === 0 ? <p className="muted">這段期間還沒有人下注。</p> : <MemberTable members={d.members} />}
           <h3 className={styles.groupTitle}>賽事</h3>

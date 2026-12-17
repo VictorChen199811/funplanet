@@ -1,4 +1,4 @@
-import { betOdds, betPayout, type BetMarket, type BetSide, type EventBets, type EventState } from '@funplanet/shared';
+import { betOdds, betPayout, MIN_ODDS, type BetMarket, type BetSide, type EventBets, type EventState } from '@funplanet/shared';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { post } from '../lib/api';
@@ -17,8 +17,7 @@ const points = (n: number) => n.toLocaleString('zh-TW');
 
 /** 無條件捨去到小數兩位，不會顯示得比實際拿回的多 */
 function oddsText(total: number, side: number): string {
-  const odds = betOdds(total, side);
-  return odds === null ? '尚無賠率' : `${(Math.floor(odds * 100) / 100).toFixed(2)} 倍`;
+  return `${(Math.floor(betOdds(total, side) * 100) / 100).toFixed(2)} 倍`;
 }
 
 function MyBetNote({ market }: { market: BetMarket }) {
@@ -30,7 +29,6 @@ function MyBetNote({ market }: { market: BetMarket }) {
   if (mine.status === 'won') return <p className={styles.mine}>{placed}，猜中，拿回 {points(mine.payout)} 點。</p>;
   if (mine.status === 'lost') return <p className={styles.mine}>{placed}，未猜中。</p>;
   if (mine.status === 'refunded') return <p className={styles.mine}>先前的下注已退回 {points(mine.payout)} 點。</p>;
-  if (other.pool === 0) return <p className={styles.mine}>{placed}。目前只有一方有人下注，維持到截止就全數退回。</p>;
   const back = points(betPayout(mine.amount, pick.pool + other.pool, pick.pool));
   if (winnerEntryId === null) return <p className={styles.mine}>{placed}，依目前賠率猜中可拿回 {back} 點。</p>;
   return <p className={styles.mine}>{placed}，{winnerEntryId === mine.entryId ? `暫定猜中，可拿回 ${back} 點` : '暫定未猜中'}。賽事結束後結算。</p>;
@@ -139,7 +137,6 @@ function BetForm({
 
 function matchPreview(market: BetMarket, side: BetSide, amount: number): string {
   const other = side.entryId === market.player1.entryId ? market.player2 : market.player1;
-  if (other.pool === 0) return '對手還沒有人押。到截止時仍只有一方有人押，就全數退回。';
   const pool = side.pool + amount;
   return `加上你這筆後的賠率是 ${oddsText(pool + other.pool, pool)}，猜中預估拿回 ${points(betPayout(amount, pool + other.pool, pool))} 點（含本金）。`;
 }
@@ -171,7 +168,7 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
       {active && (
         <div className="stack">
           <p className="muted">
-            用商城點數下注，猜中的人分獎池，賽事結束後統一結算。每天合計最多 {points(data.limits.betDailyLimit)} 點。
+            用商城點數與莊家對賭，賽事結束後統一結算。賠率至少 {MIN_ODDS} 倍（含本金），依下注比例算出更高時採用較高的。每天合計最多 {points(data.limits.betDailyLimit)} 點。
           </p>
           {!member && (
             <p>
@@ -243,7 +240,7 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
               </>
             }
             preview={(amount) => podiumPreview(podium, player, amount)}
-            note="猜中拿回本金，再分沒猜中的點數；實際點數要看另外兩位前三名是誰，並以截止時的下注為準。選手沒上場會退點，沒進前三名不退；送出後不能更改或取消。"
+            note="賠率至少 2 倍（含本金）；實際點數要看另外兩位前三名是誰，並以截止時的下注為準。選手沒上場會退點，沒進前三名不退；送出後不能更改或取消。"
             onDone={(next) => {
               bets.setData(next);
               setPickedUser(null);

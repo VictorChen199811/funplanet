@@ -295,7 +295,7 @@ export async function hasOpenPodium(tx: Tx, eventId: number): Promise<boolean> {
   return (await openPodiumBets(tx, eventId)).length > 0;
 }
 
-/** 完賽結算：此後勝負不能再改，才把獎池派出去 */
+/** 完賽結算：此後勝負不能再改，才派彩 */
 export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name'>): Promise<NotificationInput[]> {
   await refundChangedBets(tx, event);
   const podium = await openPodiumBets(tx, event.id);
@@ -315,7 +315,7 @@ export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name
   };
   for (const group of byMatch.values()) {
     for (const { bet, status, payout } of settleBets(group.map((r) => r.bet), group[0]!.winner!)) {
-      await closeBet(tx, event, bet, status, payout, status === 'won' ? '猜中派彩' : '只有一方有人下注，退回下注');
+      await closeBet(tx, event, bet, status, payout, '猜中派彩');
       tally(bet, payout);
     }
   }
@@ -325,7 +325,7 @@ export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name
       .from(entries)
       .where(and(eq(entries.eventId, event.id), lte(entries.finalRank, 3)));
     for (const { bet, status, payout } of settlePodium(podium, new Set(placed.map((p) => p.userId)))) {
-      await closeBet(tx, event, bet, status, payout, status === 'won' ? '猜中前三名派彩' : '前三名下注分不出輸贏，退回下注');
+      await closeBet(tx, event, bet, status, payout, '猜中前三名派彩');
       tally(bet, payout);
     }
   }
