@@ -1,3 +1,7 @@
+.search {
+  margin-top: var(--space-2);
+}
+
 .list {
   display: grid;
   gap: var(--space-3);
@@ -42,6 +46,61 @@
 
 .odds {
   font-size: var(--fs-lg);
+}
+
+.compare {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.compareTable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-sm);
+}
+
+.compareTable td,
+.compareTable tbody th {
+  padding: var(--space-1) 0;
+}
+
+.compareTable tbody th {
+  color: var(--gray);
+  font-weight: 400;
+  text-align: center;
+}
+
+.compareTable td:last-child {
+  text-align: right;
+}
+
+.ahead {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 兩條勝率從中間往外長，越長勝率越高 */
+.bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.bar {
+  display: flex;
+  height: var(--space-1);
+  background: var(--line);
+}
+
+.bar:first-child {
+  justify-content: flex-end;
+}
+
+.bar > span {
+  background: var(--ink);
 }
 
 .mine {

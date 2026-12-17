@@ -49,6 +49,11 @@
   color: var(--accent);
 }
 
+/* 比共用的 .tabs 更明確，才蓋得過主題設定的外距 */
+.entry + .tabs {
+  margin-top: var(--space-4);
+}
+
 .now {
   margin-bottom: var(--space-5);
 }

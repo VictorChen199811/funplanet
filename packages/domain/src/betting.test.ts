@@ -2,8 +2,8 @@ import { betPayout, matchOdds, podiumOdds, settlePodium } from '@funplanet/share
 import { describe, expect, it } from 'vitest';
 
 describe('單場下注的賠率', () => {
-  const none = { won: 0, played: 0 };
-  const record = (won: number, played: number) => ({ won, played });
+  const none = { won: 0, played: 0, podiums: 0 };
+  const record = (won: number, played: number, podiums = 0) => ({ won, played, podiums });
 
   it('勝率相同就是 2 倍，包括雙方都沒有戰績', () => {
     expect(matchOdds(none, none)).toBe(200);
@@ -20,13 +20,20 @@ describe('單場下注的賠率', () => {
     expect(matchOdds(record(1, 1), none)).toBe(183);
   });
 
+  it('每次前三名多算 1 勝，賠率變低、對手變高', () => {
+    // 10 勝 10 敗加 5 次前三名：20 比 15
+    expect(matchOdds(record(10, 20, 5), none)).toBe(175);
+    expect(matchOdds(none, record(10, 20, 5))).toBe(233);
+    expect(matchOdds(record(10, 20, 5), record(10, 20, 5))).toBe(200);
+  });
+
   it('限制在 1.1 到 10 倍', () => {
     expect(matchOdds(record(100, 100), record(0, 100))).toBe(110);
     expect(matchOdds(record(0, 100), record(100, 100))).toBe(1000);
   });
 
   it('不到上下限時，兩邊都押不會穩賺', () => {
-    for (const [a, b] of [[record(30, 40), none], [record(9, 20), record(14, 17)], [record(3, 9), record(2, 8)]] as const)
+    for (const [a, b] of [[record(30, 40), none], [record(9, 20), record(14, 17)], [record(3, 9, 2), record(2, 8)]] as const)
       expect(100 / matchOdds(a, b) + 100 / matchOdds(b, a)).toBeGreaterThanOrEqual(1);
   });
 

@@ -1,6 +1,7 @@
 import { PODIUM_MIN_ODDS, PODIUM_PICKS, podiumOdds, type MyPodiumBet, type PodiumMarket, type PodiumPlayer } from '@funplanet/shared';
 import { useState } from 'react';
 import styles from './BetPanel.module.css';
+import { Explain } from './Explain';
 
 /** 參賽者可能有幾十位，先列押最多的前幾位 */
 const FIRST_SHOWN = 8;
@@ -33,30 +34,32 @@ function mineText(bet: MyPodiumBet): string {
   return `${placed}，等待賽事結束結算。`;
 }
 
-export function Podium({ podium, limit, canBet, onPick }: { podium: PodiumMarket; limit: number; canBet: boolean; onPick: (userId: number) => void }) {
+export function Podium({ podium, query, limit, canBet, onPick }: { podium: PodiumMarket; /** 只列名稱符合的選手；賠率仍依全部選手計算 */ query: string; limit: number; canBet: boolean; onPick: (userId: number) => void }) {
   const [all, setAll] = useState(false);
   const placed = new Set(podium.mine.filter((b) => b.status === 'open').map((b) => b.userId));
   const offer = podium.open && canBet && placed.size < PODIUM_PICKS;
   const players = [...podium.players].sort((a, b) => b.pool - a.pool);
-  const shown = all ? players : players.slice(0, FIRST_SHOWN);
+  const q = query.trim().toLowerCase();
+  const shown = all || q ? players.filter((p) => p.name.toLowerCase().includes(q)) : players.slice(0, FIRST_SHOWN);
   const settled = podium.mine.some((b) => b.status === 'won' || b.status === 'lost');
 
   return (
     <>
-      <h3 className={styles.heading}>猜前三名</h3>
       {podium.open ? (
-        <p className="muted">
+        <Explain title="猜前三名" heading={<h3 className={styles.heading}>猜前三名</h3>}>
           押誰會進前三名，第一場對戰開始後截止。最多押 {PODIUM_PICKS} 位，合計最多 {points(limit)} 點。賠率至少 {PODIUM_MIN_ODDS} 倍（含本金），是範圍，要看另外兩位前三名是誰。
-        </p>
+        </Explain>
       ) : (
-        !settled && podium.players.length > 0 && <p className="muted">已截止下注。</p>
+        <h3 className={styles.heading}>猜前三名</h3>
       )}
+      {!podium.open && !settled && podium.players.length > 0 && <p className="muted">已截止下注。</p>}
       {podium.open && players.length === 0 && <p className="muted">還沒有選手報到。選手報到後會出現在這裡。</p>}
       {podium.mine.map((b) => (
         <p key={b.id} className={styles.mine}>
           {mineText(b)}
         </p>
       ))}
+      {!settled && players.length > 0 && shown.length === 0 && <p className="muted">找不到「{query.trim()}」這位選手。</p>}
       {!settled && shown.length > 0 && (
         <ul className={styles.players}>
           {shown.map((p) => (
@@ -78,7 +81,7 @@ export function Podium({ podium, limit, canBet, onPick }: { podium: PodiumMarket
           ))}
         </ul>
       )}
-      {!settled && players.length > FIRST_SHOWN && !all && (
+      {!settled && players.length > FIRST_SHOWN && !all && !q && (
         <button type="button" className={`btn btn-outline ${styles.more}`} onClick={() => setAll(true)}>
           顯示全部 {players.length} 位
         </button>
