@@ -23,7 +23,7 @@ interface Filter {
   to: string;
 }
 
-interface LedgerPage {
+export interface LedgerPage {
   items: StaffLedgerEntry[];
   total: number;
   page: number;
@@ -202,7 +202,7 @@ function Adjust({ onDone }: { onDone: () => void }) {
   );
 }
 
-function describe(r: StaffLedgerEntry) {
+export function describeLedger(r: StaffLedgerEntry) {
   return (
     <>
       {r.reason}
@@ -317,7 +317,7 @@ export function PointLedger() {
                       </div>
                     </td>
                     <td data-label="來源">{POINT_SOURCE_LABELS[r.source]}</td>
-                    <td data-label="內容">{describe(r)}</td>
+                    <td data-label="內容">{describeLedger(r)}</td>
                     <td data-label="異動" className={`num ${r.delta > 0 ? styles.plus : styles.minus}`}>
                       {formatPoints(r.delta)}
                     </td>

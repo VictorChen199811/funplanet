@@ -1,4 +1,4 @@
-import { PODIUM_PICKS, podiumOdds, type MyPodiumBet, type PodiumMarket, type PodiumPlayer } from '@funplanet/shared';
+import { PODIUM_MIN_ODDS, PODIUM_PICKS, podiumOdds, type MyPodiumBet, type PodiumMarket, type PodiumPlayer } from '@funplanet/shared';
 import { useState } from 'react';
 import styles from './BetPanel.module.css';
 
@@ -14,14 +14,13 @@ function rangeOf(podium: PodiumMarket, player: PodiumPlayer, extra = 0) {
 }
 
 function oddsText(range: { min: number; max: number } | null): string {
-  if (!range) return '尚無賠率';
+  if (!range) return `至少 ${PODIUM_MIN_ODDS} 倍`;
   const [min, max] = [cut(range.min), cut(range.max)];
   return min === max ? `${min} 倍` : `${min}–${max} 倍`;
 }
 
 export function podiumPreview(podium: PodiumMarket, player: PodiumPlayer, amount: number): string {
   const range = rangeOf(podium, player, amount)!;
-  if (range.max === 1) return '其他選手還沒有人押。到截止時仍沒有人猜錯，就全數退回。';
   const [min, max] = [range.min, range.max].map((odds) => points(Math.floor(amount * odds + 1e-6)));
   return `加上你這筆後的賠率是 ${oddsText(range)}，猜中預估拿回 ${min === max ? min : `${min}–${max}`} 點（含本金）。`;
 }
@@ -47,7 +46,7 @@ export function Podium({ podium, limit, canBet, onPick }: { podium: PodiumMarket
       <h3 className={styles.heading}>猜前三名</h3>
       {podium.open ? (
         <p className="muted">
-          押誰會進前三名，第一場對戰開始後截止。最多押 {PODIUM_PICKS} 位，合計最多 {points(limit)} 點。賠率是範圍，要看另外兩位前三名是誰。
+          押誰會進前三名，第一場對戰開始後截止。最多押 {PODIUM_PICKS} 位，合計最多 {points(limit)} 點。賠率至少 {PODIUM_MIN_ODDS} 倍（含本金），是範圍，要看另外兩位前三名是誰。
         </p>
       ) : (
         !settled && podium.players.length > 0 && <p className="muted">已截止下注。</p>

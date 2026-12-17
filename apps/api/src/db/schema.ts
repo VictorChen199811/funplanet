@@ -417,6 +417,8 @@ export const matchBets = pgTable(
     /** 押誰贏 */
     entryId: integer('entry_id').notNull(),
     amount: integer('amount').notNull(),
+    /** 下注時鎖定的賠率，單位是百分之一倍，含本金；改版前就結算的下注是空值 */
+    odds: integer('odds'),
     status: text('status').$type<BetStatus>().notNull().default('open'),
     /** 派彩或退回的點數，含本金 */
     payout: integer('payout').notNull().default(0),
@@ -428,6 +430,7 @@ export const matchBets = pgTable(
     index('match_bets_event_idx').on(t.eventId),
     index('match_bets_user_idx').on(t.userId, t.createdAt),
     check('match_bets_amount_positive', sql`${t.amount} > 0`),
+    check('match_bets_open_has_odds', sql`${t.status} <> 'open' or ${t.odds} is not null`),
     check('match_bets_pick_in_match', sql`${t.entryId} in (${t.player1EntryId}, ${t.player2EntryId})`),
   ],
 );

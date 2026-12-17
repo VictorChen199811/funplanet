@@ -1,4 +1,4 @@
-import { GAME_LABELS, isOwnerAccount, PODIUM_PICKS, settleBets, settlePodium, type BetMarket, type BettingSummary, type DashboardPeriod, type EventBets, type PodiumMarket, type StaffBet, type StaffEventBets, type StaffRole } from '@funplanet/shared';
+import { betPayout, GAME_LABELS, isOwnerAccount, matchOdds, PODIUM_PICKS, settlePodium, type BetMarket, type BettingSummary, type DashboardPeriod, type EventBets, type PodiumMarket, type StaffBet, type StaffEventBets, type StaffRole, type WinRecord } from '@funplanet/shared';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { alias, unionAll } from 'drizzle-orm/pg-core';
 import { db, type Executor, type Tx } from '../db/client.js';
@@ -98,6 +98,31 @@ async function familyIds(ex: Executor, userId: number): Promise<Set<number>> {
 const acceptsBets = (event: EventRow, m: typeof matches.$inferSelect) =>
   event.state === 'running' && event.bettingEnabled && supports(event) && !m.isBye && m.status === 'ready' && m.bettingClosedAt === null && m.player1EntryId !== null && m.player2EntryId !== null;
 
+/** 在這場賽事之前、已結束的戰鬥陀螺個人賽戰績，不含輪空。不算進行中的賽事，賠率才不會因為更正比分而變動 */
+async function winRecords(ex: Executor, event: EventRow, userIds: number[]): Promise<(userId: number | undefined) => WinRecord> {
+  const rows = userIds.length
+    ? await ex
+        .select({ userId: entries.userId, played: sql<number>`count(*)::int`, won: sql<number>`(count(*) filter (where ${matches.winnerEntryId} = ${entries.id}))::int` })
+        .from(entries)
+        .innerJoin(events, eq(entries.eventId, events.id))
+        .innerJoin(matches, and(eq(matches.eventId, events.id), sql`${entries.id} in (${matches.player1EntryId}, ${matches.player2EntryId})`))
+        .where(
+          and(
+            inArray(entries.userId, userIds),
+            eq(events.state, 'finished'),
+            eq(events.game, 'beyblade'),
+            inArray(events.format, FORMATS),
+            lt(events.startsAt, event.startsAt),
+            eq(matches.isBye, false),
+            isNotNull(matches.winnerEntryId),
+          ),
+        )
+        .groupBy(entries.userId)
+    : [];
+  const byUser = new Map(rows.map((r) => [r.userId, { won: r.won, played: r.played }]));
+  return (userId) => byUser.get(userId ?? -1) ?? { won: 0, played: 0 };
+}
+
 export async function eventBets(eventId: number, userId: number | null): Promise<EventBets> {
   await requireFeature('betting');
   const event = await getEventRow(eventId);
@@ -110,6 +135,8 @@ export async function eventBets(eventId: number, userId: number | null): Promise
   const people = new Map((await entriesByIds([...new Set(rows.flatMap((m) => [m.player1EntryId, m.player2EntryId]).filter((id) => id !== null))])).map((p) => [p.id, p] as const));
   const family = userId === null ? new Set<number>() : await familyIds(db, userId);
 
+  const record = await winRecords(db, event, [...new Set([...people.values()].map((p) => p.userId))]);
+
   const markets: BetMarket[] = [];
   for (const m of rows) {
     const { player1EntryId: p1, player2EntryId: p2 } = m;
@@ -120,19 +147,20 @@ export async function eventBets(eventId: number, userId: number | null): Promise
     const mine = here.find((b) => b.userId === userId) ?? null;
     const open = acceptsBets(event, m);
     if (!open && !mine && (event.state !== 'running' || pooled.length === 0)) continue;
-    const side = (id: number) => ({
+    const side = (id: number, other: number) => ({
       entryId: id,
       name: people.get(id)?.name ?? '',
       pool: pooled.reduce((sum, b) => sum + (b.entryId === id ? b.amount : 0), 0),
+      odds: matchOdds(record(people.get(id)?.userId), record(people.get(other)?.userId)),
     });
     markets.push({
       matchId: m.id,
       open,
       own: [p1, p2].some((id) => family.has(people.get(id)?.userId ?? -1)),
-      player1: side(p1),
-      player2: side(p2),
+      player1: side(p1, p2),
+      player2: side(p2, p1),
       winnerEntryId: m.winnerEntryId,
-      mine: mine && { id: mine.id, entryId: mine.entryId, amount: mine.amount, status: mine.status, payout: mine.payout },
+      mine: mine && { id: mine.id, entryId: mine.entryId, amount: mine.amount, odds: mine.odds, status: mine.status, payout: mine.payout },
     });
   }
 
@@ -187,12 +215,15 @@ export async function placeBet(userId: number, eventId: number, input: { matchId
     if (input.amount > limits.betMatchLimit) throw badRequest(`每場最多下注 ${limits.betMatchLimit} 點`);
     await assertDailyLimit(tx, userId, input.amount, limits.betDailyLimit);
 
+    const pick = players.find((p) => p.id === input.entryId)!;
+    const opponent = players.find((p) => p.id !== input.entryId)!;
+    const record = await winRecords(tx, event, [pick.userId, opponent.userId]);
+    const odds = matchOdds(record(pick.userId), record(opponent.userId));
     const [bet] = await tx
       .insert(matchBets)
-      .values({ eventId, matchId: m.id, userId, player1EntryId: m.player1EntryId!, player2EntryId: m.player2EntryId!, entryId: input.entryId, amount: input.amount })
+      .values({ eventId, matchId: m.id, userId, player1EntryId: m.player1EntryId!, player2EntryId: m.player2EntryId!, entryId: input.entryId, amount: input.amount, odds })
       .returning();
-    const pick = players.find((p) => p.id === input.entryId)?.name ?? '';
-    await applyPoints(tx, { userId, delta: -input.amount, source: 'bet', refKey: `bet:${bet!.id}:stake`, reason: `「${event.name}」押 ${pick} 獲勝`, eventId });
+    await applyPoints(tx, { userId, delta: -input.amount, source: 'bet', refKey: `bet:${bet!.id}:stake`, reason: `「${event.name}」押 ${pick.name} 獲勝`, eventId });
   });
   return eventBets(eventId, userId);
 }
@@ -295,7 +326,7 @@ export async function hasOpenPodium(tx: Tx, eventId: number): Promise<boolean> {
   return (await openPodiumBets(tx, eventId)).length > 0;
 }
 
-/** 完賽結算：此後勝負不能再改，才把獎池派出去 */
+/** 完賽結算：此後勝負不能再改，才派彩 */
 export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name'>): Promise<NotificationInput[]> {
   await refundChangedBets(tx, event);
   const podium = await openPodiumBets(tx, event.id);
@@ -306,18 +337,16 @@ export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name
     .where(and(eq(matchBets.eventId, event.id), eq(matchBets.status, 'open')))
     .orderBy(asc(matchBets.id));
   await lockBettors(tx, [...rows.map((r) => r.bet), ...podium]);
-  const byMatch = new Map<number, typeof rows>();
-  for (const r of rows) byMatch.set(r.bet.matchId!, [...(byMatch.get(r.bet.matchId!) ?? []), r]);
   const totals = new Map<number, { count: number; staked: number; back: number }>();
   const tally = (bet: { userId: number; amount: number }, payout: number) => {
     const t = totals.get(bet.userId) ?? { count: 0, staked: 0, back: 0 };
     totals.set(bet.userId, { count: t.count + 1, staked: t.staked + bet.amount, back: t.back + payout });
   };
-  for (const group of byMatch.values()) {
-    for (const { bet, status, payout } of settleBets(group.map((r) => r.bet), group[0]!.winner!)) {
-      await closeBet(tx, event, bet, status, payout, status === 'won' ? '猜中派彩' : '只有一方有人下注，退回下注');
-      tally(bet, payout);
-    }
+  for (const { bet, winner } of rows) {
+    const won = bet.entryId === winner;
+    const payout = won ? betPayout(bet.amount, bet.odds!) : 0;
+    await closeBet(tx, event, bet, won ? 'won' : 'lost', payout, '猜中派彩');
+    tally(bet, payout);
   }
   if (podium.length) {
     const placed = await tx
@@ -325,7 +354,7 @@ export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name
       .from(entries)
       .where(and(eq(entries.eventId, event.id), lte(entries.finalRank, 3)));
     for (const { bet, status, payout } of settlePodium(podium, new Set(placed.map((p) => p.userId)))) {
-      await closeBet(tx, event, bet, status, payout, status === 'won' ? '猜中前三名派彩' : '前三名下注分不出輸贏，退回下注');
+      await closeBet(tx, event, bet, status, payout, '猜中前三名派彩');
       tally(bet, payout);
     }
   }
@@ -374,8 +403,9 @@ export async function staffEventBets(eventId: number): Promise<StaffEventBets> {
       player1: nameOf(r.bet.player1EntryId),
       player2: nameOf(r.bet.player2EntryId),
       pick: nameOf(r.bet.entryId),
+      odds: r.bet.odds,
     })),
-    ...podium.map((r) => ({ ...common(r), kind: 'podium' as const, matchId: null, player1: null, player2: null, pick: r.pick })),
+    ...podium.map((r) => ({ ...common(r), kind: 'podium' as const, matchId: null, player1: null, player2: null, pick: r.pick, odds: null })),
   ];
   return {
     enabled: event.bettingEnabled,
