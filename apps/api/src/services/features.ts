@@ -48,7 +48,7 @@ export async function setBetLimits(staffId: number, limits: BetLimits): Promise<
         action: 'event.betting.limits',
         entityType: 'feature',
         entityId: 'betting',
-        summary: `下注上限：每場 ${before.betMatchLimit} → ${limits.betMatchLimit} 點，每日 ${before.betDailyLimit} → ${limits.betDailyLimit} 點`,
+        summary: `猜誰贏投入上限：每場 ${before.betMatchLimit} → ${limits.betMatchLimit} 點，每日 ${before.betDailyLimit} → ${limits.betDailyLimit} 點`,
         payload: { before, after: limits },
       });
     }

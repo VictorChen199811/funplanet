@@ -637,7 +637,7 @@ membersRouter.post(
       z.object({
         matchId: z.number().int().positive(),
         entryId: z.number().int().positive(),
-        amount: z.number().int('下注點數必須是整數').min(1, '至少下注 1 點').max(10000),
+        amount: z.number().int('投入點數必須是整數').min(1, '至少投入 1 點').max(10000),
         adult: z.boolean().default(false),
       }),
       req.body,
@@ -653,7 +653,7 @@ membersRouter.post(
     const body = parse(
       z.object({
         userId: z.number().int().positive(),
-        amount: z.number().int('下注點數必須是整數').min(1, '至少下注 1 點').max(10000),
+        amount: z.number().int('投入點數必須是整數').min(1, '至少投入 1 點').max(10000),
         adult: z.boolean().default(false),
       }),
       req.body,

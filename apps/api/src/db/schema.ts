@@ -23,6 +23,7 @@ import type {
   ChallengeRole,
   DecorationKind,
   PointSource,
+  PointWallet,
   RankingBanners,
   RedemptionStatus,
   SeasonQualifiers,
@@ -154,6 +155,8 @@ export const users = pgTable('users', {
   equippedRankingBarId: text('equipped_ranking_bar_id'),
   /** 點數商城點數；只能和 point_ledger 在同一個交易裡一起更新 */
   pointBalance: integer('point_balance').notNull().default(0),
+  /** 下注派彩得到的獎勵點數：可以下注、兌換虛擬裝飾，不能兌換實體商品；和 point_balance 一樣只能透過 point_ledger 更新 */
+  bonusBalance: integer('bonus_balance').notNull().default(0),
   profileCompletedAt: ts('profile_completed_at'),
   /** 第一次下注時自己聲明已滿 18 歲的時間 */
   adultConfirmedAt: ts('adult_confirmed_at'),
@@ -422,6 +425,8 @@ export const matchBets = pgTable(
     status: text('status').$type<BetStatus>().notNull().default('open'),
     /** 派彩或退回的點數，含本金 */
     payout: integer('payout').notNull().default(0),
+    /** 本金中由獎勵點數支付的部分，退點時照原本的錢包退回 */
+    bonusAmount: integer('bonus_amount').notNull().default(0),
     createdAt: createdAt(),
     settledAt: ts('settled_at'),
   },
@@ -454,6 +459,8 @@ export const podiumBets = pgTable(
     status: text('status').$type<BetStatus>().notNull().default('open'),
     /** 派彩或退回的點數，含本金 */
     payout: integer('payout').notNull().default(0),
+    /** 本金中由獎勵點數支付的部分，退點時照原本的錢包退回 */
+    bonusAmount: integer('bonus_amount').notNull().default(0),
     createdAt: createdAt(),
     settledAt: ts('settled_at'),
   },
@@ -811,6 +818,8 @@ export const redemptions = pgTable(
     issueNote: text('issue_note'),
     /** 兌換組合包當下的內容快照，取消時照這份補庫存、收回裝飾 */
     bundleItems: jsonb('bundle_items').$type<RedemptionBundleSnapshot[]>(),
+    /** 兌換虛擬裝飾時由獎勵點數支付的部分；實體商品一律是 0 */
+    bonusCost: integer('bonus_cost').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [index('redemptions_user_idx').on(t.userId, sql`${t.createdAt} desc`), index('redemptions_status_idx').on(t.status, t.createdAt)],
@@ -827,6 +836,8 @@ export const pointLedger = pgTable(
     delta: integer('delta').notNull(),
     balanceAfter: integer('balance_after').notNull(),
     source: text('source').$type<PointSource>().notNull(),
+    /** 記在哪個錢包；balance_after 是那個錢包異動後的餘額 */
+    wallet: text('wallet').$type<PointWallet>().notNull().default('shop'),
     missionId: integer('mission_id').references(() => missions.id),
     eventId: integer('event_id').references(() => events.id),
     redemptionId: integer('redemption_id').references(() => redemptions.id),

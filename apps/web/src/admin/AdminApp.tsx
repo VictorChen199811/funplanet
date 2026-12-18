@@ -577,7 +577,7 @@ export default function AdminApp() {
             <Route path="vouchers" element={<IssuedVouchers />} />
             <Route path="ledger" element={<PointLedger />} />
             <Route path="benefits" element={<Guard role="admin"><Benefits /></Guard>} />
-            <Route path="betting" element={<OwnerGuard><Betting /></OwnerGuard>} />
+            <Route path="betting" element={<Guard role="admin"><Betting /></Guard>} />
           </Route>
           <Route path="redemptions" element={<Navigate to="/admin/shop/redemptions" replace />} />
           <Route path="products" element={<Navigate to="/admin/shop/products" replace />} />

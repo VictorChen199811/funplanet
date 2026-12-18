@@ -1,6 +1,9 @@
 import {
   DECORATION_KIND_LABELS,
+  isVirtualProduct,
   POINT_SOURCE_LABELS,
+  POINT_WALLET_LABELS,
+  splitSpend,
   REDEMPTION_STATUS_LABELS,
   type PointLedgerEntry,
   type Redemption,
@@ -55,18 +58,25 @@ function categoryLabel(product: ShopProductView): string {
   return PRODUCT_TYPE_LABELS.physical;
 }
 
+/** 這次兌換各扣多少：虛擬商品先扣獎勵點數，實體商品只能用商城點數 */
+function spendOf(p: ShopProductView, bonus: number) {
+  return isVirtualProduct(p) ? splitSpend(p.cost, bonus) : { bonus: 0, shop: p.cost };
+}
+
 /** 為什麼不能兌換；null 表示可以 */
-function blocked(p: ShopProductView, balance: number, signedIn: boolean): string | null {
+function blocked(p: ShopProductView, balance: number, bonus: number, signedIn: boolean): string | null {
   if (!signedIn) return null;
   if (p.stock !== null && p.stock <= 0) return '已兌換完';
   if (p.perUserLimit !== null && p.mine >= p.perUserLimit) return '已達每人上限';
-  if (balance < p.cost) return `還差 ${(p.cost - balance).toLocaleString('zh-TW')} 點`;
+  const short = spendOf(p, bonus).shop - balance;
+  if (short > 0) return `還差 ${short.toLocaleString('zh-TW')} 點`;
   return null;
 }
 
 function ProductCard({
   product,
   balance,
+  bonus,
   signedIn,
   busy,
   error,
@@ -75,6 +85,8 @@ function ProductCard({
 }: {
   product: ShopProductView;
   balance: number;
+  /** 獎勵點數：只能兌換虛擬商品 */
+  bonus: number;
   signedIn: boolean;
   busy: boolean;
   error: string | null;
@@ -84,7 +96,8 @@ function ProductCard({
 }) {
   const [confirming, setConfirming] = useState(false);
   const previewRef = useRef<HTMLDialogElement>(null);
-  const reason = blocked(product, balance, signedIn);
+  const reason = blocked(product, balance, bonus, signedIn);
+  const spend = spendOf(product, bonus);
   const decoration = productType(product) === 'digital';
   return (
     <li id={`product-${product.id}`} className={styles.product} data-highlighted={highlighted ? '' : undefined}>
@@ -107,6 +120,7 @@ function ProductCard({
         <p className={styles.cost}>
           <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點
         </p>
+        {signedIn && bonus > 0 && !isVirtualProduct(product) && <p className={styles.productMeta}>實體商品不能使用獎勵點數</p>}
         <BundleContents product={product} />
         {product.description && <p className={styles.productDesc}>{product.description}</p>}
         <p className={styles.productMeta}>
@@ -140,8 +154,15 @@ function ProductCard({
           <p>
             要用 <span className="num">{product.cost.toLocaleString('zh-TW')}</span> 點兌換「{product.name}」嗎？
           </p>
+          {spend.bonus > 0 && (
+            <p>
+              先扣獎勵點數 <span className="num">{spend.bonus.toLocaleString('zh-TW')}</span> 點
+              {spend.shop > 0 && <>，再扣點數 <span className="num">{spend.shop.toLocaleString('zh-TW')}</span> 點</>}。
+            </p>
+          )}
           <p className="muted">
-            兌換後剩 <span className="num">{(balance - product.cost).toLocaleString('zh-TW')}</span> 點。
+            兌換後剩 <span className="num">{(balance - spend.shop).toLocaleString('zh-TW')}</span> 點
+            {bonus > 0 && <>、獎勵點數 <span className="num">{(bonus - spend.bonus).toLocaleString('zh-TW')}</span> 點</>}。
             {product.bundleItems ? deliveryNote(product).replace(/^兌換後/, '') : decoration ? '裝飾會立即套用。' : '請持領取碼至櫃台領取。'}
           </p>
           <BundleContents product={product} />
@@ -203,12 +224,15 @@ function Ledger() {
         {rows.map((r) => (
           <li key={r.id} className={styles.ledgerRow}>
             <span className={styles.ledgerWhat}>
-              <span className={styles.ledgerSource}>{POINT_SOURCE_LABELS[r.source]}</span>
+              <span className={styles.ledgerSource}>
+                {POINT_SOURCE_LABELS[r.source]}
+                {r.wallet === 'bonus' && `・${POINT_WALLET_LABELS.bonus}`}
+              </span>
               {r.reason}
             </span>
             <span className={`num ${r.delta > 0 ? styles.plus : styles.minus}`}>{formatPoints(r.delta)}</span>
             <span className={`muted ${styles.ledgerWhen}`}>
-              {formatDateTime(r.createdAt)}　餘額 <span className="num">{r.balanceAfter}</span>
+              {formatDateTime(r.createdAt)}　{r.wallet === 'bonus' ? '獎勵點數餘額' : '餘額'} <span className="num">{r.balanceAfter}</span>
             </span>
           </li>
         ))}
@@ -323,6 +347,15 @@ export function ShopPage() {
                 <span className={styles.balanceLabel}>目前點數</span>
                 <span className={`${styles.balanceValue} num`}>{data.balance.toLocaleString('zh-TW')}</span>
               </p>
+              {data.bonusBalance > 0 && (
+                <p className={styles.balance}>
+                  <span className={styles.balanceLabel}>
+                    獎勵點數
+                    <span className={styles.bonusNote}>猜誰贏猜中贏得的點數，可再猜誰贏或兌換數位裝飾，不能兌換實體商品</span>
+                  </span>
+                  <span className={`${styles.bonusValue} num`}>{data.bonusBalance.toLocaleString('zh-TW')}</span>
+                </p>
+              )}
               <div className={styles.walletActions}>
                 <Link to="/shop/claim" className="btn">
                   掃碼領點數
@@ -412,7 +445,7 @@ export function ShopPage() {
             ) : (
               <ul className={styles.products}>
                 {visibleProducts.map((p) => (
-                  <ProductCard key={p.id} product={p} balance={data.balance} signedIn={signedIn} busy={redeem.pending} error={redeem.error} onRedeem={onRedeem} highlighted={p.id === linked?.id} />
+                  <ProductCard key={p.id} product={p} balance={data.balance} bonus={data.bonusBalance} signedIn={signedIn} busy={redeem.pending} error={redeem.error} onRedeem={onRedeem} highlighted={p.id === linked?.id} />
                 ))}
               </ul>
             )}

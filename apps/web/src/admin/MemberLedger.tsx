@@ -40,7 +40,10 @@ function Entries({ userId }: { userId: number }) {
                   <td data-label="時間" className="num">
                     {formatDateTime(r.createdAt)}
                   </td>
-                  <td data-label="來源">{POINT_SOURCE_LABELS[r.source]}</td>
+                  <td data-label="來源">
+                    {POINT_SOURCE_LABELS[r.source]}
+                    {r.wallet === 'bonus' && <div className="muted">獎勵點數</div>}
+                  </td>
                   <td data-label="內容">
                     <div>{describeLedger(r)}</div>
                   </td>

@@ -1,4 +1,4 @@
-import { betPayout, GAME_LABELS, isOwnerAccount, matchOdds, PODIUM_PICKS, settlePodium, type BetMarket, type BettingSummary, type DashboardPeriod, type EventBets, type PodiumMarket, type StaffBet, type StaffEventBets, type StaffRole, type WinRecord } from '@funplanet/shared';
+import { betPayout, GAME_LABELS, isOwnerAccount, matchOdds, PODIUM_PICKS, settlePodium, splitSpend, type BetMarket, type BettingSummary, type DashboardPeriod, type EventBets, type PodiumMarket, type StaffBet, type StaffEventBets, type StaffRole, type WinRecord } from '@funplanet/shared';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { alias, unionAll } from 'drizzle-orm/pg-core';
 import { db, type Executor, type Tx } from '../db/client.js';
@@ -83,7 +83,7 @@ async function blockedReason(ex: Executor, userId: number): Promise<string | nul
     .from(guardianships)
     .where(and(eq(guardianships.childUserId, userId), isNull(guardianships.revokedAt)))
     .limit(1);
-  return child ? '小孩帳號不能下注' : null;
+  return child ? '小孩帳號不能參加猜誰贏' : null;
 }
 
 /** 自己與自己管理的小孩 */
@@ -166,12 +166,12 @@ export async function eventBets(eventId: number, userId: number | null): Promise
 
   const podium = await podiumMarket(event, rows, userId);
   if (userId === null) return { markets, podium, limits, viewer: null };
-  const [user] = await db.select({ balance: users.pointBalance, adult: users.adultConfirmedAt }).from(users).where(eq(users.id, userId));
+  const [user] = await db.select({ balance: users.pointBalance, bonus: users.bonusBalance, adult: users.adultConfirmedAt }).from(users).where(eq(users.id, userId));
   return {
     markets,
     podium,
     limits,
-    viewer: { balance: user!.balance, usedToday: await usedToday(db, userId), needsAdult: user!.adult === null, blocked: await blockedReason(db, userId) },
+    viewer: { balance: user!.balance, bonusBalance: user!.bonus, usedToday: await usedToday(db, userId), needsAdult: user!.adult === null, blocked: await blockedReason(db, userId) },
   };
 }
 
@@ -181,9 +181,19 @@ async function confirmAdult(tx: Tx, user: { id: number; adult: Date | null }, de
   await tx.update(users).set({ adultConfirmedAt: new Date() }).where(eq(users.id, user.id));
 }
 
+/** 下注本金先扣獎勵點數，不夠再扣商城點數；兩種錢包各記一筆 */
+async function takeStake(tx: Tx, userId: number, amount: number, refKey: string, reason: string, eventId: number): Promise<number> {
+  const [user] = await tx.select({ shop: users.pointBalance, bonus: users.bonusBalance }).from(users).where(eq(users.id, userId)).for('update');
+  const spend = splitSpend(amount, user!.bonus);
+  if (spend.shop > user!.shop) throw badRequest(`點數不足，目前有點數 ${user!.shop} 點、獎勵點數 ${user!.bonus} 點`);
+  if (spend.bonus > 0) await applyPoints(tx, { userId, delta: -spend.bonus, wallet: 'bonus', source: 'bet', refKey: `${refKey}:bonus`, reason, eventId });
+  if (spend.shop > 0) await applyPoints(tx, { userId, delta: -spend.shop, source: 'bet', refKey, reason, eventId });
+  return spend.bonus;
+}
+
 async function assertDailyLimit(tx: Tx, userId: number, amount: number, limit: number) {
   const used = await usedToday(tx, userId);
-  if (used + amount > limit) throw badRequest(`每天最多下注 ${limit} 點，今天還能下注 ${Math.max(0, limit - used)} 點`);
+  if (used + amount > limit) throw badRequest(`每天最多投入 ${limit} 點，今天還能投入 ${Math.max(0, limit - used)} 點`);
 }
 
 export async function placeBet(userId: number, eventId: number, input: { matchId: number; entryId: number; amount: number; adult: boolean }): Promise<EventBets> {
@@ -194,7 +204,7 @@ export async function placeBet(userId: number, eventId: number, input: { matchId
     if (!event || event.state === 'draft') throw notFound('找不到這場賽事');
     const [m] = await tx.select().from(matches).where(and(eq(matches.id, input.matchId), eq(matches.eventId, eventId))).for('update');
     if (!m) throw notFound('找不到這個場次');
-    if (!acceptsBets(event, m)) throw badRequest('這場已經截止下注');
+    if (!acceptsBets(event, m)) throw badRequest('這場已經截止');
     const [user] = await tx.select({ id: users.id, adult: users.adultConfirmedAt }).from(users).where(eq(users.id, userId)).for('update');
     if (!user) throw notFound('找不到這位選手');
 
@@ -203,16 +213,16 @@ export async function placeBet(userId: number, eventId: number, input: { matchId
     if (blocked) throw forbidden(blocked);
     const players = await entriesByIds([m.player1EntryId!, m.player2EntryId!], tx);
     const family = await familyIds(tx, userId);
-    if (players.some((p) => family.has(p.userId))) throw forbidden('不能下注自己或自家小孩的場次');
+    if (players.some((p) => family.has(p.userId))) throw forbidden('不能猜自己或自家小孩的場次');
     await confirmAdult(tx, user, input.adult);
 
     const [existing] = await tx
       .select({ id: matchBets.id })
       .from(matchBets)
       .where(and(eq(matchBets.matchId, m.id), eq(matchBets.userId, userId), eq(matchBets.status, 'open')));
-    if (existing) throw badRequest('這場你已經下注了，送出後不能更改');
+    if (existing) throw badRequest('這場你已經猜過了，送出後不能更改');
     const limits = await readBetLimits(tx);
-    if (input.amount > limits.betMatchLimit) throw badRequest(`每場最多下注 ${limits.betMatchLimit} 點`);
+    if (input.amount > limits.betMatchLimit) throw badRequest(`每場最多投入 ${limits.betMatchLimit} 點`);
     await assertDailyLimit(tx, userId, input.amount, limits.betDailyLimit);
 
     const pick = players.find((p) => p.id === input.entryId)!;
@@ -223,7 +233,8 @@ export async function placeBet(userId: number, eventId: number, input: { matchId
       .insert(matchBets)
       .values({ eventId, matchId: m.id, userId, player1EntryId: m.player1EntryId!, player2EntryId: m.player2EntryId!, entryId: input.entryId, amount: input.amount, odds })
       .returning();
-    await applyPoints(tx, { userId, delta: -input.amount, source: 'bet', refKey: `bet:${bet!.id}:stake`, reason: `「${event.name}」押 ${pick.name} 獲勝`, eventId });
+    const bonusAmount = await takeStake(tx, userId, input.amount, `bet:${bet!.id}:stake`, `「${event.name}」猜 ${pick.name} 獲勝`, eventId);
+    if (bonusAmount > 0) await tx.update(matchBets).set({ bonusAmount }).where(eq(matchBets.id, bet!.id));
   });
   return eventBets(eventId, userId);
 }
@@ -249,15 +260,16 @@ export async function placePodiumBet(userId: number, eventId: number, input: { u
       .select()
       .from(podiumBets)
       .where(and(eq(podiumBets.eventId, eventId), eq(podiumBets.userId, userId), eq(podiumBets.status, 'open')));
-    if (mine.some((b) => b.pickUserId === pick.userId)) throw badRequest('你已經押過這位選手，送出後不能更改');
-    if (mine.length >= PODIUM_PICKS) throw badRequest(`每場最多押 ${PODIUM_PICKS} 位進前三名`);
+    if (mine.some((b) => b.pickUserId === pick.userId)) throw badRequest('你已經猜過這位選手，送出後不能更改');
+    if (mine.length >= PODIUM_PICKS) throw badRequest(`每場最多猜 ${PODIUM_PICKS} 位進前三名`);
     const limits = await readBetLimits(tx);
     const staked = mine.reduce((sum, b) => sum + b.amount, 0);
-    if (staked + input.amount > limits.betMatchLimit) throw badRequest(`猜前三名合計最多下注 ${limits.betMatchLimit} 點，還能下注 ${Math.max(0, limits.betMatchLimit - staked)} 點`);
+    if (staked + input.amount > limits.betMatchLimit) throw badRequest(`猜前三名合計最多投入 ${limits.betMatchLimit} 點，還能投入 ${Math.max(0, limits.betMatchLimit - staked)} 點`);
     await assertDailyLimit(tx, userId, input.amount, limits.betDailyLimit);
 
     const [bet] = await tx.insert(podiumBets).values({ eventId, userId, pickUserId: pick.userId, amount: input.amount }).returning();
-    await applyPoints(tx, { userId, delta: -input.amount, source: 'bet', refKey: `podium:${bet!.id}:stake`, reason: `「${event.name}」押 ${pick.name} 進前三名`, eventId });
+    const bonusAmount = await takeStake(tx, userId, input.amount, `podium:${bet!.id}:stake`, `「${event.name}」猜 ${pick.name} 進前三名`, eventId);
+    if (bonusAmount > 0) await tx.update(podiumBets).set({ bonusAmount }).where(eq(podiumBets.id, bet!.id));
   });
   return eventBets(eventId, userId);
 }
@@ -273,14 +285,17 @@ async function closeBet(tx: Tx, event: Pick<EventRow, 'id' | 'name'>, bet: BetRo
   const table = podium ? podiumBets : matchBets;
   await tx.update(table).set({ status, payout, settledAt: new Date() }).where(eq(table.id, bet.id));
   if (payout === 0) return;
-  await applyPoints(tx, {
-    userId: bet.userId,
-    delta: payout,
-    source: status === 'won' ? 'bet_payout' : 'bet_refund',
-    refKey: `${podium ? 'podium' : 'bet'}:${bet.id}:${status === 'won' ? 'payout' : 'refund'}`,
-    reason: `「${event.name}」${why}`,
-    eventId: event.id,
-  });
+  const key = `${podium ? 'podium' : 'bet'}:${bet.id}`;
+  // 本金照下注時扣的錢包退回；猜中多拿的部分才發成獎勵點數，不能兌換實體商品
+  const stake = Math.min(bet.amount, payout);
+  const bonus = Math.min(bet.bonusAmount, stake);
+  const back = status === 'won' ? { source: 'bet_payout' as const, tag: 'payout', why: `${why}，退回本金` } : { source: 'bet_refund' as const, tag: 'refund', why };
+  const reason = `「${event.name}」${back.why}`;
+  if (bonus > 0) await applyPoints(tx, { userId: bet.userId, delta: bonus, wallet: 'bonus', source: back.source, refKey: `${key}:${back.tag}:bonus`, reason, eventId: event.id });
+  if (stake - bonus > 0) await applyPoints(tx, { userId: bet.userId, delta: stake - bonus, source: back.source, refKey: `${key}:${back.tag}`, reason, eventId: event.id });
+  if (payout > stake) {
+    await applyPoints(tx, { userId: bet.userId, delta: payout - stake, wallet: 'bonus', source: 'bet_payout', refKey: `${key}:payout:win`, reason: `「${event.name}」${why}，獎勵點數`, eventId: event.id });
+  }
 }
 
 /** 對戰組合變了（更正前一場、換人、撤回賽程）的下注一律退點；呼叫前要已經鎖住賽事 */
@@ -293,7 +308,7 @@ export async function refundChangedBets(tx: Tx, event: Pick<EventRow, 'id' | 'na
     .orderBy(asc(matchBets.id));
   const changed = rows.filter((r) => r.p1 !== r.bet.player1EntryId || r.p2 !== r.bet.player2EntryId).map((r) => r.bet);
   await lockBettors(tx, changed);
-  for (const bet of changed) await closeBet(tx, event, bet, 'refunded', bet.amount, '對戰組合變更，退回下注');
+  for (const bet of changed) await closeBet(tx, event, bet, 'refunded', bet.amount, '對戰組合變更，退回投入點數');
 }
 
 const openPodiumBets = (tx: Tx, eventId: number) =>
@@ -311,7 +326,7 @@ export async function refundInvalidPodium(tx: Tx, eventId: number) {
   const playing = new Set((await podiumPlayers(tx, event)).map((p) => p.userId));
   const missing = bets.filter((b) => !playing.has(b.pickUserId));
   await lockBettors(tx, missing);
-  for (const bet of missing) await closeBet(tx, event, bet, 'refunded', bet.amount, '押的選手沒有上場，退回下注');
+  for (const bet of missing) await closeBet(tx, event, bet, 'refunded', bet.amount, '猜的選手沒有上場，退回投入點數');
 }
 
 /** 賽事取消或退回草稿：前三名下注全數退點 */
@@ -337,15 +352,16 @@ export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name
     .where(and(eq(matchBets.eventId, event.id), eq(matchBets.status, 'open')))
     .orderBy(asc(matchBets.id));
   await lockBettors(tx, [...rows.map((r) => r.bet), ...podium]);
-  const totals = new Map<number, { count: number; staked: number; back: number }>();
+  const totals = new Map<number, { count: number; staked: number; back: number; bonus: number }>();
   const tally = (bet: { userId: number; amount: number }, payout: number) => {
-    const t = totals.get(bet.userId) ?? { count: 0, staked: 0, back: 0 };
-    totals.set(bet.userId, { count: t.count + 1, staked: t.staked + bet.amount, back: t.back + payout });
+    const t = totals.get(bet.userId) ?? { count: 0, staked: 0, back: 0, bonus: 0 };
+    const stake = Math.min(bet.amount, payout);
+    totals.set(bet.userId, { count: t.count + 1, staked: t.staked + bet.amount, back: t.back + stake, bonus: t.bonus + payout - stake });
   };
   for (const { bet, winner } of rows) {
     const won = bet.entryId === winner;
     const payout = won ? betPayout(bet.amount, bet.odds!) : 0;
-    await closeBet(tx, event, bet, won ? 'won' : 'lost', payout, '猜中派彩');
+    await closeBet(tx, event, bet, won ? 'won' : 'lost', payout, '猜中');
     tally(bet, payout);
   }
   if (podium.length) {
@@ -354,14 +370,16 @@ export async function settleEventBets(tx: Tx, event: Pick<EventRow, 'id' | 'name
       .from(entries)
       .where(and(eq(entries.eventId, event.id), lte(entries.finalRank, 3)));
     for (const { bet, status, payout } of settlePodium(podium, new Set(placed.map((p) => p.userId)))) {
-      await closeBet(tx, event, bet, status, payout, '猜中前三名派彩');
+      await closeBet(tx, event, bet, status, payout, '猜中前三名');
       tally(bet, payout);
     }
   }
   return [...totals].map(([userId, t]) => ({
     userId,
-    title: '下注已結算',
-    body: `「${event.name}」你下注 ${t.count} 筆共 ${t.staked} 點，拿回 ${t.back} 點。`,
+    title: '猜誰贏已結算',
+    body:
+      `「${event.name}」你猜了 ${t.count} 筆，共投入 ${t.staked} 點，` +
+      (t.back > 0 ? `退回本金 ${t.back} 點，另得獎勵點數 ${t.bonus} 點。獎勵點數可以再猜誰贏或兌換數位裝飾，不能兌換實體商品。` : '沒有猜中。'),
     eventId: event.id,
   }));
 }
@@ -466,9 +484,9 @@ export async function setEventBetting(staff: { id: number; username: string; rol
   await db.transaction(async (tx) => {
     const event = await lockEvent(tx, eventId);
     if (event.state === 'finished' || event.state === 'cancelled') throw badRequest('已結束或已取消的賽事無法修改');
-    if (enabled && !supports(event)) throw badRequest(`只有${GAME_LABELS.beyblade}個人賽可以開放下注`);
+    if (enabled && !supports(event)) throw badRequest(`只有${GAME_LABELS.beyblade}個人賽可以開放猜誰贏`);
     // 指定冠亞戰對手只有站長知道，對其他管理員不說明原因
-    if (enabled && event.finalPair) throw badRequest(isOwnerAccount(staff) ? '這場已指定冠亞戰對手，不能開放下注' : '這場不能開放下注，請洽站長');
+    if (enabled && event.finalPair) throw badRequest(isOwnerAccount(staff) ? '這場已指定冠亞戰對手，不能開放猜誰贏' : '這場不能開放猜誰贏，請洽站長');
     if (event.bettingEnabled === enabled) return;
     await tx.update(events).set({ bettingEnabled: enabled }).where(eq(events.id, eventId));
     await writeAudit(tx, {
@@ -476,7 +494,7 @@ export async function setEventBetting(staff: { id: number; username: string; rol
       action: 'event.betting',
       entityType: 'event',
       entityId: String(eventId),
-      summary: `${enabled ? '開放' : '關閉'}「${event.name}」下注`,
+      summary: `${enabled ? '開放' : '關閉'}「${event.name}」猜誰贏`,
       payload: { enabled },
     });
   });

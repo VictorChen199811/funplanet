@@ -23,11 +23,11 @@ function oddsText(range: { min: number; max: number } | null): string {
 export function podiumPreview(podium: PodiumMarket, player: PodiumPlayer, amount: number): string {
   const range = rangeOf(podium, player, amount)!;
   const [min, max] = [range.min, range.max].map((odds) => points(Math.floor(amount * odds + 1e-6)));
-  return `加上你這筆後的賠率是 ${oddsText(range)}，猜中預估拿回 ${min === max ? min : `${min}–${max}`} 點（含本金）。`;
+  return `加上你這筆後的倍數是 ${oddsText(range)}，猜中預估拿回 ${min === max ? min : `${min}–${max}`} 點（含本金）。`;
 }
 
 function mineText(bet: MyPodiumBet): string {
-  const placed = `你押 ${bet.name} 進前三名 ${points(bet.amount)} 點`;
+  const placed = `你猜 ${bet.name} 進前三名，投入 ${points(bet.amount)} 點`;
   if (bet.status === 'won') return `${placed}，猜中，拿回 ${points(bet.payout)} 點。`;
   if (bet.status === 'lost') return `${placed}，未猜中。`;
   if (bet.status === 'refunded') return `${placed}，已退點。`;
@@ -47,12 +47,12 @@ export function Podium({ podium, query, limit, canBet, onPick }: { podium: Podiu
     <>
       {podium.open ? (
         <Explain title="猜前三名" heading={<h3 className={styles.heading}>猜前三名</h3>}>
-          押誰會進前三名，第一場對戰開始後截止。最多押 {PODIUM_PICKS} 位，合計最多 {points(limit)} 點。賠率至少 {PODIUM_MIN_ODDS} 倍（含本金），是範圍，要看另外兩位前三名是誰。
+          猜誰會進前三名，第一場對戰開始後截止。最多猜 {PODIUM_PICKS} 位，合計最多 {points(limit)} 點。倍數至少 {PODIUM_MIN_ODDS} 倍（含本金），是範圍，要看另外兩位前三名是誰。
         </Explain>
       ) : (
         <h3 className={styles.heading}>猜前三名</h3>
       )}
-      {!podium.open && !settled && podium.players.length > 0 && <p className="muted">已截止下注。</p>}
+      {!podium.open && !settled && podium.players.length > 0 && <p className="muted">已截止。</p>}
       {podium.open && players.length === 0 && <p className="muted">還沒有選手報到。選手報到後會出現在這裡。</p>}
       {podium.mine.map((b) => (
         <p key={b.id} className={styles.mine}>
@@ -66,15 +66,15 @@ export function Podium({ podium, query, limit, canBet, onPick }: { podium: Podiu
             <li key={p.userId} className={styles.player}>
               <div className={styles.who}>
                 <span className={styles.name}>{p.name}</span>
-                <span className="muted num">已押 {points(p.pool)} 點</span>
+                <span className="muted num">已投入 {points(p.pool)} 點</span>
               </div>
               <strong className="num">{oddsText(rangeOf(podium, p))}</strong>
               {offer &&
                 (placed.has(p.userId) ? (
-                  <span className="muted">已押</span>
+                  <span className="muted">已猜</span>
                 ) : (
-                  <button type="button" className="btn btn-outline" aria-label={`押 ${p.name} 進前三名`} onClick={() => onPick(p.userId)}>
-                    押這位
+                  <button type="button" className="btn btn-outline" aria-label={`猜 ${p.name} 進前三名`} onClick={() => onPick(p.userId)}>
+                    猜這位
                   </button>
                 ))}
             </li>

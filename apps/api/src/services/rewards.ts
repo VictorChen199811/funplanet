@@ -1,5 +1,5 @@
 import { cappedGrant, missionClaimKey, missionOpen, normalizeMissionConfig, taipeiWeekStart } from '@funplanet/domain';
-import { MISSION_REPEAT_PERIODS } from '@funplanet/shared';
+import { MISSION_REPEAT_PERIODS, splitSpend } from '@funplanet/shared';
 import type {
   IssueVoucherInput,
   LedgerProblem,
@@ -11,6 +11,7 @@ import type {
   MissionView,
   PointLedgerEntry,
   PointSource,
+  PointWallet,
   ProductCategory,
   ProductCategoryInput,
   Redemption,
@@ -49,7 +50,7 @@ const GENESIS = 'genesis';
 
 type HashedFields = Pick<
   LedgerRow,
-  'userId' | 'delta' | 'balanceAfter' | 'source' | 'missionId' | 'eventId' | 'redemptionId' | 'staffId' | 'reason' | 'refKey' | 'createdAt'
+  'userId' | 'delta' | 'balanceAfter' | 'wallet' | 'source' | 'missionId' | 'eventId' | 'redemptionId' | 'staffId' | 'reason' | 'refKey' | 'createdAt'
 >;
 
 function ledgerHash(prevHash: string, r: HashedFields): string {
@@ -67,6 +68,8 @@ function ledgerHash(prevHash: string, r: HashedFields): string {
       r.reason,
       r.refKey,
       r.createdAt.toISOString(),
+      // 獎勵點數上線前的紀錄都是商城點數；只在獎勵點數加上錢包，舊紀錄的雜湊維持不變
+      ...(r.wallet === 'shop' ? [] : [r.wallet]),
     ]),
   );
 }
@@ -78,15 +81,19 @@ export interface PointChange {
   /** 同一件事的唯一鍵；重複入帳時回傳 null */
   refKey: string;
   reason: string;
+  /** 預設是商城點數 */
+  wallet?: PointWallet;
   missionId?: number | null;
   eventId?: number | null;
   redemptionId?: number | null;
   staffId?: number | null;
 }
 
+export const WALLET_NAMES: Record<PointWallet, string> = { shop: '點數', bonus: '獎勵點數' };
+
 async function lockUser(tx: Tx, userId: number) {
   const [user] = await tx
-    .select({ id: users.id, pointBalance: users.pointBalance, memberNo: users.memberNo, displayName: users.displayName })
+    .select({ id: users.id, pointBalance: users.pointBalance, bonusBalance: users.bonusBalance, memberNo: users.memberNo, displayName: users.displayName })
     .from(users)
     .where(eq(users.id, userId))
     .for('update');
@@ -98,8 +105,10 @@ async function lockUser(tx: Tx, userId: number) {
 export async function applyPoints(tx: Tx, change: PointChange): Promise<{ entry: LedgerRow; balance: number } | null> {
   if (!Number.isInteger(change.delta) || change.delta === 0) throw badRequest('點數異動必須是非 0 的整數');
   const user = await lockUser(tx, change.userId);
-  const balance = user.pointBalance + change.delta;
-  if (balance < 0) throw badRequest(`點數不足，目前只有 ${user.pointBalance} 點`);
+  const wallet = change.wallet ?? 'shop';
+  const current = wallet === 'bonus' ? user.bonusBalance : user.pointBalance;
+  const balance = current + change.delta;
+  if (balance < 0) throw badRequest(`${WALLET_NAMES[wallet]}不足，目前只有 ${current} 點`);
   const [last] = await tx
     .select({ hash: pointLedger.hash })
     .from(pointLedger)
@@ -111,6 +120,7 @@ export async function applyPoints(tx: Tx, change: PointChange): Promise<{ entry:
     userId: change.userId,
     delta: change.delta,
     balanceAfter: balance,
+    wallet,
     source: change.source,
     missionId: change.missionId ?? null,
     eventId: change.eventId ?? null,
@@ -126,7 +136,10 @@ export async function applyPoints(tx: Tx, change: PointChange): Promise<{ entry:
     .onConflictDoNothing({ target: pointLedger.refKey })
     .returning();
   if (!entry) return null;
-  await tx.update(users).set({ pointBalance: balance }).where(eq(users.id, change.userId));
+  await tx
+    .update(users)
+    .set(wallet === 'bonus' ? { bonusBalance: balance } : { pointBalance: balance })
+    .where(eq(users.id, change.userId));
   return { entry, balance };
 }
 
@@ -134,7 +147,7 @@ export async function applyPoints(tx: Tx, change: PointChange): Promise<{ entry:
 export async function verifyLedger(): Promise<LedgerVerifyResult> {
   const [rows, people] = await Promise.all([
     db.select().from(pointLedger).orderBy(asc(pointLedger.userId), asc(pointLedger.id)),
-    db.select({ id: users.id, memberNo: users.memberNo, displayName: users.displayName, pointBalance: users.pointBalance }).from(users),
+    db.select({ id: users.id, memberNo: users.memberNo, displayName: users.displayName, pointBalance: users.pointBalance, bonusBalance: users.bonusBalance }).from(users),
   ]);
   const byId = new Map(people.map((p) => [p.id, p] as const));
   const problems: LedgerProblem[] = [];
@@ -142,18 +155,20 @@ export async function verifyLedger(): Promise<LedgerVerifyResult> {
     const p = byId.get(userId);
     problems.push({ userId, memberNo: p?.memberNo ?? '', userName: p?.displayName ?? '', ledgerId, issue });
   };
-  const state = new Map<number, { hash: string; balance: number }>();
+  // 兩個錢包共用同一條雜湊鏈，餘額各自累計
+  const state = new Map<number, { hash: string; shop: number; bonus: number }>();
   for (const r of rows) {
-    const prev = state.get(r.userId) ?? { hash: GENESIS, balance: 0 };
+    const prev = state.get(r.userId) ?? { hash: GENESIS, shop: 0, bonus: 0 };
     if (r.prevHash !== prev.hash) report(r.userId, r.id, '與上一筆的雜湊鏈接不上，可能有紀錄被刪除或插入');
     if (r.hash !== ledgerHash(r.prevHash, r)) report(r.userId, r.id, '內容與雜湊不符，紀錄可能被修改');
-    const balance = prev.balance + r.delta;
-    if (r.balanceAfter !== balance) report(r.userId, r.id, `異動後餘額應為 ${balance}，紀錄上是 ${r.balanceAfter}`);
-    state.set(r.userId, { hash: r.hash, balance });
+    const balance = prev[r.wallet] + r.delta;
+    if (r.balanceAfter !== balance) report(r.userId, r.id, `${WALLET_NAMES[r.wallet]}異動後餘額應為 ${balance}，紀錄上是 ${r.balanceAfter}`);
+    state.set(r.userId, { ...prev, hash: r.hash, [r.wallet]: balance });
   }
   for (const p of people) {
-    const expected = state.get(p.id)?.balance ?? 0;
-    if (p.pointBalance !== expected) report(p.id, null, `目前餘額 ${p.pointBalance} 與帳本加總 ${expected} 不符`);
+    const expected = state.get(p.id) ?? { shop: 0, bonus: 0 };
+    if (p.pointBalance !== expected.shop) report(p.id, null, `目前餘額 ${p.pointBalance} 與帳本加總 ${expected.shop} 不符`);
+    if (p.bonusBalance !== expected.bonus) report(p.id, null, `目前獎勵點數 ${p.bonusBalance} 與帳本加總 ${expected.bonus} 不符`);
   }
   return { ok: problems.length === 0, users: state.size, entries: rows.length, problems };
 }
@@ -1069,7 +1084,8 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
     if (p.bundleItems && !(await featureEnabled('shopBundles', tx))) throw badRequest('組合包目前沒有開放兌換');
     await lockProductDecoration(tx, p);
     const decoration = isDecorationProduct(p);
-    if (decoration || p.bundleItems) await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+    const [buyer] = await tx.select({ shop: users.pointBalance, bonus: users.bonusBalance }).from(users).where(eq(users.id, userId)).for('update');
+    if (!buyer) throw notFound('找不到這位選手');
     if (decoration && (await ownsDecoration(tx, userId, p))) throw badRequest('你已經擁有此裝飾');
     if (p.stock !== null && p.stock <= 0) throw badRequest('這個商品已經兌換完了');
     const items = p.bundleItems ? await lockBundleItems(tx, userId, p) : [];
@@ -1082,6 +1098,12 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
     }
     // 組合包只有裝飾就跟裝飾一樣立即完成；有實體品項就要到櫃台一次領取
     const instant = p.bundleItems ? items.every((i) => isDecorationProduct(i.row)) : decoration;
+    // 虛擬商品先扣獎勵點數，不夠再扣商城點數；實體商品只能用商城點數
+    const spend = instant ? splitSpend(p.cost, buyer.bonus) : { bonus: 0, shop: p.cost };
+    if (spend.shop > buyer.shop) {
+      if (instant) throw badRequest(`點數不足，目前有點數 ${buyer.shop} 點、獎勵點數 ${buyer.bonus} 點`);
+      throw badRequest(buyer.bonus > 0 ? `點數不足，目前只有 ${buyer.shop} 點；獎勵點數不能兌換實體商品` : `點數不足，目前只有 ${buyer.shop} 點`);
+    }
     const snapshot: RedemptionBundleSnapshot[] | null = p.bundleItems
       ? items.map(({ row, quantity }) => ({
           productId: row.id,
@@ -1095,11 +1117,20 @@ export async function redeem(userId: number, productId: number): Promise<Redempt
       : null;
     const [row] = await tx
       .insert(redemptions)
-      .values({ userId, productId: p.id, productName: p.name, cost: p.cost, status: instant ? 'fulfilled' : 'pending', fulfilledAt: instant ? new Date() : null, bundleItems: snapshot })
+      .values({ userId, productId: p.id, productName: p.name, cost: p.cost, bonusCost: spend.bonus, status: instant ? 'fulfilled' : 'pending', fulfilledAt: instant ? new Date() : null, bundleItems: snapshot })
       .returning();
-    await applyPoints(tx, {
+    if (spend.bonus > 0) await applyPoints(tx, {
       userId,
-      delta: -p.cost,
+      delta: -spend.bonus,
+      wallet: 'bonus',
+      source: 'redemption',
+      refKey: `redemption:${row!.id}:bonus`,
+      reason: `兌換「${p.name}」`,
+      redemptionId: row!.id,
+    });
+    if (spend.shop > 0) await applyPoints(tx, {
+      userId,
+      delta: -spend.shop,
       source: 'redemption',
       refKey: `redemption:${row!.id}`,
       reason: `兌換「${p.name}」`,
@@ -1139,10 +1170,20 @@ export async function cancelRedemption(redemptionId: number, by: { staffId: numb
       .set({ status: 'cancelled', cancelledAt: new Date(), cancelledByStaffId: by.staffId, cancelReason: reason })
       .where(eq(redemptions.id, r.id))
       .returning();
-    // 後台發送的兌換券沒有扣點，取消時也不用退點
-    if (r.cost > 0) await applyPoints(tx, {
+    // 後台發送的兌換券沒有扣點，取消時也不用退點；照原本的錢包退回
+    if (r.bonusCost > 0) await applyPoints(tx, {
       userId: r.userId,
-      delta: r.cost,
+      delta: r.bonusCost,
+      wallet: 'bonus',
+      source: 'refund',
+      refKey: `refund:${r.id}:bonus`,
+      reason: `取消兌換「${r.productName}」：${reason}`,
+      redemptionId: r.id,
+      staffId: by.staffId,
+    });
+    if (r.cost - r.bonusCost > 0) await applyPoints(tx, {
+      userId: r.userId,
+      delta: r.cost - r.bonusCost,
       source: 'refund',
       refKey: `refund:${r.id}`,
       reason: `取消兌換「${r.productName}」：${reason}`,
@@ -1301,7 +1342,7 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
       openMissions(db, 'manual'),
       openMissions(db, 'signup'),
     ]),
-    userId ? db.select({ balance: users.pointBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
+    userId ? db.select({ balance: users.pointBalance, bonus: users.bonusBalance }).from(users).where(eq(users.id, userId)) : Promise.resolve([]),
     userId ? db.select().from(redemptions).where(eq(redemptions.userId, userId)).orderBy(desc(redemptions.createdAt)).limit(30) : Promise.resolve([]),
     featureEnabled('shopBundles'),
   ]);
@@ -1336,6 +1377,7 @@ export async function shopOverview(userId: number | null): Promise<ShopOverview>
   return {
     signedIn: userId !== null,
     balance: user[0]?.balance ?? 0,
+    bonusBalance: user[0]?.bonus ?? 0,
     categories: [...categories.values()].sort((a, b) => a.sort - b.sort || a.id - b.id),
     products: items.map((p) => ({ ...toShopProduct(p, bundleItems), stock: p.bundleItems ? bundleStock(p, bundleItems) : p.stock, mine: counts.get(p.id) ?? 0 })),
     missions: listed.map((m) => ({ ...toMissionView(m), completed: done.has(m.id) })),
@@ -1357,7 +1399,7 @@ export async function memberLedger(userId: number, page = 1) {
     .limit(MEMBER_LEDGER_PAGE_SIZE)
     .offset((page - 1) * MEMBER_LEDGER_PAGE_SIZE);
   return {
-    items: rows.map((r) => ({ id: r.id, delta: r.delta, balanceAfter: r.balanceAfter, source: r.source, reason: r.reason, createdAt: r.createdAt.toISOString() })),
+    items: rows.map((r) => ({ id: r.id, delta: r.delta, balanceAfter: r.balanceAfter, wallet: r.wallet, source: r.source, reason: r.reason, createdAt: r.createdAt.toISOString() })),
     total,
     page,
     pageSize: MEMBER_LEDGER_PAGE_SIZE,
@@ -1429,6 +1471,7 @@ export async function staffLedger(f: LedgerFilter) {
       id: l.id,
       delta: l.delta,
       balanceAfter: l.balanceAfter,
+      wallet: l.wallet,
       source: l.source,
       reason: l.reason,
       createdAt: l.createdAt.toISOString(),

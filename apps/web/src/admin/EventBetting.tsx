@@ -19,7 +19,7 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
   return (
     <section className="section" aria-labelledby="event-betting">
       <h2 id="event-betting" className="section-title">
-        賽事下注
+        猜誰贏
       </h2>
       <div className="stack">
         {!ended && (
@@ -34,21 +34,21 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
                   if (next) res.setData(next);
                 }}
               />
-              開放這場下注
+              開放這場猜誰贏
             </label>
             <span className="field-hint">
-              會員用商城點數猜前三名與單場勝方。前三名在報到開始後開放、第一場被裁判接手後截止；單場在裁判接手該場後截止。都在完賽時結算。關閉後不能再下注，已下注的照常結算。
-              {!config.features.betting && '目前功能總開關關閉，會員看不到；請先到儀表板開啟「賽事下注」。'}
+              會員用商城點數猜前三名與單場勝方。前三名在報到開始後開放、第一場被裁判接手後截止；單場在裁判接手該場後截止。都在完賽時結算。關閉後不能再參加，已送出的照常結算。
+              {!config.features.betting && '目前功能總開關關閉，會員看不到；請先到儀表板開啟「猜誰贏」。'}
             </span>
           </div>
         )}
         {save.error && <ErrorNote message={save.error} />}
         {data.bets.length === 0 ? (
-          <p className="muted">還沒有人下注。開始報到後，會員就能在賽事頁猜前三名。</p>
+          <p className="muted">還沒有人參加。開始報到後，會員就能在賽事頁猜前三名。</p>
         ) : (
           <details>
             <summary>
-              下注紀錄 <span className="num">{data.bets.length}</span> 筆，共 <span className="num">{staked.toLocaleString('zh-TW')}</span> 點（不含已退點）
+              猜誰贏紀錄 <span className="num">{data.bets.length}</span> 筆，共 <span className="num">{staked.toLocaleString('zh-TW')}</span> 點（不含已退點）
             </summary>
             <div className="table-scroll table-stack">
               <table className="table">
@@ -56,9 +56,9 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
                   <tr>
                     <th scope="col">會員</th>
                     <th scope="col">項目</th>
-                    <th scope="col">押誰</th>
+                    <th scope="col">猜誰</th>
                     <th scope="col">點數</th>
-                    <th scope="col">賠率</th>
+                    <th scope="col">倍數</th>
                     <th scope="col">結果</th>
                     <th scope="col">時間</th>
                   </tr>
@@ -74,11 +74,11 @@ export function EventBetting({ e }: { e: StaffEventDetail }) {
                       <td data-label="項目">
                         {b.kind === 'podium' ? '進前三名' : `${b.player1} 對 ${b.player2}`}
                       </td>
-                      <td data-label="押誰">{b.pick}</td>
+                      <td data-label="猜誰">{b.pick}</td>
                       <td data-label="點數" className="num">
                         {b.amount}
                       </td>
-                      <td data-label="賠率" className="num">
+                      <td data-label="倍數" className="num">
                         {b.odds === null ? '浮動' : `${(b.odds / 100).toFixed(2)} 倍`}
                       </td>
                       <td data-label="結果">

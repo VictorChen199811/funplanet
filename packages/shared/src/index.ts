@@ -429,14 +429,14 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   stampCard: '簽到表',
   shopBundles: '商城組合包',
   display: '店內投屏',
-  betting: '賽事下注',
+  betting: '猜誰贏',
 };
 
 export const FEATURE_HINTS: Record<FeatureKey, string> = {
   stampCard: '關閉時前台與後台都不會出現簽到表。',
   shopBundles: '關閉時商城與後台都不會出現組合包，也不能兌換；已兌換的兌換券照常領取或取消。',
   display: '在店裡的電視顯示報到、目前對戰、賽程與排名。關閉時投屏網址全部失效，後台也不會出現。',
-  betting: '會員用商城點數猜單場勝方與賽事前三名，與莊家對賭，單場賠率依雙方歷史勝率與前三名次數計算。開啟後還要到每場賽事個別開放；關閉後不能再下注，已下注的照常結算。',
+  betting: '會員用點數猜單場勝方與賽事前三名，單場倍數依雙方歷史勝率與前三名次數計算。開啟後還要到每場賽事個別開放；關閉後不能再參加，已送出的照常結算。',
 };
 
 export interface PublicConfig {
@@ -1287,6 +1287,8 @@ export interface Member {
   titleFrameId: string | null;
   /** 點數商城可用點數 */
   pointBalance: number;
+  /** 下注派彩的獎勵點數：可以下注、兌換虛擬裝飾，不能兌換實體商品 */
+  bonusBalance: number;
   /** 還沒填完選手資料時，填完可以拿到的註冊任務點數；已填完或沒有進行中的註冊任務時是 0 */
   signupReward: number;
 }
@@ -1730,6 +1732,18 @@ export interface ShopProduct {
   bundleItems: BundleItem[] | null;
 }
 
+/** 虛擬商品：裝飾，或只有裝飾的組合包。可以用獎勵點數兌換；其餘是實體商品，只能用商城點數 */
+export function isVirtualProduct(p: Pick<ShopProduct, 'avatarFrameId' | 'customTitleId' | 'rankingBarId' | 'bundleItems'>): boolean {
+  if (p.bundleItems) return p.bundleItems.length > 0 && p.bundleItems.every((i) => i.decoration);
+  return Boolean(p.avatarFrameId || p.customTitleId || p.rankingBarId);
+}
+
+/** 扣點時先用獎勵點數，不夠再扣商城點數 */
+export function splitSpend(amount: number, bonusBalance: number): { bonus: number; shop: number } {
+  const bonus = Math.max(0, Math.min(amount, bonusBalance));
+  return { bonus, shop: amount - bonus };
+}
+
 export interface ShopProductView extends ShopProduct {
   /** 自己已兌換（未取消）的數量 */
   mine: number;
@@ -1806,6 +1820,15 @@ export interface IssueVoucherInput {
 export const POINT_SOURCES = ['mission', 'event', 'redemption', 'refund', 'adjust', 'benefit', 'challenge', 'stamp', 'bet', 'bet_payout', 'bet_refund'] as const;
 export type PointSource = (typeof POINT_SOURCES)[number];
 
+/** shop 是商城點數；bonus 是下注派彩的獎勵點數，不能兌換實體商品 */
+export const POINT_WALLETS = ['shop', 'bonus'] as const;
+export type PointWallet = (typeof POINT_WALLETS)[number];
+
+export const POINT_WALLET_LABELS: Record<PointWallet, string> = {
+  shop: '商城點數',
+  bonus: '獎勵點數',
+};
+
 export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   mission: '任務',
   event: '參加比賽',
@@ -1815,9 +1838,9 @@ export const POINT_SOURCE_LABELS: Record<PointSource, string> = {
   benefit: '福利',
   challenge: '館主挑戰',
   stamp: '簽到表',
-  bet: '下注',
-  bet_payout: '下注派彩',
-  bet_refund: '下注退點',
+  bet: '猜誰贏',
+  bet_payout: '猜中獎勵',
+  bet_refund: '猜誰贏退點',
 };
 
 /* ---------- 福利：一次發點數或裝飾給一群會員 ---------- */
@@ -1894,7 +1917,9 @@ export interface BenefitGrant {
 export interface PointLedgerEntry {
   id: number;
   delta: number;
+  /** 這個錢包異動後的餘額 */
   balanceAfter: number;
+  wallet: PointWallet;
   source: PointSource;
   reason: string;
   createdAt: string;
@@ -1917,6 +1942,8 @@ export interface StaffLedgerEntry extends PointLedgerEntry {
 export interface ShopOverview {
   signedIn: boolean;
   balance: number;
+  /** 獎勵點數：只能兌換虛擬裝飾（含只有裝飾的組合包），兌換時先扣 */
+  bonusBalance: number;
   /** 有上架商品的分類，依排序 */
   categories: ProductCategory[];
   products: ShopProductView[];
@@ -1973,9 +2000,9 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'event.late-entry': '現場補報',
   'event.replace-entry': '替換賽程選手',
-  'event.betting': '開關單場賽事下注',
-  'event.betting.feature': '開關賽事下注',
-  'event.betting.limits': '修改下注上限',
+  'event.betting': '開關單場賽事猜誰贏',
+  'event.betting.feature': '開關猜誰贏',
+  'event.betting.limits': '修改猜誰贏投入上限',
   'event.draw': '賽事抽獎',
   'event.draw.clear': '清除抽獎結果',
   'event.finished-score.delete': '賽事結束後刪除判分紀錄',
