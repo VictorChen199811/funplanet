@@ -25,6 +25,7 @@ import { staffStreamRouter } from './routes/staffStream.js';
 import { notifyDisplays } from './services/displayBus.js';
 import { createPublicCaches } from './publicCache.js';
 import { uploadsRouter, webStatic } from './staticFiles.js';
+import { trafficWatchMiddleware } from './trafficWatch.js';
 import { getBoard } from './services/matches.js';
 import { getPublicConfig } from './services/config.js';
 import { listPublicDraws } from './services/draws.js';
@@ -50,6 +51,8 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // 流量暴增時記下熱門路徑與來源，平常不記
+  if (!env.isTest) app.use(trafficWatchMiddleware());
   // 投屏功能關閉時要看這台瀏覽器有沒有站長登入（站長預覽），cookie 要先解析
   app.use(cookieParser());
   // 投屏的即時推播要在壓縮之前，事件才會立刻送到電視
