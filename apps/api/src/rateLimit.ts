@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { clientIp } from './clientIp.js';
 import { ipPrefix } from './trafficWatch.js';
 
 /**
@@ -86,7 +87,7 @@ export function createRateLimit(options: { mode: RateLimitMode; log?: (line: str
       rollWindow();
       windowStart = t - ((t - windowStart) % rateLimits.windowMs);
     }
-    const ip = req.ip ?? '?';
+    const ip = clientIp(req);
     const agent = req.get('user-agent') ?? '';
     let key = `${ip} ${agent}`;
     if (!current.byKey.has(key) && current.byKey.size >= rateLimits.maxKeys) key = 'overflow';

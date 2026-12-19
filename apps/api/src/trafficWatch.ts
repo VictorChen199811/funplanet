@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { clientIp } from './clientIp.js';
 
 /**
  * 流量突然暴增時記下「誰在打、打什麼」。
@@ -81,7 +82,7 @@ export function createTrafficWatch(log: (line: string) => void = (line) => conso
     window.total += 1;
     bump(window.paths, pathGroup(req.path));
     bump(window.agents, shortAgent(req.get('user-agent')));
-    bump(window.sources, ipPrefix(req.ip));
+    bump(window.sources, ipPrefix(clientIp(req)));
     res.on('finish', () => {
       bump(window.statuses, String(res.statusCode));
       const length = Number(res.getHeader('content-length'));

@@ -83,3 +83,12 @@ it('does nothing when switched off', async () => {
   limiter.summary();
   expect(lines).toEqual([]);
 });
+
+it('counts visitors behind the same Cloudflare edge separately', async () => {
+  rateLimits.api = 1;
+  const { app } = appWith('enforce', []);
+  const edge = { 'X-Forwarded-For': '104.22.66.10', 'User-Agent': 'Phone A' };
+  await request(app).get('/api/dojo/events/1/board').set({ ...edge, 'CF-Connecting-IP': '198.51.100.1' }).expect(200);
+  await request(app).get('/api/dojo/events/1/board').set({ ...edge, 'CF-Connecting-IP': '198.51.100.2' }).expect(200);
+  await request(app).get('/api/dojo/events/1/board').set({ ...edge, 'CF-Connecting-IP': '198.51.100.1' }).expect(429);
+});

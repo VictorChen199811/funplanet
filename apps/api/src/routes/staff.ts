@@ -1,3 +1,4 @@
+import { clientIp } from '../clientIp.js';
 import { mkdirSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -145,7 +146,7 @@ const MAX_FAILURES = 8;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
 function failureKey(req: Request, username: string) {
-  return `${req.ip}:${username.toLowerCase()}`;
+  return `${clientIp(req)}:${username.toLowerCase()}`;
 }
 
 staffRouter.post(
