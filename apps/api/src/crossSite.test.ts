@@ -6,12 +6,24 @@ import { createApp } from './app.js';
 const app = createApp();
 
 it('rejects API requests that browsers mark as coming from another site, reads included', async () => {
-  const blocked = await request(app).get('/api/nope').set('Sec-Fetch-Site', 'cross-site').expect(403);
+  const blocked = await request(app).get('/api/nope').set('Origin', 'https://evil.example').set('Sec-Fetch-Site', 'cross-site').expect(403);
   expect(blocked.body).toEqual({ error: '拒絕跨站請求' });
   await request(app).get('/api/nope').set('Origin', 'https://evil.example').expect(403);
   await request(app).post('/api/nope').set('Origin', 'https://evil.example').send({}).expect(403);
   await request(app).options('/api/nope').set('Origin', 'https://evil.example').set('Access-Control-Request-Method', 'GET').expect(403);
-  await request(app).get('/api/display/abc').set('Sec-Fetch-Site', 'cross-site').expect(403);
+  await request(app).get('/api/display/abc').set('Origin', 'https://evil.example').set('Sec-Fetch-Site', 'cross-site').expect(403);
+  await request(app).post('/api/nope').set('Sec-Fetch-Site', 'cross-site').send({}).expect(403);
+  await request(app).get('/api/nope').set('Origin', 'null').expect(403);
+});
+
+it('lets reads through when only Sec-Fetch-Site says cross-site (LINE in-app browser, Google login callback)', async () => {
+  await request(app).get('/api/nope').set('Sec-Fetch-Site', 'cross-site').expect(404);
+  await request(app)
+    .get('/api/nope')
+    .set('Host', 'funplanet.example')
+    .set('Origin', 'https://funplanet.example')
+    .set('Sec-Fetch-Site', 'cross-site')
+    .expect(404);
 });
 
 it('keeps answering the site itself, typed-in addresses and clients without browser headers', async () => {
