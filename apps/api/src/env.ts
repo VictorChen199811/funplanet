@@ -40,6 +40,8 @@ export const env = {
   venueName: process.env.VENUE_NAME || 'FUNPLANET',
   initialAdminUsername: process.env.INITIAL_ADMIN_USERNAME || 'admin',
   initialAdminPassword: process.env.INITIAL_ADMIN_PASSWORD ?? '',
+  /** 限流：off 不管、observe 只記 log 不擋（預設）、enforce 真的回 429 */
+  rateLimitMode: (['off', 'observe', 'enforce'].includes(process.env.RATE_LIMIT ?? '') ? process.env.RATE_LIMIT : 'observe') as 'off' | 'observe' | 'enforce',
 };
 
 export const googleEnabled = () => env.googleClientId !== '' && env.googleClientSecret !== '';
