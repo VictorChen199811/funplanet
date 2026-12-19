@@ -37,23 +37,31 @@ const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 /**
  * API 只給自己的網站用，別的網站的網頁一律拒絕，連讀取也不行。
- * 瀏覽器會帶 Sec-Fetch-Site；別的網站發出的是 cross-site。舊瀏覽器沒有這個標頭，就看 Origin。
- * 寫入請求本來就擋（配合 SameSite=Lax），現在連 GET 和 CORS 預檢也擋，請求不會碰到資料庫。
+ * 帶了別的網站 Origin 的請求一律擋（含 GET 與 CORS 預檢），請求不會碰到資料庫。
+ * 沒帶 Origin 的寫入請求再看 Sec-Fetch-Site，cross-site 就擋（配合 SameSite=Lax）。
  * 注意：這只擋瀏覽器裡的網頁；直接用程式打 API 的人可以不帶這些標頭，擋不住。
  */
 function rejectCrossSite(req: express.Request, res: express.Response, next: express.NextFunction) {
-  if (req.get('sec-fetch-site') === 'cross-site') {
-    res.status(403).json({ error: '拒絕跨站請求' });
-    return;
-  }
   const origin = req.get('origin');
-  if (!origin || origin === env.publicUrl) return next();
-  try {
-    if (new URL(origin).host === req.get('host')) return next();
-  } catch {
-    /* 無法解析的 Origin 視為跨站 */
-  }
+  const isRead = req.method === 'GET' || req.method === 'HEAD';
+  // 讀取只看 Origin：別的網站的網頁用 fetch 讀一定會帶自己的 Origin，照樣擋。
+  // 讀取不看 Sec-Fetch-Site，因為 LINE 等 App 內建瀏覽器會把自己網站的請求標成 cross-site，
+  // Google 登入跳回 /api/.../google/callback 也是跨站跳轉（不帶 Origin），都不能擋。
+  const crossSite = origin ? !isOwnOrigin(req, origin) : !isRead && req.get('sec-fetch-site') === 'cross-site';
+  if (!crossSite) return next();
+  console.warn(
+    `拒絕跨站請求：${req.method} ${req.path}｜Origin ${origin ?? '-'}｜Sec-Fetch-Site ${req.get('sec-fetch-site') ?? '-'}｜Host ${req.get('host') ?? '-'}｜UA ${(req.get('user-agent') ?? '-').slice(0, 160)}`,
+  );
   res.status(403).json({ error: '拒絕跨站請求' });
+}
+
+function isOwnOrigin(req: express.Request, origin: string) {
+  if (origin === env.publicUrl) return true;
+  try {
+    return new URL(origin).host === req.get('host');
+  } catch {
+    return false; // 無法解析的 Origin（例如 null）視為跨站
+  }
 }
 
 export function createApp() {
