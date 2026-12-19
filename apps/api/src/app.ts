@@ -26,6 +26,7 @@ import { notifyDisplays } from './services/displayBus.js';
 import { createPublicCaches } from './publicCache.js';
 import { uploadsRouter, webStatic } from './staticFiles.js';
 import { trafficWatchMiddleware } from './trafficWatch.js';
+import { rateLimitMiddleware } from './rateLimit.js';
 import { getBoard } from './services/matches.js';
 import { getPublicConfig } from './services/config.js';
 import { listPublicDraws } from './services/draws.js';
@@ -61,6 +62,8 @@ export function createApp() {
   app.set('trust proxy', 1);
   // 流量暴增時記下熱門路徑與來源，平常不記；放最前面，被擋下的請求也算進去
   if (!env.isTest) app.use(trafficWatchMiddleware());
+  // 同一來源太頻繁就限流；預設只觀察不擋，RATE_LIMIT=enforce 才回 429
+  if (!env.isTest) app.use(rateLimitMiddleware(env.rateLimitMode));
   app.use('/api', rejectCrossSite);
   // 投屏功能關閉時要看這台瀏覽器有沒有站長登入（站長預覽），cookie 要先解析
   app.use(cookieParser());
