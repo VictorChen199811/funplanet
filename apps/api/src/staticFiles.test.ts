@@ -5,7 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import sharp from 'sharp';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { env } from './env.js';
 import { thumbnailWait, uploadsRouter, webStatic } from './staticFiles.js';
 import { prewarmAnimatedUploads } from './services/uploadImages.js';
@@ -174,4 +174,44 @@ it('sends the original instead of decoding animations with too many pixels', asy
   } finally {
     decodeLimit.pixels = limit;
   }
+});
+
+it('keeps converted thumbnails on the upload disk so a restart does not convert them again', async () => {
+  await writeFile(path.join(env.uploadDir, 'frame-keep.gif'), await animatedGif(512, 512, 4));
+  await request(app).get('/uploads/thumb/frame-keep.gif').expect(200);
+  await request(app).get('/uploads/thumb/frame-tiny.gif').expect(200);
+  expect((await stat(path.join(env.uploadDir, '.thumbs/v1/thumb/frame-keep.gif.webp'))).size).toBeGreaterThan(0);
+  await stat(path.join(env.uploadDir, '.thumbs/v1/thumb/frame-tiny.gif.orig'));
+  // 縮圖資料夾不對外公開
+  await request(app).get('/uploads/.thumbs/v1/thumb/frame-keep.gif.webp').expect(404);
+
+  // 模擬重開：模組狀態全部清空，只剩磁碟上的檔案。
+  // title-huge.gif 前面故意調低像素上限而沒轉，重開後上限恢復就會轉，先拿掉以免干擾計數
+  await unlink(path.join(env.uploadDir, 'title-huge.gif'));
+  const uploadDir = env.uploadDir;
+  vi.resetModules();
+  const fresh = await import('./env.js');
+  (fresh.env as { uploadDir: string }).uploadDir = uploadDir;
+  const images = await import('./services/uploadImages.js');
+  try {
+    expect(await images.prewarmAnimatedUploads()).toBe(0);
+    expect(await images.thumbnailFile('frame-keep.gif', 'thumb', 0)).toMatchObject({ original: false });
+    expect(await images.thumbnailFile('frame-tiny.gif', 'thumb', 0)).toMatchObject({ original: true });
+  } finally {
+    (fresh.env as { uploadDir: string }).uploadDir = originalUploadDir;
+  }
+});
+
+it('removes thumbnails whose original is gone and folders from older cache versions', async () => {
+  const cache = path.join(env.uploadDir, '.thumbs');
+  await mkdir(path.join(cache, 'v1/thumb'), { recursive: true });
+  await mkdir(path.join(cache, 'v0/thumb'), { recursive: true });
+  await writeFile(path.join(cache, 'v1/thumb/bar-ghost.gif.webp'), 'x');
+  await writeFile(path.join(cache, 'v1/thumb/bar-ghost.gif.webp.0b1c-2d.tmp'), 'x');
+  await writeFile(path.join(cache, 'v0/thumb/bar-a.gif.webp'), 'x');
+  await prewarmAnimatedUploads();
+  await expect(stat(path.join(cache, 'v1/thumb/bar-ghost.gif.webp'))).rejects.toThrow();
+  await expect(stat(path.join(cache, 'v1/thumb/bar-ghost.gif.webp.0b1c-2d.tmp'))).rejects.toThrow();
+  await expect(stat(path.join(cache, 'v0'))).rejects.toThrow();
+  await stat(path.join(cache, 'v1/thumb/bar-a.gif.webp'));
 });

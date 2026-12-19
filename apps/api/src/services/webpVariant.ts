@@ -1,5 +1,8 @@
 import sharp from 'sharp';
 
+// 正式站只有 0.5 CPU；libvips 預設按主機核心數開執行緒，轉一張動圖就會搶光網站處理請求要用的 CPU
+sharp.concurrency(1);
+
 /** 縮圖的尺寸上限；只給高度時代表只限寬度 */
 export interface WebpSize {
   width: number;
