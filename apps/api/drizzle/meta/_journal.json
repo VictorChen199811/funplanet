@@ -603,6 +603,13 @@
       "when": 1797400000000,
       "tag": "0085_bonus_points",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0086_event_220_swap_podium",
+      "breakpoints": true
     }
   ]
 }
