@@ -168,7 +168,10 @@ export interface EventBets {
   limits: BetLimits;
   /** 以下在沒登入時是 null */
   viewer: {
+    /** 商城點數 */
     balance: number;
+    /** 獎勵點數；下注時先扣 */
+    bonusBalance: number;
     usedToday: number;
     /** 第一次下注要先聲明已滿 18 歲 */
     needsAdult: boolean;

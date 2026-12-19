@@ -29,8 +29,8 @@ export async function setFinalPair(eventId: number, userIds: [number, number] | 
     if (!supports(event)) throw badRequest('只有單淘汰賽可以指定冠亞戰對手');
     if (!EDITABLE.includes(event.state) || event.rosterBuiltAt) throw badRequest('賽程已產生，無法再更改指定的冠亞戰對手');
     if (userIds) {
-      if (event.bettingEnabled) throw badRequest('這場已開放下注，不能指定冠亞戰對手；請先關閉這場的下注');
-      if (await hasOpenPodium(tx, eventId)) throw badRequest('這場已有人下注前三名，不能指定冠亞戰對手');
+      if (event.bettingEnabled) throw badRequest('這場已開放猜誰贏，不能指定冠亞戰對手；請先關閉這場的猜誰贏');
+      if (await hasOpenPodium(tx, eventId)) throw badRequest('這場已有人猜前三名，不能指定冠亞戰對手');
       if (userIds[0] === userIds[1]) throw badRequest('請選擇兩位不同的會員');
       const rows = await tx
         .select({ userId: entries.userId })

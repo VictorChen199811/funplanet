@@ -22,10 +22,13 @@ function MyBetNote({ market }: { market: BetMarket }) {
   const { mine, player1, player2, winnerEntryId } = market;
   if (!mine) return null;
   const pick = mine.entryId === player1.entryId ? player1 : player2;
-  const placed = `你押 ${pick.name} ${points(mine.amount)} 點${mine.odds === null ? '' : `，賠率 ${oddsText(mine.odds)}`}`;
-  if (mine.status === 'won') return <p className={styles.mine}>{placed}，猜中，拿回 {points(mine.payout)} 點。</p>;
+  const placed = `你猜 ${pick.name} 獲勝，投入 ${points(mine.amount)} 點${mine.odds === null ? '' : `，倍數 ${oddsText(mine.odds)}`}`;
+  if (mine.status === 'won') {
+    const stake = Math.min(mine.amount, mine.payout);
+    return <p className={styles.mine}>{placed}，猜中，退回本金 {points(stake)} 點，另得獎勵點數 {points(mine.payout - stake)} 點。</p>;
+  }
   if (mine.status === 'lost') return <p className={styles.mine}>{placed}，未猜中。</p>;
-  if (mine.status === 'refunded') return <p className={styles.mine}>先前的下注已退回 {points(mine.payout)} 點。</p>;
+  if (mine.status === 'refunded') return <p className={styles.mine}>先前投入的點數已退回 {points(mine.payout)} 點。</p>;
   const back = points(betPayout(mine.amount, mine.odds!));
   if (winnerEntryId === null) return <p className={styles.mine}>{placed}，猜中可拿回 {back} 點。</p>;
   return <p className={styles.mine}>{placed}，{winnerEntryId === mine.entryId ? `暫定猜中，可拿回 ${back} 點` : '暫定未猜中'}。賽事結束後結算。</p>;
@@ -86,10 +89,10 @@ function Market({ market, canBet, onPick }: { market: BetMarket; canBet: boolean
           <div key={side.entryId} className={styles.side}>
             <span className={styles.name}>{side.name}</span>
             <strong className={`${styles.odds} num`}>{oddsText(side.odds)}</strong>
-            <span className="muted num">已押 {points(side.pool)} 點</span>
+            <span className="muted num">已投入 {points(side.pool)} 點</span>
             {offer && (
-              <button type="button" className="btn btn-outline" aria-label={`押 ${side.name} 獲勝`} onClick={() => onPick(side)}>
-                押這位
+              <button type="button" className="btn btn-outline" aria-label={`猜 ${side.name} 獲勝`} onClick={() => onPick(side)}>
+                猜這位
               </button>
             )}
           </div>
@@ -97,8 +100,8 @@ function Market({ market, canBet, onPick }: { market: BetMarket; canBet: boolean
       </div>
       <Compare left={player1} right={player2} />
       <MyBetNote market={market} />
-      {market.open && market.own && <p className="muted">這是你或自家小孩的場次，不能下注。</p>}
-      {!market.open && mine?.status !== 'won' && mine?.status !== 'lost' && market.winnerEntryId === null && <p className="muted">已截止下注。</p>}
+      {market.open && market.own && <p className="muted">這是你或自家小孩的場次，不能猜。</p>}
+      {!market.open && mine?.status !== 'won' && mine?.status !== 'lost' && market.winnerEntryId === null && <p className="muted">已截止。</p>}
     </li>
   );
 }
@@ -128,7 +131,9 @@ function BetForm({
 }) {
   const viewer = data.viewer!;
   const left = Math.max(0, data.limits.betDailyLimit - viewer.usedToday);
-  const max = Math.max(0, Math.min(cap, left, viewer.balance));
+  // 獎勵點數和商城點數都能下注，先扣獎勵點數
+  const wallet = viewer.balance + viewer.bonusBalance;
+  const max = Math.max(0, Math.min(cap, left, wallet));
   const [amount, setAmount] = useState('');
   const [adult, setAdult] = useState(false);
   const send = useAction((value: number) => post<EventBets>(path, { ...body, amount: value, adult }));
@@ -146,31 +151,31 @@ function BetForm({
     <form className="stack" onSubmit={submit}>
       <p>{intro}</p>
       <label className="field">
-        <span className="field-label">下注點數</span>
+        <span className="field-label">投入點數</span>
         <input className="input num" type="number" inputMode="numeric" min={1} max={max} step={1} required data-autofocus value={amount} onChange={(e) => setAmount(e.target.value)} />
         <span className="field-hint">
           {max > 0
-            ? `這次最多 ${points(max)} 點。你有 ${points(viewer.balance)} 點，今天還能下注 ${points(left)} 點。`
-            : viewer.balance === 0
+            ? `這次最多 ${points(max)} 點。你有點數 ${points(viewer.balance)} 點${viewer.bonusBalance > 0 ? `、獎勵點數 ${points(viewer.bonusBalance)} 點（先扣）` : ''}，今天還能投入 ${points(left)} 點。`
+            : wallet === 0
               ? '你目前沒有點數。'
               : left === 0
-                ? '今天的下注額度已用完，明天再來。'
-                : '這場的下注額度已用完。'}
+                ? '今天的猜誰贏額度已用完，明天再來。'
+                : '這場的猜誰贏額度已用完。'}
         </span>
       </label>
       <p aria-live="polite">{valid ? preview(value) : '輸入點數後會顯示預估拿回的點數。'}</p>
-      <p className="field-hint">{note}</p>
+      <p className="field-hint">{note}猜中時本金照原本扣的點數退回，贏的部分發成獎勵點數，可以再猜誰贏或兌換數位裝飾，不能兌換實體商品。</p>
       {viewer.needsAdult && (
         <label className="check">
           <input type="checkbox" checked={adult} required onChange={(e) => setAdult(e.target.checked)} />
           我已滿 18 歲
         </label>
       )}
-      {!open && <ErrorNote message="已經截止下注。" />}
+      {!open && <ErrorNote message="已經截止。" />}
       {send.error && <ErrorNote message={send.error} />}
       <div className="cluster">
         <button type="submit" className="btn" disabled={send.pending || !valid || !open || (viewer.needsAdult && !adult)}>
-          {send.pending ? '送出中…' : '送出下注'}
+          {send.pending ? '送出中…' : '送出預測'}
         </button>
       </div>
     </form>
@@ -189,9 +194,9 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
   const [query, setQuery] = useState('');
   const data = bets.data;
 
-  if (!data) return bets.error && bets.status !== 404 ? <ErrorNote message={bets.error} onRetry={bets.reload} /> : bets.loading ? <Loading label="正在載入下注" /> : <p className="muted">這場賽事目前沒有開放下注。</p>;
+  if (!data) return bets.error && bets.status !== 404 ? <ErrorNote message={bets.error} onRetry={bets.reload} /> : bets.loading ? <Loading label="正在載入猜誰贏" /> : <p className="muted">這場賽事目前沒有開放猜誰贏。</p>;
   const { viewer, podium } = data;
-  if (!live && data.markets.length === 0 && !podium) return <p className="muted">{active ? '這場賽事開賽後才開放下注。' : '賽事已結束，你在這場沒有下注紀錄。'}</p>;
+  if (!live && data.markets.length === 0 && !podium) return <p className="muted">{active ? '這場賽事開賽後才開放猜誰贏。' : '賽事已結束，你在這場沒有猜誰贏紀錄。'}</p>;
   // 可以下注的排前面，其餘照賽程順序
   const markets = [...data.markets].sort((a, b) => Number(b.open) - Number(a.open));
   const q = query.trim().toLowerCase();
@@ -205,17 +210,17 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
     <section className="section" aria-labelledby="bets-title">
       {active ? (
         <Explain title="猜誰贏" heading={<PassSectionHead id="bets-title" en="Picks" zh="猜誰贏" />}>
-          用商城點數與莊家對賭，賽事結束後統一結算。每天合計最多 {points(data.limits.betDailyLimit)} 點。
+          用點數猜誰贏，賽事結束後統一結算。每天合計最多 {points(data.limits.betDailyLimit)} 點。
         </Explain>
       ) : (
-        <PassSectionHead id="bets-title" en="Picks" zh="我的下注" />
+        <PassSectionHead id="bets-title" en="Picks" zh="我的預測" />
       )}
       {active && (!member || viewer?.blocked) && (
         <div className="stack">
           {!member && (
             <p>
               <Link className="btn btn-outline" to={`/account?next=${encodeURIComponent(`/events/${eventId}?tab=bets`)}`}>
-                登入下注
+                登入參加
               </Link>
             </p>
           )}
@@ -228,12 +233,12 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
       {podium && <Podium podium={podium} query={query} limit={data.limits.betMatchLimit} canBet={viewer !== null && viewer.blocked === null} onPick={setPickedUser} />}
       {live ? (
         <Explain title="單場勝方" heading={<h3 className={styles.heading}>單場勝方</h3>}>
-          賠率依雙方過去的勝率與前三名次數計算，含本金，下注時鎖定。裁判接手該場後截止。每場最多 {points(data.limits.betMatchLimit)} 點。
+          倍數依雙方過去的勝率與前三名次數計算，含本金，送出時鎖定。裁判接手該場後截止。每場最多 {points(data.limits.betMatchLimit)} 點。
         </Explain>
       ) : (
         markets.length > 0 && <h3 className={styles.heading}>單場勝方</h3>
       )}
-      {live && markets.length === 0 && <p className="muted">目前沒有可以下注的場次。下一場對戰組合確定後會出現在這裡。</p>}
+      {live && markets.length === 0 && <p className="muted">目前沒有可以猜的場次。下一場對戰組合確定後會出現在這裡。</p>}
       {markets.length > 0 && shown.length === 0 && <p className="muted">找不到「{query.trim()}」的場次。</p>}
       {shown.length > 0 && (
         <ul className={styles.list}>
@@ -247,7 +252,7 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
           顯示全部 {markets.length} 場
         </button>
       )}
-      <FormDialog open={Boolean(market && side && viewer)} title="下注" onClose={() => setPicked(null)}>
+      <FormDialog open={Boolean(market && side && viewer)} title="猜誰贏" onClose={() => setPicked(null)}>
         {market && side && viewer && (
           <BetForm
             key={`${market.matchId}-${side.entryId}`}
@@ -258,11 +263,11 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
             open={market.open}
             intro={
               <>
-                {market.player1.name} 對 {market.player2.name}，押 <strong>{side.name}</strong> 獲勝。
+                {market.player1.name} 對 {market.player2.name}，猜 <strong>{side.name}</strong> 獲勝。
               </>
             }
-            preview={(amount) => `賠率 ${oddsText(side.odds)}，猜中拿回 ${points(betPayout(amount, side.odds))} 點（含本金）。`}
-            note="賠率依雙方過去的勝率與前三名次數計算，送出時鎖定。猜錯不退點；送出後不能更改或取消。"
+            preview={(amount) => `倍數 ${oddsText(side.odds)}，猜中拿回 ${points(betPayout(amount, side.odds))} 點（含本金）。`}
+            note="倍數依雙方過去的勝率與前三名次數計算，送出時鎖定。猜錯不退點；送出後不能更改或取消。"
             onDone={(next) => {
               bets.setData(next);
               setPicked(null);
@@ -282,11 +287,11 @@ export function BetPanel({ eventId, state }: { eventId: number; state: EventStat
             open={podium.open}
             intro={
               <>
-                押 <strong>{player.name}</strong> 進入這場賽事的前三名。
+                猜 <strong>{player.name}</strong> 進入這場賽事的前三名。
               </>
             }
             preview={(amount) => podiumPreview(podium, player, amount)}
-            note="賠率至少 2 倍（含本金）；實際點數要看另外兩位前三名是誰，並以截止時的下注為準。選手沒上場會退點，沒進前三名不退；送出後不能更改或取消。"
+            note="倍數至少 2 倍（含本金）；實際點數要看另外兩位前三名是誰，並以截止時大家投入的點數為準。選手沒上場會退點，沒進前三名不退；送出後不能更改或取消。"
             onDone={(next) => {
               bets.setData(next);
               setPickedUser(null);

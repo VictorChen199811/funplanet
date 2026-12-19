@@ -10,7 +10,7 @@ const TABS: { to: string; label: string; role: StaffRole; owner?: boolean }[] = 
   { to: 'vouchers', label: '兌換券', role: 'staff' },
   { to: 'ledger', label: '點數', role: 'staff' },
   { to: 'benefits', label: '福利', role: 'admin' },
-  { to: 'betting', label: '下注', role: 'admin', owner: true },
+  { to: 'betting', label: '猜誰贏', role: 'admin' },
 ];
 
 export function ShopIndex() {

@@ -48,6 +48,19 @@
   font-weight: 600;
 }
 
+/* 獎勵點數：和商城點數分開列，說明不能兌換實體商品 */
+.bonusNote {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--gray);
+}
+
+.bonusValue {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
 /* 商品區緊接在頁籤下面，不留大區段的上距 */
 .productsSection.productsSection {
   margin-top: 0;

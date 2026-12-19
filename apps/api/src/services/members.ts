@@ -94,6 +94,7 @@ export async function toMember(user: MemberUser): Promise<Member> {
     avatarFrames: await ownedAvatarFrames(user.id),
     teamFrameRank: await availableTeamFrameRank(user.id, season?.id ?? null),
     pointBalance: user.pointBalance,
+    bonusBalance: user.bonusBalance,
     signupReward: await signupReward(user),
   };
 }

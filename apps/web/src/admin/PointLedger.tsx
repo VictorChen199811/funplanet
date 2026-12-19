@@ -316,7 +316,10 @@ export function PointLedger() {
                         <div className="muted num">{r.memberNo}</div>
                       </div>
                     </td>
-                    <td data-label="來源">{POINT_SOURCE_LABELS[r.source]}</td>
+                    <td data-label="來源">
+                    {POINT_SOURCE_LABELS[r.source]}
+                    {r.wallet === 'bonus' && <div className="muted">獎勵點數</div>}
+                  </td>
                     <td data-label="內容">{describeLedger(r)}</td>
                     <td data-label="異動" className={`num ${r.delta > 0 ? styles.plus : styles.minus}`}>
                       {formatPoints(r.delta)}

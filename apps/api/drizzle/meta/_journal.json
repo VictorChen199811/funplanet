@@ -596,6 +596,13 @@
       "when": 1797300000000,
       "tag": "0084_match_bet_odds",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0085_bonus_points",
+      "breakpoints": true
     }
   ]
 }

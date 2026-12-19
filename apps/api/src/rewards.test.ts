@@ -8,6 +8,7 @@ import { db, pool } from './db/client.js';
 import { runMigrations } from './db/migrations.js';
 import { avatarFrames, customTitles, rankingBars, userAvatarFrames, userCustomTitles, userRankingBars, products, redemptions, events, missions, notifications, pointLedger, productCategories, staffAccounts, users, venues } from './db/schema.js';
 import { resetClaimFailures } from './routes/members.js';
+import { applyPoints, verifyLedger } from './services/rewards.js';
 
 const app = createApp();
 const PASSWORD = 'test-password-123';
@@ -812,6 +813,59 @@ describe('兌換', () => {
 
     const other = await member('別人');
     expect((await other.get(`/api/members/redemptions/${a.body.id}/qr`)).status).toBe(404);
+  });
+});
+
+describe('獎勵點數', () => {
+  async function richPlayer(admin: Agent, points: number) {
+    const p = await member('阿光');
+    const me = await p.get('/api/members/me').expect(200);
+    await admin.post('/api/staff/points/adjust').send({ userId: me.body.id, delta: points, reason: '測試' }).expect(201);
+    return p;
+  }
+
+  /** 用獎勵點數錢包發點，模擬下注派彩 */
+  const giveBonus = (userId: number, delta: number) =>
+    db.transaction((tx) => applyPoints(tx, { userId, delta, wallet: 'bonus', source: 'bet_payout', refKey: `test-bonus:${crypto.randomUUID()}`, reason: '測試派彩' }));
+
+  it('獎勵點數不能兌換實體商品；虛擬裝飾先扣獎勵點數，不夠再扣商城點數', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 3);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    await giveBonus(userId, 10);
+    expect((await player.get('/api/members/me')).body).toMatchObject({ pointBalance: 3, bonusBalance: 10 });
+
+    const sticker = await product(admin, { cost: 5 });
+    const denied = await player.post('/api/members/shop/redeem').send({ productId: sticker }).expect(400);
+    expect(denied.body.error).toContain('獎勵點數不能兌換實體商品');
+
+    const id = `bonus-${crypto.randomUUID()}`;
+    await db.insert(customTitles).values({ id, staticPath: 'reward-test.png' });
+    const title = await product(admin, { customTitleId: id, cost: 12 });
+    await player.post('/api/members/shop/redeem').send({ productId: title }).expect(201);
+    expect((await player.get('/api/members/me')).body).toMatchObject({ pointBalance: 1, bonusBalance: 0 });
+    const [r] = await db.select().from(redemptions).where(eq(redemptions.productId, title));
+    expect(r).toMatchObject({ cost: 12, bonusCost: 10, status: 'fulfilled' });
+    const shop = (await player.get('/api/members/shop').expect(200)).body;
+    expect(shop).toMatchObject({ balance: 1, bonusBalance: 0 });
+    const ledger = (await player.get('/api/members/points/ledger').expect(200)).body.items as { wallet: string; delta: number; balanceAfter: number }[];
+    expect(ledger.slice(0, 3).map((l) => [l.wallet, l.delta, l.balanceAfter])).toEqual([
+      ['shop', -2, 1],
+      ['bonus', -10, 0],
+      ['bonus', 10, 10],
+    ]);
+    expect((await verifyLedger()).ok).toBe(true);
+  });
+
+  it('帳本稽核會分別核對兩個錢包的餘額', async () => {
+    const admin = await staff('admin');
+    const player = await richPlayer(admin, 3);
+    const userId = (await player.get('/api/members/me')).body.id as number;
+    await giveBonus(userId, 4);
+    expect((await verifyLedger()).ok).toBe(true);
+    await db.update(users).set({ bonusBalance: 9 }).where(eq(users.id, userId));
+    const result = await verifyLedger();
+    expect(result.problems.map((p) => p.issue)).toEqual(['目前獎勵點數 9 與帳本加總 4 不符']);
   });
 });
 
