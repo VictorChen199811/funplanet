@@ -1,7 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
-import { access, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { access, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { count, eq } from 'drizzle-orm';
 import { db } from '../db/client.js';
@@ -52,13 +50,35 @@ interface Job {
   settle: { resolve: (value: ThumbnailResult) => void; reject: (reason: unknown) => void };
 }
 
-// 縮圖可隨時重建，放暫存目錄，不占 1 GB 的持久磁碟
-let thumbnailDir: string | undefined;
+/**
+ * 縮圖存在持久磁碟的 .thumbs 資料夾（express.static 不送點開頭的資料夾）。
+ * 以前放暫存目錄，每次重開都要把近 200 張動圖重轉一遍，約 2 分鐘吃滿 0.5 CPU，
+ * 健康檢查跟著逾時，網站被一再重開。縮圖大小或品質改了就換版本號，舊的會在預熱時清掉。
+ */
+const CACHE_VERSION = 'v1';
+const cacheRoot = () => path.join(env.uploadDir, '.thumbs');
+const cacheDir = () => path.join(cacheRoot(), CACHE_VERSION);
+const webpPath = (variant: ImageVariant, filename: string) => path.join(cacheDir(), variant, `${filename}.webp`);
+/** WebP 沒有比較小時留一個空檔當記號，重開後不必再轉一次才知道要送原圖 */
+const originalMarker = (variant: ImageVariant, filename: string) => path.join(cacheDir(), variant, `${filename}.orig`);
+const exists = (file: string) => access(file).then(() => true, () => false);
+
+/** 先前轉好、存在磁碟上的結果；沒有就回 undefined */
+async function fromDisk(variant: ImageVariant, filename: string): Promise<ThumbnailResult | undefined> {
+  const webp = webpPath(variant, filename);
+  if (await exists(webp)) return { file: webp, original: false };
+  if (await exists(originalMarker(variant, filename))) return { file: path.join(env.uploadDir, filename), original: true };
+  return undefined;
+}
+
 const ready = new Map<string, ThumbnailResult>();
 const failed = new Set<string>();
 const pending = new Map<string, Job>();
 const waiting: Job[] = [];
 let running = false;
+
+/** 背景預熱每轉完一張，至少休息這麼久（毫秒），把 CPU 留給網站請求與健康檢查 */
+export const backgroundPause = { minMs: 200 };
 
 // 一次只轉一張，避免同時轉檔吃光 512 MB 記憶體；使用者正在等的圖先轉，背景預熱排後面
 function pump() {
@@ -67,10 +87,17 @@ function pump() {
   const [job] = waiting.splice(index, 1);
   if (!job) return;
   running = true;
+  const urgent = job.urgent;
+  const started = Date.now();
   job.run().then(job.settle.resolve, job.settle.reject).finally(() => {
     pending.delete(job.key);
     running = false;
-    pump();
+    if (urgent) {
+      pump();
+      return;
+    }
+    // 背景工作轉多久就休息多久：0.5 CPU 下轉檔最多只佔一半，使用者要的圖仍可隨時插隊
+    setTimeout(pump, Math.max(backgroundPause.minMs, Date.now() - started)).unref();
   });
 }
 
@@ -78,17 +105,17 @@ async function render(variant: ImageVariant, filename: string, size: WebpSize): 
   const key = `${variant}/${filename}`;
   const source = path.join(env.uploadDir, filename);
   try {
-    thumbnailDir ??= mkdtempSync(path.join(os.tmpdir(), 'funplanet-thumbs-'));
     const { data, animated } = await encodeWebp(source, size, ANIMATED_PREFIXES.has(filename.split('-')[0]!) ? 75 : 78);
     const { size: originalBytes } = await stat(source);
     let result: ThumbnailResult;
     // 有些圖轉成 WebP 反而更大，這時直接送原圖
+    await mkdir(path.join(cacheDir(), variant), { recursive: true });
     if (data.length >= originalBytes) {
+      await writeFile(originalMarker(variant, filename), '');
       result = { file: source, original: true };
     } else {
-      const target = path.join(thumbnailDir, variant, `${filename}.webp`);
+      const target = webpPath(variant, filename);
       const partial = `${target}.${randomUUID()}.tmp`;
-      await mkdir(path.dirname(target), { recursive: true });
       await writeFile(partial, data);
       await rename(partial, target);
       result = { file: target, original: false };
@@ -135,9 +162,13 @@ export async function thumbnailFile(filename: string, variant: ImageVariant = 't
   if (failed.has(key)) throw new Error(`先前無法轉換 ${key}`);
   const existing = ready.get(key);
   if (existing) {
-    const alive = await access(existing.file).then(() => true, () => false);
-    if (alive) return existing;
+    if (await exists(existing.file)) return existing;
     ready.delete(key);
+  }
+  const saved = await fromDisk(variant, filename);
+  if (saved) {
+    ready.set(key, saved);
+    return saved;
   }
   const job = schedule(variant, filename, size, true);
   if (waitMs === undefined) return job;
@@ -147,10 +178,37 @@ export async function thumbnailFile(filename: string, variant: ImageVariant = 't
   return Promise.race([job, slow]).finally(() => clearTimeout(timer));
 }
 
-/** 啟動後在背景把既有的稱號、背景版、頭像框圖轉好，第一位訪客就不必等 */
+/** 刪掉原檔已不在的縮圖，以及舊版本號的整個資料夾 */
+async function pruneCache(names: ReadonlySet<string>): Promise<void> {
+  for (const old of await readdir(cacheRoot()).catch(() => [] as string[])) {
+    if (old !== CACHE_VERSION) await rm(path.join(cacheRoot(), old), { recursive: true, force: true });
+  }
+  for (const variant of Object.keys(SIZES) as ImageVariant[]) {
+    const dir = path.join(cacheDir(), variant);
+    for (const file of await readdir(dir).catch(() => [] as string[])) {
+      // 檔名是「原檔名.webp」、「原檔名.orig」或寫到一半的「原檔名.webp.<uuid>.tmp」
+      const source = file.replace(/\.(?:webp(?:\.[0-9a-f-]+\.tmp)?|orig)$/, '');
+      if (!names.has(source)) await unlink(path.join(dir, file)).catch(() => {});
+    }
+  }
+}
+
+/**
+ * 啟動後在背景把既有的稱號、背景版、頭像框圖轉好，第一位訪客就不必等。
+ * 磁碟上已有的縮圖直接沿用；回傳這次實際排進去轉的張數。
+ */
 export async function prewarmAnimatedUploads(): Promise<number> {
   const names = await readdir(env.uploadDir).catch(() => [] as string[]);
-  const targets = names.filter((name) => ANIMATED_PREFIXES.has(UPLOAD_NAME.exec(name)?.[1] ?? '') && !ready.has(`thumb/${name}`));
+  await pruneCache(new Set(names));
+  const targets: string[] = [];
+  for (const name of names) {
+    if (!ANIMATED_PREFIXES.has(UPLOAD_NAME.exec(name)?.[1] ?? '')) continue;
+    const key = `thumb/${name}`;
+    if (ready.has(key) || failed.has(key)) continue;
+    const saved = await fromDisk('thumb', name);
+    if (saved) ready.set(key, saved);
+    else targets.push(name);
+  }
   await Promise.all(targets.map((name) => schedule('thumb', name, sizeFor('thumb', name)!, false).catch(() => {})));
   return targets.length;
 }

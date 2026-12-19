@@ -66,6 +66,7 @@ export function uploadsRouter(): express.Router {
   const router = express.Router();
   router.get('/thumb/:file', variantRoute('thumb'));
   router.get('/large/:file', variantRoute('large'));
-  router.use(express.static(env.uploadDir, { ...UPLOAD_CACHE, fallthrough: false }));
+  // 縮圖快取在 .thumbs 資料夾，只能經由 /thumb、/large 拿；Express 預設只擋點開頭的檔名，資料夾要明講
+  router.use(express.static(env.uploadDir, { ...UPLOAD_CACHE, dotfiles: 'ignore', fallthrough: false }));
   return router;
 }
