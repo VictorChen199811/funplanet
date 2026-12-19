@@ -34,11 +34,19 @@ import { handle, idParam } from './http.js';
 
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
-/** 寫入請求必須來自同一網站，配合 SameSite=Lax 擋跨站送出 */
-function sameOrigin(req: express.Request, res: express.Response, next: express.NextFunction) {
-  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+/**
+ * API 只給自己的網站用，別的網站的網頁一律拒絕，連讀取也不行。
+ * 瀏覽器會帶 Sec-Fetch-Site；別的網站發出的是 cross-site。舊瀏覽器沒有這個標頭，就看 Origin。
+ * 寫入請求本來就擋（配合 SameSite=Lax），現在連 GET 和 CORS 預檢也擋，請求不會碰到資料庫。
+ * 注意：這只擋瀏覽器裡的網頁；直接用程式打 API 的人可以不帶這些標頭，擋不住。
+ */
+function rejectCrossSite(req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (req.get('sec-fetch-site') === 'cross-site') {
+    res.status(403).json({ error: '拒絕跨站請求' });
+    return;
+  }
   const origin = req.get('origin');
-  if (!origin || origin === env.publicUrl || env.isTest) return next();
+  if (!origin || origin === env.publicUrl) return next();
   try {
     if (new URL(origin).host === req.get('host')) return next();
   } catch {
@@ -51,8 +59,9 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  // 流量暴增時記下熱門路徑與來源，平常不記
+  // 流量暴增時記下熱門路徑與來源，平常不記；放最前面，被擋下的請求也算進去
   if (!env.isTest) app.use(trafficWatchMiddleware());
+  app.use('/api', rejectCrossSite);
   // 投屏功能關閉時要看這台瀏覽器有沒有站長登入（站長預覽），cookie 要先解析
   app.use(cookieParser());
   // 投屏的即時推播要在壓縮之前，事件才會立刻送到電視
@@ -95,7 +104,7 @@ export function createApp() {
   }));
   // 投屏電視用網址裡的密鑰開啟，不看登入狀態
   app.use('/api/display', displayRouter);
-  app.use('/api', sameOrigin, loadSessions);
+  app.use('/api', loadSessions);
   app.use('/api/dojo', publicRouter);
   app.use('/api/members', membersRouter);
   app.use('/api/staff', staffViewGuard, staffRouter, staffRewardsRouter, staffAvatarFramesRouter, staffCustomTitlesRouter, staffRankingBarsRouter, staffHallOfFameRouter, staffChallengesRouter, staffStampCardRouter, staffFeaturesRouter, staffDisplaysRouter);
