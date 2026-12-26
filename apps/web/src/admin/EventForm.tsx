@@ -785,7 +785,7 @@ export function EventForm() {
                 type="number"
                 inputMode="numeric"
                 min={0}
-                max={100}
+                max={500}
                 value={form.attendancePoints}
                 required
                 onChange={(e) => set('attendancePoints', Number(e.target.value))}
