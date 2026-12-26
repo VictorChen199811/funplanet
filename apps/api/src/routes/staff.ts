@@ -355,7 +355,7 @@ const pointsRuleSchema = z
       .array(
         z.object({
           maxParticipants: z.number().int().min(1).max(256).nullable(),
-          table: z.array(z.number().int().min(0).max(100)).min(1).max(16),
+          table: z.array(z.number().int().min(0).max(500)).min(1).max(16),
         }),
       )
       .min(1)

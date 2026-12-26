@@ -226,8 +226,8 @@ export function EventForm() {
       return `第 ${i + 1} 級距：人數上限須為 1–256 的整數。`;
     if (b.max === null && i !== form.bands.length - 1) return `第 ${i + 1} 級距：只有最後一級可不設人數上限。`;
     if (i > 0 && maxes[i]! <= maxes[i - 1]!) return `第 ${i + 1} 級距：人數上限必須大於上一級。`;
-    const rank = b.table.findIndex((value) => value.trim() === '' || !Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > 100);
-    return rank >= 0 ? `第 ${i + 1} 級距：${prizePlace(rank)}積分須為 0–100 的整數。` : null;
+    const rank = b.table.findIndex((value) => value.trim() === '' || !Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > 500);
+    return rank >= 0 ? `第 ${i + 1} 級距：${prizePlace(rank)}積分須為 0–500 的整數。` : null;
   });
   const pointsErrors = bandErrors.filter((error): error is string => error !== null);
   const badList = pointsErrors.length > 0;
@@ -756,7 +756,7 @@ export function EventForm() {
                   {band.table.map((value, rank) => (
                     <label className="field" key={rank}>
                       <span className="field-label">{prizePlace(rank)}</span>
-                      <input className="input num" type="number" inputMode="numeric" min={0} max={100} required
+                      <input className="input num" type="number" inputMode="numeric" min={0} max={500} required
                         aria-label={`級距 ${i + 1} ${prizePlace(rank)}積分`} value={value}
                         onChange={(e) => updateBand(i, { table: band.table.map((v, r) => r === rank ? e.target.value : v) })} />
                     </label>
@@ -776,7 +776,7 @@ export function EventForm() {
                 ? { ...band, max: String(Math.min(256, (maxes[i - 1] ?? 0) + 20)) } : band);
               set('bands', [...bands, { max: null, table: ['3', '1', '0'] }]);
             }}>新增人數級距</button>}
-            {badList && <p className="field-hint" role="alert">請填寫 0–100 的整數積分；人數上限須為 1–256 並依序遞增，只有最後一級可不設上限。</p>}
+            {badList && <p className="field-hint" role="alert">請填寫 0–500 的整數積分；人數上限須為 1–256 並依序遞增，只有最後一級可不設上限。</p>}
             <label className="field">
               <span className="field-label">參賽積分（賽季衝刺）</span>
               <span className="field-hint">完賽後每位參賽選手不論名次，各再加這麼多賽季積分，計入排行榜；買幾次命就加幾次。適合賽季末衝刺場次，0 表示不給。</span>
