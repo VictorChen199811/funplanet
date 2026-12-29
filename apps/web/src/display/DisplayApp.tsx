@@ -21,6 +21,8 @@ import { MatchIdentity } from '../components/MatchIdentity';
 import { PlanetScene } from '../components/PlanetScene';
 import { PassSectionHead, passTheme, passWide } from '../components/PlayerPass';
 import { formatDay, formatTime } from '../lib/format';
+import { Announcer, useAnnouncer } from './useAnnouncer';
+import { RoundSections, largeBracket } from './RoundSections';
 import { FitBox } from './FitBox';
 import { gsap, prefersReducedMotion, TV_EASE, useGSAP } from './motion';
 import { RankList } from './RankChanges';
@@ -36,7 +38,7 @@ const STAGE_W = 1280;
 const STAGE_H = 720;
 /** 同時有好幾場賽事時，每場停留多久 */
 const ROTATE_MS = 20_000;
-/** 滑鼠多久沒動就藏起游標與全螢幕按鈕 */
+/** 滑鼠多久沒動就藏起游標與控制按鈕 */
 const IDLE_MS = 3000;
 /** 剛報到的人亮起多久 */
 const FRESH_MS = 15_000;
@@ -67,7 +69,7 @@ function useClock() {
   return now;
 }
 
-/** 滑鼠一陣子沒動就藏起游標；全螢幕按鈕跟著顯示或隱藏 */
+/** 滑鼠一陣子沒動就藏起游標；控制按鈕跟著顯示或隱藏 */
 function useIdle() {
   const [idle, setIdle] = useState(true);
   useEffect(() => {
@@ -77,9 +79,12 @@ function useIdle() {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => setIdle(true), IDLE_MS);
     };
+    wake();
+    window.addEventListener('pointerdown', wake);
     window.addEventListener('pointermove', wake);
     window.addEventListener('keydown', wake);
     return () => {
+      window.removeEventListener('pointerdown', wake);
       window.removeEventListener('pointermove', wake);
       window.removeEventListener('keydown', wake);
       window.clearTimeout(timer);
@@ -440,81 +445,8 @@ function NowPlaying({ board }: { board: EventBoard }) {
   );
 }
 
-/* ---------- 大型淘汰賽：整棵樹放不下時，只看目前這一輪 ---------- */
-
-/** 第一輪超過這麼多場（64 人以上），整棵賽程樹在電視上會小到看不清 */
-const LARGE_BRACKET_FIRST_ROUND = 16;
-/** 每一區顯示目前這一輪的幾場（下一輪自然是一半） */
-const SECTION_MATCHES = 8;
-const SECTION_MS = 10_000;
-
-function mainBracket(board: EventBoard) {
-  return board.matches.filter((m) => m.stage === 'main' && m.bracket === 'main');
-}
-
-function isLargeBracket(board: EventBoard): boolean {
-  return mainBracket(board).filter((m) => m.round === 1).length > LARGE_BRACKET_FIRST_ROUND;
-}
-
-/**
- * 大型淘汰賽的賽程：目前這一輪＋下一輪，依籤表切成每區 8 場，自動輪播。
- * 同一區的下一輪場次，正好是這 8 場勝方要去的 4 場。
- */
-function RoundSections({ board }: { board: EventBoard }) {
-  const main = mainBracket(board);
-  const open = main.filter((m) => !m.isBye && m.status !== 'done').map((m) => m.round);
-  const round = open.length > 0 ? Math.min(...open) : Math.max(...main.map((m) => m.round));
-  const current = main.filter((m) => m.round === round).sort((a, b) => a.slot - b.slot);
-  const next = main.filter((m) => m.round === round + 1);
-  const sections = Math.max(1, Math.ceil(current.length / SECTION_MATCHES));
-  const [section, setSection] = useState(0);
-  const shown = section % sections;
-  useEffect(() => {
-    if (sections <= 1) return;
-    const id = window.setTimeout(() => setSection((s) => (s + 1) % sections), SECTION_MS);
-    return () => window.clearTimeout(id);
-  }, [section, sections]);
-  const root = useRef<HTMLDivElement>(null);
-  // 換區時新的一區淡入（第一次進場交給整個畫面的進場動畫）
-  const firstSection = useRef(true);
-  useGSAP(
-    () => {
-      if (firstSection.current) {
-        firstSection.current = false;
-        return;
-      }
-      if (prefersReducedMotion()) return;
-      gsap.from('[data-section]', { autoAlpha: 0, x: 32, duration: 0.6, ease: TV_EASE });
-    },
-    { dependencies: [round, shown], scope: root },
-  );
-  const here = current.slice(shown * SECTION_MATCHES, (shown + 1) * SECTION_MATCHES);
-  const slots = new Set(here.map((m) => Math.floor(m.slot / 2)));
-  const ahead = next.filter((m) => slots.has(m.slot));
-  return (
-    <WinOnlyScope game={board.game}>
-      <div ref={root} className={styles.sections}>
-        <p className={styles.sectionLabel}>
-          第 <span className="num">{round}</span> 輪
-          {sections > 1 && (
-            <>
-              ・第 <span className="num">{shown + 1}</span> / <span className="num">{sections}</span> 區
-            </>
-          )}
-        </p>
-        {/* 外層賽程區已經會等比縮放 */}
-        <div key={`${round}:${shown}`} className={styles.sectionRounds} data-section="">
-          <RoundsList matches={here} />
-          {ahead.length > 0 && <RoundsList matches={ahead} />}
-        </div>
-      </div>
-    </WinOnlyScope>
-  );
-}
-
 /** 瑞士輪、循環賽：目前這一輪的對戰＋戰績；有決賽圈時改顯示決賽圈 */
 function Schedule({ board }: { board: EventBoard }) {
-  if (isEliminationFormat(board.format) && isLargeBracket(board)) return <RoundSections board={board} />;
   if (board.format === 'heats' || isEliminationFormat(board.format)) return <BoardView board={board} kiosk />;
   const playoff = board.matches.filter((m) => m.stage === 'playoff');
   if (playoff.length > 0) {
@@ -638,6 +570,7 @@ function RunningView({ event }: { event: DisplayEvent }) {
   if (!board) return null;
   const finals = finalsOf(board);
   if (finals) return <FinalsView finals={finals} board={board} />;
+  const bracket = largeBracket(board);
   const live = board.matches.filter((m) => m.status === 'live' && !m.isBye).length;
   return (
     <div className={styles.running} data-wide={live > COLUMNS_AFTER ? '' : undefined}>
@@ -657,6 +590,8 @@ function RunningView({ event }: { event: DisplayEvent }) {
         <PassSectionHead en="Bracket" zh="賽程" />
         {board.matches.length === 0 && board.heats.length === 0 ? (
           <p className={styles.empty}>賽程產生中。</p>
+        ) : bracket ? (
+          <RoundSections matches={bracket} game={board.game} />
         ) : (
           <FitBox max={1.4}>
             <Schedule board={board} />
@@ -955,6 +890,7 @@ export default function DisplayApp() {
   const scale = useStageScale();
   const now = useClock();
   const idle = useIdle();
+  const { announce, muted, running, enable, mute } = useAnnouncer();
   const [fullscreen, enterFullscreen] = useFullscreen();
   const [busy, setBusy] = useState(false);
   useNoIndex();
@@ -1007,25 +943,37 @@ export default function DisplayApp() {
   return (
     // data-cosmos 讓整個投屏換上前台的星空配色；passTheme 帶入選手證的強調色、切角與光束背景
     <div className={`${styles.screen} ${passTheme}`} data-cosmos="" data-m1="" data-idle={idle ? '' : undefined}>
-      <div className={styles.stage} style={{ width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})` }}>
-        {feed.data && !feed.expired ? <Header snapshot={feed.data} event={event} title={slide.kind === 'hof' ? '名人堂' : undefined} index={index} count={event ? events.length : 0} now={now} /> : null}
-        <main className={styles.body}>{body}</main>
-        {fx && (
-          <div className={styles.fxLayer}>
-            {fx.kind === 'score' ? (
-              <FinishMotion key={fx.id} score={fx.score} eventName={event?.event.name ?? ''} onDone={nextFx} />
-            ) : (
-              <AdvanceMotion key={fx.id} advance={fx.advance} eventName={event?.event.name ?? ''} onDone={nextFx} />
-            )}
-          </div>
-        )}
-        {feed.offline && feed.data && <p className={styles.offline}>連線中斷，重新連線中…</p>}
-        {feed.data?.preview && !feed.expired && <p className={styles.preview}>站長預覽：店內投屏尚未開放，電視上看不到這個畫面</p>}
-      </div>
-      {!fullscreen && !idle && (
-        <button type="button" className={`btn ${styles.fullscreen}`} onClick={enterFullscreen}>
-          進入全螢幕
-        </button>
+      <Announcer.Provider value={announce}>
+        <div className={styles.stage} style={{ width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})` }}>
+          {feed.data && !feed.expired ? <Header snapshot={feed.data} event={event} title={slide.kind === 'hof' ? '名人堂' : undefined} index={index} count={event ? events.length : 0} now={now} /> : null}
+          <main className={styles.body}>{body}</main>
+          {fx && (
+            <div className={styles.fxLayer}>
+              {fx.kind === 'score' ? (
+                <FinishMotion key={fx.id} score={fx.score} eventName={event?.event.name ?? ''} onDone={nextFx} />
+              ) : (
+                <AdvanceMotion key={fx.id} advance={fx.advance} eventName={event?.event.name ?? ''} onDone={nextFx} />
+              )}
+            </div>
+          )}
+          {feed.offline && feed.data && <p className={styles.offline}>連線中斷，重新連線中…</p>}
+          {feed.data?.preview && !feed.expired && <p className={styles.preview}>站長預覽：店內投屏尚未開放，電視上看不到這個畫面</p>}
+        </div>
+      </Announcer.Provider>
+      {!idle && (
+        <div className={styles.controls}>
+          <button type="button" className="btn" onClick={running && !muted ? mute : enable}>
+            {running && !muted ? '關閉英文播報' : '開啟英文播報'}
+          </button>
+          {!fullscreen && (
+            <button type="button" className="btn" onClick={() => {
+              if (!muted) enable();
+              enterFullscreen();
+            }}>
+              進入全螢幕
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

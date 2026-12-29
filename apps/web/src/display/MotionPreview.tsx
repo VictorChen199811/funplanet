@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useAnnouncer } from './useAnnouncer';
+import { CLIPS, type ClipId, clipSeconds, playClip, type BxHandle } from './motionPlayback';
 import styles from './MotionPreview.module.css';
 
 /**
@@ -8,24 +10,6 @@ import styles from './MotionPreview.module.css';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-
-const CLIPS = [
-  { id: 'xtreme-finish', file: 'index.html', label: '極限', seconds: 3 },
-  { id: 'spin-finish', file: 'spin-finish.html', label: '轉停', seconds: 2.5 },
-  { id: 'over-finish', file: 'over-finish.html', label: '擊飛', seconds: 2 },
-  { id: 'burst-finish', file: 'burst-finish.html', label: '爆裂', seconds: 2.5 },
-  { id: 'ranking-update', file: 'ranking-update.html', label: '排行榜變化', seconds: 7 },
-  { id: 'advance', file: 'advance.html', label: '晉級', seconds: 3.4, vars: { matchLabel: '八強', nextLabel: '準決賽' } },
-  { id: 'champion', file: 'advance.html', label: '冠軍', seconds: 3.4, vars: { matchLabel: '決賽', champion: true } },
-] as const satisfies readonly { id: string; file: string; label: string; seconds: number; vars?: Record<string, unknown> }[];
-
-type ClipId = (typeof CLIPS)[number]['id'];
-
-/** iframe 內 composition 在建好後掛上的控制介面（motion/assets/bx/core.js） */
-interface BxHandle {
-  duration: number;
-  tl: { play: (from?: number) => void; pause: () => void; eventCallback: (type: 'onComplete', cb: () => void) => void };
-}
 
 function useFitWidth() {
   const box = useRef<HTMLDivElement>(null);
@@ -52,7 +36,10 @@ export default function MotionPreview() {
   const [state, setState] = useState<'idle' | 'loading' | 'playing' | 'done'>('idle');
   const frame = useRef<HTMLIFrameElement>(null);
 
-  const current = CLIPS.find((c) => c.id === clip);
+  const { announce, enable, mute, muted } = useAnnouncer();
+  const voice = useEffectEvent(announce);
+  const current = clip && CLIPS[clip];
+  const seconds = clip ? clipSeconds(clip) : 0;
   const src = current
     ? `/motion/${current.file}?${new URLSearchParams({
         vars: JSON.stringify({ ...('vars' in current ? current.vars : {}), winnerName: winner, opponentName: opponent }),
@@ -64,7 +51,8 @@ export default function MotionPreview() {
   // iframe 載入後等 composition 建好（字型與版面完成才會出現 __bx），再從頭播放
   useEffect(() => {
     const el = frame.current;
-    if (!el || !src) return;
+    if (!el || !src || !clip) return;
+    let stopVoice: (() => void) | undefined;
     let cancelled = false;
     let timer = 0;
     setState('loading');
@@ -75,19 +63,24 @@ export default function MotionPreview() {
         timer = window.setTimeout(start, 50);
         return;
       }
-      bx.tl.eventCallback('onComplete', () => !cancelled && setState('done'));
-      bx.tl.play(0);
+      playClip(bx, seconds, () => {
+        stopVoice?.();
+        if (!cancelled) setState('done');
+      });
+      stopVoice = voice(clip);
       setState('playing');
     };
     el.addEventListener('load', start, { once: true });
     return () => {
       cancelled = true;
+      stopVoice?.();
       window.clearTimeout(timer);
       el.removeEventListener('load', start);
     };
-  }, [src]);
+  }, [src, seconds, clip]);
 
   const play = (id: ClipId) => {
+    if (!muted) enable();
     setClip(id);
     setRun((n) => n + 1);
   };
@@ -95,9 +88,9 @@ export default function MotionPreview() {
   return (
     <div className="stack">
       <div className="cluster" role="group" aria-label="選擇要預覽的字卡動畫">
-        {CLIPS.map((c) => (
-          <button key={c.id} type="button" className="btn btn-outline" onClick={() => play(c.id)}>
-            播放{c.label}
+        {(Object.keys(CLIPS) as ClipId[]).map((id) => (
+          <button key={id} type="button" className="btn btn-outline" onClick={() => play(id)}>
+            播放{CLIPS[id].label}
           </button>
         ))}
       </div>
@@ -113,6 +106,10 @@ export default function MotionPreview() {
         <label className="check">
           <input type="checkbox" checked={alpha} onChange={(e) => setAlpha(e.target.checked)} />
           透明背景（疊在直播畫面上的樣子）
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={!muted} onChange={muted ? enable : mute} />
+          英文播報
         </label>
       </div>
       <div ref={box} className={`${styles.frame} ${alpha ? styles.checker : ''}`} style={{ height: STAGE_H * scale }}>
@@ -132,10 +129,10 @@ export default function MotionPreview() {
       {current && (
         <div className="cluster">
           <p className="muted" aria-live="polite">
-            {state === 'loading' ? '載入中…' : state === 'playing' ? `播放中（${current.seconds} 秒）` : state === 'done' ? '播放完畢' : ''}
+            {state === 'loading' ? '載入中…' : state === 'playing' ? `播放中（${seconds} 秒）` : state === 'done' ? '播放完畢' : ''}
           </p>
           {state === 'done' && (
-            <button type="button" className="btn btn-outline btn-small" onClick={() => play(current.id)}>
+            <button type="button" className="btn btn-outline btn-small" onClick={() => play(clip)}>
               再播一次
             </button>
           )}

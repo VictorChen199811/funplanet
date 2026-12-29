@@ -222,7 +222,7 @@ export function Displays() {
         <h2 id="motion-preview" className="section-title">
           轉播字卡動畫預覽
         </h2>
-        <p className="section-note">投屏上有人得分、比賽結束排行榜變動時播放的動畫。用範例資料播放，不會影響賽事，也不會出現在電視上；可以先換上選手名稱看效果。</p>
+        <p className="section-note">預覽得分、晉級、冠軍與排行榜動畫及英文播報。投屏時若沒有聲音，移動滑鼠或輕觸螢幕，點選右下角「開啟英文播報」。用範例資料播放，不會影響賽事，也不會出現在電視上；可以先換上選手名稱看效果。</p>
         <Suspense fallback={<Loading label="正在載入字卡動畫預覽" />}>
           <MotionPreview />
         </Suspense>
