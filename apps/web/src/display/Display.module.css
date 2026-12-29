@@ -180,8 +180,10 @@
   color: var(--muted);
 }
 
-.fullscreen {
-  position: fixed !important;
+.controls {
+  display: flex;
+  gap: var(--space-3);
+  position: fixed;
   right: var(--space-5);
   bottom: var(--space-5);
 }
@@ -517,33 +519,6 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
-}
-
-/* 大型淘汰賽：目前這一輪＋下一輪，分區輪播 */
-.sections {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.sectionLabel {
-  font-size: var(--fs-md);
-  color: var(--muted);
-}
-
-.sectionRounds {
-  display: grid;
-  grid-auto-flow: column;
-  align-items: start;
-  gap: var(--space-6);
-}
-
-/* 目前這一輪排兩欄、下一輪一欄，接近電視的橫向比例（覆寫賽程卡片清單的自動欄數） */
-.sectionRounds > :first-child ul {
-  grid-template-columns: repeat(2, 15rem);
-}
-
-.sectionRounds > :nth-child(2) ul {
-  grid-template-columns: 15rem;
 }
 
 .scheduleSplit {

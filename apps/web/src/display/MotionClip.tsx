@@ -1,7 +1,9 @@
-import type { DisplayRankChange, DisplayScore, FinishType } from '@funplanet/shared';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { DisplayRankChange, DisplayScore } from '@funplanet/shared';
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { DisplayAdvance } from './advance';
 import { prefersReducedMotion } from './motion';
+import { Announcer } from './useAnnouncer';
+import { CLIPS, type ClipId, clipSeconds, playClip, type BxHandle } from './motionPlayback';
 import styles from './MotionClip.module.css';
 
 /**
@@ -12,23 +14,8 @@ import styles from './MotionClip.module.css';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-/** 減少動態時只播最後這一段，留下定格的結果 */
-const REDUCED_TAIL = 0.9;
 /** 動畫長度之外，最多再等這麼久（載入字型與版面）就放棄 */
 const LOAD_GRACE_MS = 8000;
-
-const FINISH_FILE: Record<FinishType, { file: string; seconds: number }> = {
-  xtreme: { file: 'index.html', seconds: 3 },
-  spin: { file: 'spin-finish.html', seconds: 2.5 },
-  over: { file: 'over-finish.html', seconds: 2 },
-  burst: { file: 'burst-finish.html', seconds: 2.5 },
-};
-
-interface BxHandle {
-  duration: number;
-  render: (t: number) => void;
-  tl: { play: (from?: number) => void; pause: () => void; seek: (t: number) => void; eventCallback: (type: 'onComplete', cb: () => void) => void };
-}
 
 /** 依外框大小把 1920×1080 等比縮放並置中 */
 function useContain() {
@@ -49,8 +36,12 @@ function useContain() {
   return [box, fit] as const;
 }
 
-function MotionFrame({ file, seconds, vars, onDone }: { file: string; seconds: number; vars: Record<string, unknown>; onDone: () => void }) {
+function MotionFrame({ clip, vars, onDone }: { clip: ClipId; vars: Record<string, unknown>; onDone: () => void }) {
   const [box, fit] = useContain();
+  const { file } = CLIPS[clip];
+  const seconds = clipSeconds(clip);
+  const announce = useContext(Announcer);
+  const voice = useEffectEvent(announce);
   const frame = useRef<HTMLIFrameElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -61,10 +52,12 @@ function MotionFrame({ file, seconds, vars, onDone }: { file: string; seconds: n
     const el = frame.current;
     if (!el) return;
     let finished = false;
+    let stopVoice: (() => void) | undefined;
     let poll = 0;
     const finish = () => {
       if (finished) return;
       finished = true;
+      stopVoice?.();
       done.current();
     };
     const giveUp = window.setTimeout(finish, seconds * 1000 + LOAD_GRACE_MS);
@@ -75,18 +68,20 @@ function MotionFrame({ file, seconds, vars, onDone }: { file: string; seconds: n
         poll = window.setTimeout(start, 50);
         return;
       }
-      bx.tl.eventCallback('onComplete', finish);
-      bx.tl.play(prefersReducedMotion() ? Math.max(0, bx.duration - REDUCED_TAIL) : 0);
+      const reduced = prefersReducedMotion();
+      playClip(bx, seconds, finish, reduced);
+      if (!reduced) stopVoice = voice(clip);
     };
     el.addEventListener('load', start, { once: true });
     el.addEventListener('error', finish, { once: true });
     return () => {
       finished = true;
+      stopVoice?.();
       window.clearTimeout(giveUp);
       window.clearTimeout(poll);
       el.removeEventListener('load', start);
     };
-  }, [src, seconds]);
+  }, [src, seconds, clip]);
 
   return (
     <div ref={box} className={styles.box}>
@@ -105,7 +100,6 @@ function MotionFrame({ file, seconds, vars, onDone }: { file: string; seconds: n
 
 /** 有人得分時的終結字卡：得分選手、對手與當下比分 */
 export function FinishMotion({ score, eventName, onDone }: { score: DisplayScore; eventName: string; onDone: () => void }) {
-  const clip = FINISH_FILE[score.finish];
   const vars = {
     winnerName: score.name,
     opponentName: score.opponentName ?? '—',
@@ -116,7 +110,7 @@ export function FinishMotion({ score, eventName, onDone }: { score: DisplayScore
     matchLabel: eventName,
     eventName: 'FUNPLANET',
   };
-  return <MotionFrame file={clip.file} seconds={clip.seconds} vars={vars} onDone={onDone} />;
+  return <MotionFrame clip={score.finish} vars={vars} onDone={onDone} />;
 }
 
 /** 賽事結束時本季排行榜前 10 名的變化（只列賽後仍在榜上的人） */
@@ -125,7 +119,7 @@ export function RankMotion({ changes, title, eventName, onDone }: { changes: Dis
     .filter((c) => c.after !== null)
     .map((c) => ({ name: c.name, prevRank: c.before, rank: c.after, prevPoints: c.beforePoints, points: c.afterPoints }));
   const vars = { title: 'RANKING UPDATE', roundLabel: title, eventName, leaderboard: JSON.stringify(leaderboard) };
-  return <MotionFrame file="ranking-update.html" seconds={7} vars={vars} onDone={onDone} />;
+  return <MotionFrame clip="ranking" vars={vars} onDone={onDone} />;
 }
 
 /** 一場淘汰賽打完：勝方晉級下一輪；冠軍戰打完改成冠軍字卡 */
@@ -141,5 +135,5 @@ export function AdvanceMotion({ advance, eventName, onDone }: { advance: Display
     champion: advance.champion,
     eventName: eventName || 'FUNPLANET',
   };
-  return <MotionFrame file="advance.html" seconds={3.4} vars={vars} onDone={onDone} />;
+  return <MotionFrame clip={advance.champion ? 'champion' : 'advance'} vars={vars} onDone={onDone} />;
 }
