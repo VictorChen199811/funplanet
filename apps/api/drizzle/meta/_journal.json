@@ -610,6 +610,13 @@
       "when": 1797500000000,
       "tag": "0086_event_220_swap_podium",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0087_team_scoring_limit",
+      "breakpoints": true
     }
   ]
 }

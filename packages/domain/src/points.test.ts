@@ -94,6 +94,24 @@ describe('戰隊排名', () => {
     ]);
   });
 
+  it('各隊按整季累計取前兩人，同分不超額，保留完整明細並另加戰隊調整', () => {
+    const results: EventResult[] = [
+      result(3, 2, 4, 10),
+      result(1, 3, 3, 10),
+      { ...result(1, 3, 3, 10, 2), kind: 'club' },
+      result(2, 1, 5, 10),
+      { ...result(2, 0, -1, 10), kind: 'adjustment' },
+      { ...result(0, 0, 1, 10), kind: 'team' },
+      result(4, 1, 11, 20),
+    ];
+    expect(aggregateTeams(results, 2)).toEqual([
+      { teamId: 10, rank: 1, points: 11, adjusted: 1, members: [{ userId: 1, points: 6 }, { userId: 2, points: 4 }, { userId: 3, points: 4 }] },
+      { teamId: 20, rank: 1, points: 11, adjusted: 0, members: [{ userId: 4, points: 11 }] },
+    ]);
+    expect(aggregateTeams(results, null)[0]!.points).toBe(15);
+    expect(aggregateTeams(results, 1).map((t) => [t.teamId, t.points, t.rank])).toEqual([[20, 11, 1], [10, 7, 2]]);
+  });
+
   it('手動調整可計入當時的戰隊', () => {
     const rows = aggregateTeams([
       result(1, 1, 5, 10),

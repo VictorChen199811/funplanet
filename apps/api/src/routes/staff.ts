@@ -1700,6 +1700,7 @@ const seasonSchema = z.object({
   /** 空字串視為沒填，稱號改用賽季名稱 */
   titleShortName: z.string().trim().max(12).nullish().transform((v) => v || null),
   openForEvents: z.boolean().optional(),
+  teamScoringLimit: z.number().int().positive().max(2_147_483_647).nullish(),
 });
 
 const seasonView = (row: typeof seasons.$inferSelect) => ({

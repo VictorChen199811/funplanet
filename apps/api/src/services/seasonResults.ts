@@ -1,8 +1,8 @@
-import type { EventResult } from '@funplanet/domain';
+import { aggregateTeams, type EventResult } from '@funplanet/domain';
 import { isTeamFormat, type Game } from '@funplanet/shared';
 import { and, eq, gt, isNotNull, or, type SQL } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
-import { entries, events, seasonPointAdjustments, teamPointAdjustments } from '../db/schema.js';
+import { entries, events, seasonPointAdjustments, seasons, teamPointAdjustments } from '../db/schema.js';
 
 export interface RankingFilter {
   seasonId: number;
@@ -28,6 +28,11 @@ type Placing = NonNullable<EventResult['placings']>[number];
 function placingOf(rank: number | null, points: number, attendance: number): Placing {
   const attendancePoints = Math.max(0, Math.min(attendance, points));
   return { rank: rank ?? 0, points, rankPoints: points - attendancePoints, attendancePoints };
+}
+
+export async function seasonTeamTotals(filter: RankingFilter) {
+  const [season] = await db.select({ limit: seasons.teamScoringLimit }).from(seasons).where(eq(seasons.id, filter.seasonId));
+  return aggregateTeams(await seasonResults(filter), season?.limit);
 }
 
 export async function seasonResults(filter: RankingFilter, ex: Executor = db): Promise<EventResult[]> {

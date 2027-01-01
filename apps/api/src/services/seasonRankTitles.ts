@@ -14,14 +14,14 @@ const onPodium = (rank: number): rank is Podium => rank === 1 || rank === 2 || r
  * 季末前三名稱號的得主。個人看戰鬥陀螺個人排名，第 0 名（特別展示）不算名次、同分並列都發；
  * 戰隊發給這季有替該隊拿到積分的隊員，季中離隊的也算，最後才加入、沒拿到積分的不算。
  */
-export async function seasonRankRecipients(seasonId: number, rankZeroUserId: number | null): Promise<{ userId: number; titleId: string }[]> {
+export async function seasonRankRecipients(seasonId: number, rankZeroUserId: number | null, teamScoringLimit: number | null): Promise<{ userId: number; titleId: string }[]> {
   const results = await seasonResults({ seasonId });
   const out = new Map<string, { userId: number; titleId: string }>();
   const add = (userId: number, titleId: string) => out.set(`${userId}:${titleId}`, { userId, titleId });
   for (const player of displayPlayerTotals(results, rankZeroUserId)) {
     if (onPodium(player.rank)) add(player.userId, seasonRankTitleId(seasonId, 'player', player.rank));
   }
-  for (const team of aggregateTeams(results)) {
+  for (const team of aggregateTeams(results, teamScoringLimit)) {
     if (!onPodium(team.rank)) continue;
     for (const member of team.members) if (member.points > 0) add(member.userId, seasonRankTitleId(seasonId, 'team', team.rank));
   }
@@ -32,7 +32,7 @@ export async function seasonRankRecipients(seasonId: number, rankZeroUserId: num
 export async function awardSeasonRankTitles(seasonId: number): Promise<boolean> {
   const [season] = await db.select().from(seasons).where(eq(seasons.id, seasonId));
   if (!season || season.rankTitlesAwardedAt) return false;
-  const recipients = await seasonRankRecipients(seasonId, season.rankZeroUserId);
+  const recipients = await seasonRankRecipients(seasonId, season.rankZeroUserId, season.teamScoringLimit);
   const pushes = await db.transaction(async (tx) => {
     const [locked] = await tx.select().from(seasons).where(eq(seasons.id, seasonId)).for('update');
     if (!locked || locked.rankTitlesAwardedAt) return null;

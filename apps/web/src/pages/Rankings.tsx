@@ -178,7 +178,7 @@ function Yours({ member, loading, row }: { member: Member | null; loading: boole
   );
 }
 
-function TeamLadder({ rows }: { rows: TeamRanking[] }) {
+function TeamLadder({ rows, limit }: { rows: TeamRanking[]; limit: number | null }) {
   const teamRankingBar = useTeamRankingBar();
   return (
     <ol className={styles.ladder}>
@@ -189,7 +189,9 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
           avatar={<Avatar src={t.logoUrl} name={t.name} size={44} frame={teamRankFrame(t.rank)} />}
           name={t.name}
           points={t.points}
-          sub={t.members.length > 0 ? `${t.members.length} 位隊員得分` : '賽季手動調整'}
+          sub={limit !== null && t.members.length > limit
+            ? `${t.members.length} 位隊員得分，計入前 ${limit} 人`
+            : t.members.length > 0 ? `${t.members.length} 位隊員得分` : '賽季手動調整'}
           bar={teamRankingBar(t.rank)}
           className={teamRankingBar(t.rank) ? styles.teamPodium : undefined}
           detail={
@@ -199,14 +201,15 @@ function TeamLadder({ rows }: { rows: TeamRanking[] }) {
                 查看戰隊頁
               </Link>
               <ul className={styles.members}>
-                {[...t.members]
-                  .sort((a, b) => b.points - a.points)
-                  .map((m) => (
-                    <li key={m.userId}>
-                      <Link to={`/players/${m.userId}`}>{m.name}</Link>
-                      <span className="num">{m.points} 分</span>
-                    </li>
-                  ))}
+                {t.members.map((m, index) => (
+                  <li key={m.userId}>
+                    <Link to={`/players/${m.userId}`}>{m.name}</Link>
+                    <span className="num">
+                      {limit !== null && index >= limit && <span className="muted">未計入　</span>}
+                      {m.points} 分
+                    </span>
+                  </li>
+                ))}
                 {t.adjusted !== 0 && (
                   <li>
                     <span>手動調整</span>
@@ -549,7 +552,7 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
       )}
       {kind === 'teams' && teams.data && teams.data.length > 0 && (
         <section aria-label="戰隊排行榜" className={styles.officialRanking}>
-          <TeamLadder rows={teams.data} />
+          <TeamLadder rows={teams.data} limit={season?.teamScoringLimit ?? null} />
         </section>
       )}
       {board === 'claw' && boardRows.data && boardRows.data.length > 0 && (
@@ -574,6 +577,8 @@ export function RankingsPage({ kind }: { kind: 'players' | 'teams' }) {
           ? CLAW_NOTE
           : kind === 'players'
           ? '每場依完賽人數套用該賽季的名次積分，同分再比冠軍、亞軍、季軍場次。點選選手開啟簡介。'
+          : season?.teamScoringLimit
+          ? `每隊只計入本季累計得分最高的前 ${season.teamScoringLimit} 位隊員，再加上戰隊手動調整的分數。點選戰隊可查看全員得分。`
           : '戰隊積分是隊員得分，再加上這個賽季另外計給戰隊的分數。點選戰隊查看介紹與隊員得分，也可以進戰隊頁申請加入。'}
       </p>
     </div>

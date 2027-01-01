@@ -2,14 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aggregateTeams } from '@funplanet/domain';
 import { BUILTIN_TEAM_RANKING_BARS, type TeamFrameRank, type TeamRankingBarConfig } from '@funplanet/shared';
 import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { rankingBars, seasons, teamRankingBars, userRankingBars, users } from '../db/schema.js';
 import { env } from '../env.js';
 import { writeAudit } from './audit.js';
-import { seasonResults } from './seasonResults.js';
+import { seasonTeamTotals } from './seasonResults.js';
 
 type Row = typeof teamRankingBars.$inferSelect;
 
@@ -77,7 +76,7 @@ async function removeFiles(paths: (string | null)[]) {
  */
 export async function awardSeasonTeamBars(seasonId: number) {
   const ranks = new Map<TeamFrameRank, number[]>();
-  for (const team of aggregateTeams(await seasonResults({ seasonId }))) {
+  for (const team of await seasonTeamTotals({ seasonId })) {
     if (team.rank === 1 || team.rank === 2 || team.rank === 3) ranks.set(team.rank, [...(ranks.get(team.rank) ?? []), team.teamId]);
   }
   const bars = (await listTeamRankingBars()).filter((bar) => bar.enabled && ranks.has(bar.rank));

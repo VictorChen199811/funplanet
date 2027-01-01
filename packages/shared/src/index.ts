@@ -274,6 +274,8 @@ export interface Season {
   /** 排名頁最上方的圖片，依排名選項分開；沒上傳的選項不顯示 */
   rankingBanners: RankingBanners;
   qualifiers: SeasonQualifiers;
+  /** 每隊只計本季得分最高的前 N 人，null 表示全員 */
+  teamScoringLimit: number | null;
   /** 賽季紀念稱號用的簡稱；沒填時為 null，稱號改用賽季名稱 */
   titleShortName: string | null;
   /** 關閉後建立或修改賽事時不能再選這個賽季 */

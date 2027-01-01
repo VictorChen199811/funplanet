@@ -4,18 +4,15 @@ import { Link, useSearchParams } from 'react-router';
 import { FormDialog } from '../components/FormDialog';
 import { GameTabs } from '../components/GameTabs';
 import { ErrorNote, Loading } from '../components/marks';
-import { post } from '../lib/api';
+import { patch, post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { formatDate, formatTime } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import styles from './admin.module.css';
+import { TeamScoringLimit, TEAM_SCORING_HINT } from './TeamScoringLimit';
 
 /** 這裡只列最近幾筆，完整紀錄在稽核報表 */
 const RECENT_AUDIT = 5;
-
-interface StaffSeason extends Season {
-  pointsRule: unknown;
-}
 
 interface StaffPlayer {
   id: number;
@@ -73,7 +70,17 @@ interface TeamLedger {
   adjustments: { id: number; delta: number; reason: string; staffName: string; createdAt: string }[];
 }
 
-function TeamPoints({ seasonId, game, onAdjusted }: { seasonId: number | null; game: Game; onAdjusted: () => void }) {
+function TeamPoints({ season, game, onAdjusted, onSaved }: {
+  season: Season;
+  game: Game;
+  onAdjusted: () => void;
+  onSaved: (updated: Season) => void;
+}) {
+  const { reloadConfig } = useApp();
+  const seasonId = season.id;
+  const [limit, setLimit] = useState(season.teamScoringLimit?.toString() ?? '');
+  const [limitSaved, setLimitSaved] = useState(false);
+  const nextLimit = limit === '' ? null : Number(limit);
   const teams = useResource<StaffTeamOption[]>('/staff/teams');
   const [teamId, setTeamId] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState(false);
@@ -81,8 +88,15 @@ function TeamPoints({ seasonId, game, onAdjusted }: { seasonId: number | null; g
   const [reason, setReason] = useState('');
   const [done, setDone] = useState<string | null>(null);
   const ledger = useResource<TeamLedger>(seasonId && teamId ? `/staff/seasons/${seasonId}/teams/${teamId}/points?game=${game}` : null);
+  const saveLimit = useAction(async () => {
+    const updated = await patch<Season>(`/staff/seasons/${seasonId}`, { teamScoringLimit: nextLimit });
+    onSaved(updated);
+    setDone(null);
+    setLimitSaved(true);
+    await Promise.all([ledger.reload(), reloadConfig()]);
+  });
   const save = useAction(async () => {
-    if (!seasonId || !teamId) return;
+    if (!teamId) return;
     const next = await post<TeamLedger>(`/staff/seasons/${seasonId}/team-points`, { teamId, delta: Number(delta), reason, game });
     ledger.setData(next);
     setReason('');
@@ -94,7 +108,34 @@ function TeamPoints({ seasonId, game, onAdjusted }: { seasonId: number | null; g
   return (
     <section className="section" aria-label="戰隊積分">
       <h2 className="section-title">戰隊積分</h2>
-      <p>直接加減這支戰隊的賽季積分，不會改到任何選手的個人積分。</p>
+      <p className="field-hint">{TEAM_SCORING_HINT}</p>
+      <form
+        className={styles.toolbar}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveLimit.run();
+        }}
+      >
+        <TeamScoringLimit
+          value={limit}
+          disabled={saveLimit.pending}
+          onChange={(value) => {
+            setLimit(value);
+            setLimitSaved(false);
+            saveLimit.setError(null);
+          }}
+        />
+        <button type="submit" className="btn" disabled={saveLimit.pending || nextLimit === season.teamScoringLimit}>
+          {saveLimit.pending ? '儲存中' : '儲存計分人數'}
+        </button>
+      </form>
+      {saveLimit.error && <ErrorNote message={saveLimit.error} />}
+      {limitSaved && (
+        <p className="notice" role="status">
+          {season.teamScoringLimit === null ? '已改為全員計分。' : `已儲存，每隊只計前 ${season.teamScoringLimit} 人。`}
+        </p>
+      )}
+      <p>戰隊手動加減分會另外計入，不影響選手的個人積分。</p>
       <label className="field" style={{ maxWidth: '16rem' }}>
         <span className="field-label">戰隊</span>
         <select
@@ -172,7 +213,7 @@ function TeamPoints({ seasonId, game, onAdjusted }: { seasonId: number | null; g
             </div>
             <div className={styles.count}>
               <span className={`${styles.countValue} num`}>{ledger.data.memberPoints}</span>
-              <span className={styles.countLabel}>隊員得分</span>
+              <span className={styles.countLabel}>{season.teamScoringLimit ? `前 ${season.teamScoringLimit} 人得分` : '隊員得分'}</span>
             </div>
             <div className={styles.count}>
               <span className={`${styles.countValue} num`}>{signed(ledger.data.adjusted)}</span>
@@ -216,9 +257,10 @@ function TeamPoints({ seasonId, game, onAdjusted }: { seasonId: number | null; g
 
 export function SeasonPoints() {
   const { config } = useApp();
-  const seasons = useResource<StaffSeason[]>('/staff/seasons');
+  const seasons = useResource<Season[]>('/staff/seasons');
   const [params, setParams] = useSearchParams();
   const [seasonId, setSeasonId] = useState(config.currentSeasonId);
+  const season = seasons.data?.find((s) => s.id === seasonId);
   const linkedName = params.get('name') ?? '';
   const [q, setQ] = useState(linkedName);
   const [query, setQuery] = useState('');
@@ -540,7 +582,16 @@ export function SeasonPoints() {
         )}
       </FormDialog>
 
-      <TeamPoints seasonId={seasonId} game={game} onAdjusted={refreshAudit} />
+      {seasons.error && <ErrorNote message={seasons.error} onRetry={seasons.reload} />}
+      {season && (
+        <TeamPoints
+          key={season.id}
+          season={season}
+          game={game}
+          onAdjusted={refreshAudit}
+          onSaved={(updated) => seasons.setData((seasons.data ?? []).map((s) => s.id === updated.id ? updated : s))}
+        />
+      )}
 
       <section className="section">
         <h2 className="section-title">最近 5 筆稽核紀錄</h2>

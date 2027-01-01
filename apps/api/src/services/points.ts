@@ -1,3 +1,4 @@
+import { teamScore } from '@funplanet/domain';
 import { GAME_LABELS, type Game } from '@funplanet/shared';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, type Executor } from '../db/client.js';
@@ -324,13 +325,13 @@ export async function seasonPointAudit(seasonId: number, page = 1, pageSize = AU
 }
 
 export async function teamSeasonLedger(seasonId: number, teamId: number, game: Game = 'beyblade') {
-  const [season] = await db.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, seasonId));
+  const [season] = await db.select({ teamScoringLimit: seasons.teamScoringLimit }).from(seasons).where(eq(seasons.id, seasonId));
   if (!season) throw notFound('找不到這個賽季');
   const [team] = await db.select().from(teams).where(eq(teams.id, teamId));
   if (!team) throw notFound('找不到這支戰隊');
 
   const results = (await seasonResults({ seasonId, game })).filter((r) => r.teamId === teamId);
-  const memberPoints = results.filter((r) => r.kind !== 'team').reduce((sum, r) => sum + r.points, 0);
+  const { memberPoints } = teamScore(results, season.teamScoringLimit);
   const adjustments = await db
     .select({
       id: teamPointAdjustments.id,
@@ -368,14 +369,13 @@ export async function adjustTeamPoints(input: { seasonId: number; teamId: number
   if (!reason) throw badRequest('請填寫調整原因');
 
   await db.transaction(async (tx) => {
-    const [season] = await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, input.seasonId));
+    const [season] = await tx.select({ teamScoringLimit: seasons.teamScoringLimit }).from(seasons).where(eq(seasons.id, input.seasonId));
     if (!season) throw notFound('找不到這個賽季');
     const [team] = await tx.select().from(teams).where(eq(teams.id, input.teamId)).for('update');
     if (!team) throw notFound('找不到這支戰隊');
 
-    const total = (await seasonResults({ seasonId: input.seasonId, game: input.game }, tx))
-      .filter((r) => r.teamId === input.teamId)
-      .reduce((sum, r) => sum + r.points, 0);
+    const results = (await seasonResults({ seasonId: input.seasonId, game: input.game }, tx)).filter((r) => r.teamId === input.teamId);
+    const { points: total } = teamScore(results, season.teamScoringLimit);
     if (total + input.delta < 0) throw badRequest(`戰隊積分不足，目前只有 ${total} 分`);
 
     const [row] = await tx
