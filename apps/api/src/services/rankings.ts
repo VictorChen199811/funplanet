@@ -1,7 +1,7 @@
 import { wornCustomFrameIds } from './avatarFrames.js';
 import { wornRankingBarIds, wornRankingBars } from './rankingBars.js';
 import { displayPlayerTotals } from './rankZero.js';
-import { aggregateTeams, type EventResult } from '@funplanet/domain';
+import type { EventResult } from '@funplanet/domain';
 import { GAMES, type Activity, type Game, type PlayerProfile, type PlayerRanking, type PlayerSeasonRecord, type RankingRecord, type TeamRanking } from '@funplanet/shared';
 import { and, eq, gt, inArray, isNotNull, or } from 'drizzle-orm';
 import { db } from '../db/client.js';
@@ -9,7 +9,7 @@ import { entries, events, seasonPointAdjustments, seasons, teams, users } from '
 import { notFound } from '../http.js';
 import { currentSeason, logoUrl, toSeason } from './config.js';
 import { avatarOf } from './members.js';
-import { seasonResults, type RankingFilter } from './seasonResults.js';
+import { seasonResults, seasonTeamTotals, type RankingFilter } from './seasonResults.js';
 import { wornTeamFrameRanks } from './teamFrames.js';
 import { equippedTitles, wornOf } from './titles.js';
 
@@ -179,7 +179,7 @@ async function playerSeasonRecords(userId: number, current: { id: number; rankZe
 }
 
 export async function teamRankings(filter: RankingFilter): Promise<TeamRanking[]> {
-  const totals = aggregateTeams(await seasonResults(filter));
+  const totals = await seasonTeamTotals(filter);
   if (totals.length === 0) return [];
   const teamRows = await db.select().from(teams).where(inArray(teams.id, totals.map((t) => t.teamId)));
   const memberIds = totals.flatMap((t) => t.members.map((m) => m.userId));

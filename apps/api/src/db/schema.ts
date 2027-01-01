@@ -95,6 +95,8 @@ export const seasons = pgTable('seasons', {
   rankingBanners: jsonb('ranking_banners').$type<RankingBanners>().notNull().default({}),
   rankZeroUserId: integer('rank_zero_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   qualifiers: jsonb('qualifiers').$type<SeasonQualifiers>().notNull().default({ individual: 0, team: 0 }),
+  /** 每隊只計本季得分最高的前 N 人，null 表示全員 */
+  teamScoringLimit: integer('team_scoring_limit'),
   /** 一番賞達人三個子榜單的設定；讀取時用 normalizeIchibanSettings 補齊 */
   ichibanSettings: jsonb('ichiban_settings').$type<Partial<IchibanSettings>>().notNull().default({}),
   /** 賽季結束後已把戰隊前三名背景版發給隊員的時間 */

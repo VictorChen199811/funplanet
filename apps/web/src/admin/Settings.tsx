@@ -8,6 +8,7 @@ import { dateKey } from '../lib/format';
 import { useAction, useResource } from '../lib/hooks';
 import { imageFallback, thumbnailUrl } from '../lib/thumbnail';
 import styles from './admin.module.css';
+import { TeamScoringLimit, TEAM_SCORING_HINT } from './TeamScoringLimit';
 import { RankZeroSetting } from './RankZeroSetting';
 
 const TABS = [
@@ -40,6 +41,7 @@ interface SeasonForm {
   endsOn: string;
   individual: number;
   team: number;
+  teamScoringLimit: string;
   openForEvents: boolean;
 }
 
@@ -50,6 +52,7 @@ const toForm = (s: StaffSeason): SeasonForm => ({
   endsOn: dateKey(s.endsAt),
   individual: s.qualifiers.individual,
   team: s.qualifiers.team,
+  teamScoringLimit: s.teamScoringLimit?.toString() ?? '',
   openForEvents: s.openForEvents,
 });
 
@@ -133,7 +136,7 @@ function SeasonEditor({
   onChanged?: (next: StaffSeason) => void;
 }) {
   const [form, setForm] = useState<SeasonForm>(() =>
-    season ? toForm(season) : { name: '', titleShortName: '', startsOn: '', endsOn: '', individual: 6, team: 4, openForEvents: true },
+    season ? toForm(season) : { name: '', titleShortName: '', startsOn: '', endsOn: '', individual: 6, team: 4, teamScoringLimit: '', openForEvents: true },
   );
   const save = useAction(() => {
     const body = {
@@ -142,6 +145,7 @@ function SeasonEditor({
       startsAt: new Date(`${form.startsOn}T00:00:00+08:00`).toISOString(),
       endsAt: new Date(`${form.endsOn}T23:59:59+08:00`).toISOString(),
       qualifiers: { individual: form.individual, team: form.team },
+      teamScoringLimit: form.teamScoringLimit === '' ? null : Number(form.teamScoringLimit),
       openForEvents: form.openForEvents,
     };
     return season ? patch(`/staff/seasons/${season.id}`, body) : post('/staff/seasons', body);
@@ -217,6 +221,11 @@ function SeasonEditor({
       {season && <RankZeroSetting key={season.id} seasonId={season.id} />}
 
       <fieldset className="form-grid">
+        <legend className="field-label">戰隊積分</legend>
+        <TeamScoringLimit value={form.teamScoringLimit} onChange={(teamScoringLimit) => setForm({ ...form, teamScoringLimit })} />
+        <p className="field-hint">{TEAM_SCORING_HINT}</p>
+      </fieldset>
+      <fieldset className="form-grid">
         <legend className="field-label">季後賽晉級名額（0 表示不開放）</legend>
         <label className="field">
           <span className="field-hint">個人</span>
@@ -280,10 +289,16 @@ function VenueRow({ venue, sort, onSaved }: { venue: Venue; sort: number; onSave
 }
 
 export function SeasonSettings() {
-  const { config } = useApp();
+  const { config, reloadConfig } = useApp();
   const seasons = useResource<StaffSeason[]>('/staff/seasons');
   const [editing, setEditing] = useState<number | 'new' | null>(null);
   const [changed, setChanged] = useState(false);
+  const onSaved = () => {
+    setEditing(null);
+    setChanged(true);
+    void seasons.reload();
+    void reloadConfig();
+  };
 
   return (
     <>
@@ -301,11 +316,7 @@ export function SeasonSettings() {
           <SeasonEditor
             season={null}
             onCancel={() => setEditing(null)}
-            onSaved={() => {
-              setEditing(null);
-              setChanged(true);
-              void seasons.reload();
-            }}
+            onSaved={onSaved}
           />
         )}
         {seasons.loading && !seasons.data && <Loading />}
@@ -321,11 +332,7 @@ export function SeasonSettings() {
                     seasons.setData((seasons.data ?? []).map((row) => (row.id === next.id ? next : row)));
                     setChanged(true);
                   }}
-                  onSaved={() => {
-                    setEditing(null);
-                    setChanged(true);
-                    void seasons.reload();
-                  }}
+                  onSaved={onSaved}
                 />
               ) : (
                 <div className="cluster">
@@ -334,6 +341,7 @@ export function SeasonSettings() {
                     {dateKey(s.startsAt)} 至 {dateKey(s.endsAt)}
                   </span>
                   {s.id === config.currentSeasonId && <span>目前賽季</span>}
+                  {s.teamScoringLimit && <span className="muted">每隊計前 {s.teamScoringLimit} 人</span>}
                   {!s.openForEvents && <span className="muted">已關閉，賽事不能選</span>}
                   {editing === null && (
                     <button type="button" className="btn btn-outline btn-small" onClick={() => setEditing(s.id)}>

@@ -154,27 +154,36 @@ export interface TeamTotal {
   rank: number;
 }
 
-export function aggregateTeams(results: readonly EventResult[]): TeamTotal[] {
-  const totals = new Map<number, { points: number; adjusted: number; members: Map<number, number> }>();
+/** 傳入同一隊的紀錄。先累計每人整季得分，保留全員明細，只有加總時才限制人數。 */
+export function teamScore(results: readonly EventResult[], limit: number | null) {
+  const byMember = new Map<number, number>();
+  let adjusted = 0;
+  for (const r of results) {
+    if (r.kind === 'team') adjusted += r.points;
+    else byMember.set(r.userId, (byMember.get(r.userId) ?? 0) + r.points);
+  }
+  const members = [...byMember.entries()]
+    .map(([userId, points]) => ({ userId, points }))
+    .filter((m) => m.points !== 0)
+    .sort((a, b) => b.points - a.points || a.userId - b.userId);
+  const counted = limit === null ? members : members.slice(0, limit);
+  const memberPoints = counted.reduce((sum, m) => sum + m.points, 0);
+  return { members, memberPoints, adjusted, points: memberPoints + adjusted };
+}
+
+export function aggregateTeams(results: readonly EventResult[], limit: number | null = null): TeamTotal[] {
+  const byTeam = new Map<number, EventResult[]>();
   for (const r of results) {
     if (r.teamId === null || r.points === 0) continue;
-    const t = totals.get(r.teamId) ?? { points: 0, adjusted: 0, members: new Map<number, number>() };
-    t.points += r.points;
-    if (r.kind === 'team') t.adjusted += r.points;
-    else t.members.set(r.userId, (t.members.get(r.userId) ?? 0) + r.points);
-    totals.set(r.teamId, t);
+    const records = byTeam.get(r.teamId) ?? [];
+    records.push(r);
+    byTeam.set(r.teamId, records);
   }
-  const rows: TeamTotal[] = [...totals.entries()]
-    .map(([teamId, t]) => ({
-      teamId,
-      points: t.points,
-      adjusted: t.adjusted,
-      members: [...t.members.entries()]
-        .map(([userId, points]) => ({ userId, points }))
-        .filter((m) => m.points !== 0)
-        .sort((a, b) => b.points - a.points),
-      rank: 0,
-    }))
+  const rows: TeamTotal[] = [...byTeam.entries()]
+    .map(([teamId, records]) => {
+      const { points, adjusted, members } = teamScore(records, limit);
+      return { teamId, points, adjusted, members, rank: 0 };
+    })
     .filter((t) => t.points > 0)
     .sort((a, b) => b.points - a.points);
   assignTiedRanks(rows, (a, b) => a.points === b.points);

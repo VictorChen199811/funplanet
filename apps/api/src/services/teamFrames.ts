@@ -1,18 +1,17 @@
-import { aggregateTeams } from '@funplanet/domain';
 import type { TeamFrameRank } from '@funplanet/shared';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { users } from '../db/schema.js';
 import { badRequest } from '../http.js';
 import { currentSeason } from './config.js';
-import { seasonResults } from './seasonResults.js';
+import { seasonTeamTotals } from './seasonResults.js';
 
 function asFrameRank(rank: number | undefined): TeamFrameRank | null {
   return rank === 1 || rank === 2 || rank === 3 ? rank : null;
 }
 
 async function ranksForSeason(seasonId: number) {
-  const totals = aggregateTeams(await seasonResults({ seasonId }));
+  const totals = await seasonTeamTotals({ seasonId });
   return new Map(totals.map((team) => [team.teamId, team.rank] as const));
 }
 

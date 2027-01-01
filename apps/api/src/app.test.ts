@@ -1382,6 +1382,43 @@ describe('賽季積分', () => {
     expect(logs.body.items[0]).toMatchObject({ scope: 'person-and-team', teamName: '紅隊' });
   });
 
+  it('管理員可按賽季限制每隊計分人數，排行榜、明細與扣分上限同步更新', async () => {
+    const admin = await staff('admin');
+    const ref = await staff('ref1');
+    const [team] = await db.insert(teams).values({ name: '紅隊' }).returning();
+    const created = await admin.post('/api/staff/seasons').send({
+      name: '計分測試',
+      startsAt: new Date(Date.now() - 86400000).toISOString(),
+      endsAt: new Date(Date.now() + 86400000).toISOString(),
+      qualifiers: { individual: 0, team: 1 },
+    }).expect(201);
+    expect(created.body.teamScoringLimit).toBeNull();
+    const path = `/api/staff/seasons/${created.body.id}`;
+    const board = () => request(app).get(`/api/dojo/teams?season=${created.body.id}`).expect(200);
+    for (const [name, delta] of [['甲', 7], ['乙', 5]] as const) {
+      const me = await joinTeam(await member(name), team!.id);
+      await admin.post(`${path}/points`).send({ userId: me.body.id, delta, reason: '補登', applyToTeam: true }).expect(201);
+    }
+    expect((await board()).body[0].points).toBe(12);
+    await ref.patch(path).send({ teamScoringLimit: 1 }).expect(403);
+    for (const invalid of [0, -1, 1.5]) await admin.patch(path).send({ teamScoringLimit: invalid }).expect(400);
+    const saved = await admin.patch(path).send({ teamScoringLimit: 1 }).expect(200);
+    expect(saved.body.teamScoringLimit).toBe(1);
+    const config = await request(app).get('/api/dojo/config').expect(200);
+    expect(config.body.seasons).toMatchObject([{ id: created.body.id, teamScoringLimit: 1 }]);
+    expect((await board()).body[0]).toMatchObject({ points: 7, members: [{ points: 7 }, { points: 5 }] });
+    const players = await request(app).get(`/api/dojo/rankings?season=${created.body.id}`).expect(200);
+    expect(players.body).toMatchObject([{ points: 7 }, { points: 5 }]);
+    const ledger = await admin.get(`${path}/teams/${team!.id}/points`).expect(200);
+    expect(ledger.body).toMatchObject({ memberPoints: 7, adjusted: 0, total: 7 });
+    const adjust = (delta: number) => admin.post(`${path}/team-points`).send({ teamId: team!.id, delta, reason: '扣分' });
+    await adjust(-8).expect(400);
+    expect((await adjust(-7).expect(201)).body).toMatchObject({ memberPoints: 7, adjusted: -7, total: 0 });
+    expect((await board()).body).toEqual([]);
+    await admin.patch(path).send({ teamScoringLimit: null }).expect(200);
+    expect((await board()).body[0]).toMatchObject({ points: 5, adjusted: -7 });
+  });
+
   it('戰隊積分可以單獨加減，不計入個人', async () => {
     const [red] = await db.insert(teams).values([{ name: '紅隊' }]).returning();
     const admin = await staff('admin');
